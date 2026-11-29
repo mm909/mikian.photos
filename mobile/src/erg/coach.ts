@@ -110,11 +110,13 @@ export function planCues(a: ErgAnalysis, p: PlanNow | null): Cue[] {
   const out: Cue[] = [];
   const by = `${fmtInt(plan.goal)} m by ${shortDate(plan.to)}`;
   const next = addDays(today, 1);
-  const laid = layOut(plan, next, days);
+  /* Laid out from TODAY, as the Planner lays it (today's surplus comes off
+   * the soonest heavy days), so "tomorrow" here is the Planner's tomorrow. */
+  const laid = layOut(plan, today, days);
   if (laid.left <= 0) out.push({ goal: PLAN, act: `you've hit ${fmtInt(plan.goal)} m.`, why: `${fmtInt(laid.rowed)} m rowed since ${shortDate(plan.from)}.` });
   else if (next > plan.to) out.push({ goal: PLAN, act: `${fmtInt(laid.left)} m more today.`, why: `Today is the last day of ${by}.` });
   else {
-    const on = laid.days.filter((d) => d.when !== "past" && d.plan > 0);
+    const on = laid.days.filter((d) => d.day > today && d.plan > 0);
     if (!on.length) out.push({ goal: PLAN, act: `${fmtInt(laid.left)} m still to go.`, why: `No day is left on for it before ${shortDate(plan.to)}.` });
     else {
       const first = on[0];
