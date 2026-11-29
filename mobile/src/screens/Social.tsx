@@ -2,13 +2,14 @@ import * as Clipboard from "expo-clipboard";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Animated, Easing, FlatList, Keyboard, Linking, Modal, Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { pulled } from "../buzz";
-import { api, peek, rowsChanged, type Counts, type FollowState, type Notice, type Person, type Rel } from "../api";
+import { api, rowsChanged, type Counts, type FollowState, type Notice, type Person, type Rel } from "../api";
 import { SearchIcon } from "../icons";
 import { useSession } from "../session";
-import { Ctl, mono } from "../site";
+import { mono } from "../site";
 import { C, F, MONTHS, fmtClock, fmtInt } from "../theme";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Avatar, Waiting, useKeyboardHeight, useLoad, useModalHold, useScrollDir } from "../ui";
+import { ExploreView } from "./Explore";
 
 /* FOLLOWING, SEARCH, THE NOTIFICATION CENTRE, PRIVACY, BLOCK AND REPORT
  * (pass 3, 2026-11-21). The owner's list, 2026-11-20: "follow someone, set
@@ -200,27 +201,25 @@ export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boo
  * when the list is dragged ("the same behavior as Instagram"). With
  * nothing typed: the rowers lately opened from here ("a recent section,
  * just like Instagram search"), then the ten with the most lifetime
- * meters, wearing the board's bars. A line opens the rower. */
-export function SearchScreen({ text, onRower, onScrollDir }: { text: string; onRower: (n: number) => void; onScrollDir?: (down: boolean) => void }) {
+ * meters, wearing the board's bars. A line opens the rower.
+ *
+ * Since 2026-11-29, with nothing typed, the EXPLORE PAGE instead
+ * (Explore.tsx; owner: "What would it look like if we copied Instagram's
+ * search page"): the big card and the grid of rowers' pictures, the recent
+ * rowers riding along at its top as faces. */
+export function SearchScreen({ text, onRower, onRow, onScrollDir }: { text: string; onRower: (n: number) => void; onRow: (id: string) => void; onScrollDir?: (down: boolean) => void }) {
   const dir = useScrollDir(onScrollDir);
-  const TOP = "/api/row100k/app/people?q=";
   const [q, setQ] = useState("");
-  /* The opening list is read as the app starts (App.tsx), so it is here. */
-  const top = peek<{ people: Person[] }>(TOP)?.people ?? null;
   const [found, setFound] = useState<Person[] | null>(null);
   const [more, setMore] = useState(false);
   const [error, setError] = useState("");
   const [recent, setRecent] = useState<Person[]>([]);
-  const [, bump] = useState(0);
   const turn = useRef(0);
 
   useEffect(() => {
     AsyncStorage.getItem(RECENT)
       .then((raw) => setRecent(raw ? (JSON.parse(raw) as Person[]) : []))
       .catch(() => null);
-    /* The ten, if the app has not read them yet. */
-    if (!top) api(TOP).then(() => bump((n) => n + 1), () => null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   /* The roster is read a beat after the typing stops, and only the last
@@ -269,16 +268,11 @@ export function SearchScreen({ text, onRower, onScrollDir }: { text: string; onR
   };
 
   const searching = text.trim() !== "";
-  const list = searching ? found : top;
-  const head = (label: string, right?: ReactNode) => (
-    <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", paddingTop: 18, paddingBottom: 8 }}>
-      <Text style={mono(11, true)}>{label}</Text>
-      {right}
-    </View>
-  );
+  const list = found;
   /* The grey line: the rower's number, then their all-time meters. */
   const subOf = (p: Person) => (p.meters !== null ? `${p.numStr} · ${fmtInt(p.meters)} m` : p.numStr);
 
+  if (!searching) return <ExploreView recent={recent} onRecent={open} onForget={forget} onRower={onRower} onRow={onRow} onScrollDir={onScrollDir} />;
   if (!list) return <Waiting error={error} />;
   return (
     <FlatList
@@ -290,24 +284,9 @@ export function SearchScreen({ text, onRower, onScrollDir }: { text: string; onR
       keyboardDismissMode="on-drag"
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 124 }}
-      ListHeaderComponent={
-        searching ? undefined : (
-          <View>
-            {recent.length ? (
-              <>
-                {head("Recent", <Ctl label="Clear" onPress={forget} />)}
-                {recent.map((p) => (
-                  <PersonLine key={p.rowerNumber} p={p} sub={subOf(p)} onRower={() => open(p)} />
-                ))}
-              </>
-            ) : null}
-            {head("Most meters, all time")}
-          </View>
-        )
-      }
-      renderItem={({ item }) => <PersonLine p={item} sub={subOf(item)} onRower={() => open(item)} share={!searching && list[0]?.meters ? (item.meters ?? 0) / list[0].meters : undefined} />}
+      renderItem={({ item }) => <PersonLine p={item} sub={subOf(item)} onRower={() => open(item)} />}
       ListEmptyComponent={<Text style={[mono(11, false, C.gray), { paddingVertical: 20 }]}>Nobody by that name, handle or number.</Text>}
-      ListFooterComponent={more && searching ? <Text style={[mono(11, false, C.gray), { paddingVertical: 20 }]}>More than this match. Type a little more.</Text> : undefined}
+      ListFooterComponent={more ? <Text style={[mono(11, false, C.gray), { paddingVertical: 20 }]}>More than this match. Type a little more.</Text> : undefined}
     />
   );
 }

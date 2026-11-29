@@ -250,7 +250,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
    * of them shows what is already here (api.ts keeps every answer). */
   const mine = me.me?.rowerNumber;
   useEffect(() => {
-    warm(["/api/row100k/app/board", "/api/row100k/app/feed", "/api/row100k/stats", "/api/row100k/app/people?q="]);
+    warm(["/api/row100k/app/board", "/api/row100k/app/feed", "/api/row100k/stats", "/api/row100k/app/explore"]);
     if (mine != null) warm(["/api/row100k/app/profile?", "/api/row100k/app/settings", "/api/row100k/app/notifications"]);
     api<{ meters: number }>("/api/row100k/app/total").then((r) => setTotal(r.meters), () => null);
     loadBoardMonths();
@@ -494,7 +494,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
     t === "feed" ? (
       <FeedScreen onRower={openRower} onRow={openRow} onLog={tapPlus} stamp={stamp} onScrollDir={setAway} />
     ) : t === "search" ? (
-      <SearchScreen text={find} onRower={openRower} onScrollDir={setAway} />
+      <SearchScreen text={find} onRower={openRower} onRow={openRow} onScrollDir={setAway} />
     ) : t === "board" ? (
       m2dOn ? (
         <M2dScreen key={stamp} onRower={openRower} onScrollDir={setAway} onShareables={() => push({ kind: "m2dshare" })} onFaqPage={(focus) => push({ kind: "m2dfaq", focus })} onConcept2={() => push({ kind: "settings", page: "concept2" })} />
