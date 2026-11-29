@@ -8,7 +8,7 @@ import { calHrFromWatts, frameAt, wattsFromPace, type ReelFrame, type ReelSeries
  * key colour (green by default) and keyed out in the editor. On a key
  * ground NOTHING IS SEMI-TRANSPARENT — a half-clear pixel is a half-green
  * pixel — so every colour here is solid and legibility over footage comes
- * from a hard ink outline instead of a shadow.
+ * from a hard ink drop under the type (hardDrop) instead of a soft shadow.
  *
  * NO ADDRESS, NO HANDLE on any of it (owner, 2026-10-14). */
 
@@ -107,6 +107,30 @@ function edge(T: Theme, color: string): string | null {
 }
 type Align = "left" | "center" | "right";
 
+/* ONE TREATMENT FOR WHITE TYPE (owner, 2026-11-28: "Sometimes our letters
+ * have a black outline ... Sometimes they don't. Those should be
+ * consistent, or they should just have a background, you know, to make some
+ * depth"). The stills lift off the photo on the bib's soft shadow (black
+ * 55%, blur 16, down 3: share/serverCard.ts). A key ground or a clear GIF
+ * cannot hold that half-clear blur, so here the type casts the same shadow
+ * made solid: an ink copy of itself, dropped down and spread a little, with
+ * no ring round the top. Every reel's letters (this file's, the M2D, row and
+ * month count-ups, the calendar's) are laid down with it. `ink` is the
+ * shadow's colour; `size` the type's px. */
+export const DROP_DOWN = 0.05;
+export const DROP_SPREAD = 0.05;
+export function hardDrop(ctx: { save(): void; restore(): void; fillStyle: unknown; strokeStyle: unknown; lineWidth: number; lineJoin: CanvasLineJoin }, ink: string, size: number, paint: (how: "fill" | "stroke", dy: number) => void): void {
+  const dy = Math.max(2, size * DROP_DOWN);
+  ctx.save();
+  ctx.fillStyle = ink;
+  ctx.strokeStyle = ink;
+  ctx.lineJoin = "round";
+  ctx.lineWidth = Math.max(2, size * DROP_SPREAD);
+  paint("stroke", dy);
+  paint("fill", dy);
+  ctx.restore();
+}
+
 function spacing(ctx: Ctx, px: number) {
   (ctx as unknown as { letterSpacing: string }).letterSpacing = `${px}px`;
 }
@@ -140,12 +164,7 @@ function num(ctx: Ctx, T: Theme, fonts: Fonts, s: string, x: number, y: number, 
     });
   };
   const e = edge(T, color);
-  if (e) {
-    ctx.lineJoin = "round";
-    ctx.lineWidth = Math.max(4, size * 0.11);
-    ctx.strokeStyle = e;
-    pass((ch, cx) => ctx.strokeText(ch, cx, y));
-  }
+  if (e) hardDrop(ctx, e, size, (how, dy) => pass((ch, cx) => (how === "fill" ? ctx.fillText(ch, cx, y + dy) : ctx.strokeText(ch, cx, y + dy))));
   ctx.fillStyle = color;
   pass((ch, cx) => ctx.fillText(ch, cx, y));
   return c.total;
@@ -159,12 +178,7 @@ function lab(ctx: Ctx, T: Theme, fonts: Fonts, s: string, x: number, y: number, 
   ctx.textBaseline = "alphabetic";
   const text = s.toUpperCase();
   const e = edge(T, color);
-  if (e) {
-    ctx.lineJoin = "round";
-    ctx.lineWidth = Math.max(4, size * 0.18);
-    ctx.strokeStyle = e;
-    ctx.strokeText(text, x, y);
-  }
+  if (e) hardDrop(ctx, e, size, (how, dy) => (how === "fill" ? ctx.fillText(text, x, y + dy) : ctx.strokeText(text, x, y + dy)));
   ctx.fillStyle = color;
   ctx.fillText(text, x, y);
   const w = ctx.measureText(text).width;

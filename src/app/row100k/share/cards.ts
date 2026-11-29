@@ -1,4 +1,4 @@
-import { cardAccent } from "./accent";
+import { cardAccent, cardLifted } from "./accent";
 import {
   END_MS,
   MONTH_DAYS,
@@ -742,9 +742,12 @@ function drawMonthGrid(
   ctx.save();
   ctx.font = `700 31px ${fonts.mono}`;
   ctx.fillStyle = "rgba(255,255,255,0.92)";
-  ctx.shadowColor = "rgba(0,0,0,0.55)";
-  ctx.shadowBlur = 16;
-  ctx.shadowOffsetY = 3;
+  /* Once only: where the server lifts the whole card, not again here. */
+  if (!cardLifted()) {
+    ctx.shadowColor = "rgba(0,0,0,0.55)";
+    ctx.shadowBlur = 16;
+    ctx.shadowOffsetY = 3;
+  }
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
   DOW_LETTERS.forEach((l, i) => ctx.fillText(l, left + i * (cell + gap) + cell / 2, opts.top + 32));

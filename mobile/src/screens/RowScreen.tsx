@@ -65,7 +65,7 @@ import { monitorMounted } from "../orient";
  * button saying LOG x M"; "Lets make 2 views but should prob be sideways".
  * One monitor for every kind of piece: the four numbers always show; a set
  * distance adds the line to the next 10-second mark (erg/milestone.ts) and
- * the meters left; a set time shows the meters it is on pace for; a plain
+ * the meters to go; a set time shows the meters it is on pace for; a plain
  * row shows the four numbers and no line. */
 
 export type Logged = { id: string; meters: number; seconds: number; day: string; doc?: TelemetryDoc; demo: boolean; device: string; strokes: number; avgWatts: number; /* A demo row "logged": what the form had in it, for the page it ends on, which is drawn on the phone. Nothing was sent. */ fake?: Faked };

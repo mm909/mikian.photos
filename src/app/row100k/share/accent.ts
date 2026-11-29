@@ -30,3 +30,17 @@ export function setCardAccent(nextAccent: string, nextCaps: string): void {
 export function cardAccent(): { accent: string; caps: string } {
   return { accent, caps };
 }
+
+/* WHETHER THE CARD WILL BE LIFTED AFTER IT IS DRAWN (2026-11-28). The app's
+ * stickers are laid down on the bib's soft shadow by the server
+ * (serverCard.ts renderCardPng), cast from everything the card drew; a
+ * piece that also casts that shadow itself came out twice as dark there
+ * (the month grid's weekday letters). Set by the server round its draw;
+ * the site's dialog, which lifts nothing, leaves it off. */
+let lifted = false;
+export function setCardLifted(on: boolean): void {
+  lifted = on;
+}
+export function cardLifted(): boolean {
+  return lifted;
+}

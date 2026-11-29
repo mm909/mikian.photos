@@ -1,4 +1,4 @@
-import type { BgId } from "@/app/erg/reel/paint";
+import { hardDrop, type BgId } from "@/app/erg/reel/paint";
 import type { Painter } from "@/app/erg/reel/serverReel";
 import { fitSize, line, mFig, rolled } from "./m2dReel";
 
@@ -153,7 +153,7 @@ type Ink = {
   edge: string;
   soon: string;
   ring: string;
-  /* A hard edge round the type, for a key ground or a clear GIF. */
+  /* The solid drop under the type (hardDrop), for a key ground or a clear GIF. */
   stroke: string | null;
   /* A soft dark shadow under white type on a pale fill (the clear sticker,
    * whose own shadow is cut away under the fills): it reads on a bright photo. */
@@ -221,18 +221,16 @@ function text(ctx: Ctx, ink: Ink, s: string, x: number, y: number, font: string,
   ctx.font = font;
   const lifted = inCell && ink.lift && color === "#ffffff";
   if (lifted) {
-    ctx.shadowColor = "rgba(0,0,0,0.5)";
-    ctx.shadowBlur = 10;
-    ctx.shadowOffsetY = 2;
+    /* The bib's shadow, the one every sticker casts (share/serverCard.ts). */
+    ctx.shadowColor = "rgba(0,0,0,0.55)";
+    ctx.shadowBlur = 16;
+    ctx.shadowOffsetY = 3;
   }
-  /* The hard edge goes round white type only: ink type on a light fill
-   * needs none, and an edge the colour of the type only smears it. */
+  /* The solid drop goes under white type only (erg/reel/paint.ts hardDrop,
+   * the reels' one treatment): ink type on a light fill needs none. */
   if (ink.stroke && color !== ink.stroke && color !== INK) {
     const px = Number(/([\d.]+)px/.exec(font)?.[1] ?? 0);
-    ctx.lineJoin = "round";
-    ctx.lineWidth = inCell ? Math.max(2, px * 0.08) : Math.max(3, px * 0.12);
-    ctx.strokeStyle = ink.stroke;
-    ctx.strokeText(s, x, y, maxW);
+    hardDrop(ctx, ink.stroke, px, (how, dy) => (how === "fill" ? ctx.fillText(s, x, y + dy, maxW) : ctx.strokeText(s, x, y + dy, maxW)));
   }
   ctx.fillStyle = color;
   ctx.fillText(s, x, y, maxW);

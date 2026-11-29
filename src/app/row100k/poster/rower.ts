@@ -342,8 +342,12 @@ const headline: Mod = {
       runs.push(gray(community));
     } else {
       runs.push(gray(community));
+      /* The share is of the poster's own span, by its plain name (owner,
+       * 2026-11-28: "percent of Rowtember, those should be percent of
+       * November and September"): "% OF NOVEMBER", "% OF ALL TIME". */
+      const of = d.asOf.kind === "all" ? "ALL TIME" : d.asOf.title.split(" ")[0];
       if (d.community.share !== null)
-        runs.push(gray(` · ${(d.community.share * 100).toFixed(1)} % OF ROWTEMBER`));
+        runs.push(gray(` · ${(d.community.share * 100).toFixed(1)} % OF ${of}`));
     }
     while (runs.length > 2 && runsWidth(ctx, paint, runs, track) > box.w) runs.pop();
     if (runsWidth(ctx, paint, runs, track) > box.w) {

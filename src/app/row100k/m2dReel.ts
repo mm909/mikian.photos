@@ -1,4 +1,4 @@
-import type { BgId } from "@/app/erg/reel/paint";
+import { hardDrop, type BgId } from "@/app/erg/reel/paint";
 import type { Painter } from "@/app/erg/reel/serverReel";
 import { both } from "./m2d";
 
@@ -23,8 +23,9 @@ import { both } from "./m2d";
  * as it does on the erg. Everyone's dollars are many rowers' sums, so they
  * roll up alongside the meters, in step, to the real total.
  *
- * As on a row's reel, a key ground (green, blue) and the clear GIF give the
- * type a hard ink edge, since nothing there may be half-clear. */
+ * As on a row's reel, on a key ground (green, blue) and the clear GIF the
+ * type casts a solid ink drop under it (erg/reel/paint.ts hardDrop), the
+ * stickers' soft shadow made solid, since nothing there may be half-clear. */
 
 export const M2D_CLIPS = ["me-m", "me-both", "all-m", "all-both"] as const;
 export type M2dClip = (typeof M2D_CLIPS)[number];
@@ -89,7 +90,7 @@ export function fitSize(ctx: Ctx, s: string, size: number, maxW: number): number
   const w = cells(ctx, s).reduce((a, b) => a + b, 0);
   return w > maxW ? (size * maxW) / w : size;
 }
-/* One bold line, centred on cx, its edge first where the ground wants one. */
+/* One bold line, centred on cx, its drop under it where the ground wants one. */
 export function line(ctx: Ctx, L: Look, s: string, cx: number, y: number, size: number, color: string) {
   ctx.font = `${size}px ${FACE}`;
   ctx.textAlign = "center";
@@ -104,12 +105,7 @@ export function line(ctx: Ctx, L: Look, s: string, cx: number, y: number, size: 
       x += w[i];
     });
   };
-  if (L.edge) {
-    ctx.lineJoin = "round";
-    ctx.lineWidth = Math.max(4, size * 0.11);
-    ctx.strokeStyle = L.edge;
-    pass((ch, x) => ctx.strokeText(ch, x, y));
-  }
+  if (L.edge) hardDrop(ctx, L.edge, size, (how, dy) => pass((ch, x) => (how === "fill" ? ctx.fillText(ch, x, y + dy) : ctx.strokeText(ch, x, y + dy))));
   ctx.fillStyle = color;
   pass((ch, x) => ctx.fillText(ch, x, y));
 }
@@ -130,12 +126,7 @@ function mark(ctx: Ctx, L: Look, cx: number, y: number, size: number) {
       x += widths[i] + kern;
     });
   };
-  if (L.edge) {
-    ctx.lineJoin = "round";
-    ctx.lineWidth = Math.max(4, size * 0.09);
-    ctx.strokeStyle = L.edge;
-    run((t, _c, x) => ctx.strokeText(t, x, y));
-  }
+  if (L.edge) hardDrop(ctx, L.edge, size, (how, dy) => run((t, _c, x) => (how === "fill" ? ctx.fillText(t, x, y + dy) : ctx.strokeText(t, x, y + dy))));
   run((t, color, x) => {
     ctx.fillStyle = color;
     ctx.fillText(t, x, y);

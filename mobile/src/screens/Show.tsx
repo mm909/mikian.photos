@@ -1316,7 +1316,7 @@ function Battle(p: P) {
    * section of rest ... that's you going to the next area"): the boat rows
    * on to the next room's gate, across the river where the rest ends, and
    * the monster comes up behind as it goes through. The countdown is the
-   * meters left at the rower's own pace. */
+   * meters to go at the rower's own pace. */
   const restLeftM = resting && b.restTo > 0 ? Math.max(0, b.restTo - myM) : 0;
   const restAll = Math.max(1, b.restTo - b.restFrom);
   const restS = restLeftM / (500 / Math.max(60, b.own || TARGET));

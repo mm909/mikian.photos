@@ -978,6 +978,23 @@ export function StickerViewer({ rowId, onClose, only, empty, start }: { rowId?: 
   const [pick, setPick] = useState<string | null>(start ?? null);
   const [busy, setBusy] = useState<"" | "share" | "copy">("");
   const [note, setNote] = useState("");
+  /* OPENED ON THE ONE TAPPED (owner, 2026-11-28: "Whenever I select one,
+   * this menu should open up on it ... Right now, whenever I click it, it
+   * just opens up and it's scrolled to the top"): a viewer opened from a
+   * tile in a longer strip scrolls its grid once, when that tile is laid
+   * out, so the tile sits in the middle of the view, ringed and picked, with
+   * SHARE and COPY under it acting on it. */
+  const grid = useRef<ComponentRef<typeof ScrollView>>(null);
+  /* The view's height and the tile's place, whichever is laid out first. */
+  const viewH = useRef(0);
+  const tile = useRef<{ y: number; h: number } | null>(null);
+  const centred = useRef(!start);
+  const centre = () => {
+    const t = tile.current;
+    if (centred.current || !viewH.current || !t) return;
+    centred.current = true;
+    grid.current?.scrollTo({ y: Math.max(0, t.y - (viewH.current - t.h) / 2), animated: false });
+  };
   /* `only`: the stickers whose id starts with it; "!m2d-" is every one
    * that does not. */
   const cards = (data?.cards ?? []).filter((c) => !only || (only.startsWith("!") ? !c.id.startsWith(only.slice(1)) : only.split(",").some((o) => c.id.startsWith(o))));
@@ -1023,11 +1040,29 @@ export function StickerViewer({ rowId, onClose, only, empty, start }: { rowId?: 
           ) : !data ? (
             <View style={{ flex: 1, justifyContent: "center" }}>{error ? <Text style={[mono(11, false, "#fff", 0.12), { textAlign: "center", paddingHorizontal: 20 }]}>{error}</Text> : <ActivityIndicator color="#fff" />}</View>
           ) : (
-            <ScrollView style={{ flex: 1, marginTop: 8 }} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16, flexDirection: "row", flexWrap: "wrap", gap }}>
+            <ScrollView ref={grid} onLayout={(e) => {
+                viewH.current = e.nativeEvent.layout.height;
+                centre();
+              }} style={{ flex: 1, marginTop: 8 }} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16, flexDirection: "row", flexWrap: "wrap", gap }}>
               {cards.map((c) => {
                 const on = c.id === card?.id;
                 return (
-                  <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={c.label} accessibilityState={{ selected: on }} onPress={() => setPick(c.id)} style={{ width: tileW }}>
+                  <Pressable
+                    key={c.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={c.label}
+                    accessibilityState={{ selected: on }}
+                    onPress={() => setPick(c.id)}
+                    onLayout={
+                      c.id === start
+                        ? (e) => {
+                            tile.current = { y: e.nativeEvent.layout.y, h: e.nativeEvent.layout.height };
+                            centre();
+                          }
+                        : undefined
+                    }
+                    style={{ width: tileW }}
+                  >
                     <View style={{ height: Math.round(tileW * 1.35), borderRadius: 14, borderWidth: 3, borderColor: on ? "#fff" : "transparent", backgroundColor: GROUND, alignItems: "center", justifyContent: "center", padding: 10, overflow: "hidden" }}>
                       <StickerImage id={c.id} rowId={rowId} ratio={c.width / c.height} />
                       {on ? (

@@ -9,7 +9,7 @@ import { siteSettings } from "@/lib/rowSettings";
 import type { Viewer } from "@/lib/row100kViewer";
 import { buildProfile } from "../r/[num]/profileData";
 import { m2dShare } from "../m2d";
-import { setCardAccent } from "./accent";
+import { setCardAccent, setCardLifted } from "./accent";
 import { RACE_CARD_IDS, RACE_TIME_CARD_IDS, availableCards, rowBibCard, type ShareCard, type ShareData, type ShareFonts } from "./cards";
 
 /* A SHARE CARD, DRAWN ON THE SERVER (2026-11-20). The cards are canvases
@@ -64,7 +64,7 @@ export async function renderCardPng(card: ShareCard, data: ShareData): Promise<B
   setCardAccent(cut.accent, capsOn(cut.accent));
   const canvas = createCanvas(card.width, card.height);
   const ctx = canvas.getContext("2d");
-  if (SELF_SHADOWED.has(card.id)) {
+  if (selfShadowed(card.id)) {
     card.draw(ctx as unknown as CanvasRenderingContext2D, data, SERVER_FONTS);
     return canvas.toBuffer("image/png");
   }
@@ -75,14 +75,25 @@ export async function renderCardPng(card: ShareCard, data: ShareData): Promise<B
    * (cards.ts rowBibCard: black at 55%, blur 16, down 3) cast from
    * everything it drew. A card that casts its own shadow is left as it is. */
   const flat = createCanvas(card.width, card.height);
-  card.draw(flat.getContext("2d") as unknown as CanvasRenderingContext2D, data, SERVER_FONTS);
+  setCardLifted(true);
+  try {
+    card.draw(flat.getContext("2d") as unknown as CanvasRenderingContext2D, data, SERVER_FONTS);
+  } finally {
+    setCardLifted(false);
+  }
   ctx.shadowColor = "rgba(0,0,0,0.55)";
   ctx.shadowBlur = 16;
   ctx.shadowOffsetY = 3;
   ctx.drawImage(flat, 0, 0);
   return canvas.toBuffer("image/png");
 }
-/* The cards that already draw the shadow themselves (cards.ts). */
+/* The cards that already draw the shadow themselves (cards.ts). The board
+ * pages and the daily lists (cards.ts boardCard, drawStickerList) cast it on
+ * every line and were lifted again on top, so their type sat on a shadow
+ * twice as dark as every other sticker's (2026-11-28, the consistency pass:
+ * one shadow, once). */
+const SELF_SHADOWED_PREFIX = ["rowtember-board-", "rowtember-daily-"];
+const selfShadowed = (id: string) => SELF_SHADOWED.has(id) || SELF_SHADOWED_PREFIX.some((p) => id.startsWith(p));
 const SELF_SHADOWED = new Set<string>([
   "row-bib",
   "rowtember-bib",

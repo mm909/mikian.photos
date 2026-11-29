@@ -52,7 +52,7 @@ import { BEST, BOAT_M, GhostRace, MID, PX_PER_M, raceWater, type Race } from "./
  *   two        `Curves`: the earlier stretch in grey, the later one in the
  *   curves     blue, drawn across after it.
  *
- * A SET DISTANCE ONLY, like the race: a plain row has no meters left and
+ * A SET DISTANCE ONLY, like the race: a plain row has no meters to go and
  * nobody to race, so the monitor does not offer this page for one. */
 
 type Layer = "race" | "wide" | "curve";
@@ -241,7 +241,7 @@ export function Produced({ erg, race, directed, width, height, active, arcade = 
   );
   const strip = (
     <View style={{ height: STRIP, flexDirection: "row", alignItems: "flex-end", paddingHorizontal: PAD, columnGap: 8 }}>
-      {cell("Meters left", left, C.ink, "flex-start")}
+      {cell("Meters to go", left, C.ink, "flex-start")}
       {cell("Average pace", avg, C.accent, wide ? "flex-start" : "center")}
       {cell("Finish", finish, C.ink, wide ? "flex-start" : "flex-end")}
       {wide ? cell("Current pace", nowPace, C.ink, "flex-start") : null}

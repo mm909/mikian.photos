@@ -745,6 +745,10 @@ export function PosterStudio({
   /* The SUBJECT row: the rower chip and its roster panel for everyone; the
    * Rowtember and race day chips for an admin. Built before the empty
    * state below because the pick-a-rower page is this row and one line. */
+  /* The community chip is the period's plain name (owner, 2026-11-28:
+   * September and November, never Rowtember for a month): "November",
+   * "Everyone" for all time or a page with no period. */
+  const everyoneWord = period && period.key !== "all" ? period.label.split(" ")[0] : "Everyone";
   const subjectRow = fixed ? null : (
     <>
       <p className="po-eye">Subject</p>
@@ -759,7 +763,7 @@ export function PosterStudio({
                 setTopOn(false);
               }}
             >
-              Rowtember
+              {everyoneWord}
             </Link>
           ) : null}
           <button
@@ -1132,7 +1136,7 @@ export function PosterStudio({
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={preview}
-            alt={`${subject === "rower" ? "Rower" : subject === "raceday" ? "Race day" : "Rowtember"} poster preview, ${format.label}`}
+            alt={`${subject === "rower" ? "Rower" : subject === "raceday" ? "Race day" : everyoneWord} poster preview, ${format.label}`}
             style={onPicture ? { position: "relative" } : undefined}
           />
         ) : (
