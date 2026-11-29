@@ -167,7 +167,7 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
     return wrap(
       me.isAdmin ? (
         <>
-          <Go label="App usage" sub="Who uses the app and how much, weekly users against 100, the Android testers." onPress={() => onPage("usage")} />
+          <Go label="App usage" sub="Who uses the app and how much, weekly users against 100, where the meters are logged." onPress={() => onPage("usage")} />
           <Go label="M2D" sub="What the match can cost, and what it buys: cost per rower, who keeps rowing." onPress={() => onPage("m2d")} />
           <Go label="Costs" sub="What it costs a month to run, service by service." onPress={() => onPage("costs")} />
           <Go label="Churn" sub="Who signs up and never rows, the odds of another row, month to month." onPress={() => onPage("churn")} />

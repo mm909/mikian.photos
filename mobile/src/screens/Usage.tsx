@@ -61,7 +61,6 @@ export function AppUsage() {
       {sub ? <Text style={[mono(9.5, false, C.gray, 0.08), { marginTop: 3 }]}>{sub}</Text> : null}
     </View>
   );
-  const a = d.android;
   /* A figure, its average beside it, and how far off, up in blue. */
   const vs = (k: string, now: number, avg: number | null) => {
     const off = avg != null && avg > 0 ? Math.round((now / avg - 1) * 100) : null;
@@ -89,16 +88,6 @@ export function AppUsage() {
         <>
           {head("Today", "vs a 4-week average day")}
           {d.versus.map((v) => vs(v.label, v.today, v.avgDay))}
-          {/* WHERE THE METERS ARE LOGGED (owner, 2026-11-26: "a percentage of
-              meters that happen on the app versus online"). */}
-          {d.meterShare ? (
-            <>
-              {head("Meters logged on the app")}
-              {row("Today", d.meterShare.today == null ? "—" : `${d.meterShare.today}%`)}
-              {row("Last 7 days", d.meterShare.week == null ? "—" : `${d.meterShare.week}%`)}
-              {row("The 4 weeks before", d.meterShare.prior4 == null ? "—" : `${d.meterShare.prior4}%`, "Before Nov 26 a row is the app's when it has a recording or a caption; a typed one counts as the site's.")}
-            </>
-          ) : null}
           {/* OFF A MONITOR OR TYPED IN (owner, 2026-11-26: "how many rows
               have telemetry data versus are just logged manually"). */}
           {d.recorded ? (
@@ -166,16 +155,6 @@ export function AppUsage() {
         />
       </View>
 
-      {head("Android testers", `${a.have} of ${a.goal}`)}
-      {row("On the closed test list", `${a.have}`, "Google needs 12 for 14 days.")}
-      {row("Have the app on an Android", `${a.testers.filter((t) => t.onApp).length}`, `Signed in on an Android phone. ${a.installs} Android accounts in all.`)}
-      {a.testers.map((t, i) => (
-        <View key={`${t.name}${i}`} style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 8, borderBottomWidth: 1, borderColor: C.line }}>
-          <Text style={{ fontFamily: F.sans, fontSize: 14, color: C.ink }}>{t.name}</Text>
-          <Text style={mono(10, true, t.onApp ? C.accent : C.gray, 0.08)}>{t.onApp ? "✓ On the app" : t.sent ? "Invited" : "Not invited"}</Text>
-        </View>
-      ))}
-
       {/* RANKED BY USE (owner, 2026-11-26: "rank each user for how much
           they're using the app ... who are the super users ... I should
           reach out for example, for inputs, or I should maybe deliver
@@ -199,6 +178,20 @@ export function AppUsage() {
           </Text>
         </View>
       ))}
+      {/* WHERE THE METERS ARE LOGGED (owner, 2026-11-26: "a percentage of
+          meters that happen on the app versus online"). At the bottom, and
+          the Android testers' list gone (owner, 2026-11-28: "the store says
+          9 installs ... but we only see 2 of them here. So we can probably
+          just get rid of the Android testers section ... Meters logged on
+          the app can be moved down to the bottom"). */}
+      {d.meterShare ? (
+        <>
+          {head("Meters logged on the app")}
+          {row("Today", d.meterShare.today == null ? "—" : `${d.meterShare.today}%`)}
+          {row("Last 7 days", d.meterShare.week == null ? "—" : `${d.meterShare.week}%`)}
+          {row("The 4 weeks before", d.meterShare.prior4 == null ? "—" : `${d.meterShare.prior4}%`, "Before Nov 26 a row is the app's when it has a recording or a caption; a typed one counts as the site's.")}
+        </>
+      ) : null}
     </View>
   );
 }

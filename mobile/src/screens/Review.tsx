@@ -255,7 +255,7 @@ export function Review({ row, rows, doc: given, onMetric, own = false }: { row: 
       Math.abs(dSpm) < 1 && Math.abs(dMps) < 0.1
         ? `Rate and length both held: about ${a.rateTrend.mean.toFixed(0)} strokes a minute at ${a.mpsTrend.mean.toFixed(1)} m a stroke from start to finish. For a faster time: the same stroke, a beat higher.`
         : dSpm >= 1 && dMps <= -0.1
-          ? `The rate climbed (${r0} to ${a.rateTrend.last.toFixed(0)}) while each stroke got shorter (${m0} m to ${a.mpsTrend.last.toFixed(1)} m): the speed was kept by taking more strokes, not longer ones. For the same speed on less effort: hold ${r0} strokes a minute and keep ${m0} m a stroke to the end.`
+          ? `The rate climbed (${r0} to ${a.rateTrend.last.toFixed(0)}) while each stroke got shorter (${m0} m to ${a.mpsTrend.last.toFixed(1)} m): the speed was kept by taking more strokes, not longer ones. For the same speed on less effort: hold ${r0} strokes a minute and, when it bites, push harder with the legs instead of rating up.`
           : dSpm <= -1 && dMps >= 0.1
             ? `The rate came down (${r0} to ${a.rateTrend.last.toFixed(0)}) and each stroke went further (${m0} m to ${a.mpsTrend.last.toFixed(1)} m): longer, slower strokes as it went on. For a faster time: keep that length and bring the rate back to ${r0} for the last third.`
             : `Rate went ${r0} to ${a.rateTrend.last.toFixed(0)} strokes a minute, and the stroke ${m0} m to ${a.mpsTrend.last.toFixed(1)} m.`;
@@ -525,13 +525,18 @@ function coachOf(a: ErgAnalysis, c: Craft, work: XY[], metersAt: Map<number, num
     else if (h.negative) out.push({ goal: FASTER, act: `start ${fmtGap(Math.abs(h.deltaTenths) / 2)} a 500 quicker.`, why: `The second half was ${fmtGap(Math.abs(h.deltaTenths))} a 500 faster than the first, so the front half had room. ${score}`.trim() });
     else out.push({ goal: `${FASTER}, or to hold one pace`, act: `take the first half out ${fmtGap(h.deltaTenths / 2)} a 500 slower.`, why: `This one gave back ${fmtGap(h.deltaTenths)} a 500 over the second half. ${score}`.trim() });
   }
+  /* WHAT TO DO IS WHAT THE ROWER CAN WORK FROM THE SEAT (owner,
+   * 2026-11-28: "I can't really control how many meters a stroke I get at
+   * the end ... Whereas my pace and my stroke rate is, and ... if I push
+   * with my legs"): the cue names a split, a rate or the legs; meters a
+   * stroke stays in the why, as what happened. */
   const r = a.rateTrend;
   const m = a.mpsTrend;
   if (r && m) {
     const dS = r.last - r.first;
     const dM = m.last - m.first;
-    if (dS >= 1 && dM <= -0.05) out.push({ goal: "For the same speed on less effort", act: `hold ${r.first.toFixed(0)} strokes a minute and ${m.first.toFixed(1)} m a stroke.`, why: `The rate climbed ${r.first.toFixed(0)} to ${r.last.toFixed(0)} while the stroke shortened ${m.first.toFixed(2)} m to ${m.last.toFixed(2)} m. When it starts to bite, finish the legs before the arms bend and take the recovery slower than the drive: the same speed for less work.` });
-    else if (dM <= -0.05) out.push({ goal: "To not fade at the end", act: `hold ${m.first.toFixed(1)} m a stroke to the end.`, why: `The stroke shortened ${m.first.toFixed(2)} m to ${m.last.toFixed(2)} m at much the same rate. In the last third, reach the same catch every stroke.` });
+    if (dS >= 1 && dM <= -0.05) out.push({ goal: "For the same speed on less effort", act: `hold ${r.first.toFixed(0)} strokes a minute, and when it bites, push harder with the legs instead of rating up.`, why: `The rate climbed ${r.first.toFixed(0)} to ${r.last.toFixed(0)} while the stroke shortened ${m.first.toFixed(2)} m to ${m.last.toFixed(2)} m. When it starts to bite, finish the legs before the arms bend and take the recovery slower than the drive: the same speed for less work.` });
+    else if (dM <= -0.05) out.push({ goal: "To not fade at the end", act: `hold the ${paceFmt(c.paceMean)} split through the last third at ${r.mean.toFixed(0)} strokes a minute, with a harder leg drive.`, why: `The stroke shortened ${m.first.toFixed(2)} m to ${m.last.toFixed(2)} m at much the same rate, so the split slipped. In the last third, reach the same catch and drive the legs down before the arms bend.` });
     else if (dS <= -1 && dM >= 0) out.push({ goal: FASTER, act: `bring the rate back to ${r.first.toFixed(0)} for the last third.`, why: `The rate came down ${r.first.toFixed(0)} to ${r.last.toFixed(0)} and the stroke held at ${m.last.toFixed(2)} m, so the length is there to rate up on.` });
     else out.push({ goal: FASTER, act: `row the next one a beat higher, ${(r.mean + 1).toFixed(0)} strokes a minute.`, why: "Rate and stroke length both held inside a few percent from start to finish, so there is nothing to fix there: to row it the same again, the same rate does it." });
   }

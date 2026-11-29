@@ -25,6 +25,12 @@ export type BoardPageData = {
   tiers: BoardTier[];
   me: BoardMe | null;
   unreadable: boolean;
+  /* EVERY METER ROWED THAT MONTH, by everyone on the board's read, opted
+   * in or not (owner, 2026-11-28: "I want the total meters on the top of
+   * this page ... It's hard to just know what the total meters for the
+   * month is"). Null while the blackout hides anyone's meters: the total
+   * less the open rows would print the hidden ones. */
+  meters: number | null;
 };
 
 /* The first month with an opt-in (owner, 2026-10-01, the board redesign).
@@ -111,5 +117,6 @@ export async function buildBoardPage(viewer: Viewer, month: Month = MONTH): Prom
     tiers,
     me: mine,
     unreadable,
+    meters: total.some((r) => r.masked || r.hideLow) ? null : total.reduce((n, r) => n + (r.meters > 0 ? r.meters : 0), 0),
   };
 }

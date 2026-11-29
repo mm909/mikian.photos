@@ -208,6 +208,18 @@ export function BoardScreen({ onRower, onScrollDir, look = "bars" }: { onRower: 
     <ScrollView {...dir} contentContainerStyle={{ paddingTop: 16, paddingBottom: 132 }} refreshControl={<RefreshControl refreshing={loading} onRefresh={pulled(reload)} tintColor={C.ink} />}>
       <View style={{ paddingHorizontal: 20 }}>
         <Dateline left={head ?? data.month.label} right={live ? `Day ${data.month.day} of ${data.month.days}` : "Final standings"} days={data.month.days} day={data.month.day} />
+        {/* THE MONTH'S METERS, big, over the board (owner, 2026-11-28: "I
+         * want the total meters on the top of this page ... It's hard to
+         * just know what the total meters for the month is"). */}
+        {typeof data.meters === "number" ? (
+          <View accessible accessibilityLabel={`${fmtInt(data.meters)} meters rowed in ${data.month.label}${live ? " so far" : ""}`} style={{ marginTop: 20 }}>
+            <Text style={mono(11, true, C.gray, 0.14)}>{live ? "Rowed this month" : "Rowed that month"}</Text>
+            <Text style={{ fontFamily: F.black, fontSize: 44, lineHeight: 48, color: C.ink, fontVariant: ["tabular-nums"], marginTop: 4 }}>
+              {fmtInt(data.meters)}
+              <Text style={{ fontFamily: F.mono, fontSize: 16, color: C.gray }}> m</Text>
+            </Text>
+          </View>
+        ) : null}
         {live && data.me && !data.me.in ? (
           <View style={{ marginTop: 18 }}>
             <Ctl label={busy ? "Opting in" : `Opt in to ${data.month.word}`} disabled={busy} onPress={optIn} />

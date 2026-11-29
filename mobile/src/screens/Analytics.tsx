@@ -16,9 +16,12 @@ const monthWord = (k: string) => new Date(`${k}-15T12:00:00Z`).toLocaleDateStrin
 
 function head(s: string, aside?: string) {
   return (
-    <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", marginTop: 30, paddingBottom: 6, borderBottomWidth: 2, borderColor: C.ink }}>
-      <Text style={{ fontFamily: F.black, fontSize: 17, color: C.ink, textTransform: "uppercase" }}>{s}</Text>
-      {aside ? <Text style={mono(9.5, false, C.gray, 0.08)}>{aside}</Text> : null}
+    /* The aside wraps under the title, never clipped beside it (owner,
+     * 2026-11-28: "Sometimes the subtitles on these graphs get a little cut
+     * off ... the chance rows 1 to blank"). */
+    <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "baseline", columnGap: 10, rowGap: 2, marginTop: 30, paddingBottom: 6, borderBottomWidth: 2, borderColor: C.ink }}>
+      <Text style={{ flexShrink: 1, fontFamily: F.black, fontSize: 17, color: C.ink, textTransform: "uppercase" }}>{s}</Text>
+      {aside ? <Text style={[mono(9.5, false, C.gray, 0.08), { flexShrink: 1 }]}>{aside}</Text> : null}
     </View>
   );
 }
@@ -111,12 +114,9 @@ export function ChurnPage() {
       {d.afterRow.filter((r) => r.judged > 0 && [1, 2, 3, 5, 10, 20, 30].includes(r.n)).map((r) => row(`After row ${r.n}`, pct(r.went, r.judged), `${r.went} of ${r.judged}`, `n${r.n}`))}
       {head("Month to month", "rowed the month after")}
       {d.months.map((m) => row(monthWord(m.key), m.next == null ? `${m.rowers} rowers` : pct(m.next, m.rowers), m.next == null ? "This month: the next has not come." : `${m.next} of ${m.rowers} rowers rowed the month after`, m.key))}
-      {d.byEffort ? (
-        <>
-          {head(`${monthWord(d.byEffort.from)} rows`, `rowed in ${monthWord(d.byEffort.to)}`)}
-          {d.byEffort.bands.map((b) => row(`${b.label} rows`, pct(b.stayed, b.rowers), `${b.stayed} of ${fmtInt(b.rowers)} rowers`, b.label))}
-        </>
-      ) : null}
+      {/* The month's rows by how many each rower logged, gone (owner,
+          2026-11-28: "I don't need this September rows section under
+          churn"); month to month is the read. */}
     </View>
   );
 }

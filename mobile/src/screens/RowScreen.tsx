@@ -821,7 +821,17 @@ function Monitor({ erg, arcade, startPage, onPage, onLog, onAdd, onDone, onRead,
           The buttons come up by themselves once the piece is over or the
           handle has been down a few seconds. */}
       {/* The arcade's finish screen has LOG IT of its own, upright. */}
-      {over && page !== last && !(showOn && !wide && order[Math.min(page, last)] === "show" && auto?.state === "saved" && !!showed.view.current?.battle) ? <View style={{ paddingHorizontal: padX, paddingBottom: wide ? 6 : 16 }}>{wide ? <View style={{ width: Math.min(520, w - padX * 2), alignSelf: "center" }}>{ends}</View> : ends}</View> : dotsOff ? null : <View style={{ height: wide ? 4 : 8 }} />}
+      {/* THE ARCADE'S BUTTONS WAIT FOR THE PHONE TO BE PICKED UP (owner,
+          2026-11-28: "the buttons appear before I pick up the phone. And I
+          don't need those buttons to appear until I pick up the phone ...
+          if the phone is still horizontal, that means I haven't picked it
+          up off the rower yet. And if it's vertical, then we can show it").
+          On its side in the arcade the foot is one quiet line; upright it
+          is the buttons. A phone locked upright is never on its side, so
+          its buttons come up as before. */}
+      {over && showOn && wide && page !== last ? (
+        <Text style={{ fontFamily: F.monoBold, fontSize: 11, letterSpacing: 2, color: C.soft, textAlign: "center", paddingBottom: 8 }}>PICK UP THE PHONE TO LOG</Text>
+      ) : over && page !== last && !(showOn && !wide && order[Math.min(page, last)] === "show" && auto?.state === "saved" && !!showed.view.current?.battle) ? <View style={{ paddingHorizontal: padX, paddingBottom: wide ? 6 : 16 }}>{wide ? <View style={{ width: Math.min(520, w - padX * 2), alignSelf: "center" }}>{ends}</View> : ends}</View> : dotsOff ? null : <View style={{ height: wide ? 4 : 8 }} />}
     </View>
   );
 }
