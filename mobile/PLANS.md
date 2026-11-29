@@ -81,6 +81,19 @@ Testing the app and giving UX notes all day is work too. That happens anyway, so
   - whether only he can post a time, or anyone can start a club row;
   - whether people who row later can race the recording (the ghosts already do this).
 
+## Later, not now: open water (voice note, Nov 28)
+
+"I would love this to be able to handle open water rowing, like get the GPS and track the meters that way. Definitely think that's going to be part of the product. But I haven't even rowed on a real boat yet ... I don't think that we bother building that now." Nothing built. When it comes: the phone's GPS for meters and split on the water, logged as a row like any other.
+
+## The first five minutes (Nov 28, read from the code, not yet walked on a phone)
+
+"really need to focus on the new user experience ... make a test account and go through what do I see?" What a new rower meets today:
+- The app opens signed out on the public screens; nothing says what ROW is or asks them in until they press their profile or the plus.
+- Join asks name, Instagram, MEN/WOMEN (labelled "Board") and a birthday typed as YYYY-MM-DD.
+- After Join there is no welcome and no next step: opting in to the month is a separate button on the board, and connecting a PM5 is found from the plus.
+- The feed is never empty: following nobody, they see everyone's rows.
+Proposed, not built: a short checklist card on the feed for a new account (opt in to the month, connect your PM5 or log one by hand, follow three rowers, add your photos), Join with a date picker and the month's opt-in in it, and a one-screen welcome. Walk it with a fresh Google account first.
+
 ## The queue (in his order, not started)
 
 ### 1. A version number made of meters
