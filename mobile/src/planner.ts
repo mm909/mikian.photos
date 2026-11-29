@@ -23,7 +23,7 @@
  * The rule: what the rower rowed in the range counts first; a day with a
  * number of their own holds that number; what is still left is spread over
  * the days still to come that are neither off nor their own. Every change
- * spreads again by itself. */
+ * spreads again by itself. Today, once rowed, is done (afterToday). */
 
 export const DEFAULT_GOAL = 100_000;
 export const DEFAULT_STEP = 5_000;
@@ -141,26 +141,69 @@ export type Laid = {
   open: number;
 };
 
+/* The days in `days` laid out for `total`: a day with a number of the
+ * rower's own holds it, an off day has none, the rest share what is left. */
+function spreadOver(plan: MPlan, days: string[], total: number, off: Set<string>): Record<string, number> {
+  const own = days.filter((d) => !off.has(d) && plan.set[d] !== undefined);
+  const free = days.filter((d) => !off.has(d) && plan.set[d] === undefined);
+  const ownSum = own.reduce((s, d) => s + plan.set[d], 0);
+  const parts = stepSplit(Math.max(0, total - ownSum), free.length, plan.step);
+  const out: Record<string, number> = {};
+  own.forEach((d) => (out[d] = plan.set[d]));
+  free.forEach((d, i) => (out[d] = parts[i]));
+  return out;
+}
+
+/* TODAY, ONCE ROWED, IS DONE (owner, 2026-11-28: "If I did 10K today, then
+ * I probably don't have to do a 10K tomorrow, and I could wait another day,
+ * maybe ... You'll have to tell me"). Today's meters count, today leaves
+ * the spread, and the days after it share what is left. Split evenly, they
+ * share it evenly. In steps, the days after keep the steps they had this
+ * morning, and a surplus comes off the SOONEST HEAVY DAYS FIRST: a whole
+ * step at a time off the biggest day to come, the nearest of them when they
+ * tie, until the steps just cover what is left; so 10K rowed on a 5K day
+ * takes the 5K off the next day that had one, and that day rests. Short of
+ * today's plan, what is left is spread again over the days after. */
+function afterToday(plan: MPlan, later: string[], left: number, morning: Record<string, number>, off: Set<string>): Record<string, number> {
+  const out = spreadOver(plan, later, left, off);
+  if (!(plan.step > 0)) return out;
+  const free = later.filter((d) => !off.has(d) && plan.set[d] === undefined);
+  const ownSum = later.filter((d) => !off.has(d) && plan.set[d] !== undefined).reduce((s, d) => s + plan.set[d], 0);
+  const need = Math.ceil(Math.max(0, left - ownSum) / plan.step);
+  const steps = free.map((d) => Math.round((morning[d] ?? 0) / plan.step));
+  let have = steps.reduce((s, c) => s + c, 0);
+  if (have < need) return out;
+  while (have > need) {
+    let at = 0;
+    for (let i = 1; i < steps.length; i++) if (steps[i] > steps[at]) at = i;
+    steps[at] -= 1;
+    have -= 1;
+  }
+  free.forEach((d, i) => (out[d] = steps[i] * plan.step));
+  return out;
+}
+
 export function layOut(plan: MPlan, today: string, rowed: Record<string, Rowed>): Laid {
   const all = daysIn(plan.from, plan.to);
   const off = new Set(plan.off);
   let done = 0;
   for (const d of all) done += rowed[d]?.m ?? 0;
-  const left = Math.max(0, Math.round(plan.goal) - done);
+  const goal = Math.round(plan.goal);
+  const left = Math.max(0, goal - done);
   const ahead = all.filter((d) => d >= today);
-  const own = ahead.filter((d) => !off.has(d) && plan.set[d] !== undefined);
-  const free = ahead.filter((d) => !off.has(d) && plan.set[d] === undefined);
-  const ownSum = own.reduce((s, d) => s + plan.set[d], 0);
-  const parts = stepSplit(Math.max(0, left - ownSum), free.length, plan.step);
-  const spread: Record<string, number> = {};
-  free.forEach((d, i) => (spread[d] = parts[i]));
+  const rowedToday = ahead[0] === today ? (rowed[today]?.m ?? 0) : 0;
+  /* The plan as the day began: today still in it, its meters not yet in. */
+  const morning = spreadOver(plan, ahead, Math.max(0, goal - (done - rowedToday)), off);
+  const spread = rowedToday > 0 ? afterToday(plan, ahead.slice(1), left, morning, off) : morning;
   const days = all.map<PlanDay>((d) => {
     const when = d < today ? "past" : d === today ? "today" : "next";
     const isOff = when !== "past" && off.has(d);
     const isOwn = when !== "past" && !isOff && plan.set[d] !== undefined;
-    return { day: d, when, rowed: rowed[d]?.m ?? 0, plan: when === "past" || isOff ? 0 : isOwn ? plan.set[d] : (spread[d] ?? 0), off: isOff, own: isOwn };
+    const doneToday = when === "today" && rowedToday > 0;
+    return { day: d, when, rowed: rowed[d]?.m ?? 0, plan: when === "past" || isOff || doneToday ? 0 : (spread[d] ?? 0), off: isOff, own: isOwn };
   });
-  return { days, rowed: done, left, planned: days.reduce((s, d) => s + d.plan, 0), open: free.length };
+  const open = ahead.filter((d) => !(d === today && rowedToday > 0) && !off.has(d) && plan.set[d] === undefined).length;
+  return { days, rowed: done, left, planned: days.reduce((s, d) => s + d.plan, 0), open };
 }
 
 /* --------------------------------------------------------- the pace */
@@ -233,12 +276,19 @@ const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 export const shortDate = (d: string) => `${MON[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}`;
 export const longDate = (d: string) => `${DOW[dow(d)]} · ${shortDate(d)}`;
 
-/* "10k", "7.5k", "800": what fits in a calendar square. */
+/* "10K", "7.5K", "800": what fits in a calendar square. */
 export function fmtK(m: number): string {
   if (m < 1000) return String(Math.round(m));
   const k = Math.round(m / 100) / 10;
-  return Number.isInteger(k) ? `${k}k` : `${k.toFixed(1)}k`;
+  return Number.isInteger(k) ? `${k}K` : `${k.toFixed(1)}K`;
 }
+
+/* A target split typed as digits on the number pad, put in its places from
+ * the right (as the log-by-hand time is, screens/RowScreen.tsx): "200" is
+ * 2:00, "15" is 0:15 until the next digit. Three digits at most. */
+export const SPLIT_DIGITS = 3;
+export const splitOfDigits = (d: string) => (d.length <= 2 ? d : `${d.slice(0, -2)}:${d.slice(-2)}`);
+export const digitsOfSplit = (v: string) => v.split(".")[0].replace(/\D/g, "").replace(/^0+/, "").slice(0, SPLIT_DIGITS);
 
 /* --------------------------------------------------------- kept */
 

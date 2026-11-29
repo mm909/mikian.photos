@@ -588,7 +588,7 @@ function Raised({ v, onFaq }: { v: M2dView; onFaq: (k: "concept2" | "rowtember")
  * register ... all this shit should be gone. It's already done"); a rower
  * not yet in gets one small JOIN M2D, which opens the steps here. A tap on
  * CONCEPT2 or ROWTEMBER opens the math (M2dFaq) in place. */
-export function M2dScreen({ onRower, onScrollDir, onShareables, onFaqPage }: { onRower: (n: number) => void; onScrollDir?: (down: boolean) => void; onShareables?: () => void; onFaqPage?: (focus: "concept2" | "rowtember" | "all") => void }) {
+export function M2dScreen({ onRower, onScrollDir, onShareables, onFaqPage, onConcept2 }: { onRower: (n: number) => void; onScrollDir?: (down: boolean) => void; onShareables?: () => void; onFaqPage?: (focus: "concept2" | "rowtember" | "all") => void; /* Settings → Concept2, from the connected Logbook line. */ onConcept2?: () => void }) {
   const dir = useScrollDir(onScrollDir);
   const { data: v, error, loading, reload } = useM2d();
   const inOut = useIn(v ?? null, reload);
@@ -656,7 +656,7 @@ export function M2dScreen({ onRower, onScrollDir, onShareables, onFaqPage }: { o
         {/* THE CONCEPT2 LOGBOOK, connected once and every row goes there by
             itself (2026-11-26, ../concept2.tsx). In development: an admin
             only until the owner says it goes live. */}
-        {me.isAdmin && v.me ? <Concept2Card /> : null}
+        {me.isAdmin && v.me ? <Concept2Card onOpen={onConcept2} /> : null}
       </View>
       {/* THE REELS AND STICKERS ON A PAGE OF THEIR OWN (owner, 2026-11-26:
           "when I scroll left and right, it actually just moves the tab ...

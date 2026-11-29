@@ -494,7 +494,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
       <SearchScreen text={find} onRower={openRower} onScrollDir={setAway} />
     ) : t === "board" ? (
       m2dOn ? (
-        <M2dScreen key={stamp} onRower={openRower} onScrollDir={setAway} onShareables={() => push({ kind: "m2dshare" })} onFaqPage={(focus) => push({ kind: "m2dfaq", focus })} />
+        <M2dScreen key={stamp} onRower={openRower} onScrollDir={setAway} onShareables={() => push({ kind: "m2dshare" })} onFaqPage={(focus) => push({ kind: "m2dfaq", focus })} onConcept2={() => push({ kind: "settings", page: "concept2" })} />
       ) : (
         <BoardScreen key={stamp} look={boardLook} onRower={openRower} onScrollDir={setAway} />
       )

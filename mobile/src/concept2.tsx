@@ -187,7 +187,7 @@ function tally(s: C2Status): string {
 }
 
 /* THE CARD: on the M2D tab and on its own page in Settings. */
-export function Concept2Card({ full }: { full?: boolean }) {
+export function Concept2Card({ full, onOpen }: { full?: boolean; /* The M2D tab's: the connected line opens Settings → Concept2. */ onOpen?: () => void }) {
   const { s, error } = useConcept2();
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState("");
@@ -224,13 +224,33 @@ export function Concept2Card({ full }: { full?: boolean }) {
         {note}
       </View>
     );
+  const head = (
+    <View style={{ flexDirection: "row", alignItems: "center", columnGap: 8 }}>
+      <Text style={{ fontFamily: F.bold, fontSize: 16, color: C.ink, flex: 1 }}>Concept2 Logbook</Text>
+      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: C.good }} />
+      <Text style={mono(11, true, C.good, 0.12)}>Connected</Text>
+      {onOpen ? <Text style={{ fontFamily: F.black, fontSize: 16, color: C.gray, marginLeft: 4 }}>›</Text> : null}
+    </View>
+  );
+  /* ONE TAP TO THE PAGE (owner, 2026-11-28, of the M2D tab: "if we just tap
+   * that concept2 logbook anywhere on that little section, then have it just
+   * take us to the concept2 logbook page ... Because that one has a link for
+   * send now and disconnect"): connected, the whole line opens Settings →
+   * Concept2, and SEND NOW lives there only. */
+  if (onOpen && !full)
+    return (
+      <Pressable accessibilityRole="link" accessibilityLabel={`Concept2 Logbook, connected. ${tally(s)}. Open`} onPress={onOpen} style={({ pressed }) => ({ marginTop: 22, opacity: pressed ? 0.6 : 1 })}>
+        {head}
+        {test}
+        <Text style={[mono(10, false, C.gray, 0.08), { marginTop: 6 }]}>
+          {s.name ? `${s.name} · ` : ""}
+          {tally(s)}
+        </Text>
+      </Pressable>
+    );
   return (
     <View style={{ marginTop: full ? 0 : 22 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", columnGap: 8 }}>
-        <Text style={{ fontFamily: F.bold, fontSize: 16, color: C.ink, flex: 1 }}>Concept2 Logbook</Text>
-        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: C.good }} />
-        <Text style={mono(11, true, C.good, 0.12)}>Connected</Text>
-      </View>
+      {head}
       {test}
       <Text style={[mono(10, false, C.gray, 0.08), { marginTop: 6 }]}>
         {s.name ? `${s.name} · ` : ""}
