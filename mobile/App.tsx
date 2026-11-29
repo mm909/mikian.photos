@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState, type ComponentRef, type Compo
 import { Animated, Easing, PanResponder, Platform, Pressable, SafeAreaView, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { api, warm } from "./src/api";
 import { useLiveRaceFeed } from "./src/erg/liveRace";
-import { useClub, useClubFeed } from "./src/club";
+import { useClub, useClubFeed, useClubWarmFeed } from "./src/club";
 import { ClubCountdown, RowClubScreen } from "./src/screens/RowClub";
 import { useErg } from "./src/erg/useErg";
 import { BackIcon, BellIcon, DotsIcon, FeedIcon, M2dIcon, MenuIcon, PlusIcon, ProfileIcon, QuestionIcon, SearchIcon, StatsIcon, VerifiedIcon } from "./src/icons";
@@ -159,6 +159,8 @@ function Root({ dark }: { dark: boolean }) {
   /* Who else is rowing the same distance this minute, for the race page
    * (erg/liveRace.ts). It asks once a piece and is told it is not on. */
   useLiveRaceFeed(erg);
+  /* Row Club's lobby: whether this PM5 is warming up, for its boat (src/club.ts). */
+  useClubWarmFeed(erg);
   const nav = useRef<Nav>({ tab: "board", stack: [] });
   const keep = useRef((n: Nav) => {
     nav.current = n;
@@ -592,7 +594,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
     ) : o.kind === "settings" ? (
       <SettingsScreen page={o.page} onPage={(page) => push({ kind: "settings", page })} onPeople={openPeople} onSignedOut={() => setStack([])} onWiki={() => push({ kind: "wiki" })} onLocker={() => push({ kind: "locker" })} onClub={() => push({ kind: "club" })} />
     ) : o.kind === "club" ? (
-      <RowClubScreen onRow={openLog} />
+      <RowClubScreen erg={erg} onRow={openLog} />
     ) : o.kind === "locker" ? (
       <LockerScreen />
     ) : o.kind === "m2dfaq" ? (
@@ -852,7 +854,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
       </View>
       </Padded>
       {/* Row Club's ten second count, over everything (screens/RowClub.tsx). */}
-      <ClubCountdown />
+      <ClubCountdown hidden={!logOn && top?.kind === "club"} />
     </SafeAreaView>
   );
 }

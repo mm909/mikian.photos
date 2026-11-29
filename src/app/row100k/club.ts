@@ -84,6 +84,41 @@ export async function members(lobby: string): Promise<Member[]> {
   return ps.map((p) => ({ id: p.id, name: p.displayName, numStr: fmtRowerNumber(p.rowerNumber), joinedAt: at.get(p.id) ?? 0 })).sort((a, b) => a.joinedAt - b.joinedAt);
 }
 
+/* WARMING UP IN THE LOBBY (owner, 2026-11-28: "if someone's rowing, they
+ * could be like, rowing around, and if you're not rowing, you could be just
+ * sitting there"). While the lobby waits, each member's phone says now and
+ * then whether their PM5 is sending strokes and at what pace; it is kept as
+ * one more row beside their member row (`w.<lobby>.<participant>`), written
+ * over each time, and the lobby's boats paddle by it. Never RowLive: a
+ * warm-up is not a row, and the live race never sees it. */
+export type Warm = { pace: number; spm: number; rowing: boolean; age: number };
+const warmKey = (lobby: string, pid: string) => `w.${lobby}.${pid}`;
+
+export async function warmUp(lobby: string, pid: string, w: { pace: number; spm: number; rowing: boolean }): Promise<void> {
+  const key = warmKey(lobby, pid);
+  const value = JSON.stringify({ ...w, at: Date.now() });
+  await db.rowSetting.upsert({
+    where: { challenge_key: { challenge: CLUB_SPACE, key } },
+    create: { challenge: CLUB_SPACE, key, value, updatedBy: pid },
+    update: { value, updatedBy: pid },
+  });
+}
+
+export async function warmth(lobby: string): Promise<Map<string, Warm>> {
+  const rows = await db.rowSetting.findMany({ where: { challenge: CLUB_SPACE, key: { startsWith: `w.${lobby}.` } }, select: { key: true, value: true }, take: 200 });
+  const out = new Map<string, Warm>();
+  const now = Date.now();
+  for (const r of rows) {
+    try {
+      const v = JSON.parse(r.value) as { pace?: number; spm?: number; rowing?: boolean; at?: number };
+      out.set(r.key.slice(`w.${lobby}.`.length), { pace: Number(v.pace) || 0, spm: Number(v.spm) || 0, rowing: v.rowing === true, age: Math.max(0, Math.round((now - (Number(v.at) || 0)) / 100) / 10) });
+    } catch {
+      /* A bad row is nobody warming up. */
+    }
+  }
+  return out;
+}
+
 export const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 /* A rower on the water as the app's live race takes one (mobile
@@ -115,7 +150,7 @@ export function pretendLines(l: Lobby, now = Date.now()): Line[] {
 }
 
 /* The lobby as the app is told it. */
-export function lobbyOut(l: Lobby, list: Member[], meId: string | null) {
+export function lobbyOut(l: Lobby, list: Member[], meId: string | null, warm: Map<string, Warm> = new Map()) {
   const now = Date.now();
   return {
     id: l.id,
@@ -127,7 +162,9 @@ export function lobbyOut(l: Lobby, list: Member[], meId: string | null) {
     startsIn: l.startsAt ? (l.startsAt - now) / 1000 : null,
     pretend: l.pretend,
     live: !!l.startsAt && now >= l.startsAt,
-    members: list.map((m) => ({ name: m.name, numStr: m.numStr, me: m.id === meId })),
+    /* `key` is steady for a member, so the lobby's boats keep their places;
+     * `warm` is what their PM5 last said while the lobby waited. */
+    members: list.map((m) => ({ key: m.id, name: m.name, numStr: m.numStr, me: m.id === meId, warm: warm.get(m.id) ?? null })),
     joined: !!meId && list.some((m) => m.id === meId),
   };
 }

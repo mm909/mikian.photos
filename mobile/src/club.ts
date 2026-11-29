@@ -1,6 +1,7 @@
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import { api } from "./api";
+import type { Erg } from "./erg/useErg";
 
 /* ROW CLUB, ON THE PHONE (owner, 2026-11-28: "I should have an option to
  * make a row club lobby and then be able to start row club ... it'll give
@@ -15,7 +16,10 @@ import { api } from "./api";
  * are to the start; the phone adds that to its own clock once, and counts
  * down from there. No two phones' clocks are compared. */
 
-export type ClubMember = { name: string; numStr: string; me: boolean };
+/* `warm`: what their PM5 last said while the lobby waited (useClubWarmFeed),
+ * `age` seconds old; null when it has said nothing. */
+export type ClubWarm = { pace: number; spm: number; rowing: boolean; age: number };
+export type ClubMember = { key?: string; name: string; numStr: string; me: boolean; warm?: ClubWarm | null };
 export type ClubLobby = { id: string; title: string; meters: number; startsAt: number | null; startsIn: number | null; pretend: boolean; live: boolean; members: ClubMember[]; joined: boolean };
 type Said = { lobby: ClubLobby | null; canHost: boolean; countdown?: number };
 
@@ -56,7 +60,7 @@ export async function readClub(): Promise<void> {
   }
 }
 
-export async function clubDo(action: "open" | "start" | "end" | "join" | "pretend", extra: Record<string, unknown> = {}): Promise<boolean> {
+export async function clubDo(action: "open" | "start" | "unstart" | "end" | "join" | "pretend", extra: Record<string, unknown> = {}): Promise<boolean> {
   try {
     take(await api<Said>("/api/row100k/app/club", { body: { action, ...extra } }));
     return true;
@@ -91,4 +95,63 @@ export function useClubFeed(signedIn: boolean, fast: boolean): void {
       if (timer) clearTimeout(timer);
     };
   }, [signedIn, fast]);
+}
+
+/* WARMING UP IN THE LOBBY (owner, 2026-11-28: "if someone's rowing, they
+ * could be like, rowing around, and if you're not rowing, you could be just
+ * sitting there"). Held at the app's root beside the row in progress: while
+ * this phone is in a lobby that has not started, and its PM5 is connected,
+ * it says every two seconds whether strokes are coming and at what pace
+ * (api/row100k/app/club/position, `warm`), so its boat paddles on everyone
+ * else's water. A demo row says nothing: its boat paddles on this phone
+ * alone (the lobby draws its own boat from the monitor). */
+const WARM_MS = 2000;
+/* Strokes this recent are rowing; longer than this, the boat sits. */
+export const ROWING_S = 6;
+
+/* Whether the monitor's strokes are still coming: the stroke count moved
+ * within ROWING_S. Read again on each render (the lobby redraws thirty
+ * times a second; the root, as the monitor speaks). */
+export function useStrokesComing(erg: Erg): boolean {
+  const seen = useRef({ strokes: -1, at: 0 });
+  const k = seen.current;
+  const st = erg.live.strokes;
+  if (st !== k.strokes) {
+    if (k.strokes >= 0 && st > k.strokes) k.at = Date.now();
+    k.strokes = st;
+  }
+  return erg.phase === "live" && erg.live.spm > 0 && Date.now() - k.at < ROWING_S * 1000;
+}
+
+export function useClubWarmFeed(erg: Erg): void {
+  const now = useRef(erg);
+  now.current = erg;
+  const c = useClub();
+  const waiting = !!c.lobby?.joined && (c.startAt === null || c.startAt > Date.now());
+  const on = waiting && erg.phase === "live" && !erg.demo;
+  useEffect(() => {
+    if (!on) return;
+    let alive = true;
+    /* The stroke count, and when it last moved, read at each word. */
+    let strokes = -1;
+    let movedAt = 0;
+    const say = async () => {
+      if (!alive || AppState.currentState !== "active") return;
+      const v = now.current.live;
+      if (strokes >= 0 && v.strokes > strokes) movedAt = Date.now();
+      strokes = v.strokes;
+      const rowing = v.spm > 0 && v.pace > 0 && Date.now() - movedAt < ROWING_S * 1000;
+      try {
+        await api("/api/row100k/app/club/position", { body: { warm: true, pace: v.pace, spm: v.spm, rowing } });
+      } catch {
+        /* The next word tries again. */
+      }
+    };
+    say();
+    const timer = setInterval(say, WARM_MS);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [on]);
 }

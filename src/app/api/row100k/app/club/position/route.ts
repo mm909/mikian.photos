@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { CHALLENGE } from "@/lib/row100k";
-import { members, pretendLines, readLobby, type Line } from "@/app/row100k/club";
+import { COUNTDOWN_S, members, pretendLines, readLobby, warmUp, type Line } from "@/app/row100k/club";
 import { asRower, no, yes } from "../../social";
 
 /* WHERE EVERYBODY IN ROW CLUB IS, once a second while the club row is on
@@ -10,7 +10,16 @@ import { asRower, no, yes } from "../../social";
  * keeps it), and the answer is every other member's line since the start,
  * in the live race's own shape, so the race page puts them in its lanes
  * as it does a live rower (mobile/src/erg/liveRace.ts). A demo row is
- * answered and never kept. Only members of the open lobby are answered. */
+ * answered and never kept. Only members of the open lobby are answered.
+ *
+ * WARMING UP, BEFORE THE START (owner, 2026-11-28: "if someone's rowing,
+ * they could be like, rowing around"). POST { warm: true, pace, spm,
+ * rowing } while the lobby waits (no start yet, or a start still ahead)
+ * keeps whether this member's PM5 is sending strokes and at what pace
+ * (club.ts warmUp), for the lobby's boats, and answers { on: false, warm }.
+ * Nothing of it goes into RowLive. A row's word before the last ten seconds
+ * of a set start is answered `on: false` and kept nowhere: the piece has
+ * not begun. */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -26,10 +35,20 @@ export async function POST(req: Request) {
     if ("denied" in got) return got.denied;
     const { me } = got;
     const l = await readLobby();
+    const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+    if (body?.warm === true) {
+      if (!l || (l.startsAt && Date.now() >= l.startsAt)) return yes({ on: false, warm: false });
+      const list = await members(l.id);
+      if (!list.some((x) => x.id === me.id)) return no("Join Row Club first.", 403);
+      const pace = num(body.pace, 0, 3600) ?? 0;
+      const spm = Math.round(num(body.spm, 0, 99) ?? 0);
+      await warmUp(l.id, me.id, { pace: Math.round(pace * 10) / 10, spm, rowing: body.rowing === true && pace > 0 });
+      return yes({ on: false, warm: true });
+    }
     if (!l || !l.startsAt) return yes({ on: false });
+    if (Date.now() < l.startsAt - (COUNTDOWN_S + 2) * 1000) return yes({ on: false });
     const list = await members(l.id);
     if (!list.some((x) => x.id === me.id)) return no("Join Row Club first.", 403);
-    const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
     const t = num(body?.t, 0, 86_400);
     const m = num(body?.m, 0, 100_000);
     if (t === null || m === null) return no("That is not a row.", 400);

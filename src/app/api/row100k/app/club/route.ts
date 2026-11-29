@@ -1,10 +1,15 @@
-import { COUNTDOWN_S, join, lobbyOut, members, newId, readLobby, writeLobby, type Lobby } from "@/app/row100k/club";
+import { COUNTDOWN_S, join, lobbyOut, members, newId, readLobby, warmth, writeLobby, type Lobby } from "@/app/row100k/club";
 import { asRower, no, yes } from "../social";
 
 /* ROW CLUB'S LOBBY (row100k/club.ts). GET: the open lobby, or null, and
  * whether this viewer may run one. POST { action }:
  *   open   { title?, meters?, pretend? }  admin: a new lobby, waiting
- *   start                                 admin: the row starts in ten seconds
+ *   start { inS? }                        admin: the row starts in ten seconds,
+ *                                         or in `inS` seconds (a start time
+ *                                         the host picked, as seconds from
+ *                                         now on his phone's clock)
+ *   unstart                               admin: a start not yet reached is
+ *                                         taken back, and the lobby waits
  *   end                                   admin: the lobby closes
  *   pretend { on }                        admin: the made-up rowers on or off
  *   join                                  any rower: into the open lobby
@@ -17,7 +22,8 @@ const METERS = [500, 1000, 2000, 5000, 6000, 10000];
 async function answer(meId: string, canHost: boolean) {
   const l = await readLobby();
   if (!l) return yes({ lobby: null, canHost });
-  return yes({ lobby: lobbyOut(l, await members(l.id), meId), canHost, countdown: COUNTDOWN_S });
+  const [list, warm] = await Promise.all([members(l.id), warmth(l.id)]);
+  return yes({ lobby: lobbyOut(l, list, meId, warm), canHost, countdown: COUNTDOWN_S });
 }
 
 export async function GET() {
@@ -57,7 +63,13 @@ export async function POST(req: Request) {
     if (!l) return no("No Row Club is open.", 404);
     if (action === "start") {
       if (l.startsAt) return answer(me.id, true);
-      await writeLobby({ ...l, startsAt: Date.now() + COUNTDOWN_S * 1000 }, by);
+      /* A set start, up to twelve hours out; never under the ten second count. */
+      const inS = typeof body?.inS === "number" && Number.isFinite(body.inS) ? Math.min(12 * 3600, Math.max(COUNTDOWN_S, body.inS)) : COUNTDOWN_S;
+      await writeLobby({ ...l, startsAt: Date.now() + inS * 1000 }, by);
+      return answer(me.id, true);
+    }
+    if (action === "unstart") {
+      if (l.startsAt && l.startsAt > Date.now()) await writeLobby({ ...l, startsAt: null }, by);
       return answer(me.id, true);
     }
     if (action === "pretend") {
