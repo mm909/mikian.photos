@@ -42,7 +42,7 @@ import type {
   RowerBest,
   RowerPoster,
 } from "./types";
-import { calendarBudget } from "./calendar";
+import { PHONE_MONTHS, calendarBudget, recentMonths } from "./calendar";
 import { drawFooter } from "./charts";
 /* `PAL` is no longer imported: it is the STOCK's palette now and it comes
  * off the paint helper, so each drawing below opens with
@@ -466,14 +466,24 @@ strip.measure = measureByDraw(strip.draw);
  * fix the format ... I don't like how it clips"): the span is cut into a
  * labelled grid per month, as many across as gives the biggest cell in
  * the box, and the eyebrow says THE MONTHS. */
+/* The calendar's own span: the time frame's, or, all time on a phone, its
+ * last three months (calendar.ts PHONE_MONTHS), with the days sliced to
+ * match. */
+function calOf(paint: PosterPaint, d: RowerPoster) {
+  const all = { firstDay: d.asOf.firstDay, days: d.asOf.days, dayNumber: d.asOf.dayNumber, firstDow: d.asOf.firstDow };
+  const cal = d.asOf.kind === "all" && paint.format.family === "phone" ? recentMonths(all, PHONE_MONTHS) : { ...all, from: 0 };
+  return { ...cal, month: { rowed: d.month.rowed.slice(cal.from), meters: d.month.meters ? d.month.meters.slice(cal.from) : null } };
+}
+
 function monthOpts(paint: PosterPaint, d: RowerPoster, w: number) {
   const key = paint.format.key;
+  const cal = calOf(paint, d);
   return {
     full: paint.format.family === "printL",
     // The time frame's grid (span.ts): the month's days, or all time's.
-    days: d.asOf.days,
-    firstDow: d.asOf.firstDow,
-    firstDay: d.asOf.firstDay,
+    days: cal.days,
+    firstDow: cal.firstDow,
+    firstDay: cal.firstDay,
     split: d.asOf.kind === "all",
     budget: calendarBudget(paint, w),
     // The post asks for 50, not the 56 it used to: six units of cell buys
@@ -500,14 +510,15 @@ const month: Mod = {
   minH: 80,
   measure(ctx, box, d, _fonts, paint) {
     const eye = eyebrowHeight(ctx, paint, box.w, ...monthEyebrow(d));
-    return eye + monthLayout(paint.tk, box.w, d.asOf.dayNumber, monthOpts(paint, d, box.w)).h;
+    return eye + monthLayout(paint.tk, box.w, calOf(paint, d).dayNumber, monthOpts(paint, d, box.w)).h;
   },
   draw(ctx, box, d, _fonts, paint) {
     const y = paint.eyebrow(ctx, box.x, box.y, box.w, ...monthEyebrow(d));
     // The engine's box is the budget (a grown phone row, or a plan that
     // spent its chart step); the grid fits its cell to it.
     const maxH = box.h >= 1e6 ? undefined : box.y + box.h - y;
-    const h = drawMonth(ctx, paint, box.x, y, box.w, d.month, d.asOf.dayNumber, {
+    const cal = calOf(paint, d);
+    const h = drawMonth(ctx, paint, box.x, y, box.w, cal.month, cal.dayNumber, {
       ...monthOpts(paint, d, box.w),
       maxH,
     });

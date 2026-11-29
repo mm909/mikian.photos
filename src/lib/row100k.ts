@@ -139,8 +139,15 @@ export const DEFAULT_TITLE_RE =
  * three logged days shouldn't sit in the corner of a month-wide frame.
  * Pacific, the same UTC-7 shift the hour grid uses, so "today" flips when the
  * rowers' day does. */
+/* ON THE REAL PACIFIC CLOCK (owner, 2026-11-28, at 11:12 PM on the 28th:
+ * "I don't know why it says day 29 of 30 on the app ... it's not the next
+ * day yet"): the fixed UTC-7 is an hour ahead of Pacific from November to
+ * March, so the board's "Day N of M" (and every chart's day count) turned
+ * over at 11 PM. Read off pacificDay (America/Los_Angeles), the clock the
+ * log form and validateEntry have used since 11/26. Display only: no row's
+ * day is read from here. */
 export function daysElapsed(atMs = nowMs()): number {
-  const west = new Date(atMs - 7 * 3_600_000).toISOString().slice(0, 10);
+  const west = pacificDay(atMs);
   if (west < FIRST_DAY) return 1;
   if (west > LAST_DAY) return MONTH_DAYS;
   return Math.min(MONTH_DAYS, Math.max(1, Number(west.slice(8, 10))));

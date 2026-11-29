@@ -61,7 +61,7 @@ import {
 /* NO COLOUR NAMES HERE — see charts.ts; the two run colours below come off
  * `paint.c` so both stocks draw one masthead. */
 import { FIRST_DOW } from "./paint";
-import { calendarBudget } from "./calendar";
+import { PHONE_MONTHS, calendarBudget, recentMonths } from "./calendar";
 import type {
   CommunityPoster,
   PosterBox,
@@ -226,19 +226,24 @@ const PHONE_CELL = 34;
  * never taller, and a grid left narrower than the box takes the
  * calendar's figures on its right. */
 const monthModule = (id: string, full: boolean): Mod => {
-  const opts = (d: CommunityPoster, paint: PosterPaint, w: number, cellCap?: number) => ({
+  const opts = (d: CommunityPoster, paint: PosterPaint, w: number, cellCap?: number) => {
+    /* All time on a phone: the last three months (calendar.ts PHONE_MONTHS). */
+    const all = { firstDay: d.asOf.firstDay, days: d.asOf.days, dayNumber: d.asOf.dayNumber, firstDow: d.asOf.firstDow };
+    const cal = d.asOf.kind === "all" && isPhone(paint) ? recentMonths(all, PHONE_MONTHS) : { ...all, from: 0 };
+    return {
     eyebrow: { left: d.asOf.kind === "all" ? "THE MONTHS" : "THE MONTH", right: "METERS PER DAY" },
-    meters: d.byDay,
-    dayNumber: d.asOf.dayNumber,
-    days: d.asOf.days,
-    firstDow: d.asOf.firstDow,
-    firstDay: d.asOf.firstDay,
+    meters: d.byDay.slice(cal.from),
+    dayNumber: cal.dayNumber,
+    days: cal.days,
+    firstDow: cal.firstDow,
+    firstDay: cal.firstDay,
     full,
     buckets: "quartile" as const,
     cellCap,
     split: d.asOf.kind === "all",
     budget: calendarBudget(paint, w),
-  });
+    };
+  };
   return {
     id,
     minH: 80,

@@ -502,7 +502,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
         <BoardScreen key={stamp} look={boardLook} onRower={openRower} onScrollDir={setAway} onShareables={(t) => push({ kind: "monthshare", ...t })} />
       )
     ) : t === "stats" ? (
-      <StatsScreen onRower={openRower} onRow={openRow} onRankings={(period, rec) => push({ kind: "rankings", period, rec })} onScrollDir={setAway} />
+      <StatsScreen onRower={openRower} onRow={openRow} onRankings={(period, rec) => push({ kind: "rankings", period, rec })} onScrollDir={setAway} onShareables={(t) => push({ kind: "monthshare", ...t })} />
     ) : (
       <ProfileScreen key={stamp} onPosters={() => push({ kind: "posters" })} onLocker={() => push({ kind: "locker" })} onM2dFaq={() => push({ kind: "m2dfaq" })} onPlus={onPlus} onEdit={() => push({ kind: "settings", page: "account" })} onRow={openRow} onPeople={openPeople} onErg={(id) => push({ kind: "erg", id })} onBest={(num, best) => push({ kind: "bests", num, best })} onScrollDir={setAway} />
     );

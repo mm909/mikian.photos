@@ -34,7 +34,7 @@
  *
  * PURE geometry over tokens, plus the one drawing of the figures. */
 
-import { dayPlus, domAt } from "./span";
+import { dayPlus, daysBetween, domAt } from "./span";
 import type { PosterBox, PosterPaint, PosterTokens } from "./types";
 
 type Ctx = CanvasRenderingContext2D;
@@ -97,6 +97,26 @@ export type CalOpts = {
 
 const gapOf = (tk: PosterTokens) => tk.small * 0.7;
 const axisOf = (tk: PosterTokens) => tk.small * 1.9;
+
+/* THREE MONTHS AT A TIME ON A PHONE (owner, 2026-11-28: "what are we
+ * going to do when there's more than 3 months? We probably just show 3
+ * months at a time ... I'm looking at the story version for the poster.
+ * Just 3 months at a time."). An all-time calendar on the phone sizes
+ * (story, post) is cut to the three months ending at the as-of day; the
+ * wall and hand-out sheets keep every month, which they have the room for.
+ * `from` is how many days of the span's arrays to drop off the front. Only
+ * the calendar is cut: the totals, bests and curve stay all time. */
+export const PHONE_MONTHS = 3;
+export type CalSpan = { firstDay: string; days: number; dayNumber: number; firstDow: number };
+export function recentMonths<T extends CalSpan>(o: T, n: number): T & { from: number } {
+  const asOf = dayPlus(o.firstDay, Math.max(1, o.dayNumber) - 1);
+  const y = Number(asOf.slice(0, 4));
+  const m = Number(asOf.slice(5, 7)) - 1 - (n - 1);
+  const start = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10);
+  if (start <= o.firstDay) return { ...o, from: 0 };
+  const from = daysBetween(o.firstDay, start);
+  return { ...o, firstDay: start, days: o.days - from, dayNumber: o.dayNumber - from, firstDow: (o.firstDow + from) % 7, from };
+}
 
 /* The months the shown days fall in: one block, or one per month. */
 function blocksOf(o: CalOpts): Omit<CalBlock, "x" | "labelY" | "top">[] {

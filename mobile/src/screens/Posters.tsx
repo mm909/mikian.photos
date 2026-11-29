@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Image, Pressable, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, Image, Modal, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { API, api } from "../api";
 import { fetchFile, shareFile, type Fetched } from "../files";
 import { Chip, Eye, mono } from "../site";
-import { C } from "../theme";
-import { Waiting, sideways, useLoad, useScrollDir } from "../ui";
+import { C, F } from "../theme";
+import { Waiting, sideways, useLoad, useModalHold, useScrollDir } from "../ui";
 
 /* THE POSTERS (owner, 2026-11-26: "need to bring over the poster utility
  * into the app. ... We want to bring the poster for the individual rower.
@@ -76,6 +76,7 @@ export function PostersScreen({ start, onScrollDir }: { start?: PosterSubject; o
   const [bad, setBad] = useState("");
   const [busy, setBusy] = useState<"" | "share" | "save">("");
   const [note, setNote] = useState("");
+  const [picking, setPicking] = useState(false);
 
   /* You first for a rower; the month's poster for anyone who has not joined. */
   const subj: PosterSubject = subject ?? (o?.me ? "rower" : "rowtember");
@@ -213,13 +214,32 @@ export function PostersScreen({ start, onScrollDir }: { start?: PosterSubject; o
               return (
                 <>
                   {arrow("◀", back, -1, "A day earlier")}
-                  <Text style={mono(12, true, C.ink, 0.12)}>{dayLabel(shown).toUpperCase()}</Text>
+                  {/* THE DAY OPENS A CALENDAR (owner, 2026-11-28: "The date
+                      picker for the posters doesn't allow me to pick a
+                      date. It's I have to tap left and right. It doesn't
+                      open up a date picker."): the arrows stay. */}
+                  <Pressable accessibilityRole="button" accessibilityLabel={`${dayLabel(shown)}. Pick a day`} onPress={() => setPicking(true)} hitSlop={8} style={({ pressed }) => ({ flex: 1, height: 50, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.6 : 1 })}>
+                    <Text style={[mono(12, true, C.ink, 0.12), { textDecorationLine: "underline" }]}>{dayLabel(shown).toUpperCase()}</Text>
+                  </Pressable>
                   {arrow("▶", fwd, 1, "A day later")}
                 </>
               );
             })()}
           </View>
         </>
+      ) : null}
+
+      {picking && canAsOf ? (
+        <DaySheet
+          first={first!}
+          last={top!}
+          value={day ?? top!}
+          onPick={(d) => {
+            setAsOf(d >= top! ? null : d);
+            setPicking(false);
+          }}
+          onClose={() => setPicking(false)}
+        />
       ) : null}
 
       <Eye left="Color" />
@@ -242,5 +262,66 @@ export function PostersScreen({ start, onScrollDir }: { start?: PosterSubject; o
       <Eye left="Size" right="Phone · print" />
       {row(o.formats, fmt?.key ?? format, setFormat)}
     </ScrollView>
+  );
+}
+
+/* THE CALENDAR SHEET for the As of day: a month at a time, the days from
+ * `first` through `last` pressable and the rest grey, the day on the
+ * poster filled. Pure JS (no date-picker module in the app). */
+const LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
+const LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+function DaySheet({ first, last, value, onPick, onClose }: { first: string; last: string; value: string; onPick: (d: string) => void; onClose: () => void }) {
+  useModalHold();
+  const [ym, setYm] = useState(value.slice(0, 7));
+  const y = Number(ym.slice(0, 4));
+  const mo = Number(ym.slice(5, 7));
+  const days = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+  const lead = new Date(Date.UTC(y, mo - 1, 1)).getUTCDay();
+  const shift = (n: number) => setYm(new Date(Date.UTC(y, mo - 1 + n, 1)).toISOString().slice(0, 7));
+  const canBack = ym > first.slice(0, 7);
+  const canFwd = ym < last.slice(0, 7);
+  const cells: (string | null)[] = [...Array.from({ length: lead }, () => null), ...Array.from({ length: days }, (_, i) => `${ym}-${String(i + 1).padStart(2, "0")}`)];
+  while (cells.length % 7) cells.push(null);
+  const nav = (label: string, on: boolean, n: number, hint: string) => (
+    <Pressable accessibilityRole="button" accessibilityLabel={hint} disabled={!on} onPress={() => shift(n)} hitSlop={8} style={({ pressed }) => ({ width: 48, height: 44, alignItems: "center", justifyContent: "center", opacity: !on ? 0.25 : pressed ? 0.6 : 1 })}>
+      <Text style={mono(16, true, C.ink)}>{label}</Text>
+    </Pressable>
+  );
+  return (
+    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+      <Pressable accessibilityLabel="Close" onPress={onClose} style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.35)" }} />
+      <View style={{ backgroundColor: C.paper, borderTopLeftRadius: 18, borderTopRightRadius: 18, paddingHorizontal: 16, paddingTop: 10, paddingBottom: Platform.OS === "ios" ? 40 : 24 }}>
+        <View style={{ width: "100%", maxWidth: 480, alignSelf: "center" }}>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+            {nav("◀", canBack, -1, "The month before")}
+            <Text style={{ fontFamily: F.black, fontSize: 17, color: C.ink, textTransform: "uppercase" }}>{`${LONG[mo - 1]} ${y}`}</Text>
+            {nav("▶", canFwd, 1, "The month after")}
+          </View>
+          <View style={{ flexDirection: "row", marginTop: 6 }}>
+            {LETTERS.map((l, i) => (
+              <Text key={i} style={[mono(10, false, C.gray), { flex: 1, textAlign: "center" }]}>
+                {l}
+              </Text>
+            ))}
+          </View>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: 6 }}>
+            {cells.map((d, i) => {
+              if (!d) return <View key={`b${i}`} style={{ width: `${100 / 7}%`, height: 44 }} />;
+              const on = d >= first && d <= last;
+              const picked = d === value;
+              return (
+                <Pressable key={d} accessibilityRole="button" accessibilityLabel={dayLabel(d)} accessibilityState={{ disabled: !on, selected: picked }} disabled={!on} onPress={() => onPick(d)} style={{ width: `${100 / 7}%`, height: 44, alignItems: "center", justifyContent: "center" }}>
+                  {({ pressed }) => (
+                    <View style={{ width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: picked ? C.ink : pressed ? C.pale : "transparent" }}>
+                      <Text style={{ fontFamily: picked ? F.monoBold : F.mono, fontSize: 14, color: picked ? C.paper : on ? C.ink : C.line, fontVariant: ["tabular-nums"] }}>{Number(d.slice(8, 10))}</Text>
+                    </View>
+                  )}
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      </View>
+    </Modal>
   );
 }

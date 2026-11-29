@@ -11,6 +11,7 @@ import { Blocks, Waiting, scrub, useLoad, useScrollDir } from "../ui";
 import { Flip } from "./Field";
 import { Box } from "./reviewBits";
 import { M2dStatsView } from "./M2D";
+import type { MonthShareTarget } from "./Board";
 
 /* THE STATS, the site's /stats on a phone (stats/StatsShell.tsx, Stats.tsx),
  * in the order and the manner the site settled on:
@@ -94,7 +95,7 @@ const num = (v: unknown): v is number => typeof v === "number" && Number.isFinit
  * if it were counted, and never as all or none. */
 const about = (share: number) => `about ${Math.max(1, Math.min(99, Math.round(share * 100)))}%`;
 
-export function StatsScreen({ onRower, onRow, onRankings, onScrollDir }: { onRower: (n: number) => void; onRow?: (id: string) => void; onRankings?: (period: string, rec: string) => void; onScrollDir?: (down: boolean) => void }) {
+export function StatsScreen({ onRower, onRow, onRankings, onScrollDir, onShareables }: { onRower: (n: number) => void; onRow?: (id: string) => void; onRankings?: (period: string, rec: string) => void; onScrollDir?: (down: boolean) => void; /* The month's Shareables page, for the month shown. */ onShareables?: (t: MonthShareTarget) => void }) {
   const dir = useScrollDir(onScrollDir);
   const { me } = useSession();
   /* THE CURRENT MONTH FIRST (owner, 2026-11-26: "on the stats page, let's
@@ -200,6 +201,15 @@ export function StatsScreen({ onRower, onRow, onRankings, onScrollDir }: { onRow
         {monthWord(C.ink, 12, true, true)}
         {statWord}
       </View>
+      {/* THE MONTH'S SHAREABLES FROM STATS TOO (owner, 2026-11-28: "Where do
+          I go for shareables on the stats? When I want to share the
+          month."): the board's link, to the same page (Board.tsx
+          MonthSharePage), for the month shown; signed in, a month only. */}
+      {month && !m2d && me.signedIn && onShareables ? (
+        <Pressable accessibilityRole="link" accessibilityLabel={`Shareables for ${s.month.label}`} hitSlop={10} onPress={() => onShareables({ month: s.month.key, label: s.month.label, hidden: !!s.blackout?.active })} style={({ pressed }) => ({ alignSelf: "center", marginTop: 12, opacity: pressed ? 0.5 : 1 })}>
+          <Text style={[mono(10, true, C.accent, 0.12), { textDecorationLine: "underline" }]}>Shareables ↗</Text>
+        </Pressable>
+      ) : null}
 
       {m2d ? <M2dStatsView onRower={onRower} /> : null}
       {m2d ? null : rec ? <Records key={rec.key} s={s} rec={rec} onRower={onRower} onRow={onRow} onAll={onRankings ? () => onRankings(period || s.period.key, rec.key) : undefined} /> : <ByPeriod s={s} mode={key as "day" | "week"} slot={slot} onSlot={setSlot} onMode={setStat} onRower={onRower} />}

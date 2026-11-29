@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { Linking, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Animated, Easing, Linking, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from "react-native";
 import { pulled } from "../buzz";
 import { api } from "../api";
 import { useSession } from "../session";
@@ -630,7 +630,7 @@ export function M2dScreen({ onRower, onScrollDir, onShareables, onFaqPage, onCon
       ) : v.rows.length === 0 ? (
         <Text style={[mono(11, false, C.gray), { paddingHorizontal: 20, paddingVertical: 14 }]}>Nobody has rowed yet.</Text>
       ) : (
-        v.rows.map((r) => <Line key={r.rowerNumber} r={r} place={r.blocks === undefined ? ++place : null} onPress={() => onRower(r.rowerNumber)} />)
+        v.rows.map((r, i) => <Line key={r.rowerNumber} r={r} place={r.blocks === undefined ? ++place : null} delay={Math.min(i, 12) * 40} onPress={() => onRower(r.rowerNumber)} />)
       )}
       {v.rows.some((r) => !r.in) ? (
         <Text style={[mono(9.5, false, C.gray, 0.1), { paddingHorizontal: 20, paddingTop: 14, lineHeight: 15 }]}>Grey dollars: not registered yet. Register and they count.</Text>
@@ -671,13 +671,20 @@ export function M2dScreen({ onRower, onScrollDir, onShareables, onFaqPage, onCon
   );
 }
 
-function Line({ r, place, onPress }: { r: M2dRow; place: number | null; onPress: () => void }) {
+/* THE BARS GROW IN, AS THE MONTH BOARD'S DO (owner, 2026-11-28: "When I go
+ * on the M2D board, we don't have the animation of the board going up. We
+ * should."): Board.tsx Line's own timing, easing and stagger. */
+function Line({ r, place, delay, onPress }: { r: M2dRow; place: number | null; delay: number; onPress: () => void }) {
   const hidden = r.blocks !== undefined;
   const frac = hidden ? 0 : Math.min(1, r.meters / 100_000);
+  const a = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(a, { toValue: frac, duration: 800, delay, easing: Easing.bezier(0.2, 0.7, 0.2, 1), useNativeDriver: false }).start();
+  }, [a, frac, delay]);
   return (
     <Pressable accessibilityRole="link" accessibilityLabel={`${place ? `Place ${place}, ` : ""}rower ${r.rowerNumber}, ${r.name}, ${hidden ? "hidden" : `${fmtInt(r.meters)} meters, ${usd(r.dollars ?? 0)}${r.in ? "" : ", not registered"}`}`} onPress={onPress} style={{ paddingHorizontal: 20 }}>
       <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 150, top: 0, bottom: 1 }}>
-        <View style={{ height: "100%", width: `${frac * 100}%`, backgroundColor: r.me ? C.washMe : C.wash }} />
+        <Animated.View style={{ height: "100%", width: a.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] }), backgroundColor: r.me ? C.washMe : C.wash }} />
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", columnGap: 10, minHeight: 42, paddingTop: 11, paddingBottom: 10, borderBottomWidth: 1, borderColor: C.line }}>
         <Text style={{ width: 26, fontFamily: r.me ? F.monoBold : F.mono, fontSize: 13, color: r.me ? C.accent : C.gray, fontVariant: ["tabular-nums"] }}>{place ?? ""}</Text>

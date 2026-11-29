@@ -207,6 +207,20 @@ export function BoardScreen({ onRower, onScrollDir, onShareables, look = "bars" 
   void pick;
   if (look === "sheet") return <Sheet data={data} live={live} head={head} placed={placed} loading={loading} reload={reload} onRower={onRower} dir={dir} />;
   const tierOf = (r: BoardRow) => data.tiers.find((t) => r.meters >= t.floor) ?? data.tiers[data.tiers.length - 1];
+  /* SHAREABLES AT THE RIGHT OF THE FIRST HEAD, AS M2D HAS THEM (owner,
+   * 2026-11-28: "instead of the shareables link being underneath the meters
+   * ... it should be off to the right, kind of like how it is on M2D where
+   * we say the board and then it's shareables. So the board in this case
+   * would just be the 100K club"): signed in only, the month's own page
+   * (MonthSharePage, App.tsx "monthshare") for the month shown, at the end
+   * of the first tier's head that has anyone in it. */
+  const firstTier = data.tiers.find((t) => placed.some((x) => tierOf(x.r).key === t.key))?.key;
+  const share = (key: string) =>
+    key === firstTier && me.signedIn && onShareables ? (
+      <Pressable accessibilityRole="link" accessibilityLabel={`Shareables for ${data.month.label}`} hitSlop={10} onPress={() => onShareables({ month: data.month.key, label: data.month.label, hidden: data.meters === null })} style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}>
+        <Text style={[mono(10, true, C.accent, 0.12), { textDecorationLine: "underline" }]}>Shareables ↗</Text>
+      </Pressable>
+    ) : null;
 
   return (
     <ScrollView {...dir} contentContainerStyle={{ paddingTop: 16, paddingBottom: 132 }} refreshControl={<RefreshControl refreshing={loading} onRefresh={pulled(reload)} tintColor={C.ink} />}>
@@ -223,16 +237,6 @@ export function BoardScreen({ onRower, onScrollDir, onShareables, look = "bars" 
               <Text style={{ fontFamily: F.mono, fontSize: 16, color: C.gray }}> m</Text>
             </Text>
           </View>
-        ) : null}
-        {/* SHAREABLES, AS M2D HAS THEM (owner, 2026-11-28: "I like how M2D
-         * has a shareables link on the board ... instead of saying share
-         * this month that drops down ... we bring it to a shareable page"):
-         * the same link, signed in only, to the month's own page
-         * (MonthSharePage, App.tsx "monthshare") for the month shown. */}
-        {me.signedIn && onShareables ? (
-          <Pressable accessibilityRole="link" accessibilityLabel={`Shareables for ${data.month.label}`} hitSlop={10} onPress={() => onShareables({ month: data.month.key, label: data.month.label, hidden: data.meters === null })} style={({ pressed }) => ({ alignSelf: "flex-start", marginTop: 14, opacity: pressed ? 0.5 : 1 })}>
-            <Text style={[mono(10, true, C.accent, 0.12), { textDecorationLine: "underline" }]}>Shareables ↗</Text>
-          </Pressable>
         ) : null}
         {/* No OPT IN: a row is the opt-in (owner, 2026-11-28: "let's
          * remove the opt-in button on the month ... if you submit a row,
@@ -255,8 +259,9 @@ export function BoardScreen({ onRower, onScrollDir, onShareables, look = "bars" 
           const mine = rows.filter((x) => x.r.me);
           return (
             <View key={t.key}>
-              <View style={{ marginHorizontal: 20, paddingTop: 26, paddingBottom: 9, borderBottomWidth: 1, borderColor: C.ink }}>
-                <Text style={{ fontFamily: F.black, fontSize: 17, lineHeight: 18, letterSpacing: 0.2, color: C.ink, textTransform: "uppercase" }}>{t.title}</Text>
+              <View style={{ marginHorizontal: 20, paddingTop: 26, paddingBottom: 9, borderBottomWidth: 1, borderColor: C.ink, flexDirection: "row", alignItems: "baseline" }}>
+                <Text style={{ flex: 1, fontFamily: F.black, fontSize: 17, lineHeight: 18, letterSpacing: 0.2, color: C.ink, textTransform: "uppercase" }}>{t.title}</Text>
+                {share(t.key)}
               </View>
               {/* The line is a button: it opens into the rowers and shuts
                * again (owner, 2026-11-23). Still one line until pressed. */}
@@ -288,8 +293,9 @@ export function BoardScreen({ onRower, onScrollDir, onShareables, look = "bars" 
         const title = t.key === "warming" ? `Under ${Math.round((data.tiers.find((x) => x.key === "participant")?.floor ?? 10_000) / 1000)}K` : t.title.replace(/row[tv]ember/i, data.month.word);
         return (
           <View key={t.key}>
-            <View style={{ marginHorizontal: 20, paddingTop: 26, paddingBottom: 9, borderBottomWidth: 1, borderColor: C.ink }}>
-              <Text style={{ fontFamily: F.black, fontSize: 17, lineHeight: 18, letterSpacing: 0.2, color: C.ink, textTransform: "uppercase" }}>{title}</Text>
+            <View style={{ marginHorizontal: 20, paddingTop: 26, paddingBottom: 9, borderBottomWidth: 1, borderColor: C.ink, flexDirection: "row", alignItems: "baseline" }}>
+              <Text style={{ flex: 1, fontFamily: F.black, fontSize: 17, lineHeight: 18, letterSpacing: 0.2, color: C.ink, textTransform: "uppercase" }}>{title}</Text>
+              {share(t.key)}
             </View>
             {rows.map(({ r, place: n }, i) => (
               <Line key={r.rowerNumber} r={r} place={n} delay={Math.min(i, 12) * 40} onPress={() => onRower(r.rowerNumber)} />
@@ -454,7 +460,7 @@ function monthMenu(months: Months, value: string, onPick: (k: string) => void): 
   return <WordMenu options={[...months].reverse().map((m) => ({ key: m.key, label: m.label }))} value={value} onPick={onPick} ariaLabel="Which month" textStyle={mono(11, true)} />;
 }
 
-/* THE MONTH'S SHAREABLES, under the month's meters (owner, 2026-11-28: "I
+/* THE MONTH'S SHAREABLES, at the right of the board's first head (owner, 2026-11-28: "I
  * need stickers and shareables for total meters rowed in a given month,
  * like for November ... the month November 2026 with everyone's meters ...
  * put those in the app ... can the ones you give me be a GIF that's the
