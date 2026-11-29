@@ -204,6 +204,8 @@ export function StatsScreen({ onRower, onRow, onRankings, onScrollDir }: { onRow
       {m2d ? <M2dStatsView onRower={onRower} /> : null}
       {m2d ? null : rec ? <Records key={rec.key} s={s} rec={rec} onRower={onRower} onRow={onRow} onAll={onRankings ? () => onRankings(period || s.period.key, rec.key) : undefined} /> : <ByPeriod s={s} mode={key as "day" | "week"} slot={slot} onSlot={setSlot} onMode={setStat} onRower={onRower} />}
 
+      {m2d || (s.period.key === "all" && key === "total") ? null : <Lifetime meId={s.meId} onRower={onRower} onAll={onRankings ? () => onRankings("all", "total") : undefined} />}
+
       {month && !m2d ? (
         <>
           <Eye left="The month" right={s.month.label} />
@@ -263,6 +265,38 @@ export function StatsScreen({ onRower, onRow, onRankings, onScrollDir }: { onRow
         </>
       ) : null}
     </ScrollView>
+  );
+}
+
+/* LIFETIME TOTAL METERS (owner, 2026-11-28: "We probably want a section for
+ * full rankings ... lifetime total meters"): everybody, all time, off the
+ * same all-time board as the site (?m=all, masked for the viewer as the
+ * board masks it). The top ten, the viewer's own line under them when they
+ * sit deeper, and the whole list a press away. */
+const ALL_PATH = "/api/row100k/stats?m=all";
+function Lifetime({ meId, onRower, onAll }: { meId: string | null; onRower: (n: number) => void; onAll?: () => void }) {
+  const { data } = useLoad(() => api<{ data: Payload }>(ALL_PATH), [meId], ALL_PATH);
+  const rows: RecordRow[] = data?.data.records.total ?? [];
+  if (!rows.length) return null;
+  let place = 0;
+  const placed = rows.map((r) => ({ r, place: r.unranked ? null : ++place }));
+  const mine = placed.findIndex((x) => x.r.participantId === meId);
+  const shown = placed.slice(0, 10);
+  if (mine >= 10) shown.push(placed[mine]);
+  return (
+    <>
+      <Eye left="Lifetime meters" right="All time" />
+      {shown.map(({ r, place: n }) => (
+        <Tr key={r.participantId} place={n} num={r.rowerNumber} name={r.name} me={r.participantId === meId} onPress={() => onRower(r.rowerNumber)} label={`${n ? `Place ${n}, ` : ""}${r.name}, ${r.masked ? "hidden" : `${fmtInt(r.value)} meters`}`}>
+          {r.masked ? <Blocks n={r.digits ?? 5} size={13} /> : <Fig>{fmtInt(r.value)} m</Fig>}
+        </Tr>
+      ))}
+      {onAll ? (
+        <View style={{ marginTop: 18 }}>
+          <Ctl label="Full rankings →" onPress={onAll} />
+        </View>
+      ) : null}
+    </>
   );
 }
 

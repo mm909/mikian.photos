@@ -74,6 +74,11 @@ const DIVISIONS: { value: Division; label: string }[] = [
   { value: "F", label: "WOMEN'S BOARD" },
 ];
 
+/* NO HOME GYM, NO SHIRT SIZE (owner, 2026-11-28: "we don't want to ask for
+ * home gym or shirt size anymore"): not asked here or on the sign-up page
+ * (join/JoinForm.tsx); what a rower gave before stays in its columns. */
+export const ASK_GYM_SHIRT: boolean = false;
+
 /* The OTHER chip's own value — never a gym name, never stored (a chip
  * pick of OTHER saves nothing; the field under it does). */
 const OTHER = "__other__";
@@ -564,6 +569,9 @@ export function SettingsForm(props: {
             </div>
             <FieldErr errors={errors} field="weight" />
 
+            {/* Home gym and shirt size are not asked any more (ASK_GYM_SHIRT). */}
+            {ASK_GYM_SHIRT ? (
+            <>
             <FieldLabel flash={flash} field="gym">Home gym</FieldLabel>
             <div className="pills" role="radiogroup" aria-label="Home gym">
               {HOME_GYMS.map((g) => (
@@ -592,12 +600,14 @@ export function SettingsForm(props: {
               />
             ) : null}
             <FieldErr errors={errors} field="gym" />
+            </>
+            ) : null}
           </>
         ) : (
           <p className="se-off">BIRTHDAY, HEIGHT, WEIGHT AND HOME GYM ARE NOT AVAILABLE YET.</p>
         )}
 
-        {props.shirtSize !== undefined ? (
+        {ASK_GYM_SHIRT && props.shirtSize !== undefined ? (
           <>
             <FieldLabel flash={flash} field="shirt">Shirt size</FieldLabel>
             <div className="se-sizes" role="radiogroup" aria-label="Shirt size">

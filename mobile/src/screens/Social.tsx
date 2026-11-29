@@ -1,5 +1,6 @@
+import * as Clipboard from "expo-clipboard";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, Animated, Easing, FlatList, Keyboard, Modal, Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Animated, Easing, FlatList, Keyboard, Linking, Modal, Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { pulled } from "../buzz";
 import { api, peek, rowsChanged, type Counts, type FollowState, type Notice, type Person, type Rel } from "../api";
 import { SearchIcon } from "../icons";
@@ -562,7 +563,7 @@ export function RowerMenu({
   onBlocked: () => void;
   onGone: () => void;
 }) {
-  const [step, setStep] = useState<"" | "block" | "report" | "delete" | "details">("");
+  const [step, setStep] = useState<"" | "block" | "report" | "delete">("");
   /* Notifications from this rower, and muting them, are one press each. */
   const flip = async (body: Record<string, unknown>) => {
     try {
@@ -601,7 +602,6 @@ export function RowerMenu({
   };
 
   if (step === "report") return <ReportSheet num={num} name={name} onClose={onClose} />;
-  if (step === "details" && adminId) return <RowerDetailsSheet num={num} name={name} onClose={onClose} />;
   return (
     <Sheet title={step === "block" ? "Block this rower" : step === "delete" ? "Delete this rower" : "This rower"} right={`${num3(num)} · ${name}`} onClose={onClose}>
       {step === "" ? (
@@ -610,8 +610,8 @@ export function RowerMenu({
           <Act label={rel.muted ? "Unmute" : "Mute"} onPress={() => flip({ action: "mute", on: !rel.muted })} />
           <Act label="Block" onPress={() => setStep("block")} />
           <Act label="Report" onPress={() => setStep("report")} />
-          {/* ROWER DETAILS (owner, 2026-11-28): everything kept about them. */}
-          {adminId ? <Act label="Rower details" onPress={() => setStep("details")} /> : null}
+          {/* ROWER DETAILS are the INFO tab of the profile now (owner,
+              2026-11-28; RowerDetailsView), not a line here. */}
           {adminId ? (
             <Act
               label="Remove their profile photo"
@@ -663,9 +663,9 @@ export function RowerMenu({
  * to see some stats about them, like when did they join, and all of the
  * like their PII stuff, like here's their email address and here's the
  * information they filled out ... I feel like I need a place that I can see
- * it"). A press on the three dots of somebody else's profile, drawn only
- * when the profile answered with an adminId (an admin, not on their own
- * page); the site refuses the read to anybody else (403,
+ * it"). The INFO tab of somebody else's profile, for an admin (until
+ * 2026-11-28 a line under the three dots); the site refuses the read to
+ * anybody else (403,
  * api/row100k/app/rower-details). Read each time it opens, kept nowhere. */
 type RowerDetails = {
   rower: { rowerNumber: number; displayName: string; instagram: string; division: string; birthday: string | null; heightCm: number | null; weightKg: number | null; homeGym: string; shirtSize: string; bio: string; joined: string | null; isPrivate: boolean; followers: number; following: number };
@@ -678,9 +678,15 @@ type RowerDetails = {
 };
 const stamp = (v: string | null | undefined) => (v ? new Date(v).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) : "—");
 const onDay = (v: string | null | undefined) => (v ? new Date(v.length === 10 ? v + "T12:00:00Z" : v).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: v.length === 10 ? "UTC" : undefined }) : "—");
-function RowerDetailsSheet({ num, name, onClose }: { num: number; name: string; onClose: () => void }) {
-  const { height } = useWindowDimensions();
+/* THE INFO TAB OF A PROFILE, NOT A SHEET (owner, 2026-11-28: "make that the
+ * info section and have that just be visible from me ... And put that info
+ * screen there"): drawn inline on somebody else's profile, for an admin, in
+ * place of the 5K tab (Profile.tsx). Months opted in are off it; the
+ * Instagram handle opens Instagram, the email is copied with a press, and
+ * Push names the platforms holding a token or says there is none. */
+export function RowerDetailsView({ num }: { num: number }) {
   const [d, setD] = useState<RowerDetails | null>(null);
+  const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
     let live = true;
@@ -697,20 +703,34 @@ function RowerDetailsSheet({ num, name, onClose }: { num: number; name: string; 
     };
   }, [num]);
   const head = (t: string) => <Text style={[mono(10, true, C.gray, 0.14), { marginTop: 18, marginBottom: 2 }]}>{t}</Text>;
-  const line = (k: string, v: string) => (
+  const line = (k: string, v: string, onPress?: () => void, aside?: string) => (
     <View key={k} style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: 16, paddingVertical: 8, borderBottomWidth: 1, borderColor: C.line }}>
       <Text style={{ fontFamily: F.sans, fontSize: 14, color: C.gray }}>{k}</Text>
-      <Text selectable style={{ fontFamily: F.sans, fontSize: 14, color: C.ink, flexShrink: 1, textAlign: "right", fontVariant: ["tabular-nums"] }}>
+      <Text
+        selectable={!onPress}
+        suppressHighlighting
+        accessibilityRole={onPress && v ? "button" : undefined}
+        onPress={onPress && v ? onPress : undefined}
+        style={{ fontFamily: F.sans, fontSize: 14, color: onPress && v ? C.accent : C.ink, flexShrink: 1, textAlign: "right", fontVariant: ["tabular-nums"] }}
+      >
         {v || "—"}
+        {aside ? <Text style={mono(9.5, true, C.good, 0.1)}>{`  ${aside}`}</Text> : null}
       </Text>
     </View>
   );
+  const copy = (t: string) => {
+    Clipboard.setStringAsync(t)
+      .then(() => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1600);
+      })
+      .catch(() => null);
+  };
   const r = d?.rower;
   const inches = r?.heightCm ? Math.round(r.heightCm / 2.54) : 0;
   const signIn = d?.account ? [d.account.google ? "Google" : "", d.account.apple ? "Apple" : ""].filter(Boolean).join(", ") || "Neither (email)" : "";
   return (
-    <Sheet title="Rower details" right={`${num3(num)} · ${name}`} onClose={onClose}>
-      <ScrollView style={{ maxHeight: height * 0.7 }} contentContainerStyle={{ paddingBottom: 12 }}>
+    <View style={{ paddingBottom: 24 }}>
         {error ? <Text style={[mono(11, false, C.accent, 0.1), { marginTop: 10 }]}>{error}</Text> : null}
         {!d && !error ? <ActivityIndicator color={C.gray} style={{ marginVertical: 24 }} /> : null}
         {d && r ? (
@@ -718,7 +738,7 @@ function RowerDetailsSheet({ num, name, onClose }: { num: number; name: string; 
             {head("The rower")}
             {line("Rower number", num3(r.rowerNumber))}
             {line("Name on the board", r.displayName)}
-            {line("Instagram", r.instagram ? "@" + r.instagram : "")}
+            {line("Instagram", r.instagram ? "@" + r.instagram : "", () => Linking.openURL(`https://instagram.com/${encodeURIComponent(r.instagram.replace(/^@/, ""))}`).catch(() => null))}
             {line("Board", r.division === "M" ? "Men" : r.division === "F" ? "Women" : r.division)}
             {line("Birthday", r.birthday ? onDay(r.birthday) : "")}
             {line("Height", inches ? `${Math.floor(inches / 12)} ft ${inches % 12} in` : "")}
@@ -730,7 +750,7 @@ function RowerDetailsSheet({ num, name, onClose }: { num: number; name: string; 
             {line("Account", r.isPrivate ? "Private" : "Public")}
             {line("Followers · following", `${fmtInt(r.followers)} · ${fmtInt(r.following)}`)}
             {head("The sign-in")}
-            {line("Email", d.account?.email ?? "")}
+            {line("Email", d.account?.email ?? "", () => copy(d.account?.email ?? ""), copied ? "COPIED" : undefined)}
             {line("Name on the account", d.account?.name ?? "")}
             {line("Signs in with", signIn)}
             {line("Account made", stamp(d.account?.created))}
@@ -739,13 +759,11 @@ function RowerDetailsSheet({ num, name, onClose }: { num: number; name: string; 
             {line("Meters, all time", fmtInt(d.rows.meters))}
             {line("First row", onDay(d.rows.first))}
             {line("Last row", onDay(d.rows.last))}
-            {head("Months opted in")}
-            {d.months.length ? d.months.map((m) => line(m.month, (m.cancelled ? "Left " + onDay(m.cancelled) : "Since " + onDay(m.joined)) + (m.choice ? " · " + m.choice : ""))) : line("None", "")}
             {head("The app")}
-            {line("Last seen", d.app.lastSeen ? `${stamp(d.app.lastSeen)} · ${d.app.lastPlatform}` : "")}
+            {line("Last seen", d.app.lastSeen ? `${stamp(d.app.lastSeen)} · ${d.app.lastPlatform}` : "Never")}
             {line("Version", d.app.lastVersion)}
             {d.app.platforms.map((p) => line(p.platform, `${fmtInt(p.days)} days · ${fmtInt(p.opens)} opens`))}
-            {line("Push", d.push.length ? d.push.map((p) => `${p.platform} ${p.tokens}`).join(", ") : "")}
+            {line("Push", d.push.filter((p) => p.tokens > 0).length ? d.push.filter((p) => p.tokens > 0).map((p) => p.platform).join(", ") : "No push token")}
             {head("Concept2")}
             {line("Logbook linked", d.concept2.linked ? "Yes" : "No")}
             {d.concept2.linked ? line("Concept2 name", d.concept2.name ?? "") : null}
@@ -755,8 +773,7 @@ function RowerDetailsSheet({ num, name, onClose }: { num: number; name: string; 
             <Text style={{ fontFamily: F.sans, fontSize: 12, lineHeight: 17, color: C.gray, marginTop: 14 }}>Only an admin sees this.</Text>
           </>
         ) : null}
-      </ScrollView>
-    </Sheet>
+    </View>
   );
 }
 

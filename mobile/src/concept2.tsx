@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Linking, Pressable, Text, View } from "react-native";
 import { ApiError, api } from "./api";
 import { Ctl, mono } from "./site";
+import { Btn } from "./ui";
 import { C, F, fmtClock, fmtInt } from "./theme";
 
 /* THE ROWER'S CONCEPT2 LOGBOOK (2026-11-26; owner, of every M2D row being
@@ -197,51 +198,58 @@ export function Concept2Card({ full }: { full?: boolean }) {
     setSaid(e);
     setBusy(false);
   };
-  const head = <Text style={{ fontFamily: F.black, fontSize: 17, color: C.ink, textTransform: "uppercase" }}>Concept2 Logbook</Text>;
   const body = (t: string) => <Text style={{ fontFamily: F.sans, fontSize: 13.5, lineHeight: 19, color: C.gray, marginTop: 6 }}>{t}</Text>;
+  const test = s?.server === "test" ? <Text style={[mono(9.5, true, C.accent, 0.12), { marginTop: 4 }]}>Concept2 test server · in development</Text> : null;
+  const note = said ? <Text style={[mono(11, false, C.accent, 0.1), { marginTop: 10 }]}>{said}</Text> : null;
 
-  let inner;
-  if (!s) inner = error ? body(error) : <ActivityIndicator color={C.ink} style={{ marginTop: 10, alignSelf: "flex-start" }} />;
-  else if (!s.configured) inner = body("Not set up on ROW yet. When it is, your rows go to your Concept2 Logbook by themselves.");
-  else if (!s.connected)
-    inner = (
-      <>
-        {body(
-          s.revoked
-            ? "Concept2 stopped taking rows from ROW. Connect again to carry on."
-            : "Connect once, and every row you row with ROW on the monitor goes to your Concept2 Logbook by itself, from Nov 26 on. Rows already in your Logbook are left as they are, never sent twice.",
+  /* NOT CONNECTED IS A CALL-OUT, CONNECTED IS A LINE (owner, 2026-11-28):
+   * a bold box with "Connect Concept2 Logbook", one line and the button
+   * until it is connected; then "Concept2 Logbook", a green dot and
+   * Connected, with the Logbook's rows under it. */
+  if (!s || !s.configured || !s.connected)
+    return (
+      <View style={{ marginTop: full ? 0 : 22, borderWidth: 2, borderColor: C.ink, padding: 16 }}>
+        <Text style={{ fontFamily: F.black, fontSize: 19, lineHeight: 24, color: C.ink }}>Connect Concept2 Logbook</Text>
+        {test}
+        {!s ? (
+          error ? body(error) : <ActivityIndicator color={C.ink} style={{ marginTop: 10, alignSelf: "flex-start" }} />
+        ) : !s.configured ? (
+          body("Not set up on ROW yet.")
+        ) : (
+          <>
+            {body(s.revoked ? "Concept2 stopped taking rows. Connect again." : "Your rows go to your Logbook by themselves.")}
+            <Btn label={busy ? "OPENING CONCEPT2…" : "CONNECT"} disabled={busy} onPress={() => run(connectConcept2)} style={{ marginTop: 14 }} />
+          </>
         )}
-        <View style={{ marginTop: 14 }}>
-          <Ctl label={busy ? "Opening Concept2…" : "Connect your Concept2 Logbook"} disabled={busy} onPress={() => run(connectConcept2)} />
-        </View>
-      </>
-    );
-  else
-    inner = (
-      <>
-        <Text style={[mono(11, true, C.good, 0.12), { marginTop: 6 }]}>Connected{s.name ? ` · ${s.name}` : ""}</Text>
-        {body(`Your rows off the monitor go there by themselves. ${tally(s)}.`)}
-        {full ? <LogbookList stamp={s.lastPushAt} /> : null}
-        {full && s.failed.length
-          ? s.failed.map((f, i) => (
-              <Text key={i} style={[mono(10, false, C.accent, 0.08), { marginTop: 6, lineHeight: 15 }]}>
-                {f.day} · {fmtInt(f.meters)} m · {f.error}
-              </Text>
-            ))
-          : null}
-        <View style={{ flexDirection: "row", columnGap: 22, marginTop: 14 }}>
-          <Ctl label={busy ? "Sending…" : "Send now"} disabled={busy} onPress={() => run(async () => ((await syncConcept2()) ? "" : "That did not send."))} />
-          {full ? <Ctl label="Disconnect" disabled={busy} onPress={() => run(disconnectConcept2)} /> : null}
-        </View>
-        {full ? body("Disconnecting stops new rows going. The rows already in your Logbook stay there.") : null}
-      </>
+        {note}
+      </View>
     );
   return (
-    <View style={{ marginTop: full ? 0 : 22, borderWidth: full ? 0 : 2, borderColor: C.ink, padding: full ? 0 : 16 }}>
-      {head}
-      {s?.server === "test" ? <Text style={[mono(9.5, true, C.accent, 0.12), { marginTop: 4 }]}>Concept2 test server · in development</Text> : null}
-      {inner}
-      {said ? <Text style={[mono(11, false, C.accent, 0.1), { marginTop: 10 }]}>{said}</Text> : null}
+    <View style={{ marginTop: full ? 0 : 22 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", columnGap: 8 }}>
+        <Text style={{ fontFamily: F.bold, fontSize: 16, color: C.ink, flex: 1 }}>Concept2 Logbook</Text>
+        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: C.good }} />
+        <Text style={mono(11, true, C.good, 0.12)}>Connected</Text>
+      </View>
+      {test}
+      <Text style={[mono(10, false, C.gray, 0.08), { marginTop: 6 }]}>
+        {s.name ? `${s.name} · ` : ""}
+        {tally(s)}
+      </Text>
+      {full ? <LogbookList stamp={s.lastPushAt} /> : null}
+      {full && s.failed.length
+        ? s.failed.map((f, i) => (
+            <Text key={i} style={[mono(10, false, C.accent, 0.08), { marginTop: 6, lineHeight: 15 }]}>
+              {f.day} · {fmtInt(f.meters)} m · {f.error}
+            </Text>
+          ))
+        : null}
+      <View style={{ flexDirection: "row", columnGap: 22, marginTop: 14 }}>
+        <Ctl label={busy ? "Sending…" : "Send now"} disabled={busy} onPress={() => run(async () => ((await syncConcept2()) ? "" : "That did not send."))} />
+        {full ? <Ctl label="Disconnect" disabled={busy} onPress={() => run(disconnectConcept2)} /> : null}
+      </View>
+      {full ? body("Disconnecting stops new rows going. Rows already there stay.") : null}
+      {note}
     </View>
   );
 }

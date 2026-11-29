@@ -1,5 +1,6 @@
+import type { ReactNode } from "react";
 import { Text, View } from "react-native";
-import { api } from "../api";
+import { api, type Stories } from "../api";
 import { ScrubColumns } from "../charts";
 import { mono } from "../site";
 import { C, F, fmtInt } from "../theme";
@@ -33,6 +34,7 @@ type Usage = {
   android: { have: number; goal: number; testers: { name: string; sent: boolean; onApp: boolean }[]; installs: number };
 };
 const PATH = "/api/row100k/app/usage";
+const STORIES = "/api/row100k/app/stories";
 const short = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 /* The live erg view's panels, by the names the top bar gives them. */
 /* "show" is the race page's show, seen by every rower; the arcade game on it
@@ -41,6 +43,34 @@ const short = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString("
  * someone else to have access to the arcade"). */
 const PANEL: Record<string, string> = { race: "Race", show: "Show", up: "Up next", pace: "Pace", figures: "Figures", chart: "Chart", splits: "Splits", end: "The end" };
 const PLAT: Record<string, string> = { ios: "iPhone", android: "Android", web: "Web", phone: "Phone, kind not known yet" };
+
+/* ROWERS A DAY AND A WEEK, off the stats' FAQs (owner, 2026-11-28, of
+ * "rowers a week" and the like: "a for me thing"): who logged a row, not who
+ * opened the app. The stats keep the month and the hours. */
+function Rowing({ head, row }: { head: (s: string, aside?: string) => ReactNode; row: (k: string, v: string, sub?: string) => ReactNode }) {
+  const { data } = useLoad(() => api<Stories>(STORIES), [], STORIES);
+  if (!data) return null;
+  const r = data.rowers;
+  const w = data.weekly;
+  const live = w?.weeks.find((x) => x.live);
+  return (
+    <>
+      {head("Rowers who rowed", "one row or more")}
+      {row("A day, the last 7", fmtInt(r.weeks[0] ?? 0), `${r.today} so far today · ${r.weeks[1] ?? 0} the week before`)}
+      {w ? row("A week, the last 4", fmtInt(w.avg4), `goal ${w.goal}${w.prev4 != null ? ` · ${w.prev4} the 4 before` : ""}${live ? ` · ${live.rowers} this week` : ""}`) : null}
+      {w && w.weeks.length ? (
+        <View style={{ marginTop: 12 }}>
+          <ScrubColumns
+            values={w.weeks.map((x) => x.rowers)}
+            accent={w.weeks.length - 1}
+            say={(i) => (i === null ? "Rowers a week. Scrub for a week." : `${w.weeks[i].live ? "This week" : `Week of ${short(w.weeks[i].start)}`}: ${w.weeks[i].rowers} rowers`)}
+          />
+        </View>
+      ) : null}
+      {r.months.map((m) => row(`${m.label} ${m.year}`, `${fmtInt(m.rowers)} rowers`, `${fmtInt(m.rows)} rows`))}
+    </>
+  );
+}
 
 export function AppUsage() {
   const { data, error, reload } = useLoad(() => api<Usage>(PATH), [], PATH);
@@ -145,6 +175,8 @@ export function AppUsage() {
           {row("Times it was opened", fmtInt(d.todayOpens), "Each time it comes to the front, a minute apart at least.")}
         </>
       )}
+
+      <Rowing head={head} row={row} />
 
       {head("The last 14 days", d.since ? `Counted from ${short(d.since)}` : "Counts from today")}
       <View style={{ marginTop: 12 }}>

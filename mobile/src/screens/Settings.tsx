@@ -50,7 +50,7 @@ import { Concept2Card } from "../concept2";
 /* DEVELOPER is one page (owner, 2026-11-24: every developer option "into
  * one submenu", like the others): the arcade's resets, the Developer
  * account's reset, and the way to PASSWORD. */
-export type SettingsPage = "account" | "privacy" | "notifications" | "appearance" | "concept2" | "developer" | "password" | "planner" | "return" | "m2d" | "usage" | "analytics" | "costs" | "churn" | "utilities" | "plan" | "about";
+export type SettingsPage = "account" | "privacy" | "notifications" | "appearance" | "concept2" | "developer" | "password" | "planner" | "return" | "m2d" | "usage" | "analytics" | "costs" | "churn" | "utilities" | "plan" | "about" | "arcade";
 
 const KIND: Record<string, [string, string]> = {
   passed: ["A rower I follow passes me", "At most one a day, however many passed."],
@@ -171,6 +171,16 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
    * definitely just be in its own little settings folder"). */
   if (page === "about") return wrap(<About />);
   if (page === "concept2") return wrap(me.isAdmin ? <Concept2Card full /> : null);
+  if (page === "arcade")
+    return wrap(
+      me.isAdmin ? (
+        <>
+          {onLocker ? <Go label="Locker" sub="Your piece's skins from the arcade's chests." onPress={onLocker} /> : null}
+          <View style={{ height: 14 }} />
+          <ArcadeDev />
+        </>
+      ) : null,
+    );
   /* DEVELOPER, IN GROUPS (owner, 2026-11-28; see the list above): ROW CLUB,
    * ANALYTICS (each page a press away, as the Analytics page had them), THE
    * ARCADE (the Locker and the resets), THE WIKI, and the Developer account.
@@ -188,10 +198,9 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
             <Eye style={{ marginTop: 0, marginBottom: 0 }} left="Analytics" right="Only you" />
             <AnalyticsRows onPage={onPage} />
             <View style={{ height: 26 }} />
-            <Eye style={{ marginTop: 0, marginBottom: 0 }} left="Arcade" right="Only you" />
-            {onLocker ? <Go label="Locker" sub="Your piece's skins from the arcade's chests." onPress={onLocker} /> : null}
-            <View style={{ height: 14 }} />
-            <ArcadeDev />
+            {/* THE ARCADE IS ONE ROW (owner, 2026-11-28): the Locker and the
+                resets on a page of their own. */}
+            <Go label="Arcade" sub="The Locker and the resets." onPress={() => onPage("arcade")} />
             <View style={{ height: 26 }} />
             {/* THE WIKI, the owner's plans, for him alone (owner, 2026-11-24). */}
             <Eye style={{ marginTop: 0, marginBottom: 0 }} left="Wiki" right="Only you" />

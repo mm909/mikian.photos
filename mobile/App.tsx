@@ -316,6 +316,10 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
     setLog("shown");
     setLogOpened((n) => n + 1);
   };
+  /* What the plus at the top left does, for the feed's LOG A ROW too
+   * (owner, 2026-11-28: "It does the same thing that clicking the top left
+   * button does"). */
+  const tapPlus = !rowing && clubOpen ? () => push({ kind: "club" }) : openLog;
   const openRower = (num: number) => push({ kind: "rower", num });
   const openRow = (id: string, talk?: boolean) => push({ kind: "row", id, talk });
   const openPeople = (list: PeopleList, num?: number) => push({ kind: "people", list, num });
@@ -485,7 +489,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   ).current;
   const pane = (t: Tab): ReactNode =>
     t === "feed" ? (
-      <FeedScreen onRower={openRower} onRow={openRow} stamp={stamp} onScrollDir={setAway} />
+      <FeedScreen onRower={openRower} onRow={openRow} onLog={tapPlus} stamp={stamp} onScrollDir={setAway} />
     ) : t === "search" ? (
       <SearchScreen text={find} onRower={openRower} onScrollDir={setAway} />
     ) : t === "board" ? (
@@ -672,7 +676,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
                    dot on it, red while the lobby waits, green once the row
                    is on, and a press opens the lobby. While rowing it goes
                    back to the row, as ever. */
-                <Pressable accessibilityRole="button" accessibilityLabel={rowing ? "Back to the row in progress" : clubOpen ? "Row Club is open" : "Log a row"} onPress={!rowing && clubOpen ? () => push({ kind: "club" }) : openLog} hitSlop={8} style={press}>
+                <Pressable accessibilityRole="button" accessibilityLabel={rowing ? "Back to the row in progress" : clubOpen ? "Row Club is open" : "Log a row"} onPress={tapPlus} hitSlop={8} style={press}>
                   <PlusIcon color={rowing || clubOpen ? C.accent : C.ink} />
                   {clubOpen ? <View style={{ position: "absolute", top: -2, right: -4, width: 11, height: 11, borderRadius: 6, borderWidth: 2, borderColor: C.paper, backgroundColor: club.lobby?.live ? C.good : C.accent }} /> : null}
                 </Pressable>

@@ -41,9 +41,14 @@ type Often = { days: number[]; weeks: number; median: number; mean: number; rowe
 type Stories = Base & { slower?: Slower; often?: Often };
 
 export type StoryId = "rowers" | "weekly" | "when" | "club" | "length" | "fivek" | "slower" | "often";
+/* ROWERS A DAY AND A WEEK ARE THE OWNER'S (owner, 2026-11-28: "a for me
+ * thing"): off this list and on App usage (Usage.tsx). Their pages still
+ * open for a link pushed to them. */
+const MOVED: { id: StoryId; q: string; sub: string }[] = [
+  { id: "rowers", q: "How many people are rowing?", sub: "" },
+  { id: "weekly", q: "How many row each week?", sub: "" },
+];
 const STORIES: { id: StoryId; q: string; sub: string }[] = [
-  { id: "rowers", q: "How many people are rowing?", sub: "Today, this week, and each month so far" },
-  { id: "weekly", q: "How many row each week?", sub: "Weekly rowers, and the average of the last four weeks" },
   { id: "club", q: "How many make the 100K?", sub: "Each month, and how many rows it took them" },
   { id: "when", q: "When do people row?", sub: "The hour of the day, and the day of the week" },
   { id: "length", q: "How far is a typical row?", sub: "Every row by its length, a thousand meters at a time" },
@@ -80,7 +85,7 @@ const dayLong = (day: string) => `${MON[Number(day.slice(5, 7)) - 1]} ${Number(d
 export function StoryScreen({ id }: { id: StoryId }) {
   const { data, error, reload } = useLoad(() => api<Stories>(PATH), [], PATH);
   if (!data) return <Waiting error={error} onRetry={reload} />;
-  const story = STORIES.find((s) => s.id === id) ?? STORIES[0];
+  const story = [...STORIES, ...MOVED].find((s) => s.id === id) ?? STORIES[0];
   return (
     <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 20, paddingBottom: 140 }}>
       <Text style={{ fontFamily: F.black, fontSize: 28, lineHeight: 32, color: C.ink }}>{story.q}</Text>

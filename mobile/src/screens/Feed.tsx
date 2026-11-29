@@ -8,7 +8,8 @@ import { useSession } from "../session";
 import { Ctl, mono } from "../site";
 import { C, F, MONTHS, dayKey, wholeSplit } from "../theme";
 import { LiftMenu, whereOnScreen, type Rect, type Spot } from "../lift";
-import { Avatar, Blocks, HOLD_MS, PhotoSwap, Thumb, Waiting, useScrollDir, type Gallery, type Held, type HoldItem, Skel, SkelCards } from "../ui";
+import Svg, { Circle, Line, Path, Rect as SvgRect } from "react-native-svg";
+import { Avatar, Blocks, Btn, HOLD_MS, PhotoSwap, Thumb, Waiting, useScrollDir, type Gallery, type Held, type HoldItem, Skel, SkelCards } from "../ui";
 import { CommentsSheet, PostActions } from "./Comments";
 import { RecapStrip } from "./Recap";
 import { deck } from "../stickers";
@@ -226,7 +227,50 @@ function useCards(rows: ReturnType<typeof useRows>, onRower: (n: number) => void
   return { card, overlays };
 }
 
-export function FeedScreen({ onRower, onRow, stamp, onScrollDir }: { onRower: (n: number) => void; onRow: (id: string) => void; stamp: number; onScrollDir?: (down: boolean) => void }) {
+/* THE FIRST TOUCH (owner, 2026-11-28: "when there's currently no rows on
+ * the home page ... we just say there are no rows yet. But instead, we
+ * could ... have like a little graphic there and call out for ... the
+ * button to log a row ... It does the same thing that clicking the top left
+ * button does"). A small drawn erg, LOG A ROW, which opens the log as the
+ * plus does, and one line pointing at the plus. Over the feed while the
+ * signed-in rower has logged nothing, and in place of an empty feed. */
+function ErgDrawing() {
+  const ink = { stroke: C.ink, strokeWidth: 2.4, fill: "none", strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+  return (
+    <Svg width={168} height={84} viewBox="0 0 168 84" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {/* The rail, on its two feet. */}
+      <Line x1={38} y1={60} x2={156} y2={60} {...ink} />
+      <Line x1={150} y1={60} x2={150} y2={74} {...ink} />
+      <Line x1={142} y1={74} x2={158} y2={74} {...ink} />
+      {/* The seat. */}
+      <SvgRect x={104} y={51} width={22} height={7} rx={2} fill={C.ink} />
+      {/* The flywheel, in the blue, and its post down to the foot. */}
+      <Circle cx={28} cy={46} r={18} {...ink} stroke={C.accent} />
+      <Circle cx={28} cy={46} r={4} fill={C.accent} />
+      <Line x1={28} y1={64} x2={28} y2={74} {...ink} />
+      <Line x1={16} y1={74} x2={40} y2={74} {...ink} />
+      {/* The monitor on its arm. */}
+      <Path d="M40 34 L60 18" {...ink} />
+      <SvgRect x={56} y={8} width={18} height={13} rx={2} {...ink} />
+      {/* The foot stretcher and the handle. */}
+      <Path d="M58 60 L66 46" {...ink} />
+      <Line x1={74} y1={40} x2={86} y2={40} {...ink} stroke={C.accent} />
+    </Svg>
+  );
+}
+
+export function FirstRow({ onLog, empty }: { onLog: () => void; empty?: boolean }) {
+  return (
+    <View style={{ alignItems: "center", paddingHorizontal: 24, paddingTop: empty ? 40 : 26, paddingBottom: 26, borderBottomWidth: empty ? 0 : 6, borderColor: C.tint }}>
+      <ErgDrawing />
+      <Text style={{ fontFamily: F.black, fontSize: 22, color: C.ink, marginTop: 18 }}>Log your first row</Text>
+      <Btn label="LOG A ROW" onPress={onLog} style={{ marginTop: 16, alignSelf: "stretch" }} />
+      <Text style={[mono(10, false, C.gray, 0.12), { marginTop: 12, textAlign: "center" }]}>Or tap the + at the top left</Text>
+    </View>
+  );
+}
+
+export function FeedScreen({ onRower, onRow, onLog, stamp, onScrollDir }: { onRower: (n: number) => void; onRow: (id: string) => void; onLog: () => void; stamp: number; onScrollDir?: (down: boolean) => void }) {
   const { me } = useSession();
   /* `stamp` moves when a row is logged, so the feed reads again. */
   const rows = useRows(PATH, [stamp, me.me?.rowerNumber]);
@@ -244,6 +288,10 @@ export function FeedScreen({ onRower, onRow, stamp, onScrollDir }: { onRower: (n
   }, [mineIds]);
 
   if (!items) return error ? <Waiting error={error} onRetry={() => first()} /> : <SkelCards n={3} pad={12} />;
+  /* A signed-in rower with no row of their own yet: their count says so,
+     or none of the cards is theirs and the count is not there to ask. */
+  const none = !!me.me && (me.totals ? me.totals.sessions === 0 : true) && !items.some((it) => it.mine);
+  const callout = none && items.length > 0;
 
   return (
     <>
@@ -273,9 +321,14 @@ export function FeedScreen({ onRower, onRow, stamp, onScrollDir }: { onRower: (n
         {...dir}
         /* WHO ROWED IN THE LAST DAY, as stories over the cards (Recap.tsx).
            Nothing at all when nobody did. */
-        ListHeaderComponent={<RecapStrip again={`${stamp}:${pulls}:${me.me?.rowerNumber ?? ""}:${edits.n}`} onRow={onRow} onRower={onRower} />}
+        ListHeaderComponent={
+          <>
+            <RecapStrip again={`${stamp}:${pulls}:${me.me?.rowerNumber ?? ""}:${edits.n}`} onRow={onRow} onRower={onRower} />
+            {callout ? <FirstRow onLog={onLog} /> : null}
+          </>
+        }
         renderItem={({ item }) => <>{card(item)}</>}
-        ListEmptyComponent={<Text style={[mono(11, false, C.gray, 0.12), { paddingVertical: 24, paddingHorizontal: 14, lineHeight: 18 }]}>Nothing logged yet. The feed starts with the first row.</Text>}
+        ListEmptyComponent={me.me ? <FirstRow onLog={onLog} empty /> : <Text style={[mono(11, false, C.gray, 0.12), { paddingVertical: 24, paddingHorizontal: 14, lineHeight: 18 }]}>No rows yet.</Text>}
         ListFooterComponent={older ? <ActivityIndicator color={C.ink} style={{ marginVertical: 24 }} /> : items.length ? <Text style={[mono(11, false, C.gray), { textAlign: "center", marginVertical: 24 }]}>The first row</Text> : undefined}
       />
       {overlays}

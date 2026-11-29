@@ -28,7 +28,7 @@ import { rollChest, wear, type Chest, type Equipped } from "../arcade/skins";
 import { TokenArt } from "../arcade/Token";
 import { StoryRing } from "./Recap";
 import type { SettingsPage } from "./Settings";
-import { FollowButton, RowerMenu, type PeopleList } from "./Social";
+import { FollowButton, RowerDetailsView, RowerMenu, type PeopleList } from "./Social";
 
 /* A ROWER'S PROFILE, the site's /r/[num] on a phone (looks/Profile.tsx and
  * its pieces), in the site's order:
@@ -137,9 +137,14 @@ import { FollowButton, RowerMenu, type PeopleList } from "./Social";
  * the game column ... for everyone else except for me"). The game column is
  * RATINGS (the arcade's Elo, the boat, the 5K spread); it is drawn for whom
  * the arcade is drawn (arcade/gate.ts). M2D is screens/M2D.tsx M2dPanel. */
-const ALL_SUBS = ["rows", "stats", "m2d", "ratings"] as const;
+/* ON SOMEBODY ELSE'S PAGE THE FOURTH IS INFO, FOR AN ADMIN (owner,
+ * 2026-11-28: "I don't care about their 5K page. Rowers ... can't see their
+ * 5K page anyways, so make that the info section and have that just be
+ * visible from me"): what the site keeps about them (Social.tsx
+ * RowerDetailsView), where their Ratings stood. His own page keeps Ratings. */
+const ALL_SUBS = ["rows", "stats", "m2d", "ratings", "info"] as const;
 type Sub = (typeof ALL_SUBS)[number];
-const subsFor = (game: boolean): readonly Sub[] => (game ? ALL_SUBS : ALL_SUBS.filter((t) => t !== "ratings"));
+const subsFor = (game: boolean, info: boolean): readonly Sub[] => ALL_SUBS.filter((t) => (t === "info" ? info : t === "ratings" ? game && !info : true));
 
 const m2 = (s: number) => fmtClock(s, false);
 const hours = (s: number) => `${(s / 3600).toFixed(1)} h`;
@@ -195,9 +200,10 @@ export function ProfileScreen({
   const dir = useScrollDir(onScrollDir);
   const { ready, me } = useSession();
   /* The columns this viewer gets: the game only where the arcade is drawn. */
-  const subsRef = useRef<readonly Sub[]>(subsFor(arcadeFor(me)));
-  subsRef.current = subsFor(arcadeFor(me));
   const own = num === undefined;
+  const info = !own && !!me.isAdmin && num !== me.me?.rowerNumber;
+  const subsRef = useRef<readonly Sub[]>(subsFor(arcadeFor(me), info));
+  subsRef.current = subsFor(arcadeFor(me), info);
   /* ALL TIME FIRST (owner, 2026-11-23: "On the stats page on the profile,
    * we should default to all-time first"). */
   const [period, setPeriod] = useState<string>("all");
@@ -375,6 +381,8 @@ export function ProfileScreen({
   const panel = (sub: Sub): ReactNode =>
     sub === "rows" ? (
       <RowGrid num={p.rower.rowerNumber} mine={p.isMe} onRow={(id) => onRow?.(id)} more={near} />
+    ) : sub === "info" ? (
+      <RowerDetailsView num={p.rower.rowerNumber} />
     ) : sub === "ratings" ? (
       <Ratings p={p} onLocker={onLocker} />
     ) : sub === "m2d" ? (
@@ -718,6 +726,7 @@ function Tabs({ value, onPick, pos, width, subs }: { value: Sub; onPick: (t: Sub
     { id: "stats", label: "Stats" },
     { id: "m2d", label: "M2D, the Concept2 Holiday Challenge" },
     { id: "ratings", label: "Ratings" },
+    { id: "info", label: "Info" },
   ] as { id: Sub; label: string }[]).filter((t) => subs.includes(t.id));
   return (
     <View accessibilityRole="tablist" style={{ flexDirection: "row", marginTop: 18, marginBottom: 2 }}>
@@ -726,7 +735,7 @@ function Tabs({ value, onPick, pos, width, subs }: { value: Sub; onPick: (t: Sub
         const tone = on ? C.ink : C.gray;
         return (
           <Pressable key={t.id} accessibilityRole="tab" accessibilityLabel={t.label} accessibilityState={{ selected: on }} onPress={() => onPick(t.id)} style={{ flex: 1, alignItems: "center", paddingTop: 10 }}>
-            <View style={{ height: 26, justifyContent: "center" }}>{t.id === "rows" ? <GridIcon color={tone} size={24} /> : t.id === "stats" ? <StatsIcon color={tone} size={24} /> : t.id === "m2d" ? <M2dIcon color={tone} size={24} /> : <CurveIcon color={tone} size={24} />}</View>
+            <View style={{ height: 26, justifyContent: "center" }}>{t.id === "rows" ? <GridIcon color={tone} size={24} /> : t.id === "stats" ? <StatsIcon color={tone} size={24} /> : t.id === "m2d" ? <M2dIcon color={tone} size={24} /> : t.id === "info" ? <InfoIcon color={tone} size={24} /> : <CurveIcon color={tone} size={24} />}</View>
             <View style={{ height: 2, marginTop: 10 }} />
           </Pressable>
         );
@@ -1007,6 +1016,18 @@ function FiveKDots({ paces, mean, sd, w }: { paces: number[]; mean: number; sd: 
 }
 
 /* THE RATINGS TAB'S PICTURE: a bell curve on its line, the middle marked. */
+/* INFO: a ring with an i in it. */
+function InfoIcon({ color, size }: { color: string; size: number }) {
+  const s = { stroke: color, strokeWidth: 2, fill: "none", strokeLinecap: "round" as const };
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path d="M12 3 a9 9 0 1 0 0.001 0 Z" {...s} />
+      <Path d="M12 11 V17" {...s} />
+      <Path d="M12 7.6 V7.7" {...s} strokeWidth={2.6} />
+    </Svg>
+  );
+}
+
 function CurveIcon({ color, size }: { color: string; size: number }) {
   const s = { stroke: color, strokeWidth: 2, fill: "none", strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
   return (

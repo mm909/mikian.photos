@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { HOME_GYMS, HOME_GYM_MAX, birthdayBounds, fmtRowerNumber, type Division } from "@/lib/row100k";
 import { SIZES, type Size } from "../shirt";
-import { splitName } from "../settings/SettingsForm";
+import { ASK_GYM_SHIRT, splitName } from "../settings/SettingsForm";
 import { GYM_OTHER, JOIN_FIELD_ORDER, readJoinForm, type JoinErrors, type JoinField, type JoinValues } from "./fields";
 
 /* THE SIGN-UP FORM (owner, 2026-10-01: "once you log in, it brings you to
@@ -221,7 +221,9 @@ export function JoinForm(props: {
       const res = await fetch("/api/row100k/join", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(read.body),
+        /* Neither is sent while they are not asked (ASK_GYM_SHIRT): absent
+         * is "leave it" to the join route, so a stored one stays. */
+        body: JSON.stringify(ASK_GYM_SHIRT ? read.body : { ...read.body, shirtSize: undefined, homeGym: undefined }),
       });
       const data = (await res.json().catch(() => ({}))) as {
         ok?: boolean;
@@ -366,6 +368,7 @@ export function JoinForm(props: {
       {/* TIER THREE: the rest, small. Blank is fine for every one of them;
        * a picked size or gym is let go by picking it again. */}
       <div className="jn-t3">
+        {ASK_GYM_SHIRT ? (
         <div className="jn-row">
           <span className="jn-l" id="jn-shirt-l">Shirt size</span>
           <div className="jn-f">
@@ -387,6 +390,7 @@ export function JoinForm(props: {
             <Err errors={errors} field="shirt" />
           </div>
         </div>
+        ) : null}
 
         <div className="jn-row">
           <label className="jn-l" htmlFor="jn-ft">Height</label>
@@ -439,6 +443,7 @@ export function JoinForm(props: {
           </div>
         </div>
 
+        {ASK_GYM_SHIRT ? (
         <div className="jn-row">
           <span className="jn-l" id="jn-gym-l">Home gym</span>
           <div className="jn-f">
@@ -487,6 +492,7 @@ export function JoinForm(props: {
             <Err errors={errors} field="gym" />
           </div>
         </div>
+        ) : null}
 
         <div className="jn-row">
           <label className="jn-l" htmlFor="jn-ig">Instagram</label>
