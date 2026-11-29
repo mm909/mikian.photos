@@ -18,10 +18,9 @@ import { BadgeSlot, Mark, type MarkKind } from "./src/mark";
 import { LookCtx, loadLook, saveLook } from "./src/look";
 import { BoardScreen, MonthSheet, loadBoardMonths, monthMark, useBoardMonth } from "./src/screens/Board";
 import { M2dFaqPage, M2dScreen } from "./src/screens/M2D";
-import { ShareMenu } from "./src/screens/ShareMenu";
+import { ShareModal, type ShareMenuProps } from "./src/screens/ShareMenu";
 import { FeedScreen } from "./src/screens/Feed";
 import { BestsScreen, ProfileScreen } from "./src/screens/Profile";
-import { PostersScreen, type PosterSubject } from "./src/screens/Posters";
 import { DemoPage, ErgPage, RowPage, type Fresh } from "./src/screens/RowPage";
 import type { TelemetryDoc } from "./src/pm5/session";
 import { RowScreen, type Faked, type Logged } from "./src/screens/RowScreen";
@@ -114,13 +113,6 @@ type Over = { k: number } & (
   | { kind: "wiki"; id?: string }
   | { kind: "locker" }
   | { kind: "m2dfaq"; focus?: "concept2" | "rowtember" | "all" }
-  | { kind: "m2dshare" }
-  /* THE MONTH'S SHAREABLES (owner, 2026-11-28), off the board's
-   * Shareables link: screens/Board.tsx MonthSharePage, for that month. */
-  | { kind: "monthshare"; month: string; label: string; hidden: boolean }
-  /* THE POSTERS (owner, 2026-11-26: "need to bring over the poster utility
-   * into the app"): screens/Posters.tsx, opened on whose poster. */
-  | { kind: "posters"; subject?: PosterSubject }
   | { kind: "people"; list: PeopleList; num?: number }
   | { kind: "rankings"; period: string; rec: string }
   | { kind: "erg"; id: string }
@@ -210,6 +202,13 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   const [stamp, setStamp] = useState(0);
   /* The three dots at the top right of a rower or a row, pressed. */
   const [menu, setMenu] = useState(false);
+  /* SHAREABLES off the board, the stats and the M2D tab: the one menu every
+   * share opens (screens/ShareMenu.tsx ShareModal), on the month shown or on
+   * M2D. It was a page over the tabs, with the bar's mark for a title, and
+   * the rest opened it as a sheet with a smaller title (owner, 2026-11-29:
+   * "it gives me a different menu ... we want to make sure it's the same"). */
+  const [shareables, setShareables] = useState<ShareMenuProps | null>(null);
+  const monthShareables = (t: { month: string; label: string; hidden: boolean }) => setShareables({ cat: "month", month: t.month, monthLabel: t.label, hidden: t.hidden });
   /* Whose row a row's page is, once the page knows: its number goes in the bar. */
   const [rowNum, setRowNum] = useState<Record<string, number>>({});
   /* WHICH ROWERS WEAR THE BLACK CHECK, as their pages say so (owner,
@@ -508,14 +507,14 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
       <SearchScreen text={find} onRower={openRower} onRow={openRow} onScrollDir={setAway} />
     ) : t === "board" ? (
       m2dOn ? (
-        <M2dScreen key={stamp} onRower={openRower} onScrollDir={setAway} onShareables={() => push({ kind: "m2dshare" })} onFaqPage={(focus) => push({ kind: "m2dfaq", focus })} onConcept2={() => push({ kind: "settings", page: "concept2" })} />
+        <M2dScreen key={stamp} onRower={openRower} onScrollDir={setAway} onShareables={() => setShareables({ cat: "m2d" })} onFaqPage={(focus) => push({ kind: "m2dfaq", focus })} onConcept2={() => push({ kind: "settings", page: "concept2" })} />
       ) : (
-        <BoardScreen key={stamp} look={boardLook} onRower={openRower} onScrollDir={setAway} onShareables={(t) => push({ kind: "monthshare", ...t })} />
+        <BoardScreen key={stamp} look={boardLook} onRower={openRower} onScrollDir={setAway} onShareables={monthShareables} />
       )
     ) : t === "stats" ? (
-      <StatsScreen onRower={openRower} onRow={openRow} onRankings={(period, rec) => push({ kind: "rankings", period, rec })} onScrollDir={setAway} onShareables={(t) => push({ kind: "monthshare", ...t })} />
+      <StatsScreen onRower={openRower} onRow={openRow} onRankings={(period, rec) => push({ kind: "rankings", period, rec })} onScrollDir={setAway} onShareables={monthShareables} />
     ) : (
-      <ProfileScreen key={stamp} onPosters={() => push({ kind: "posters" })} onLocker={() => push({ kind: "locker" })} onM2dFaq={() => push({ kind: "m2dfaq" })} onPlus={onPlus} onEdit={() => push({ kind: "settings", page: "account" })} onRow={openRow} onPeople={openPeople} onErg={(id) => push({ kind: "erg", id })} onBest={(num, best) => push({ kind: "bests", num, best })} onScrollDir={setAway} onWatch={openWatch} />
+      <ProfileScreen key={stamp} onLocker={() => push({ kind: "locker" })} onM2dFaq={() => push({ kind: "m2dfaq" })} onPlus={onPlus} onEdit={() => push({ kind: "settings", page: "account" })} onRow={openRow} onPeople={openPeople} onErg={(id) => push({ kind: "erg", id })} onBest={(num, best) => push({ kind: "bests", num, best })} onScrollDir={setAway} onWatch={openWatch} />
     );
 
   /* A ROW LOGGED lands on its own page, with what the totals were a moment
@@ -591,7 +590,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   /* Every screen's name is set in the mark's own face with one letter in
    * the blue (owner, 2026-11-22: "let's try and have that always have one
    * item blue in it ... and we should also retain that same font"). */
-  if (top && !mark) mark = (top.kind === "news" ? "Notifications" : top.kind === "settings" ? (top.page === "planner" ? "Exposure" : top.page === "return" ? "M2D return" : top.page === "m2d" ? "M2D" : top.page === "usage" ? "App usage" : top.page === "analytics" ? "Analytics" : top.page === "costs" ? "Costs" : top.page === "churn" ? "Churn" : top.page === "concept2" ? "Concept2" : top.page === "plan" ? "Planner" : (top.page ?? "Settings")) : top.kind === "stories" || top.kind === "story" || top.kind === "metric" ? "FAQs" : top.kind === "people" ? PEOPLE[top.list] : top.kind === "rankings" ? "Rankings" : top.kind === "erg" || top.kind === "demo" ? "Telemetry" : top.kind === "bests" ? "Bests" : top.kind === "club" ? "Row Club" : top.kind === "watch" ? "Live" : top.kind === "wiki" ? "Wiki" : top.kind === "locker" ? "Locker" : top.kind === "m2dfaq" ? "M2D" : top.kind === "m2dshare" || top.kind === "monthshare" ? "Stickers" : top.kind === "posters" ? "Posters" : "Row").toUpperCase();
+  if (top && !mark) mark = (top.kind === "news" ? "Notifications" : top.kind === "settings" ? (top.page === "planner" ? "Exposure" : top.page === "return" ? "M2D return" : top.page === "m2d" ? "M2D" : top.page === "usage" ? "App usage" : top.page === "analytics" ? "Analytics" : top.page === "costs" ? "Costs" : top.page === "churn" ? "Churn" : top.page === "concept2" ? "Concept2" : top.page === "plan" ? "Planner" : (top.page ?? "Settings")) : top.kind === "stories" || top.kind === "story" || top.kind === "metric" ? "FAQs" : top.kind === "people" ? PEOPLE[top.list] : top.kind === "rankings" ? "Rankings" : top.kind === "erg" || top.kind === "demo" ? "Telemetry" : top.kind === "bests" ? "Bests" : top.kind === "club" ? "Row Club" : top.kind === "watch" ? "Live" : top.kind === "wiki" ? "Wiki" : top.kind === "locker" ? "Locker" : top.kind === "m2dfaq" ? "M2D" : "Row").toUpperCase();
   const searchBar = !over && tab === "search";
   /* WATCHING A ROWER takes the screen's whole width: on an iPad on its side
    * the numbers are for the room, not a column (screens/Watch.tsx). */
@@ -603,7 +602,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
 
   const screen = (o: Over): ReactNode =>
     o.kind === "rower" ? (
-      <ProfileScreen num={o.num} startSub={o.sub} onPosters={() => push({ kind: "posters" })} onM2dFaq={() => push({ kind: "m2dfaq" })} onPlus={onPlus} onRow={openRow} onPeople={openPeople} onSettings={(page) => push({ kind: "settings", page })} menu={menu && top === o} onMenu={setMenu} onGone={drop} onErg={(id) => push({ kind: "erg", id })} onBest={(num, best) => push({ kind: "bests", num, best })} onScrollDir={setAway} onWatch={openWatch} />
+      <ProfileScreen num={o.num} startSub={o.sub} onM2dFaq={() => push({ kind: "m2dfaq" })} onPlus={onPlus} onRow={openRow} onPeople={openPeople} onSettings={(page) => push({ kind: "settings", page })} menu={menu && top === o} onMenu={setMenu} onGone={drop} onErg={(id) => push({ kind: "erg", id })} onBest={(num, best) => push({ kind: "bests", num, best })} onScrollDir={setAway} onWatch={openWatch} />
     ) : o.kind === "watch" ? (
       <WatchScreen num={o.num} onRower={openRower} />
     ) : o.kind === "people" ? (
@@ -622,12 +621,6 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
       <LockerScreen />
     ) : o.kind === "m2dfaq" ? (
       <M2dFaqPage focus={o.focus} onScrollDir={setAway} onCharity={mine != null ? () => push({ kind: "rower", num: mine, sub: "m2d" }) : undefined} />
-    ) : o.kind === "m2dshare" ? (
-      <ShareMenu cat="m2d" />
-    ) : o.kind === "monthshare" ? (
-      <ShareMenu cat="month" month={o.month} monthLabel={o.label} hidden={o.hidden} />
-    ) : o.kind === "posters" ? (
-      <PostersScreen start={o.subject} onScrollDir={setAway} />
     ) : o.kind === "wiki" ? (
       <WikiScreen id={o.id} onPage={(id) => push({ kind: "wiki", id })} />
     ) : o.kind === "stories" ? (
@@ -832,6 +825,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
         </View>
 
         <MonthSheet open={monthsOpen} top={monthsTop} onClose={() => setMonthsOpen(false)} m2d={m2dOn} onM2d={setM2dOn} />
+        {shareables ? <ShareModal {...shareables} onClose={() => setShareables(null)} /> : null}
         {monitor ? null : (
           <TabBar
             small={tuck}

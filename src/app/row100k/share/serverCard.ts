@@ -10,6 +10,7 @@ import type { Viewer } from "@/lib/row100kViewer";
 import { buildProfile } from "../r/[num]/profileData";
 import { m2dShare } from "../m2d";
 import { setCardAccent, setCardLifted } from "./accent";
+import { stillGif, withoutShadows } from "./stickerGif";
 import { RACE_CARD_IDS, RACE_TIME_CARD_IDS, availableCards, rowBibCard, type ShareCard, type ShareData, type ShareFonts } from "./cards";
 
 /* A SHARE CARD, DRAWN ON THE SERVER (2026-11-20). The cards are canvases
@@ -86,6 +87,25 @@ export async function renderCardPng(card: ShareCard, data: ShareData): Promise<B
   ctx.shadowOffsetY = 3;
   ctx.drawImage(flat, 0, 0);
   return canvas.toBuffer("image/png");
+}
+
+/* THE SAME STICKER AS A GIF (owner, 2026-11-29: the PNG copied out of the
+ * app lost its clear ground in Instagram Edits; a GIF kept it). Drawn flat,
+ * every soft shadow of its own ignored, and laid on the solid ink drop
+ * (stickerGif.ts), since a GIF has no half-clear pixel to cast a soft one. */
+export async function renderCardGif(card: ShareCard, data: ShareData): Promise<Buffer> {
+  loadFaces();
+  const settings = await siteSettings();
+  const cut = accentOn(paletteOf(settings.palette), settings.look);
+  setCardAccent(cut.accent, capsOn(cut.accent));
+  const flat = createCanvas(card.width, card.height);
+  setCardLifted(true);
+  try {
+    card.draw(withoutShadows(flat.getContext("2d")) as unknown as CanvasRenderingContext2D, data, SERVER_FONTS);
+  } finally {
+    setCardLifted(false);
+  }
+  return stillGif(flat);
 }
 /* The cards that already draw the shadow themselves (cards.ts). The board
  * pages and the daily lists (cards.ts boardCard, drawStickerList) cast it on

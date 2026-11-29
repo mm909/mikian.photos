@@ -4,8 +4,9 @@ import { CloseIcon } from "../icons";
 import { pacificToday } from "../pacific";
 import { useSession } from "../session";
 import { Chip, Dash, Eye, mono } from "../site";
-import { M2D_REELS, copySticker, deck, monthDeck, monthReels, rankStickers, sawStickers, shareSticker, type ReelSource, type Sticker } from "../stickers";
-import { C, F } from "../theme";
+import { Mark } from "../mark";
+import { M2D_REELS, copySticker, deck, monthDeck, monthReels, rankStickers, sawStickers, shareSticker, shareStickerGif, type ReelSource, type Sticker } from "../stickers";
+import { C } from "../theme";
 import { Btn, sideways, useLoad, useModalHold } from "../ui";
 import { MAX_W, colW } from "../layout";
 import { PostersScreen, type PosterSubject } from "./Posters";
@@ -31,9 +32,22 @@ import { Reels, StickerImage, stickerGround } from "./RowPage";
  * as seen (sawStickers), so the order learns what gets used.
  *
  * Named one way (owner: "do we call it stickers? Do we call it shareables?
- * I don't think I like saying for your story or for your edit"): SHARE on
- * the button, STICKERS on the menu, no asides, and no titles on the art
- * ("The titles are for us"); a label is for the screen reader. */
+ * I don't think I like saying for your story or for your edit"; then,
+ * 2026-11-29: "it needs to be shareables. So that's the verbiage we're
+ * going for"): SHARE on the button, SHAREABLES on the menu and every link
+ * to it, no asides, and no titles on the art ("The titles are for us"); a
+ * label is for the screen reader.
+ *
+ * ONE MENU, ONE HEADER (owner, 2026-11-29: "when I click the stickers on
+ * the board, on the M2D board, it gives me a different menu than when I
+ * look at the stickers page on the player profile ... we want to make sure
+ * it's the same"). Every way in opens ShareModal: the row page, the feed's
+ * held row, the profile's SHARE, the board's and the stats' link (the
+ * month), the M2D tab's link and its SHARE (M2D). Its title is the bar's
+ * mark (mark.tsx), as on any page over the tabs. The posters are its last
+ * chip; the profile's own POSTERS button is gone (the same day: "This
+ * posters tab on the profile ... is now condensed into the shareables
+ * menu"). */
 
 export type ShareCat = "row" | "month" | "m2d" | "reels" | "posters";
 export type ShareMenuProps = {
@@ -92,7 +106,7 @@ export function StickerStrip({ rowId, onOpen, onShare }: { rowId: string; onOpen
   const box = { width: tile, height: tile, borderRadius: 12, borderCurve: "continuous" as const, overflow: "hidden" as const, backgroundColor: stickerGround(), alignItems: "center" as const, justifyContent: "center" as const, padding: 4 };
   return (
     <>
-      <Eye left="Stickers" />
+      <Eye left="Shareables" />
       <ScrollView horizontal {...sideways} showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 10 }}>
         {top
           ? top.map((c) => (
@@ -151,8 +165,8 @@ export function ShareMenu({ rowId, rowReel, month, monthLabel, hidden, cat: firs
   const [cat, setCat] = useState<ShareCat>(opened);
   const monthSrc = useMemo(() => monthReels(m), [m]);
   const posterStart: PosterSubject | undefined = opened === "m2d" ? "m2d" : opened === "month" ? "rowtember" : undefined;
-  /* As a page over the tabs (App.tsx "monthshare", "m2dshare") the tab
-   * bar floats over its foot; as a sheet nothing does. */
+  /* Opened as a sheet everywhere now (ShareModal); with no way out of its
+   * own it would sit under the tab bar, which floats over its foot. */
   return (
     <View style={{ flex: 1, paddingBottom: onClose ? 0 : 96 }}>
       {onClose ? (
@@ -160,7 +174,11 @@ export function ShareMenu({ rowId, rowReel, month, monthLabel, hidden, cat: firs
           <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} hitSlop={8} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
             <CloseIcon color={C.ink} size={26} />
           </Pressable>
-          <Text style={{ flex: 1, textAlign: "center", fontFamily: F.black, fontSize: 17, color: C.ink, textTransform: "uppercase" }}>Stickers</Text>
+          {/* The name in the bar's own face, one letter in the blue, as
+              every page over the tabs wears it (mark.tsx). */}
+          <View style={{ flex: 1, alignItems: "center" }}>
+            <Mark label="SHAREABLES" kind="word" />
+          </View>
           <View style={{ width: 44 }} />
         </View>
       ) : null}
@@ -194,7 +212,15 @@ export function ShareMenu({ rowId, rowReel, month, monthLabel, hidden, cat: firs
 
 /* ONE KIND'S STICKERS: a big preview to a page, swiped; the small ones
  * under it to jump; COPY (the one filled, owner 2026-11-22: "copy should
- * be the primary") and SHARE. */
+ * be the primary"), SHARE, and GIF (owner, 2026-11-29: the PNG lost its
+ * clear ground in Instagram Edits and the GIFs kept theirs): the same
+ * sticker as a one-frame GIF on a solid ink drop, to the share sheet. On an
+ * iPhone COPY hands that GIF to the share sheet too (stickers.ts
+ * copySticker: the clipboard module can only flatten a picture there). */
+type Act = "share" | "gif" | "copy";
+const THUMB = 58;
+const THUMB_GAP = 8;
+const STRIP_PAD = 20;
 function Pager({ deckKey, keep, tag, start, empty }: { deckKey?: string; keep: (id: string) => boolean; tag: string; start?: string; empty: string }) {
   const win = useWindowDimensions();
   const w = colW(win.width);
@@ -202,9 +228,16 @@ function Pager({ deckKey, keep, tag, start, empty }: { deckKey?: string; keep: (
   const cards = data?.cards ?? null;
   const [at, setAt] = useState(0);
   const [tall, setTall] = useState(0);
-  const [busy, setBusy] = useState<"" | "share" | "copy">("");
+  const [busy, setBusy] = useState<"" | Act>("");
   const [note, setNote] = useState("");
   const pager = useRef<ComponentRef<typeof ScrollView>>(null);
+  /* THE SMALL ONES FOLLOW THE BIG ONE (owner, 2026-11-29: "The carousel
+   * down at the bottom should scroll if I'm scrolling. If the thing that I'm
+   * looking at is no longer there ... It should scroll with the stuff that I'm
+   * looking at"): the strip keeps the one showing in its middle. */
+  const strip = useRef<ComponentRef<typeof ScrollView>>(null);
+  const stripW = useRef(0);
+  const stripMoved = useRef(false);
   const placed = useRef(false);
   /* A jump from the small ones scrolls past the pages between: those are not seen. */
   const jumping = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -223,6 +256,17 @@ function Pager({ deckKey, keep, tag, start, empty }: { deckKey?: string; keep: (
     if (card) sawStickers([card.id], deckKey, data?.rowerNumber);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [card?.id]);
+  const follow = (animated: boolean) => {
+    if (!cards || cards.length < 2 || !stripW.current) return;
+    const whole = 2 * STRIP_PAD + cards.length * THUMB + (cards.length - 1) * THUMB_GAP;
+    const x = STRIP_PAD + at * (THUMB + THUMB_GAP) + THUMB / 2 - stripW.current / 2;
+    strip.current?.scrollTo({ x: Math.max(0, Math.min(whole - stripW.current, x)), animated });
+    stripMoved.current = true;
+  };
+  useEffect(() => {
+    follow(stripMoved.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [at, cards]);
   const go = (i: number) => {
     setAt(i);
     setNote("");
@@ -232,21 +276,20 @@ function Pager({ deckKey, keep, tag, start, empty }: { deckKey?: string; keep: (
     }, 450);
     pager.current?.scrollTo({ x: i * w, animated: true });
   };
-  const run = async (what: "share" | "copy") => {
+  const run = async (what: Act) => {
     if (!card) return;
     setBusy(what);
     setNote("");
     try {
       if (what === "copy") {
-        await copySticker(card.id, deckKey, data?.rowerNumber);
-        setNote("Copied.");
-      } else if ((await shareSticker(card.id, deckKey, data?.rowerNumber)) === "download") setNote("Saved to your downloads.");
+        if ((await copySticker(card.id, deckKey, data?.rowerNumber)) === "copy") setNote("Copied.");
+      } else if ((await (what === "gif" ? shareStickerGif : shareSticker)(card.id, deckKey, data?.rowerNumber)) === "download") setNote("Saved to your downloads.");
     } catch (err) {
       setNote(err instanceof Error ? err.message : "That did not work.");
     }
     setBusy("");
   };
-  const pill = (label: string, what: "share" | "copy", fill: boolean) => (
+  const pill = (label: string, what: Act, fill: boolean) => (
     <Pressable accessibilityRole="button" disabled={busy !== "" || !card} onPress={() => run(what)} style={({ pressed }) => ({ flex: 1, height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center", backgroundColor: fill ? C.accent : "transparent", borderWidth: fill ? 0 : 2, borderColor: C.ink, opacity: busy !== "" || !card ? 0.5 : pressed ? 0.7 : 1 })}>
       <Text style={mono(12, true, fill ? "#fff" : C.ink, 0.14)}>{busy === what ? "Working" : label}</Text>
     </Pressable>
@@ -272,7 +315,7 @@ function Pager({ deckKey, keep, tag, start, empty }: { deckKey?: string; keep: (
       </View>
     );
   }
-  const thumb = 58;
+  const thumb = THUMB;
   return (
     <View style={{ flex: 1, paddingBottom: 30 }}>
       <ScrollView
@@ -310,7 +353,18 @@ function Pager({ deckKey, keep, tag, start, empty }: { deckKey?: string; keep: (
         ))}
       </ScrollView>
       {cards.length > 1 ? (
-        <ScrollView horizontal {...sideways} showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 6, gap: 8 }}>
+        <ScrollView
+          ref={strip}
+          horizontal
+          {...sideways}
+          showsHorizontalScrollIndicator={false}
+          onLayout={(e) => {
+            stripW.current = e.nativeEvent.layout.width;
+            follow(false);
+          }}
+          style={{ flexGrow: 0 }}
+          contentContainerStyle={{ paddingHorizontal: STRIP_PAD, paddingTop: 6, gap: THUMB_GAP }}
+        >
           {cards.map((c, i) => (
             <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={c.label} accessibilityState={{ selected: i === at }} onPress={() => go(i)}>
               <View style={{ width: thumb, height: thumb, borderRadius: 8, borderCurve: "continuous", overflow: "hidden", borderWidth: 2, borderColor: i === at ? C.accent : "transparent", backgroundColor: stickerGround(), alignItems: "center", justifyContent: "center", padding: 3 }}>
@@ -321,8 +375,9 @@ function Pager({ deckKey, keep, tag, start, empty }: { deckKey?: string; keep: (
         </ScrollView>
       ) : null}
       <Text style={[mono(11, false, C.gray, 0.12), { textAlign: "center", marginTop: 8, minHeight: 16 }]}>{note}</Text>
-      <View style={{ flexDirection: "row", gap: 12, paddingHorizontal: 20, marginTop: 8 }}>
+      <View style={{ flexDirection: "row", gap: 10, paddingHorizontal: 20, marginTop: 8 }}>
         {pill("Share", "share", false)}
+        {pill("GIF", "gif", false)}
         {pill("Copy", "copy", true)}
       </View>
     </View>

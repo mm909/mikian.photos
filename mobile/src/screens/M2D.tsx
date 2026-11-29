@@ -3,11 +3,10 @@ import { Animated, Easing, Linking, Pressable, RefreshControl, ScrollView, Text,
 import { pulled } from "../buzz";
 import { api } from "../api";
 import { useSession } from "../session";
-import { Ctl, Dateline, Eye, mono } from "../site";
+import { Ctl, Dateline, mono } from "../site";
 import { C, F, fmtInt } from "../theme";
 import { Blocks, Waiting, useLoad, useScrollDir } from "../ui";
-import { M2D_REELS } from "../stickers";
-import { Reels, StickerTiles, StickerViewer } from "./RowPage";
+import { ShareModal } from "./ShareMenu";
 import { Concept2Card } from "../concept2";
 
 /* M2D, METERS TO DOLLARS: the Concept2 Holiday Challenge, Nov 26 - Dec 24
@@ -186,20 +185,21 @@ function PerKm({ v }: { v: M2dView }) {
   );
 }
 
-/* A SHARE BUTTON: the dollar stickers (share/cards.ts m2d-*), on the dark
- * ground the stickers are made for (owner, 2026-11-25: "this is where a
- * share button should be"). */
-function ShareBtn({ label, only }: { label: string; only: string }) {
-  /* Small (owner, 2026-11-25: "the share the total button is too big ...
-   * what I want people to see first is the amount of money"); a press opens
-   * the sticker itself to look at before sharing. */
+/* A SHARE BUTTON: the dollar stickers (share/cards.ts m2d-*) (owner,
+ * 2026-11-25: "this is where a share button should be"). Small (the same
+ * day: "the share the total button is too big ... what I want people to
+ * see first is the amount of money"). It opens SHAREABLES on M2D, the one
+ * menu every share in the app opens (ShareMenu.tsx; owner, 2026-11-29:
+ * "it gives me a different menu than when I look at the stickers page on
+ * the player profile ... we want to make sure it's the same"). */
+function ShareBtn({ label, start }: { label: string; start?: string }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={10} onPress={() => setOpen(true)} style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}>
         <Text style={[mono(10, true, C.accent, 0.12), { textDecorationLine: "underline" }]}>{label} ↗</Text>
       </Pressable>
-      {open ? <StickerViewer only={only} empty="The M2D stickers open Nov 26, with the first meters." onClose={() => setOpen(false)} /> : null}
+      {open ? <ShareModal cat="m2d" start={start} onClose={() => setOpen(false)} /> : null}
     </>
   );
 }
@@ -620,8 +620,8 @@ export function M2dScreen({ onRower, onScrollDir, onShareables, onFaqPage, onCon
             shareable, could prob condense"): the board's head opens the
             Shareables page. */}
         {v.me && onShareables ? (
-          <Pressable accessibilityRole="link" accessibilityLabel="Stickers" hitSlop={10} onPress={onShareables} style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}>
-            <Text style={[mono(10, true, C.accent, 0.12), { textDecorationLine: "underline" }]}>Stickers ↗</Text>
+          <Pressable accessibilityRole="link" accessibilityLabel="Shareables" hitSlop={10} onPress={onShareables} style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}>
+            <Text style={[mono(10, true, C.accent, 0.12), { textDecorationLine: "underline" }]}>Shareables ↗</Text>
           </Pressable>
         ) : <Text style={mono(10, false, C.gray, 0.1)}>Meters · $</Text>}
       </View>
@@ -729,7 +729,7 @@ export function M2dPanel({ num, own, onFaq }: { num: number; own: boolean; onFaq
     <View style={{ paddingTop: 18, paddingBottom: 40 }}>
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
         <Text style={mono(10, true, C.ink, 0.12)}>M2D · {windowWord(v)}</Text>
-        {own && v.me ? <ShareBtn label="Share" only="m2d-me,m2d-day,m2d-mark" /> : null}
+        {own && v.me ? <ShareBtn label="Share" start="m2d-me" /> : null}
       </View>
       {hidden ? (
         <View style={{ marginTop: 18 }}>
@@ -785,31 +785,6 @@ export function M2dPanel({ num, own, onFaq }: { num: number; own: boolean; onFaq
 /* THE MATH AS A PAGE, behind the ? in the bar on the M2D tab (owner,
  * 2026-11-25: "The how it adds up button should be ... up at the top where
  * we have the bell ... a little question mark thing"). */
-/* M2D SHAREABLES, opened from the M2D tab: the stickers, then the
- * count-up reels (owner, 2026-11-26: "an animation for a reel for
- * animating the money and meters going up for M2D"), my meters and dollars
- * rolling up and everyone's, to film over a video. A page over the tabs, so
- * scrolling the reel tiles sideways no longer swipes to the next tab. */
-export function M2dSharePage({ onScrollDir, onPosters }: { onScrollDir?: (down: boolean) => void; onPosters?: () => void }) {
-  const dir = useScrollDir(onScrollDir);
-  const { data: v, error, reload } = useM2d();
-  if (!v) return <Waiting error={error} onRetry={reload} />;
-  return (
-    <ScrollView {...dir} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 132 }}>
-      <StickerTiles title="M2D stickers" only={v.me ? "m2d-all,m2d-me,m2d-day,m2d-mark" : "m2d-all,m2d-day,m2d-mark"} empty="The M2D stickers open Nov 26, with the first meters." />
-      {/* THE M2D POSTER (owner, 2026-11-26: "I need an M2D poster"): the
-          Posters page, opened on M2D. */}
-      {onPosters ? (
-        <>
-          <Eye left="M2D poster" right="Story, post, print" />
-          <Ctl label="Make the M2D poster" onPress={onPosters} />
-        </>
-      ) : null}
-      {v.me ? <Reels src={M2D_REELS} title="M2D reels" aside="Counting up" /> : <Text style={[mono(11, false, C.gray), { marginTop: 18 }]}>Sign in for the reels.</Text>}
-    </ScrollView>
-  );
-}
-
 export function M2dFaqPage({ onScrollDir, onCharity, focus = "all" }: { onScrollDir?: (down: boolean) => void; onCharity?: () => void; focus?: "concept2" | "rowtember" | "all" }) {
   const { data: v, error, reload } = useM2d();
   if (!v) return <Waiting error={error} onRetry={reload} />;

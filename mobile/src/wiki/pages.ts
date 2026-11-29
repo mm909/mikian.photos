@@ -646,6 +646,7 @@ export const PAGES: Page[] = [
     sub: "Bring the website's poster tool over",
     blocks: [
       { p: "BUILT Nov 26: Posters, from your profile. You, the month, or M2D; the time frame, the colour, the size; drawn by the site and shared as a file." },
+      { p: "Nov 29: the profile's POSTERS button is gone; the posters are the last chip in SHAREABLES." },
       { list: ["A poster for one rower, and one for the month as a whole.", "Choose the dates.", "Search for a rower, and for one row.", "Copy or download.", "Change the colours."] },
       { p: "Careful not to make the public app too heavy with tools. What matters is that it works." },
     ],

@@ -217,7 +217,7 @@ function useCards(rows: ReturnType<typeof useRows>, onRower: (n: number) => void
           items={[
             ...(held.it.mine && held.it.photos.length > 1 ? [{ label: "Swap photo", icon: <SwapIcon />, onPress: () => swapPhotos(touch, held.it) } as HoldItem] : []),
             { label: "Share link", icon: <LinkIcon />, wait: true, onPress: () => shareRow(held.it) },
-            { label: "Stickers", icon: <StickerIcon />, onPress: () => setSharing(held.it.id) },
+            { label: "Shareables", icon: <StickerIcon />, onPress: () => setSharing(held.it.id) },
             { label: "View photo", icon: <ExpandIcon />, onPress: held.h.view },
           ]}
         />

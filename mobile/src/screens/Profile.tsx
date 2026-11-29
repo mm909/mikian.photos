@@ -173,13 +173,9 @@ export function ProfileScreen({
   onSettings,
   onLocker,
   onM2dFaq,
-  onPosters,
   startSub,
   onWatch,
 }: {
-  /* POSTERS, beside SHARE on the rower's own page (owner, 2026-11-26:
-   * "need to bring over the poster utility into the app"). */
-  onPosters?: () => void;
   /* The column to open on (PICK MY CHARITY opens the M2D one). */
   startSub?: "rows" | "stats" | "badges" | "m2d" | "ratings";
   num?: number;
@@ -537,16 +533,12 @@ export function ProfileScreen({
                   <Text style={{ fontFamily: F.semi, fontSize: 13.5, color: C.ink }}>Edit profile</Text>
                 </Pressable>
               ) : null}
-              <Pressable accessibilityRole="button" accessibilityLabel="Share your stickers" onPress={() => setSharing(true)} style={({ pressed }) => ({ flex: 1, alignItems: "center", justifyContent: "center", height: 32, borderCurve: "continuous", borderRadius: 8, backgroundColor: C.pale, opacity: pressed ? 0.6 : 1 })}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Your shareables" onPress={() => setSharing(true)} style={({ pressed }) => ({ flex: 1, alignItems: "center", justifyContent: "center", height: 32, borderCurve: "continuous", borderRadius: 8, backgroundColor: C.pale, opacity: pressed ? 0.6 : 1 })}>
                 <Text style={{ fontFamily: F.semi, fontSize: 13.5, color: C.ink }}>Share</Text>
               </Pressable>
-              {/* POSTERS (owner, 2026-11-26: "We want to bring the poster
-                  for the individual rower"): one tap to the Posters page. */}
-              {onPosters ? (
-                <Pressable accessibilityRole="button" accessibilityLabel="Make a poster" onPress={onPosters} style={({ pressed }) => ({ flex: 1, alignItems: "center", justifyContent: "center", height: 32, borderCurve: "continuous", borderRadius: 8, backgroundColor: C.pale, opacity: pressed ? 0.6 : 1 })}>
-                  <Text style={{ fontFamily: F.semi, fontSize: 13.5, color: C.ink }}>Posters</Text>
-                </Pressable>
-              ) : null}
+              {/* No POSTERS beside it (owner, 2026-11-29: "This posters tab
+                  on the profile ... is now condensed into the shareables
+                  menu"): the posters are SHAREABLES' last chip. */}
             </View>
           ) : null}
           {sharing ? <ShareModal onClose={() => setSharing(false)} /> : null}

@@ -1,6 +1,7 @@
 import { createCanvas, type Canvas, type SKRSContext2D } from "@napi-rs/canvas";
 import type { Painter } from "@/app/erg/reel/serverReel";
 import { loadFaces } from "./share/faces";
+import { stillGif } from "./share/stickerGif";
 import { LOOKS, fitSize, line, mFig, rolled } from "./m2dReel";
 import { calendarSize, filledCells, monthCalendarPainter, paintCalendar, type CalData, type CalLook } from "./monthCalendar";
 import type { MonthClip, MonthStats } from "./monthStats";
@@ -129,6 +130,38 @@ export function renderMonthSticker(c: MonthSticker): Buffer {
     f.fillText(c.line, cx, 370, maxW);
   }
   return shadowed(flat, c.width, c.height);
+}
+
+/* THE SAME STICKER AS A GIF (owner, 2026-11-29; share/stickerGif.ts): the
+ * type drawn flat on the solid ink drop. The clear calendar is the reel's
+ * own last frame on the clear ground (monthCalendarPainter), whose fills
+ * are solid greys and whose type brings its own drop, since a GIF cannot
+ * hold the still's half-clear fills; the card calendar is its own ground. */
+export function renderMonthStickerGif(c: MonthSticker): Buffer {
+  loadFaces();
+  const flat = createCanvas(c.width, c.height);
+  const f = flat.getContext("2d");
+  if (c.cal) {
+    if (c.cal.look === "card") {
+      paintCalendar(f as unknown as Parameters<Painter>[0], c.cal.data, c.cal.look);
+    } else {
+      const end = 10;
+      monthCalendarPainter(c.cal.data)(f as unknown as Parameters<Painter>[0], c.width, c.height, end, end, "clear");
+    }
+    return stillGif(flat, false);
+  }
+  const cx = c.width / 2;
+  const maxW = c.width - 90;
+  f.textAlign = "center";
+  f.textBaseline = "alphabetic";
+  f.fillStyle = "#ffffff";
+  fitted(f, c.big, 220, 100, maxW);
+  f.fillText(c.big, cx, 250, maxW);
+  if (c.line) {
+    fitted(f, c.line, 72, 36, maxW);
+    f.fillText(c.line, cx, 370, maxW);
+  }
+  return stillGif(flat);
 }
 
 /* Laid down with the bib's shadow, cast from everything drawn. */

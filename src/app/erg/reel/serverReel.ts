@@ -258,6 +258,15 @@ export async function paintedMp4(paint: Painter, bg: BgId, format: ReelFormat, l
  * and at under 500 MB with one (measured 2026-11-22). */
 const GIF_DELAY_MS = 80;
 const GIF_HOLD_MS = 2000;
+/* THE FIRST FRAME IS HELD TOO (owner, 2026-11-29, of the count-ups laid
+ * over a video in Instagram Edits: "it didn't like start from 0 right away
+ * ... it just didn't work very well"). Frame 0 always showed the zero
+ * (m2dReel.ts rolled is 0 at the clip's start), but only for the reel's
+ * lead, a tenth of its length: 0.1 s on a 1 s reel, one or two frames an
+ * editor can skip as it lays the GIF down. Now the zero stays up 0.7 s
+ * before the climb, whatever the length, so the count is seen to start at
+ * 0. The film (MP4) is untouched. */
+const GIF_ZERO_MS = 700;
 /* No GIF paints more than 250 frames (2026-11-28, when the lengths went to
  * 30 s): 12.5 a second up to 20 s, a frame every 120 ms (8 a second) at
  * 30 s. Still whole hundredths. */
@@ -345,7 +354,7 @@ export async function paintedGif(paint: Painter, lengthS: number, bg: BgId = "cl
     const index = applyPalette(cut(i), palette, "rgba4444");
     gif.writeFrame(index, w, h, {
       palette: i === 0 ? palette : undefined,
-      delay: i === frames ? GIF_HOLD_MS : delay,
+      delay: i === frames ? GIF_HOLD_MS : i === 0 ? Math.max(delay, GIF_ZERO_MS) : delay,
       transparent: clear >= 0,
       transparentIndex: Math.max(0, clear),
       dispose: 2,

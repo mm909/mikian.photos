@@ -2,9 +2,9 @@ import { NextResponse } from "next/server";
 import { rateLimit } from "@/lib/rateLimit";
 import { resolveViewer } from "@/lib/row100kViewer";
 import { monthStatsKept, shareMonth } from "@/app/row100k/monthStats";
-import { monthStickers, renderMonthSticker, type MonthSticker } from "@/app/row100k/monthShare";
+import { monthStickers, renderMonthSticker, renderMonthStickerGif, type MonthSticker } from "@/app/row100k/monthShare";
 import { availableCards } from "@/app/row100k/share/cards";
-import { renderCardPng } from "@/app/row100k/share/serverCard";
+import { renderCardGif, renderCardPng } from "@/app/row100k/share/serverCard";
 
 /* THE MONTH'S STICKERS for the phone app (owner, 2026-11-28: "the month
  * November 2026 with everyone's meters ... on a shareable sticker ... some
@@ -13,6 +13,8 @@ import { renderCardPng } from "@/app/row100k/share/serverCard";
  *   &art=1       the deck, every sticker's PNG along with it (base64), as
  *                the row deck sends them (api/row100k/app/cards)
  *   &id=<card>   one sticker, as a PNG
+ *   &gif=1       with &id, that sticker as a one-frame GIF on a solid ink
+ *                drop (share/stickerGif.ts; owner, 2026-11-29)
  *
  * Any signed-in rower: the figures are the board's, read as the public
  * reads it (row100k/monthStats.ts), so while the blackout hides anyone's
@@ -25,12 +27,12 @@ export const maxDuration = 30;
 const NO_STORE = { "Cache-Control": "no-store, max-age=0" };
 /* A month sticker's PNG: the month's own drawing, or, for the month grids,
  * the share card it names (never another card in its place). */
-async function stickerPng(c: MonthSticker): Promise<Buffer> {
-  if (!c.share) return renderMonthSticker(c);
+async function stickerPng(c: MonthSticker, gif = false): Promise<Buffer> {
+  if (!c.share) return gif ? renderMonthStickerGif(c) : renderMonthSticker(c);
   const { card: id, data } = c.share;
   const card = availableCards(data).find((x) => x.id === id);
   if (!card) throw new Error(`The share card ${id} cannot draw this month.`);
-  return renderCardPng(card, data);
+  return gif ? renderCardGif(card, data) : renderCardPng(card, data);
 }
 
 const no = (error: string, status: number) => NextResponse.json({ ok: false, error }, { status, headers: NO_STORE });
@@ -51,8 +53,9 @@ export async function GET(req: Request) {
     if (id) {
       const card = cards.find((c) => c.id === id);
       if (!card) return no("No such sticker.", 404);
-      return new NextResponse(new Uint8Array(await stickerPng(card)), {
-        headers: { "Content-Type": "image/png", "Content-Disposition": `inline; filename="${month.key}-${card.id}.png"`, "Cache-Control": "private, max-age=60" },
+      const gif = q.get("gif") === "1";
+      return new NextResponse(new Uint8Array(await stickerPng(card, gif)), {
+        headers: { "Content-Type": gif ? "image/gif" : "image/png", "Content-Disposition": `inline; filename="${month.key}-${card.id}.${gif ? "gif" : "png"}"`, "Cache-Control": "private, max-age=60" },
       });
     }
     const art = q.get("art") === "1";

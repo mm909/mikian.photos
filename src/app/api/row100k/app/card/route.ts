@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { rateLimit } from "@/lib/rateLimit";
 import { resolveViewer } from "@/lib/row100kViewer";
-import { renderCardPng, serverCards, shareDataFor } from "@/app/row100k/share/serverCard";
+import { renderCardGif, renderCardPng, serverCards, shareDataFor } from "@/app/row100k/share/serverCard";
 
 /* ONE STICKER, AS A PNG (2026-11-20), for the phone app. GET ?id=<card id>
  * and optionally &row=<entry id>: the card the site's share dialog would
@@ -10,7 +10,11 @@ import { renderCardPng, serverCards, shareDataFor } from "@/app/row100k/share/se
  *
  * Only a card on the viewer's own deck (/api/row100k/app/cards) is drawn:
  * the rower's, or any rower's for an admin. A hidden rower's card draws
- * blocks, because the payload is the one the site builds. */
+ * blocks, because the payload is the one the site builds.
+ *
+ * &gif=1 (owner, 2026-11-29): the same sticker as a one-frame GIF, flat on
+ * a solid ink drop (share/stickerGif.ts), for an editor that drops a PNG's
+ * clear ground (Instagram Edits) and keeps a GIF's. */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -29,11 +33,12 @@ export async function GET(req: Request) {
     if (!data) return no("That is not yours to share.", 404);
     const card = (await serverCards(data)).find((c) => c.id === id);
     if (!card) return no("No such sticker.", 404);
-    const png = await renderCardPng(card, data);
-    return new NextResponse(new Uint8Array(png), {
+    const gif = q.get("gif") === "1";
+    const art = gif ? await renderCardGif(card, data) : await renderCardPng(card, data);
+    return new NextResponse(new Uint8Array(art), {
       headers: {
-        "Content-Type": "image/png",
-        "Content-Disposition": `inline; filename="row-${data.rowerNumber}-${card.id.replace(/^rowtember-/, "")}.png"`,
+        "Content-Type": gif ? "image/gif" : "image/png",
+        "Content-Disposition": `inline; filename="row-${data.rowerNumber}-${card.id.replace(/^rowtember-/, "")}.${gif ? "gif" : "png"}"`,
         /* The viewer's own, and it changes with every row they log. */
         "Cache-Control": "private, max-age=60",
       },

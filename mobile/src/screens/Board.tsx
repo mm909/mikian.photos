@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Animated, Easing, Modal, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { pulled } from "../buzz";
 import { api, type BoardData, type BoardRow } from "../api";
@@ -7,8 +7,6 @@ import { useSession } from "../session";
 import { Ctl, Dateline, WordMenu, mono } from "../site";
 import { C, F, fmtInt } from "../theme";
 import { Blocks, Waiting, useLoad, useScrollDir } from "../ui";
-import { monthDeck, monthReels } from "../stickers";
-import { Reels, StickerTiles } from "./RowPage";
 
 /* THE 100K BOARD, the site's /board on a phone (board/Board100k.tsx,
  * board100kCss.ts):
@@ -212,13 +210,13 @@ export function BoardScreen({ onRower, onScrollDir, onShareables, look = "bars" 
    * ... it should be off to the right, kind of like how it is on M2D where
    * we say the board and then it's shareables. So the board in this case
    * would just be the 100K club"): signed in only, the month's own page
-   * (MonthSharePage, App.tsx "monthshare") for the month shown, at the end
+   * (SHAREABLES, App.tsx monthShareables) for the month shown, at the end
    * of the first tier's head that has anyone in it. */
   const firstTier = data.tiers.find((t) => placed.some((x) => tierOf(x.r).key === t.key))?.key;
   const share = (key: string) =>
     key === firstTier && me.signedIn && onShareables ? (
-      <Pressable accessibilityRole="link" accessibilityLabel={`Stickers for ${data.month.label}`} hitSlop={10} onPress={() => onShareables({ month: data.month.key, label: data.month.label, hidden: data.meters === null })} style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}>
-        <Text style={[mono(10, true, C.accent, 0.12), { textDecorationLine: "underline" }]}>Stickers ↗</Text>
+      <Pressable accessibilityRole="link" accessibilityLabel={`Shareables for ${data.month.label}`} hitSlop={10} onPress={() => onShareables({ month: data.month.key, label: data.month.label, hidden: data.meters === null })} style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}>
+        <Text style={[mono(10, true, C.accent, 0.12), { textDecorationLine: "underline" }]}>Shareables ↗</Text>
       </Pressable>
     ) : null;
 
@@ -460,28 +458,3 @@ function monthMenu(months: Months, value: string, onPick: (k: string) => void): 
   return <WordMenu options={[...months].reverse().map((m) => ({ key: m.key, label: m.label }))} value={value} onPick={onPick} ariaLabel="Which month" textStyle={mono(11, true)} />;
 }
 
-/* THE MONTH'S SHAREABLES, at the right of the board's first head (owner, 2026-11-28: "I
- * need stickers and shareables for total meters rowed in a given month,
- * like for November ... the month November 2026 with everyone's meters ...
- * put those in the app ... can the ones you give me be a GIF that's the
- * meters rolling up"). Reached from the board, because that is where the
- * month's total is printed, and the month the board shows (the title's
- * menu) is the month shared: a past month's shareables are a pick of the
- * menu away. Since 2026-11-28 ("we bring it to a shareable page", as M2D
- * does) a page over the tabs, opened by the board's Shareables link, so
- * scrolling the reel tiles sideways never swipes the tab: the month's
- * stickers (/api/row100k/app/month-cards), then its count-ups
- * (month-reel), in the same tiles and viewers as a row's. While the
- * blackout hides anyone's meters there is no total, so the meters
- * stickers and the reels stay away; the rowers and the day still share.
- * No address on any of it. */
-export function MonthSharePage({ month, label, hidden, onScrollDir }: { month: string; label: string; hidden: boolean; onScrollDir?: (down: boolean) => void }) {
-  const dir = useScrollDir(onScrollDir);
-  const src = useMemo(() => monthReels(month), [month]);
-  return (
-    <ScrollView {...dir} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 132 }}>
-      <StickerTiles deckKey={monthDeck(month)} title={`${label} stickers`} empty="Nothing to share for this month yet." />
-      {hidden ? <Text style={[mono(11, false, C.gray), { marginTop: 14, lineHeight: 18 }]}>The month's meters are hidden during the blackout, so there are no count-ups until it lifts.</Text> : <Reels src={src} title={`${label} reels`} aside="Counting up" />}
-    </ScrollView>
-  );
-}

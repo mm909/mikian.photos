@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Platform } from "react-native";
 import { API, api } from "./api";
 import { copyImage, fetchFile, fromBase64, shareFile, type Fetched } from "./files";
 
@@ -98,10 +99,38 @@ export async function shareSticker(id: string, rowId: string | undefined, rowerN
   return did;
 }
 
-export async function copySticker(id: string, rowId: string | undefined, rowerNumber: number | undefined): Promise<void> {
+/* THE SAME STICKER AS A GIF (owner, 2026-11-29: a sticker copied out of
+ * the app lost its clear ground in Instagram Edits; the count-up GIFs kept
+ * theirs). The site draws it flat on a solid ink drop, one frame, a pixel
+ * there or not (share/stickerGif.ts), and it goes to the share sheet as the
+ * PNG does. Kept under the card's own key, so it is let go with the deck. */
+const gifUrl = (id: string, rowId?: string) => `${cardUrl(id, rowId)}&gif=1`;
+const gifCardName = (id: string, rowId?: string) => cardName(id, rowId).replace(/\.png$/, ".gif");
+const stickerGif = (id: string, rowId?: string) => once(`card|${id}.gif|${rowId ?? ""}`, () => fetchFile(gifUrl(id, rowId), gifCardName(id, rowId)));
+export async function shareStickerGif(id: string, rowId: string | undefined, rowerNumber: number | undefined): Promise<"share" | "download" | "none"> {
+  const did = await shareFile(await stickerGif(id, rowId), gifCardName(id, rowId), "image/gif", "com.compuserve.gif");
+  if (did !== "none") {
+    api("/api/row100k/share-event", { body: { cardId: id, action: did, ...(rowerNumber ? { rowerNumber } : {}) } }).catch(() => null);
+    forgetRanks();
+  }
+  return did;
+}
+
+/* COPY. On an iPhone the clipboard module in the build (expo-clipboard
+ * setImageAsync) can only set UIPasteboard's `image`, a UIImage, and an
+ * editor reading that back (Instagram Edits) gets it flattened, with no
+ * clear ground; nothing in JavaScript can put the PNG's own bytes there.
+ * So on an iPhone COPY hands the GIF to the share sheet, whose Copy keeps
+ * the file as it is ("sheet"). Elsewhere the picture goes on the clipboard. */
+export async function copySticker(id: string, rowId: string | undefined, rowerNumber: number | undefined): Promise<"copy" | "sheet" | "none"> {
+  if (Platform.OS === "ios") {
+    const did = await shareStickerGif(id, rowId, rowerNumber);
+    return did === "none" ? "none" : "sheet";
+  }
   await copyImage(await sticker(id, rowId));
   api("/api/row100k/share-event", { body: { cardId: id, action: "copy", ...(rowerNumber ? { rowerNumber } : {}) } }).catch(() => null);
   forgetRanks();
+  return "copy";
 }
 
 /* ---- the recommender --------------------------------------------------- */
