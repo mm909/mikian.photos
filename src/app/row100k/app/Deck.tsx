@@ -13,8 +13,13 @@ import { Children, useEffect, useRef, useState, type ReactNode } from "react";
  * `start` is the slide it opens on (owner, fourth pass, of the phones in
  * the fold: "I want to see screens on both left and right of the one
  * that's originally selected ... race at the start"). Without it a row of
- * cards opens on its second on a wide screen, so one sits each side. */
-export function Deck({ kind, label, start, children }: { kind: "phone" | "card" | "story"; label: string; start?: number; children: ReactNode }) {
+ * cards opens on its second on a wide screen, so one sits each side.
+ *
+ * `dots={false}` leaves the dots off (owner, 2026-11-29, of the fold:
+ * "people are going to be swiping it"; the slides peeking at each side
+ * say so). `fit` sizes the phones to the height the deck is given
+ * (appCss.ts .al-deck-fit: the fold measures the screen). */
+export function Deck({ kind, label, start, dots = true, fit = false, children }: { kind: "phone" | "card" | "story"; label: string; start?: number; dots?: boolean; fit?: boolean; children: ReactNode }) {
   const row = useRef<HTMLDivElement>(null);
   const items = Children.toArray(children);
   const [on, setOn] = useState(start ?? 0);
@@ -51,7 +56,7 @@ export function Deck({ kind, label, start, children }: { kind: "phone" | "card" 
     el.scrollTo({ left: k.offsetLeft + k.offsetWidth / 2 - el.clientWidth / 2, behavior: "smooth" });
   };
   return (
-    <div className={`al-deck al-deck-${kind}`}>
+    <div className={`al-deck al-deck-${kind}${fit ? " al-deck-fit" : ""}${dots ? "" : " al-deck-nodots"}`}>
       <div className="al-deck-row" ref={row} role="region" aria-label={label} tabIndex={0}>
         {items.map((c, i) => (
           <div className="al-deck-item" key={i}>
@@ -59,7 +64,7 @@ export function Deck({ kind, label, start, children }: { kind: "phone" | "card" 
           </div>
         ))}
       </div>
-      {items.length > 1 ? (
+      {dots && items.length > 1 ? (
         <div className="al-dots">
           {items.map((_, i) => (
             <button key={i} type="button" className={i === on ? "on" : ""} aria-label={`Slide ${i + 1} of ${items.length}`} aria-current={i === on} onClick={() => go(i)} />

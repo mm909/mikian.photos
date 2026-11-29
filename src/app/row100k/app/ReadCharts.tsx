@@ -2,24 +2,37 @@
 
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { READ } from "./readData";
-import { BLUE, ChartCard, FIELD, GRAY, INK, RULE, clock } from "./LiveCharts";
+import { LIFE } from "./lifeData";
+import { BLUE, ChartCard, FIELD, GRAY, INK, RULE, pace } from "./LiveCharts";
 
 /* THE READ OF A ROW AND THE ROW AGAINST EVERYONE, drawn on the page
  * (owner, 2026-11-28, fourth pass: every chart a real title and a short
  * headline of why it is useful, "animation where it helps", no box inside
- * a box, nothing cut off, no dots that mean nothing, and "REAL DATA
- * everywhere ... make sure it is"). Each card is the owner's own 5K of
- * 2026-11-27 and the field the app compares it with (readData.ts), worked
- * the way the app works it: the comparison lines are the app's own
- * (mobile/src/screens/Field.tsx standing: "Steadier than 67% of rowers").
- * A card draws itself in the first time it comes into view; with reduced
- * motion it is simply there. */
+ * a box, nothing cut off, and "REAL DATA everywhere"). Each card is the
+ * owner's own 5K of 2026-11-27 and the field the app compares it with
+ * (readData.ts), worked the way the app works it.
+ *
+ * FIFTH PASS (owner, 2026-11-29):
+ *   - the first 50 m of every stroke series is left off every chart (the
+ *     first pull's 2:03 stretched the axes): `afterStart`;
+ *   - paces and times floored to the whole second (`pace`), no 5,000 m
+ *     time with a decimal;
+ *   - a caption says what changed and whether it is good, in words and
+ *     percentages ("each stroke did 3% more work late in the row"), never
+ *     "first third 24.7 spm", never a "Work on:" label, never a "±";
+ *   - standing against the field as a share of rowers ("steadier than 67%
+ *     of rowers", "more consistent than", "your strokes varied more
+ *     than"); the force curve said in words, not 45% against 42%;
+ *   - the splits play again every time the card comes back into view.
+ * A card draws itself in when it comes into view; with reduced motion it
+ * is simply there. */
 
 const W = 340;
 const LIGHT = "#CFE3F0";
 
-/* 0 to 1 over `ms` the first time the card is in view, eased. */
-function useSeen(ms = 1400): [RefObject<HTMLDivElement>, number] {
+/* 0 to 1 over `ms` when the card comes into view, eased: once, or every
+ * time it comes back (`replay`). */
+function useSeen(ms = 1400, replay = false): [RefObject<HTMLDivElement>, number] {
   const box = useRef<HTMLDivElement>(null);
   const [k, setK] = useState(0);
   useEffect(() => {
@@ -32,8 +45,15 @@ function useSeen(ms = 1400): [RefObject<HTMLDivElement>, number] {
     let raf = 0;
     const io = new IntersectionObserver(
       ([e]) => {
-        if (!e.isIntersecting) return;
-        io.disconnect();
+        if (!e.isIntersecting) {
+          if (replay) {
+            cancelAnimationFrame(raf);
+            setK(0);
+          }
+          return;
+        }
+        if (!replay) io.disconnect();
+        cancelAnimationFrame(raf);
         let t0 = 0;
         const frame = (t: number) => {
           if (!t0) t0 = t;
@@ -50,7 +70,7 @@ function useSeen(ms = 1400): [RefObject<HTMLDivElement>, number] {
       io.disconnect();
       cancelAnimationFrame(raf);
     };
-  }, [ms]);
+  }, [ms, replay]);
   return [box, k];
 }
 
@@ -63,9 +83,31 @@ const quantile = (sorted: readonly number[], p: number) => {
   return sorted[a] + (sorted[b] - sorted[a]) * (i - a);
 };
 const fmtInt = (v: number) => Math.round(v).toLocaleString("en-US");
+const pct = (v: number) => `${Math.round(Math.abs(v))}%`;
+
+/* THE STROKE SERIES FROM 50 M ON. Rate, length and work come a sample
+ * every few strokes; a sample is kept once the row had covered 50 m before
+ * it began (meters from the strokes' own lengths). */
+type Series = readonly (readonly [number, number])[];
+const KEEP: boolean[] = (() => {
+  let d = 0;
+  return READ.len.map(([s, l], i) => {
+    const before = d;
+    d += (s - (i ? READ.len[i - 1][0] : 0)) * l;
+    return before >= 50;
+  });
+})();
+const afterStart = (a: Series): Series => a.filter((_, i) => KEEP[i]);
+const RATE = afterStart(READ.rate);
+const LEN = afterStart(READ.len);
+const WORK = afterStart(READ.work);
+const thirds = (a: Series) => {
+  const t = Math.floor(a.length / 3);
+  return [mean(a.slice(0, t).map((p) => p[1])), mean(a.slice(-t).map((p) => p[1]))] as const;
+};
 
 /* A line through points, the first `k` of it. */
-function linePath(pts: readonly (readonly [number, number])[], x: (v: number) => number, y: (v: number) => number, k = 1): string {
+function linePath(pts: Series, x: (v: number) => number, y: (v: number) => number, k = 1): string {
   const n = Math.max(2, Math.round(pts.length * clamp(k)));
   return pts
     .slice(0, n)
@@ -73,10 +115,10 @@ function linePath(pts: readonly (readonly [number, number])[], x: (v: number) =>
     .join("");
 }
 
-/* WHERE A ROW STANDS AMONG THE ROWERS, said the way the app says it
- * (Field.tsx standing): from the side most of the field is on, as a share
- * of rowers once there are ten. */
-function standing(vals: readonly number[], mine: number, side: "low" | "high", tie: number, win: string, lose: string): string {
+/* WHERE A ROW STANDS AMONG THE ROWERS (Field.tsx standing): how many it
+ * beats and how many beat it, `side` the better end. `share` is the bigger
+ * of the two as a percent of the field, and whether that is the good side. */
+function standing(vals: readonly number[], mine: number, side: "low" | "high", tie: number): { good: boolean; share: number } {
   let under = 0;
   let over = 0;
   for (const v of vals) {
@@ -86,17 +128,14 @@ function standing(vals: readonly number[], mine: number, side: "low" | "high", t
   const n = vals.length;
   const beaten = side === "low" ? over : under;
   const ahead = side === "low" ? under : over;
-  const of = (c: number) => (n >= 10 ? `${clamp(Math.round((100 * c) / n), 1, 99)}% of rowers` : `${c} of the ${n} rowers`);
-  if (!beaten && !ahead) return "Level with every rower on record";
-  if (beaten === n) return `${win} than every rower on record`;
-  if (ahead === n) return `${lose} than every rower on record`;
-  return beaten >= ahead ? `${win} than ${of(beaten)}` : `${lose} than ${of(ahead)}`;
+  const good = beaten >= ahead;
+  return { good, share: clamp(Math.round((100 * (good ? beaten : ahead)) / n), 1, 99) };
 }
 
 /* ================================================================ THE READ */
 
-/* HOW STEADY: the two scores and the split spread, over every stroke's
- * split in half-second bars. */
+/* HOW STEADY: the two scores and where the steadiness stands, over every
+ * stroke's split in half-second bars. */
 export function SteadyCard() {
   const [box, k] = useSeen(1200);
   const bins = READ.bins;
@@ -110,8 +149,15 @@ export function SteadyCard() {
   const avg = READ.row.avgPace;
   const sd = READ.mine.spread;
   const bw = (W - P.l - P.r) / bins.length;
+  const st = standing(READ.field.spread, sd, "low", 0.05);
   return (
-    <ChartCard box={box} title="How steady" head="How evenly you held your pace, stroke after stroke." foot={`Every stroke's split. The blue band is your average, give or take ${sd.toFixed(1)} s.`}>
+    <ChartCard
+      box={box}
+      title="How steady"
+      tag="After"
+      head="How evenly you held your pace, stroke after stroke."
+      foot={st.good ? `Your splits held tight around ${pace(avg)}, steadier than ${st.share}% of rowers. Even pacing turns the same fitness into a faster time.` : `Your split swung more than ${st.share}% of rowers'. Evening it out is the quickest time there is to find.`}
+    >
       <div className="al-figs">
         <div>
           <span className="mono">Steady pace</span>
@@ -124,21 +170,21 @@ export function SteadyCard() {
           <small className="mono">/100</small>
         </div>
         <div>
-          <span className="mono">Split spread</span>
-          <b>±{sd.toFixed(1)}</b>
-          <small className="mono">s</small>
+          <span className="mono">{st.good ? "Steadier than" : "Less steady than"}</span>
+          <b>{st.share}</b>
+          <small className="mono">%</small>
         </div>
       </div>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Every stroke's split, from ${clock(lo)} to ${clock(hi)}, most of them within ${sd.toFixed(1)} seconds of ${clock(avg)}`}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Every stroke's split, from ${pace(lo)} to ${pace(hi)}, most of them close to ${pace(avg)}`}>
         <rect x={x(avg - sd)} y={P.t} width={x(avg + sd) - x(avg - sd)} height={H - P.t - P.b} fill={LIGHT} opacity={0.7} />
         {bins.map(([s, c]) => (
           <rect key={s} x={x(s) + 1} y={y(c * k)} width={Math.max(1, bw - 2)} height={H - P.b - y(c * k)} fill={INK} />
         ))}
         <line x1={x(avg)} x2={x(avg)} y1={P.t - 4} y2={H - P.b} stroke={BLUE} strokeWidth={2} />
         <line x1={P.l} x2={W - P.r} y1={H - P.b} y2={H - P.b} stroke={INK} strokeWidth={1.5} />
-        <text x={P.l} y={H - P.b + 15} className="al-ax">{clock(lo)}</text>
-        <text x={x(avg)} y={H - P.b + 15} textAnchor="middle" className="al-ax al-blue">{clock(avg)}</text>
-        <text x={W - P.r} y={H - P.b + 15} textAnchor="end" className="al-ax">{clock(hi)}</text>
+        <text x={P.l} y={H - P.b + 15} className="al-ax">{pace(lo)}</text>
+        <text x={x(avg)} y={H - P.b + 15} textAnchor="middle" className="al-ax al-blue">{pace(avg)}</text>
+        <text x={W - P.r} y={H - P.b + 15} textAnchor="end" className="al-ax">{pace(hi)}</text>
         <text x={P.l} y={H - 2} className="al-ax">← FASTER</text>
         <text x={W - P.r} y={H - 2} textAnchor="end" className="al-ax">SLOWER →</text>
       </svg>
@@ -147,32 +193,35 @@ export function SteadyCard() {
 }
 
 /* RATE AND LENGTH along the piece: strokes a minute in the blue, meters a
- * stroke dashed, each on its own scale. */
+ * stroke dashed, each on its own scale. The caption says what changed,
+ * first third against last, and what it means. */
+function rateLengthLine(): string {
+  const [ra, rb] = thirds(RATE);
+  const [la, lb] = thirds(LEN);
+  const one = Math.round(ra) === Math.round(rb);
+  const r = (v: number) => (one ? v.toFixed(1) : String(Math.round(v)));
+  const dl = ((lb - la) / la) * 100;
+  const up = rb > ra;
+  const longer = lb > la;
+  if (up && !longer) return `Your rate climbed from ${r(ra)} to ${r(rb)} a minute while each stroke got ${pct(dl)} shorter: the speed came from quicker strokes, not longer ones. Hold the length as the rate climbs and the same effort goes further.`;
+  if (!up && longer) return `Your strokes got ${pct(dl)} longer and your rate came down from ${r(ra)} to ${r(rb)} as you went: more speed out of every pull, on less effort. That is efficient rowing.`;
+  if (up && longer) return `Your rate rose from ${r(ra)} to ${r(rb)} and each stroke got ${pct(dl)} longer: you built all the way to the finish, the way a strong piece ends.`;
+  return `Your rate eased from ${r(ra)} to ${r(rb)} and each stroke got ${pct(dl)} shorter as you went: the stroke shrank as you tired, and the length is where the time is.`;
+}
 export function RateLengthCard() {
   const [box, k] = useSeen(1600);
   const H = 220;
   const P = { l: 34, r: 40, t: 22, b: 30 };
-  const rate = READ.rate;
-  const len = READ.len;
-  const n = rate[rate.length - 1][0];
-  const span = (a: readonly (readonly [number, number])[], pad: number) => [Math.min(...a.map((p) => p[1])) - pad, Math.max(...a.map((p) => p[1])) + pad];
-  const [r0, r1] = span(rate, 0.3);
-  const [l0, l1] = span(len, 0.05);
-  const x = (s: number) => P.l + (s / n) * (W - P.l - P.r);
+  const n = RATE[RATE.length - 1][0];
+  const s0 = RATE[0][0];
+  const span = (a: Series, pad: number) => [Math.min(...a.map((p) => p[1])) - pad, Math.max(...a.map((p) => p[1])) + pad];
+  const [r0, r1] = span(RATE, 0.3);
+  const [l0, l1] = span(LEN, 0.05);
+  const x = (s: number) => P.l + ((s - s0) / (n - s0)) * (W - P.l - P.r);
   const yr = (v: number) => H - P.b - ((v - r0) / (r1 - r0)) * (H - P.t - P.b);
   const yl = (v: number) => H - P.b - ((v - l0) / (l1 - l0)) * (H - P.t - P.b);
-  const third = Math.floor(len.length / 3);
-  const lenA = mean(len.slice(0, third).map((p) => p[1]));
-  const lenB = mean(len.slice(-third).map((p) => p[1]));
-  const rateA = mean(rate.slice(0, third).map((p) => p[1]));
-  const rateB = mean(rate.slice(-third).map((p) => p[1]));
   return (
-    <ChartCard
-      box={box}
-      title="Rate and length"
-      head="How quick your strokes were, how far each one went, and when that changed."
-      foot={`First third ${rateA.toFixed(1)} strokes a minute at ${lenA.toFixed(2)} m a stroke; last third ${rateB.toFixed(1)} at ${lenB.toFixed(2)} m.`}
-    >
+    <ChartCard box={box} title="Rate and length" tag="After" head="How quick your strokes were, how far each one went, and when that changed." foot={rateLengthLine()}>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Strokes a minute and meters a stroke over ${n} strokes`}>
         <text x={P.l} y={12} className="al-ax al-blue">STROKES A MINUTE</text>
         <text x={W - P.r + 36} y={12} textAnchor="end" className="al-ax">METERS A STROKE ---</text>
@@ -187,8 +236,8 @@ export function RateLengthCard() {
             </g>
           );
         })}
-        <path d={linePath(len, x, yl, k)} fill="none" stroke={INK} strokeWidth={1.6} strokeDasharray="4 3" />
-        <path d={linePath(rate, x, yr, k)} fill="none" stroke={BLUE} strokeWidth={2.2} strokeLinejoin="round" />
+        <path d={linePath(LEN, x, yl, k)} fill="none" stroke={INK} strokeWidth={1.6} strokeDasharray="4 3" />
+        <path d={linePath(RATE, x, yr, k)} fill="none" stroke={BLUE} strokeWidth={2.2} strokeLinejoin="round" />
         <line x1={P.l} x2={W - P.r} y1={H - P.b} y2={H - P.b} stroke={INK} strokeWidth={1.5} />
         {[100, 200, 300, 400].filter((s) => s < n).map((s) => (
           <text key={s} x={x(s)} y={H - P.b + 15} textAnchor="middle" className="al-ax">{s}</text>
@@ -199,30 +248,38 @@ export function RateLengthCard() {
   );
 }
 
-/* WORK PER STROKE: joules in each stroke, its moving average, and the
- * straight trend through the row. */
+/* WORK PER STROKE: joules in each stroke and the straight trend through
+ * the row; the caption is the change, first third to last, in percent. */
 export function WorkCard() {
   const [box, k] = useSeen(1600);
   const H = 220;
   const P = { l: 40, r: 10, t: 22, b: 30 };
-  const work = READ.work;
+  const work = WORK;
+  const s0 = work[0][0];
   const n = work[work.length - 1][0];
   const lo = Math.floor((Math.min(...work.map((p) => p[1])) - 10) / 20) * 20;
   const hi = Math.ceil((Math.max(...work.map((p) => p[1])) + 10) / 20) * 20;
-  const x = (s: number) => P.l + (s / n) * (W - P.l - P.r);
+  const x = (s: number) => P.l + ((s - s0) / (n - s0)) * (W - P.l - P.r);
   const y = (v: number) => H - P.b - ((v - lo) / (hi - lo)) * (H - P.t - P.b);
   /* the straight trend, least squares */
   const mx = mean(work.map((p) => p[0]));
   const my = mean(work.map((p) => p[1]));
   const slope = work.reduce((s, p) => s + (p[0] - mx) * (p[1] - my), 0) / work.reduce((s, p) => s + (p[0] - mx) ** 2, 0);
   const at = (s: number) => my + slope * (s - mx);
-  const first = Math.round(at(work[0][0]));
-  const last = Math.round(at(n));
+  const [wa, wb] = thirds(work);
+  const dw = ((wb - wa) / wa) * 100;
+  const foot =
+    Math.abs(dw) < 1
+      ? "Each stroke did the same work from the first 500 m to the last: your power held all the way to the line."
+      : dw > 0
+        ? `Each stroke did ${pct(dw)} more work late in the row than early: your power held and grew to the line. That is a strong finish.`
+        : `Each stroke did ${pct(dw)} less work late in the row than early: the power faded toward the line, and that is where the time went.`;
   const ticks: number[] = [];
   for (let v = lo; v <= hi; v += 40) ticks.push(v);
+  const end = s0 + (n - s0) * k;
   return (
-    <ChartCard box={box} title="Work per stroke" head="Whether the power in your stroke held up to the line." foot={`The trend went from ${first} to ${last} joules a stroke: ${last >= first ? "the power held and grew" : "the power slipped"} through the row.`}>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Joules a stroke over ${n} strokes, trending from ${first} to ${last}`}>
+    <ChartCard box={box} title="Work per stroke" tag="After" head="Whether the power in your stroke held up to the line." foot={foot}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Joules a stroke over ${n} strokes, ${dw >= 0 ? "up" : "down"} ${pct(dw)} from the first third to the last`}>
         <text x={P.l} y={12} className="al-ax">JOULES A STROKE</text>
         {ticks.map((v) => (
           <g key={v}>
@@ -231,7 +288,7 @@ export function WorkCard() {
           </g>
         ))}
         <path d={linePath(work, x, y, k)} fill="none" stroke={BLUE} strokeWidth={2.2} strokeLinejoin="round" />
-        <line x1={x(work[0][0])} x2={x(work[0][0] + (n - work[0][0]) * k)} y1={y(first)} y2={y(at(work[0][0] + (n - work[0][0]) * k))} stroke={GRAY} strokeWidth={1.5} strokeDasharray="5 4" />
+        <line x1={x(s0)} x2={x(end)} y1={y(at(s0))} y2={y(at(end))} stroke={GRAY} strokeWidth={1.5} strokeDasharray="5 4" />
         <line x1={P.l} x2={W - P.r} y1={H - P.b} y2={H - P.b} stroke={INK} strokeWidth={1.5} />
         {[100, 200, 300, 400].filter((s) => s < n).map((s) => (
           <text key={s} x={x(s)} y={H - P.b + 15} textAnchor="middle" className="al-ax">{s}</text>
@@ -242,17 +299,25 @@ export function WorkCard() {
   );
 }
 
-/* THE SPLITS: every 500 m with its time, split, rate and watts, the watts
- * as a bar, the fastest in the blue. Laid out to the card's width, so no
- * column is ever off its edge. */
+/* THE SPLITS: every 500 m with its split, rate and watts, the watts as a
+ * bar, the fastest in the blue. The bars grow again every time the card
+ * comes back into view (owner, 2026-11-29). */
 export function SplitsCard() {
-  const [box, k] = useSeen(1000);
+  const [box, k] = useSeen(1000, true);
   const rows = READ.splits;
   const fastest = Math.min(...rows.map((r) => r[2] ?? Infinity));
   const wMax = Math.max(...rows.map((r) => r[4] ?? 0));
   const wMin = Math.min(...rows.map((r) => r[4] ?? Infinity));
+  const time = pace(rows.reduce((s, r) => s + r[1], 0));
+  const last = rows[rows.length - 1][2] === fastest;
   return (
-    <ChartCard box={box} title="Splits" head="Each 500 m: its time, rate and watts, and the fastest of them." foot={`${fmtInt(READ.row.meters)} m in ${READ.row.clock}, ${clock(READ.row.avgPace)} a 500, ${READ.row.watts} watts on average.`}>
+    <ChartCard
+      box={box}
+      title="Splits"
+      tag="After"
+      head="Every 500 m: its split, rate and watts."
+      foot={`${fmtInt(READ.row.meters)} m in ${time}, ${pace(READ.row.avgPace)} a 500 and ${READ.row.watts} watts on average.${last ? " The fastest 500 was the last one." : ""}`}
+    >
       <table className="al-splits">
         <thead>
           <tr>
@@ -263,11 +328,11 @@ export function SplitsCard() {
           </tr>
         </thead>
         <tbody>
-          {rows.map(([end, , pace, spm, watts]) => (
-            <tr key={end} className={pace === fastest ? "al-fast" : undefined}>
+          {rows.map(([end, , p, spm, watts]) => (
+            <tr key={end} className={p === fastest ? "al-fast" : undefined}>
               <td className="mono">{fmtInt(Math.round(end / 100) * 100)}</td>
-              <td className="mono">{pace ? clock(pace) : "-"}</td>
-              <td className="mono">{spm ? spm.toFixed(1) : "-"}</td>
+              <td className="mono">{p ? pace(p) : "-"}</td>
+              <td className="mono">{spm ? Math.round(spm) : "-"}</td>
               <td className="mono al-watts">
                 <i style={{ width: `${watts ? (12 + (88 * (watts - wMin)) / Math.max(1, wMax - wMin)) * k : 0}%` }} />
                 <span>{watts ?? "-"}</span>
@@ -280,16 +345,67 @@ export function SplitsCard() {
   );
 }
 
-/* ========================================================== AGAINST EVERYONE
- * Each card says where the row stands among the rowers on record and what
- * to work on next (owner, 2026-11-28: "Less alike stroke to stroke than
- * 77% of rowers ... that's good. And that's what we should have"; "you can
- * better yourself because you can compare and see how everyone else is
- * doing"). */
-
-function VsCard({ title, stand, work, box, children }: { title: string; stand: string; work: string; box: RefObject<HTMLDivElement>; children: ReactNode }) {
+/* LIFETIME METERS (owner, 2026-11-29: "Tracked forever. Always going up."
+ * — a lifetime of rowing that only adds, not a board to fall down): every
+ * meter the owner has rowed, added up day by day (lifeData.ts). */
+export function LifetimeCard() {
+  const [box, k] = useSeen(1800);
+  const H = 220;
+  const P = { l: 46, r: 12, t: 22, b: 30 };
+  const DAY = 86_400_000;
+  const t = (d: string) => Date.parse(`${d}T12:00:00Z`);
+  const t0 = t(LIFE[0][0]);
+  const t1 = t(LIFE[LIFE.length - 1][0]);
+  let run = 0;
+  const pts: [number, number][] = [[t0 - DAY / 2, 0]];
+  for (const [d, m] of LIFE) {
+    pts.push([t(d), run]);
+    run += m;
+    pts.push([t(d), run]);
+  }
+  pts.push([t1 + DAY / 2, run]);
+  const total = run;
+  const top = Math.ceil(total / 200_000) * 200_000;
+  const x = (v: number) => P.l + ((v - (t0 - DAY / 2)) / (t1 - t0 + DAY)) * (W - P.l - P.r);
+  const y = (v: number) => H - P.b - (v / top) * (H - P.t - P.b);
+  const shown = pts.slice(0, Math.max(2, Math.round(pts.length * clamp(k))));
+  const line = shown.map(([a, b], i) => `${i ? "L" : "M"}${x(a).toFixed(1)},${y(b).toFixed(1)}`).join("");
+  const head = shown[shown.length - 1];
+  const area = `${line}L${x(head[0]).toFixed(1)},${y(0)}L${x(pts[0][0]).toFixed(1)},${y(0)}Z`;
+  const ticks: number[] = [];
+  for (let v = 0; v <= top; v += 200_000) ticks.push(v);
+  const months = [["2026-09-01", "SEP"], ["2026-10-01", "OCT"], ["2026-11-01", "NOV"]].map(([d, m]) => [t(d), m] as const);
   return (
-    <ChartCard box={box} className="al-vs" title={title} head={`${stand}.`} foot={<><b>Work on:</b> {work}</>}>
+    <ChartCard box={box} title="Lifetime meters" tag="All time" head="From your first row to your last, day by day." foot={`${fmtInt(total)} m since September 1. Every row adds to it, and it never comes down.`}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Lifetime meters climbing from 0 on September 1 to ${fmtInt(total)}`}>
+        <text x={P.l} y={12} className="al-ax">METERS, ALL TIME</text>
+        {ticks.map((v) => (
+          <g key={v}>
+            <line x1={P.l} x2={W - P.r} y1={y(v)} y2={y(v)} stroke={RULE} />
+            <text x={P.l - 5} y={y(v) + 3.5} textAnchor="end" className="al-ax">{v ? `${v / 1000}K` : "0"}</text>
+          </g>
+        ))}
+        <path d={area} fill={LIGHT} opacity={0.6} />
+        <path d={line} fill="none" stroke={BLUE} strokeWidth={2.4} strokeLinejoin="round" />
+        <circle cx={x(head[0])} cy={y(head[1])} r={4} fill={BLUE} />
+        <text x={Math.min(x(head[0]), W - P.r)} y={y(head[1]) - 9} textAnchor={x(head[0]) > W * 0.6 ? "end" : "start"} className="al-val al-blue">{`${fmtInt(head[1])} M`}</text>
+        <line x1={P.l} x2={W - P.r} y1={H - P.b} y2={H - P.b} stroke={INK} strokeWidth={1.5} />
+        {months.map(([v, m]) => (
+          <text key={m} x={x(v)} y={H - P.b + 15} className="al-ax">{m}</text>
+        ))}
+      </svg>
+    </ChartCard>
+  );
+}
+
+/* ========================================================== AGAINST EVERYONE
+ * Each card says where the row stands among the rowers on record and, at
+ * the bottom, why that is good or what sets the rower apart (owner,
+ * 2026-11-29: never "Work on:"). */
+
+function VsCard({ title, stand, foot, box, children }: { title: string; stand: string; foot: string; box: RefObject<HTMLDivElement>; children: ReactNode }) {
+  return (
+    <ChartCard box={box} className="al-vs" title={title} tag="Vs everyone" head={`${stand}.`} foot={foot}>
       {children}
     </ChartCard>
   );
@@ -365,11 +481,16 @@ export function SpreadVsCard() {
   const [box, k] = useSeen(1800);
   const f = READ.field.spread;
   const mine = READ.mine.spread;
-  const q1 = quantile([...f].sort((a, b) => a - b), 0.25);
+  const st = standing(f, mine, "low", 0.05);
   return (
-    <VsCard box={box} title="Split spread" stand={standing(f, mine, "low", 0.05, "Steadier", "Less steady")} work={`holding within ±${q1.toFixed(1)} s of your average split, where the steadiest quarter of rowers sit. You held ±${mine.toFixed(1)} s.`}>
-      <Density vals={f} mine={mine} fmt={(v) => `± ${v.toFixed(1)} s`} beat="low" k={k} label="Split spread" />
-      <p className="al-scale mono">Lower is steadier · {f.length} rowers</p>
+    <VsCard
+      box={box}
+      title="Steady pace"
+      stand={st.good ? `Steadier than ${st.share}% of rowers` : `Less steady than ${st.share}% of rowers`}
+      foot={st.good ? "You hold your split where most rowers wander. Even pacing spends your energy evenly, so the same fitness rows a faster time." : "Your split wanders more than most. Evening it out is the cheapest speed there is."}
+    >
+      <Density vals={f} mine={mine} fmt={(v) => `${v.toFixed(1)} s`} beat="low" k={k} label="Split spread" />
+      <p className="al-scale mono">How far each split strays · lower is steadier · {f.length} rowers</p>
     </VsCard>
   );
 }
@@ -378,9 +499,14 @@ export function SameVsCard() {
   const [box, k] = useSeen(1800);
   const f = READ.field.same;
   const mine = READ.mine.same;
-  const med = Math.round(quantile([...f].sort((a, b) => a - b), 0.5));
+  const st = standing(f, mine, "high", 0.5);
   return (
-    <VsCard box={box} title="Same stroke" stand={standing(f, mine, "high", 0.5, "More alike stroke to stroke", "Less alike stroke to stroke")} work={`the same catch and the same drive, stroke after stroke. You scored ${mine}; the rower in the middle scores ${med}.`}>
+    <VsCard
+      box={box}
+      title="Same stroke"
+      stand={st.good ? `More consistent stroke to stroke than ${st.share}% of rowers` : `Your strokes varied more than ${st.share}% of rowers'`}
+      foot={st.good ? "The same catch and the same drive, every time. A stroke that repeats is speed you do not have to train for." : "Your pace stays steady while the stroke itself changes: you adjust stroke by stroke to hold the split. A stroke that repeats is the next free speed."}
+    >
       <Density vals={f} mine={mine} fmt={(v) => String(Math.round(v))} beat="high" k={k} label="Same stroke" />
       <p className="al-scale mono">Out of 100 · higher is more alike · {f.length} rowers</p>
     </VsCard>
@@ -391,16 +517,14 @@ export function LengthVsCard() {
   const [box, k] = useSeen(1800);
   const f = READ.field.length;
   const mine = READ.mine.length;
-  const len = READ.len;
-  const rate = READ.rate;
-  const third = Math.floor(len.length / 3);
-  const lenA = mean(len.slice(0, third).map((p) => p[1]));
-  const lenB = mean(len.slice(-third).map((p) => p[1]));
-  const rateA = mean(rate.slice(0, third).map((p) => p[1]));
-  const rateB = mean(rate.slice(-third).map((p) => p[1]));
-  const work = lenB < lenA && rateB > rateA ? `keeping that length as the rate climbs. From the first third of the row to the last, the rate went from ${rateA.toFixed(1)} to ${rateB.toFixed(1)} and each stroke shortened from ${lenA.toFixed(2)} m to ${lenB.toFixed(2)} m.` : `holding ${mine.toFixed(2)} m a stroke as the rate climbs.`;
+  const st = standing(f, mine, "high", 0.01);
   return (
-    <VsCard box={box} title="Meters a stroke" stand={standing(f, mine, "high", 0.01, "Longer strokes", "Shorter strokes")} work={work}>
+    <VsCard
+      box={box}
+      title="Meters a stroke"
+      stand={st.good ? `Longer strokes than ${st.share}% of rowers` : `Shorter strokes than ${st.share}% of rowers`}
+      foot={st.good ? "Each pull carries you further than almost anyone's. A long stroke at a moderate rate is how the biggest engines row." : "A longer drive at the same rate is free speed: more meters for every pull."}
+    >
       <Density vals={f} mine={mine} fmt={(v) => `${v.toFixed(1)} m`} beat="high" k={k} label="Meters a stroke" />
       <p className="al-scale mono">At the same rate, longer is faster · {f.length} rowers</p>
     </VsCard>
@@ -408,7 +532,9 @@ export function LengthVsCard() {
 }
 
 /* THE FORCE CURVE against everyone's: each scaled to its own peak, so it is
- * the shape that is compared, not the size. */
+ * the shape that is compared, not the size. Said in words (owner,
+ * 2026-11-29, of "peaks 45% ... everyone's 42%": "I just can't feel"):
+ * the same shape as the field, or a push earlier or later than most. */
 export function ForceVsCard() {
   const [box, k] = useSeen(1800);
   const mineRaw = READ.force;
@@ -420,38 +546,27 @@ export function ForceVsCard() {
   const x = (f: number) => P.l + f * (W - P.l - P.r);
   const y = (v: number) => H - P.b - v * (H - P.t - P.b);
   const path = (pts: readonly number[]) => linePath(pts.map((v, i) => [i / (pts.length - 1), v] as const), x, y, k);
-  const myPeak = READ.forcePeakPct / 100;
-  const fieldPeak = (READ.field.forcePeakPct ?? 0) / 100;
   const myAt = Math.round(READ.forcePeakPct);
   const fieldAt = Math.round(READ.field.forcePeakPct ?? 0);
-  const close = Math.abs(myAt - fieldAt) <= 6 && myAt >= 33 && myAt <= 50;
+  const close = Math.abs(myAt - fieldAt) <= 6;
   return (
     <VsCard
       box={box}
       title="Force curve"
-      stand={`Your push peaks ${myAt}% of the way through the drive; everyone's peaks at ${fieldAt}%`}
-      work={close ? "the push, not the shape. A third to half way is the mark, and yours is in it, so the speed is in pushing harder." : `moving your peak toward a third to half way through the drive, where the field's is.`}
+      stand={close ? "Your stroke has the same shape as everyone's" : `You push ${myAt < fieldAt ? "earlier" : "later"} in the drive than most rowers`}
+      foot={close ? "A quick catch, the peak just before halfway, a long finish. The shape is right, so the speed is in a harder push." : myAt < fieldAt ? "You hit your hardest early, off the catch. Most rowers build into it, legs first and then the back." : "You build into your hardest push late in the drive. Most rowers reach it sooner, off the legs."}
     >
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Your force curve against everyone's: yours peaks at ${myAt}% of the drive, everyone's at ${fieldAt}%`}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={close ? "Your force curve against everyone's: the same shape" : `Your force curve against everyone's: you push ${myAt < fieldAt ? "earlier" : "later"}`}>
         {[0.25, 0.5, 0.75, 1].map((v) => (
           <line key={v} x1={P.l} x2={W - P.r} y1={y(v)} y2={y(v)} stroke={RULE} />
         ))}
         <path d={`${path(field)}L${x(k >= 1 ? 1 : k)},${y(0)}L${x(0)},${y(0)}Z`} fill={FIELD} />
         <path d={path(field)} fill="none" stroke={GRAY} strokeWidth={1.8} />
         <path d={path(mine)} fill="none" stroke={BLUE} strokeWidth={2.4} strokeLinejoin="round" />
-        {k >= 1 ? (
-          <g>
-            <line x1={x(fieldPeak)} x2={x(fieldPeak)} y1={y(1) - 6} y2={H - P.b} stroke={GRAY} strokeDasharray="3 3" />
-            <line x1={x(myPeak)} x2={x(myPeak)} y1={y(1) - 6} y2={H - P.b} stroke={BLUE} strokeDasharray="3 3" />
-            <text x={x(Math.min(myPeak, fieldPeak))} dx={-4} y={P.t - 12} textAnchor="end" className="al-ax">{myPeak < fieldPeak ? `YOU ${myAt}%` : `EVERYONE ${fieldAt}%`}</text>
-            <text x={x(Math.max(myPeak, fieldPeak))} dx={4} y={P.t - 12} className={myPeak >= fieldPeak ? "al-val al-blue" : "al-ax"}>{myPeak >= fieldPeak ? `YOU ${myAt}%` : `EVERYONE ${fieldAt}%`}</text>
-          </g>
-        ) : null}
         <line x1={P.l} x2={W - P.r} y1={y(0)} y2={y(0)} stroke={INK} strokeWidth={1.5} />
-        {[0, 25, 50, 75, 100].map((f) => (
-          <text key={f} x={x(f / 100)} y={H - P.b + 15} textAnchor="middle" className="al-ax">{f}</text>
-        ))}
-        <text x={W - P.r} y={H - 2} textAnchor="end" className="al-ax">PERCENT OF THE DRIVE</text>
+        <text x={P.l} y={H - P.b + 15} className="al-ax">CATCH</text>
+        <text x={W - P.r} y={H - P.b + 15} textAnchor="end" className="al-ax">FINISH</text>
+        <text x={W - P.r} y={H - 2} textAnchor="end" className="al-ax">ACROSS THE DRIVE</text>
       </svg>
       <p className="al-scale mono">
         <span className="al-key al-key-you" /> You <span className="al-key al-key-all" /> Everyone · {READ.field.forceRowers} rowers
@@ -474,18 +589,18 @@ export function PacingVsCard() {
   const x = (f: number) => P.l + f * (W - P.l - P.r);
   const y = (v: number) => P.t + ((v + span) / (2 * span)) * (H - P.t - P.b);
   const path = (pts: readonly number[]) => linePath(pts.map((v, i) => [i / (pts.length - 1), v] as const), x, y, k);
-  const halves = READ.mine.halves;
   const splits = READ.splits;
-  const firstK = (splits[0][1] + splits[1][1]) / (splits[0][0] + (splits[1][0] - splits[0][0])) * 500;
-  const restK = splits.slice(2).reduce((s, r) => s + r[1], 0) / (splits[splits.length - 1][0] - splits[1][0]) * 500;
-  const slowStart = firstK > restK;
+  const firstK = ((splits[0][1] + splits[1][1]) / splits[1][0]) * 500;
+  const restK = (splits.slice(2).reduce((s, r) => s + r[1], 0) / (splits[splits.length - 1][0] - splits[1][0])) * 500;
+  const lastSplit = splits[splits.length - 1][2];
+  const fastestLast = lastSplit === Math.min(...splits.map((r) => r[2]));
+  const st = standing(READ.field.halves ?? [], READ.mine.halves, "low", 0.05);
+  const foot =
+    firstK > restK
+      ? `You finished faster than you started: the first 1,000 m was the slowest stretch at ${pace(firstK)}${fastestLast ? `, the last 500 m the fastest at ${pace(lastSplit)}` : `, the rest ${pace(restK)}`}.`
+      : `You went out hard at ${pace(firstK)} for the first 1,000 m and held ${pace(restK)} after it.`;
   return (
-    <VsCard
-      box={box}
-      title="Pacing"
-      stand={standing(READ.field.halves ?? [], halves, "low", 0.05, "A faster second half", "A slower second half")}
-      work={slowStart ? `a quicker start. Your first 1,000 m averaged ${clock(firstK)} a 500; the rest ${clock(restK)}.` : `holding your opening pace through the middle 2,000 m.`}
-    >
+    <VsCard box={box} title="Pacing" stand={st.good ? `A faster second half than ${st.share}% of rowers` : `A slower second half than ${st.share}% of rowers`} foot={foot}>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Your split along the piece against everyone's, as percent off each row's own average">
         <text x={P.l} y={12} className="al-ax">PERCENT OFF YOUR AVERAGE · QUICKER IS UP</text>
         {[-span, 0, span].map((v) => (

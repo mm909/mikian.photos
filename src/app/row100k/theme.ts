@@ -98,7 +98,7 @@ html:has(.row100k){scroll-behavior:smooth}
 .row100k .bar-brand{display:inline-flex;align-items:center;min-height:32px;font-family:var(--row-archivo-black),sans-serif;font-size:13px;line-height:1;letter-spacing:.01em;text-transform:uppercase;color:var(--ink);text-decoration:none;white-space:nowrap;transition:color 160ms ease}
 .row100k .bar-brand:hover{color:var(--water)}
 /* The accent letter of the ROW logo (the O, Mark.tsx) wherever the mark
- * is type on a ground; on an accent slab (.share-mark) it is the slab's
+ * is type on a ground; on an accent slab (.share-mark) it is the slab s
  * own type. */
 .row100k .mk-v{color:var(--water)}
 /* The ROW logo: three letters want more size than the nine of a wordmark. */
@@ -475,17 +475,17 @@ html:has(.row100k){scroll-behavior:smooth}
 .row100k .share-pick{border:2px solid var(--line);background:none;font-family:var(--row-mono),monospace;font-size:11px;letter-spacing:.08em;text-transform:uppercase;padding:7px 11px;cursor:pointer;color:var(--ink-soft)}
 .row100k .share-pick.on{border-color:var(--ink);color:var(--ink)}
 .row100k .share-stage{margin-top:14px;border:2px solid var(--ink);padding:14px;background:var(--paper)}
-/* THE LIGHTS ARE ON (owner, 2026-11-01: "Right when I submit a row and it
- * goes to the shareables menu, it's all blacked out, like the lights are
- * still off"). The dimmer and the stage were the black site's: a 62% black
+/* THE LIGHTS ARE ON (owner, 2026-11-01: Right when I submit a row and it
+ * goes to the shareables menu, it is all blacked out, like the lights are
+ * still off). The dimmer and the stage were the black site s: a 62% black
  * scrim and a near-black mat under the white cards. On the cream the
- * dimmer is the log sheet's lighter one, and a white card sits on the
- * palette's lighter accent (--water-hover), a mid tone on purpose: under
+ * dimmer is the log sheet s lighter one, and a white card sits on the
+ * palette s lighter accent (--water-hover), a mid tone on purpose: under
  * lights out the row card is white type AND black blocks (drawBlockDigits,
  * the ink mark slab), and the deep brown of that week hid the blocks the
- * way the black mat did (owner's screenshot, 2026-11-03). On the fall
- * brown's hover cut (#8A5E3C) white read at 5.6:1 and the ink blocks at
- * 3.2:1; on the water blue's (#1a90d4, the default since 2026-11-14) white
+ * way the black mat did (owner s screenshot, 2026-11-03). On the fall
+ * brown s hover cut (#8A5E3C) white read at 5.6:1 and the ink blocks at
+ * 3.2:1; on the water blue s (#1a90d4, the default since 2026-11-14) white
  * reads at 3.5:1 and the ink blocks at 5.1:1. The ink look keeps its
  * darker dimmer and the plain black mat (the ink-look rules further down). */
 .row100k .share-stage.dark{background-color:var(--water-hover);background-image:linear-gradient(45deg,rgba(255,255,255,.05) 25%,transparent 25%,transparent 75%,rgba(255,255,255,.05) 75%),linear-gradient(45deg,rgba(255,255,255,.05) 25%,transparent 25%,transparent 75%,rgba(255,255,255,.05) 75%);background-size:24px 24px;background-position:0 0,12px 12px}

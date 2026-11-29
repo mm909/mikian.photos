@@ -20,6 +20,14 @@ export const FIELD = "#E4E5E7";
 const W = 340;
 const H = 250;
 
+/* A PACE OR A TIME, FLOORED TO THE WHOLE SECOND (owner, 2026-11-29: "a
+ * 1:59.9 is a 1:59"; "5,000 m times: no decimal"). `clock` keeps tenths
+ * only where a caller asks for them. */
+export const pace = (s: number) => {
+  const t = Math.floor(s + 1e-6);
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
+};
+
 export const clock = (s: number, dp = 1) => {
   const m = Math.floor(s / 60);
   const r = s - m * 60;
@@ -58,12 +66,22 @@ function useRun(): [RefObject<HTMLDivElement>, number, boolean] {
   return [box, now, still];
 }
 
-/* THE CARD every chart on the page sits in: its title, one line of why it
- * is worth a look, the chart, and a line under it when it has one. */
-export function ChartCard({ title, head, foot, children, box, className = "" }: { title: string; head: string; foot?: ReactNode; children: ReactNode; box?: RefObject<HTMLDivElement>; className?: string }) {
+/* THE CARD every chart on the page sits in, left-aligned (owner,
+ * 2026-11-29: "no centred text inside cards"): its title with a small tag
+ * in the top right corner when it has one, one line of why it is worth a
+ * look, the chart, and the caption at the bottom ("banger idea"). */
+export function ChartCard({ title, tag, live = false, head, foot, children, box, className = "" }: { title: string; tag?: string; live?: boolean; head: string; foot?: ReactNode; children: ReactNode; box?: RefObject<HTMLDivElement>; className?: string }) {
   return (
     <div className={`al-chart ${className}`} ref={box}>
-      <h3 className="al-chart-title">{title}</h3>
+      <div className="al-chart-top">
+        <h3 className="al-chart-title">{title}</h3>
+        {tag ? (
+          <span className={`al-tag mono${live ? " al-tag-live" : ""}`}>
+            {live ? <i aria-hidden="true" /> : null}
+            {tag}
+          </span>
+        ) : null}
+      </div>
       <p className="al-chart-head">{head}</p>
       <div className="al-chart-body">{children}</div>
       {foot ? <p className="al-chart-foot">{foot}</p> : null}
@@ -72,12 +90,17 @@ export function ChartCard({ title, head, foot, children, box, className = "" }: 
 }
 
 /* PACE ALONG THE PIECE, live: the whole 5,000 m drawn across in five
- * seconds, held a beat, and rowed again. */
+ * seconds, held a beat, and rowed again. The first 50 m are left off
+ * (owner, 2026-11-29: the first pull's 2:03 stretched the axes). */
 const PL = { l: 46, r: 10, t: 22, b: 34 };
-const PACE = READ.pace;
+const PACE = READ.pace.filter(([m]) => m >= 50);
 const P_LO = Math.floor(Math.min(...PACE.map((p) => p[1]))) - 0.5;
 const P_HI = Math.ceil(Math.max(...PACE.map((p) => p[1]))) + 0.5;
 const DRAW_MS = 5000;
+const SPL = READ.splits;
+const FIRST_K = ((SPL[0][1] + SPL[1][1]) / SPL[1][0]) * 500;
+const LAST = SPL[SPL.length - 1][2];
+const PACE_FOOT = `The whole 5,000 m, stroke by stroke: ${pace(FIRST_K)} through the first 1,000 m, ${LAST <= Math.min(...SPL.map((r) => r[2])) ? "and the fastest 500 the last, at" : "and the last 500 at"} ${pace(LAST)}.`;
 const HOLD_MS = 2600;
 export function PaceLive() {
   const [box, now, still] = useRun();
@@ -93,17 +116,17 @@ export function PaceLive() {
   for (let p = Math.ceil(P_LO); p <= P_HI; p += 2) ticksY.push(p);
   const avg = READ.row.avgPace;
   return (
-    <ChartCard box={box} title="Pace along the piece" head="See where you sped up and where you eased off.">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Pace along the piece, drawn stroke by stroke over a 5,000 m row averaging ${clock(avg)}`}>
+    <ChartCard box={box} title="Pace" tag="Live" live head="Where you sped up and where you eased off, as you row." foot={PACE_FOOT}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Pace along the piece, drawn stroke by stroke over a 5,000 m row averaging ${pace(avg)}`}>
         <text x={PL.l} y={12} className="al-ax">SPLIT PER 500 M · FASTER IS UP</text>
         {ticksY.map((p) => (
           <g key={p}>
             <line x1={PL.l} x2={W - PL.r} y1={y(p)} y2={y(p)} stroke={RULE} />
-            <text x={PL.l - 6} y={y(p) + 3.5} textAnchor="end" className="al-ax">{clock(p, 0)}</text>
+            <text x={PL.l - 6} y={y(p) + 3.5} textAnchor="end" className="al-ax">{pace(p)}</text>
           </g>
         ))}
         <line x1={PL.l} x2={W - PL.r} y1={y(avg)} y2={y(avg)} stroke={GRAY} strokeDasharray="4 3" />
-        <text x={PL.l + 4} y={y(avg) + 12} className="al-ax">{`AVERAGE ${clock(avg)}`}</text>
+        <text x={PL.l + 4} y={y(avg) + 12} className="al-ax">{`AVERAGE ${pace(avg)}`}</text>
         {[1000, 2000, 3000, 4000].map((m) => (
           <text key={m} x={x(m)} y={H - PL.b + 16} textAnchor="middle" className="al-ax">{m.toLocaleString("en-US")}</text>
         ))}
@@ -111,7 +134,7 @@ export function PaceLive() {
         <line x1={PL.l} x2={PL.l} y1={PL.t - 6} y2={H - PL.b} stroke={INK} strokeWidth={1} />
         <path d={d} fill="none" stroke={BLUE} strokeWidth={2.4} strokeLinejoin="round" strokeLinecap="round" />
         <circle cx={x(head[0])} cy={y(head[1])} r={4} fill={BLUE} />
-        <text x={Math.min(x(head[0]) + 8, W - PL.r - 44)} y={y(head[1]) + (head[1] > avg ? 16 : -8)} className="al-val">{clock(head[1])}</text>
+        <text x={Math.min(x(head[0]) + 8, W - PL.r - 44)} y={y(head[1]) + (head[1] > avg ? 16 : -8)} className="al-val">{pace(head[1])}</text>
         <text x={W - PL.r} y={H - 4} textAnchor="end" className="al-ax">{`${Math.round(head[0]).toLocaleString("en-US")} OF 5,000 M`}</text>
       </svg>
     </ChartCard>
@@ -148,7 +171,7 @@ export function ForceLive() {
   const cur = LIVE_CURVES[n];
   const peak = Math.max(...cur);
   return (
-    <ChartCard box={box} title="Force curve" head="The shape of each stroke as you pull it, over your average.">
+    <ChartCard box={box} title="Force curve" tag="Live" live head="The shape of every stroke as you pull it, over your average." foot="Read off the rower itself, every stroke you take, and kept with the row for the coach to read.">
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="The force curve of each stroke, drawn across the drive over the mean of the row so far">
         <text x={FL.l} y={12} className="al-ax">POUNDS OF FORCE</text>
         {[40, 80, 120, 160].map((v) => (
