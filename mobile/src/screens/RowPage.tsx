@@ -9,7 +9,7 @@ import { arcadeFor } from "../arcade/gate";
 import { useSession } from "../session";
 import { Chip, Ctl, Dash, Dateline, Dot, Eye, Lead, mono } from "../site";
 import type { Fetched } from "../files";
-import { GROUNDS, LENGTHS, M2D_REELS, STRIP, deck, filmReel, gifReel, rowReels, shareGif, reelStillUri, reelStripUri, copySticker, shareFilm, shareSticker, stickerUri, type ClipId, type GroundId, type ReelSource, type Sticker } from "../stickers";
+import { GROUNDS, M2D_REELS, REEL_MAX_S, REEL_MIN_S, STRIP, deck, filmFps, keepReelLength, reelLengthNow, savedReelLength, filmReel, gifReel, rowReels, shareGif, reelStillUri, reelStripUri, copySticker, shareFilm, shareSticker, stickerUri, type ClipId, type GroundId, type ReelSource, type Sticker } from "../stickers";
 import type { Row } from "../store";
 import type { HistRow } from "../erg/highlights";
 import { C, F, LADDER, fmtClock, fmtInt, fmtPace, lifetimeTag } from "../theme";
@@ -1125,7 +1125,20 @@ export function Reels({ src, title = "Reel overlays", aside = "For your edit" }:
   const [at, setAt] = useState<number | null>(null);
   const open = at === null ? null : CLIPS[at].id;
   const [bg, setBg] = useState<GroundId>("green");
-  const [len, setLen] = useState<number>(10);
+  /* The length is the phone's, not the clip's: the one last turned to on
+   * any reel's wheel, read again each time a clip is opened. */
+  const [len, setLen] = useState<number>(reelLengthNow);
+  useEffect(() => {
+    let live = true;
+    savedReelLength().then((n) => live && setLen(n));
+    return () => {
+      live = false;
+    };
+  }, [at === null]);
+  const pickLen = (n: number) => {
+    keepReelLength(n);
+    setLen(n);
+  };
   /* FILM, THEN SHARE (owner, 2026-11-22: "when I click that filming
    * button, there should be a progress bar ... also preview me the film
    * ... I clicked filming and nothing's happening"). A bar runs while the
@@ -1279,7 +1292,7 @@ export function Reels({ src, title = "Reel overlays", aside = "For your edit" }:
                     ) : live && film ? (
                       <Film uri={film.uri} />
                     ) : (
-                      <Motion src={src} clip={c.id} play={live} />
+                      <Motion src={src} clip={c.id} play={live} len={len} />
                     )}
                   </View>
                 );
@@ -1294,7 +1307,7 @@ export function Reels({ src, title = "Reel overlays", aside = "For your edit" }:
             <View style={{ paddingHorizontal: 20 }}>
               {film ? (
                 <>
-                  <Text style={[mono(11, false, "#fff", 0.12), { marginBottom: 12, lineHeight: 16 }]}>{note || (made === "gif" ? `Made: ${len} seconds with nothing behind it, a GIF. Share it, tap Copy, and paste it on your story. Nothing to key out.` : `Filmed: ${len} seconds on ${bg}, 20 frames a second. Key the ${bg === "black" ? "black out with a Screen blend" : `${bg} out`} in your edit.`)}</Text>
+                  <Text style={[mono(11, false, "#fff", 0.12), { marginBottom: 12, lineHeight: 16 }]}>{note || (made === "gif" ? `Made: ${len} seconds with nothing behind it, a GIF. Share it, tap Copy, and paste it on your story. Nothing to key out.` : `Filmed: ${len} seconds on ${bg}, ${filmFps(len)} frames a second. Key the ${bg === "black" ? "black out with a Screen blend" : `${bg} out`} in your edit.`)}</Text>
                   <Btn label="Share it" onPress={share} />
                   <Pressable accessibilityRole="button" onPress={reset} hitSlop={10} style={{ alignItems: "center", paddingTop: 16 }}>
                     <Text style={mono(11, true, "#fff", 0.12)}>Make another</Text>
@@ -1315,10 +1328,10 @@ export function Reels({ src, title = "Reel overlays", aside = "For your edit" }:
                 </>
               ) : (
                 <>
-                  <View style={{ flexDirection: "row", gap: 18, marginBottom: 14 }}>
-                    <View>
+                  <View style={{ flexDirection: "row", gap: 18, marginBottom: 14, alignItems: "flex-start" }}>
+                    <View style={{ flex: 1 }}>
                       <Text style={[mono(10, false, C.gray, 0.12), { marginBottom: 8 }]}>The ground to key out</Text>
-                      <View style={{ flexDirection: "row", gap: 6 }}>
+                      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
                         {GROUNDS.map((g) => (
                           <Light key={g.id} label={g.label} on={bg === g.id} onPress={() => setBg(g.id)} />
                         ))}
@@ -1326,11 +1339,7 @@ export function Reels({ src, title = "Reel overlays", aside = "For your edit" }:
                     </View>
                     <View>
                       <Text style={[mono(10, false, C.gray, 0.12), { marginBottom: 8 }]}>How long</Text>
-                      <View style={{ flexDirection: "row", gap: 6 }}>
-                        {LENGTHS.map((l) => (
-                          <Light key={l} label={`${l}`} on={len === l} onPress={() => setLen(l)} />
-                        ))}
-                      </View>
+                      <LengthWheel value={len} onPick={pickLen} />
                     </View>
                   </View>
                   {note ? <Text style={[mono(11, false, "#fff", 0.12), { marginBottom: 12, lineHeight: 16 }]}>{note}</Text> : null}
@@ -1371,29 +1380,36 @@ function Film({ uri }: { uri: string }) {
  * picture has come, the clip's last frame stands in its place. `play`
  * false: the still alone, for a clip that is beside the one being looked
  * at. */
-const HOLD = 12;
-function Motion({ src, clip, play }: { src: ReelSource; clip: ClipId; play: boolean }) {
+/* The strip runs over the length picked (2026-11-28): a cell every len/50
+ * seconds, and the last held about a second and a quarter. Until the
+ * strip of a new length has come, the one before it plays at its own
+ * pace. */
+const HOLD_MS = 1200;
+function Motion({ src, clip, play, len }: { src: ReelSource; clip: ClipId; play: boolean; len: number }) {
   const [box, setBox] = useState({ w: 0, h: 0 });
-  const [uri, setUri] = useState("");
+  const [shown, setShown] = useState({ uri: "", len });
+  const uri = shown.uri;
   const [f, setF] = useState(0);
   useEffect(() => {
     if (!play) return;
     let live = true;
-    reelStripUri(src, clip).then(
-      (u) => live && setUri(u),
+    reelStripUri(src, clip, len).then(
+      (u) => live && setShown({ uri: u, len }),
       () => null,
     );
     return () => {
       live = false;
     };
-  }, [src.key, clip, play]);
+  }, [src.key, clip, play, len]);
   const moving = play && !!uri;
   useEffect(() => {
     if (!moving) return;
     setF(0);
-    const t = setInterval(() => setF((k) => (k + 1) % (STRIP.frames + HOLD)), 1000 / STRIP.fps);
+    const tick = (shown.len * 1000) / STRIP.frames;
+    const hold = Math.max(1, Math.round(HOLD_MS / tick));
+    const t = setInterval(() => setF((k) => (k + 1) % (STRIP.frames + hold)), tick);
     return () => clearInterval(t);
-  }, [moving]);
+  }, [moving, shown]);
   /* Whole points, so one frame's edge is the next one's edge exactly. */
   const h = Math.floor(Math.min(box.h, (box.w * 16) / 9));
   const fw = Math.round((h * 9) / 16);
@@ -1409,6 +1425,95 @@ function Motion({ src, clip, play }: { src: ReelSource; clip: ClipId; play: bool
           <Still src={src} clip={clip} tall />
         </View>
       )}
+    </View>
+  );
+}
+
+/* THE LENGTH WHEEL (owner, 2026-11-28: "Maybe like a dial, like I'm
+ * setting an alarm on an iPhone"). The seconds 1 to 30 in a column that
+ * turns under a finger and stops on a whole second: the one in the band is
+ * the length, white and bold, the ones above and below it faded. A tap on
+ * a faded one turns to it. Plain ScrollView with snapToInterval, no native
+ * module, so it goes out over the air. It reads where it stopped a beat
+ * after the last movement, as well as at the end of a fling, since a
+ * browser sends no end of a fling. A screen reader turns it up and down. */
+const WHEEL_ROW = 34;
+const WHEEL_SHOWN = 3;
+const WHEEL_SECONDS = Array.from({ length: REEL_MAX_S - REEL_MIN_S + 1 }, (_, i) => REEL_MIN_S + i);
+function LengthWheel({ value, onPick }: { value: number; onPick: (n: number) => void }) {
+  const ref = useRef<ComponentRef<typeof ScrollView>>(null);
+  const [under, setUnder] = useState(value);
+  const at = useRef(value);
+  const still = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pad = ((WHEEL_SHOWN - 1) / 2) * WHEEL_ROW;
+  const yOf = (n: number) => (n - REEL_MIN_S) * WHEEL_ROW;
+  const nOf = (y: number) => Math.max(REEL_MIN_S, Math.min(REEL_MAX_S, REEL_MIN_S + Math.round(y / WHEEL_ROW)));
+  /* A length set from outside (read off the phone) turns the wheel to it. */
+  useEffect(() => {
+    if (value === at.current) return;
+    at.current = value;
+    setUnder(value);
+    ref.current?.scrollTo({ y: yOf(value), animated: false });
+  }, [value]);
+  useEffect(
+    () => () => {
+      if (still.current) clearTimeout(still.current);
+    },
+    [],
+  );
+  const land = (n: number) => {
+    setUnder(n);
+    if (n === at.current) return;
+    at.current = n;
+    onPick(n);
+  };
+  const turnTo = (n: number) => {
+    const k = Math.max(REEL_MIN_S, Math.min(REEL_MAX_S, n));
+    ref.current?.scrollTo({ y: yOf(k), animated: true });
+    land(k);
+  };
+  const onScroll = (y: number) => {
+    setUnder(nOf(y));
+    if (still.current) clearTimeout(still.current);
+    still.current = setTimeout(() => land(nOf(y)), 160);
+  };
+  return (
+    <View
+      accessible
+      accessibilityRole="adjustable"
+      accessibilityLabel="How long the reel runs, in seconds"
+      accessibilityValue={{ min: REEL_MIN_S, max: REEL_MAX_S, now: under, text: `${under} seconds` }}
+      accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+      onAccessibilityAction={(e) => turnTo(at.current + (e.nativeEvent.actionName === "increment" ? 1 : -1))}
+      style={{ width: 92, height: WHEEL_ROW * WHEEL_SHOWN, overflow: "hidden" }}
+    >
+      {/* The band the length stops in. */}
+      <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: pad, height: WHEEL_ROW, borderTopWidth: 2, borderBottomWidth: 2, borderColor: "#fff" }} />
+      <View pointerEvents="none" style={{ position: "absolute", right: 8, top: pad, height: WHEEL_ROW, justifyContent: "center" }}>
+        <Text style={mono(11, true, "#fff", 0.12)}>S</Text>
+      </View>
+      <ScrollView
+        ref={ref}
+        nestedScrollEnabled
+        showsVerticalScrollIndicator={false}
+        snapToInterval={WHEEL_ROW}
+        decelerationRate="fast"
+        contentOffset={{ x: 0, y: yOf(value) }}
+        onLayout={() => ref.current?.scrollTo({ y: yOf(at.current), animated: false })}
+        onScroll={(e) => onScroll(e.nativeEvent.contentOffset.y)}
+        onMomentumScrollEnd={(e) => land(nOf(e.nativeEvent.contentOffset.y))}
+        scrollEventThrottle={16}
+        contentContainerStyle={{ paddingVertical: pad }}
+      >
+        {WHEEL_SECONDS.map((n) => {
+          const d = Math.abs(n - under);
+          return (
+            <Pressable key={n} importantForAccessibility="no" accessibilityElementsHidden onPress={() => turnTo(n)} style={{ height: WHEEL_ROW, justifyContent: "center", paddingLeft: 14 }}>
+              <Text style={[mono(d === 0 ? 20 : 15, d === 0, "#fff", 0.04), { opacity: d === 0 ? 1 : d === 1 ? 0.45 : 0.2, fontVariant: ["tabular-nums"] }]}>{n}</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
     </View>
   );
 }

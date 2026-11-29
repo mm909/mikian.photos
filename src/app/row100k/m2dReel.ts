@@ -61,9 +61,17 @@ type Ctx = Parameters<Painter>[0];
  * read before the clip ends. It was an ease-out that passed half the figure
  * in the first half second (owner, 2026-11-28: "When imported, this GIF
  * starts at like 900K almost instead of 0"). */
+/* THE LEAD AND THE HOLD ARE KEPT IN SECONDS AT THE ENDS (2026-11-28, when
+ * the lengths went to any second from 1 to 30): the zero is held a tenth
+ * but never more than a second, and the figure a fifth but never less than
+ * 0.3 s or more than 3 s. So a 1 s reel climbs in 0.6 s and still holds
+ * its figure long enough to see; a 30 s one does not sit on zero for three
+ * seconds and on its figure for six. 5 s and 10 s are as they were. */
 export function rolled(clipS: number, lengthS: number): number {
   const L = Math.max(0.1, lengthS);
-  const t = Math.min(1, Math.max(0, (clipS - L * 0.1) / (L * 0.7)));
+  const lead = Math.min(L * 0.1, 1);
+  const hold = Math.min(L * 0.5, Math.max(0.3, Math.min(L * 0.2, 3)));
+  const t = Math.min(1, Math.max(0, (clipS - lead) / Math.max(0.05, L - lead - hold)));
   return t * t * (3 - 2 * t);
 }
 

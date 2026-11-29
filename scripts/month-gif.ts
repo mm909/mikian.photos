@@ -3,7 +3,7 @@
  *
  *   npx tsx scripts/month-gif.ts --env <path to .env.local> [--month 2026-11]
  *     [--ground clear|green|blue|black|ink|cream] [--clip m|m-rowers]
- *     [--len 1|5|10|15] [--out file.gif]
+ *     [--len 1..30] [--out file.gif]
  *
  * Run from the repository root (the faces are read off
  * src/app/row100k/share/fonts). The month total is the board's, read as the
@@ -43,7 +43,7 @@ async function main() {
   };
 
   /* Imported only now, so the database client is made with the env loaded. */
-  const { REEL_GROUNDS, REEL_LENGTHS, paintedGif } = await import("../src/app/erg/reel/serverReel");
+  const { REEL_GROUNDS, REEL_LENGTH_SAY, paintedGif, reelLength } = await import("../src/app/erg/reel/serverReel");
   const { MONTH_CLIPS, monthStats, shareMonth } = await import("../src/app/row100k/monthStats");
   const { monthPainter } = await import("../src/app/row100k/monthShare");
   const { db } = await import("../src/lib/db");
@@ -55,8 +55,8 @@ async function main() {
     if (ground !== "clear" && !(REEL_GROUNDS as readonly string[]).includes(ground)) throw new Error(`--ground is one of clear, ${REEL_GROUNDS.join(", ")}.`);
     const clip = arg("clip") ?? "m";
     if (!(MONTH_CLIPS as readonly string[]).includes(clip)) throw new Error(`--clip is one of ${MONTH_CLIPS.join(", ")}.`);
-    const len = Number(arg("len") ?? 10);
-    if (!(REEL_LENGTHS as readonly number[]).includes(len)) throw new Error(`--len is one of ${REEL_LENGTHS.join(", ")}.`);
+    const len = reelLength(arg("len"));
+    if (len === null) throw new Error(`--len: ${REEL_LENGTH_SAY}`);
 
     const stats = await monthStats(month);
     if (stats.meters === null) throw new Error(`${stats.title}: the meters are hidden during the blackout, so there is no total to count.`);

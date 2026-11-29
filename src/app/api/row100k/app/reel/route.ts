@@ -6,17 +6,17 @@ import { monthFromKey } from "@/lib/rowPeriod";
 import { validateTelemetryDoc } from "@/lib/pm5/session";
 import { ergAppDenial, ergViewer } from "@/app/erg/gate";
 import type { BgId, ClipId, ScreenId, UnitId } from "@/app/erg/reel/paint";
-import { NoEncoder, REEL_CLIPS, REEL_FORMATS, REEL_GROUNDS, REEL_LENGTHS, renderReelGif, renderReelMp4, renderReelStill, renderReelStrip, type ReelFormat } from "@/app/erg/reel/serverReel";
+import { NoEncoder, REEL_CLIPS, REEL_FORMATS, REEL_GROUNDS, REEL_LENGTH_SAY, renderReelGif, renderReelMp4, renderReelStill, reelLength, renderReelStrip, type ReelFormat } from "@/app/erg/reel/serverReel";
 
 /* ONE REEL OVERLAY for the phone app (2026-11-20): a row's numbers as a
  * short video to lay over the rower's own footage in an editing app. GET
  *   ?row=<entry id>  the logged row; it must have a recording tied to it
  *   &clip=meters|clock|pace|stack|stroke|monitor
  *   &bg=green|blue|black|ink|cream     the ground to key out or blend
- *   &format=story|post|square  &len=1|5|10|15  &unit=pace|watts|cal
+ *   &format=story|post|square  &len=1..30 (whole s)  &unit=pace|watts|cal
  *   &screen=all|large|force|bars       (the monitor clip's screen)
  *   &still=1   the last frame as a PNG, for a preview, instead of the film
- *   &strip=1   the five-second version as fifty small frames on one JPEG
+ *   &strip=1   the clip over its length as fifty small frames on one JPEG
  *              (serverReel.ts REEL_STRIP), for a preview that moves
  *   &gif=1     the clip with NOTHING behind it, as an animated GIF cropped
  *              to the drawing (serverReel.ts renderReelGif), to paste on a
@@ -70,7 +70,8 @@ export async function GET(req: Request) {
       : null;
 
     const format = oneOf<ReelFormat>(q.get("format"), Object.keys(REEL_FORMATS) as ReelFormat[], "story");
-    const len = Number(q.get("len"));
+    const lengthS = reelLength(q.get("len"));
+    if (lengthS === null) return no(REEL_LENGTH_SAY, 400);
     const ask = {
       doc,
       clip: oneOf<ClipId>(q.get("clip"), REEL_CLIPS, "meters"),
@@ -78,7 +79,7 @@ export async function GET(req: Request) {
       unit: oneOf<UnitId>(q.get("unit"), ["pace", "watts", "cal"], "pace"),
       screen: oneOf<ScreenId>(q.get("screen"), ["all", "large", "force", "bars"], "all"),
       format,
-      lengthS: (REEL_LENGTHS as readonly number[]).includes(len) ? len : 10,
+      lengthS,
       startTotal: before?._sum.meters ?? 0,
       startPaceM: timed?._sum.meters ?? 0,
       startPaceS: timed?._sum.seconds ?? 0,

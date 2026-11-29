@@ -7,7 +7,7 @@ import { monthFromKey, monthName } from "@/lib/rowPeriod";
 import { maskedIds, previewBlackout, resolveViewer, viewOpts } from "@/lib/row100kViewer";
 import { boardView } from "@/app/row100k/boardData";
 import type { BgId } from "@/app/erg/reel/paint";
-import { NoEncoder, REEL_FORMATS, REEL_GROUNDS, REEL_LENGTHS, paintedGif, paintedMp4, paintedStill, paintedStrip, type ReelFormat } from "@/app/erg/reel/serverReel";
+import { NoEncoder, REEL_FORMATS, REEL_GROUNDS, REEL_LENGTH_SAY, paintedGif, paintedMp4, paintedStill, paintedStrip, reelLength, type ReelFormat } from "@/app/erg/reel/serverReel";
 import { ROW_COUNT_CLIPS, TIMED_COUNT_CLIPS, rowCountPainter, type RowCountClip } from "@/app/row100k/rowCountReel";
 
 /* A ROW'S OWN COUNT-UP REELS for the phone app (owner, 2026-11-28: "the
@@ -17,8 +17,8 @@ import { ROW_COUNT_CLIPS, TIMED_COUNT_CLIPS, rowCountPainter, type RowCountClip 
  * Off the logged row's meters and seconds only, so a typed row with no
  * recording has them too. GET
  *   ?row=<entry id>  &clip=up-m|up-mt|up-split
- *   &bg=green|blue|black|ink|cream  &len=1|5|10|15  &format=phone|story|...
- *   &still=1  the last frame as a PNG     &strip=1  the five-second preview
+ *   &bg=green|blue|black|ink|cream  &len=1..30 (whole s)  &format=phone|story|...
+ *   &still=1  the last frame as a PNG     &strip=1  the preview, over the length
  *   &gif=1    no ground at all, an animated GIF cropped to the drawing
  *
  * Who may: as for the row's stickers (share/serverCard.ts shareDataFor),
@@ -68,15 +68,15 @@ export async function GET(req: Request) {
     if (TIMED_COUNT_CLIPS.includes(clip) && !(e.seconds > 0)) return no("That row has no time to count.", 404);
     const bg = oneOf<BgId>(q.get("bg"), REEL_GROUNDS, "green");
     const format = oneOf<ReelFormat>(q.get("format"), Object.keys(REEL_FORMATS) as ReelFormat[], "story");
-    const len = Number(q.get("len"));
-    const lengthS = (REEL_LENGTHS as readonly number[]).includes(len) ? len : 10;
+    const lengthS = reelLength(q.get("len"));
+    if (lengthS === null) return no(REEL_LENGTH_SAY, 400);
     const month = monthFromKey(e.day.slice(0, 7));
     const word = (month ? monthName(month) : "Row").toUpperCase();
 
     const paint = rowCountPainter({ clip, meters: e.meters, seconds: e.seconds, word });
     const name = `row-${e.participant.rowerNumber}-${e.day}-${clip}`;
 
-    if (strip) return new NextResponse(new Uint8Array(paintedStrip(paint, bg)), { headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=300" } });
+    if (strip) return new NextResponse(new Uint8Array(paintedStrip(paint, bg, lengthS)), { headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=300" } });
     if (still) return new NextResponse(new Uint8Array(paintedStill(paint, bg, format, lengthS)), { headers: { "Content-Type": "image/png", "Cache-Control": "private, max-age=300" } });
     if (q.get("gif") === "1") {
       const gif = await paintedGif(paint, lengthS);

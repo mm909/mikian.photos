@@ -33,8 +33,22 @@ export const REEL_FORMATS = { story: [1080, 1920], post: [1080, 1350], square: [
 export type ReelFormat = keyof typeof REEL_FORMATS;
 export const REEL_CLIPS: readonly ClipId[] = ["meters", "clock", "pace", "stack", "stroke", "monitor"];
 export const REEL_GROUNDS: readonly BgId[] = ["green", "blue", "black", "ink", "cream"];
-/* 1 s too (owner, 2026-11-27: "a 1-second option for the reels on the rows"). */
-export const REEL_LENGTHS = [1, 5, 10, 15] as const;
+/* ANY WHOLE SECOND FROM 1 TO 30 (owner, 2026-11-28: "I definitely need a
+ * time option. Like I actually need it to go for 2 seconds ... not a
+ * slider, but like an input for how long I want it to be. Maybe like a
+ * dial"). It was four lengths, 1, 5, 10 and 15 (1 s from 2026-11-27); every
+ * one of them is still good. A length that is not a whole second in the
+ * range is refused, not quietly made ten; none asked for is ten, as before. */
+export const REEL_MIN_S = 1;
+export const REEL_MAX_S = 30;
+export const REEL_DEFAULT_S = 10;
+export const REEL_LENGTH_SAY = `A reel is ${REEL_MIN_S} to ${REEL_MAX_S} whole seconds long.`;
+/* The length asked for; the default when none was; null when it is not one. */
+export function reelLength(raw: string | null | undefined): number | null {
+  if (raw === null || raw === undefined || raw === "") return REEL_DEFAULT_S;
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= REEL_MIN_S && n <= REEL_MAX_S ? n : null;
+}
 const FPS = 30;
 /* THE PHONE'S FILM RUNS AT 20 FRAMES A SECOND (owner, 2026-11-21: "there's
  * got to be a really smart way for us to reduce the amount of time needed
@@ -42,6 +56,16 @@ const FPS = 30;
  * counting up read the same at 20 as at 30, and a third of the frames are
  * never painted or encoded. */
 const FPS_OF: Partial<Record<ReelFormat, number>> = { phone: 20 };
+/* A LONG CLIP IS FILMED AT FEWER FRAMES A SECOND, so thirty seconds is done
+ * inside the route's minute (2026-11-28, when the lengths went to 30 s): no
+ * film paints more than 450 frames, which is the phone's 20 a second up to
+ * 22 s and 15 a second at 30 s (the story's 30 a second up to 15 s). A
+ * figure counting up still reads at 15. */
+const MP4_MAX_FRAMES = 450;
+export function reelFps(format: ReelFormat, lengthS: number): number {
+  const fps = FPS_OF[format] ?? FPS;
+  return Math.max(10, Math.min(fps, Math.floor(MP4_MAX_FRAMES / Math.max(1, lengthS))));
+}
 
 /* THE ENCODER, loaded by Node at the moment a clip is asked for and never
  * by the bundler: it is a megabyte of WebAssembly that one route needs, and
@@ -147,23 +171,28 @@ export function paintedStill(paint: Painter, bg: BgId, format: ReelFormat, lengt
  * ten frames a second: fifty frames, each painted once and laid side by
  * side on ONE picture, ten to a line. The app shows one cell of it at a
  * time. A picture, so it needs no video player on the phone and is back in
- * about a second, where the film itself takes several. */
+ * about a second, where the film itself takes several.
+ *
+ * THE STRIP FOLLOWS THE LENGTH (2026-11-28, with the length wheel): the
+ * fifty frames are spread over the clip's own length, so a two-second
+ * reel's preview is two seconds and a thirty-second one's thirty. The app
+ * plays a cell every length/50 seconds. Five seconds, when none is passed,
+ * is the strip it always was (an app from before the wheel asks for 5). */
 export const REEL_STRIP = { frames: 50, cols: 10, rows: 5, fps: 10, w: 216, h: 384 } as const;
-export function paintedStrip(paint: Painter, bg: BgId): Buffer {
+export function paintedStrip(paint: Painter, bg: BgId, lengthS: number = REEL_STRIP.frames / REEL_STRIP.fps): Buffer {
   loadFaces();
   const S = REEL_STRIP;
   /* Painted at twice the cell and drawn down into it, so the small type
    * stays clean. */
   const W = S.w * 2;
   const H = S.h * 2;
-  const lengthS = S.frames / S.fps;
   const one = createCanvas(W, H);
   const ctx = one.getContext("2d");
   const sheet = createCanvas(S.w * S.cols, S.h * S.rows);
   const out = sheet.getContext("2d");
   for (let i = 0; i < S.frames; i++) {
     /* The last cell is the clip's last moment, as the film ends on it. */
-    const clipS = i === S.frames - 1 ? lengthS : i / S.fps;
+    const clipS = i === S.frames - 1 ? lengthS : (i * lengthS) / S.frames;
     ctx.clearRect(0, 0, W, H);
     paint(ctx as unknown as Ctx, W, H, clipS, lengthS, bg);
     out.drawImage(one, (i % S.cols) * S.w, Math.floor(i / S.cols) * S.h, S.w, S.h);
@@ -182,10 +211,10 @@ export async function paintedMp4(paint: Painter, bg: BgId, format: ReelFormat, l
   try {
     enc.width = W;
     enc.height = H;
-    const fps = FPS_OF[format] ?? FPS;
+    const fps = reelFps(format, lengthS);
     enc.frameRate = fps;
     enc.quantizationParameter = 24;
-    enc.speed = fps === FPS ? 8 : 10;
+    enc.speed = format !== "phone" && fps === FPS ? 8 : 10;
     enc.groupOfPictures = fps;
     enc.initialize();
     const frames = Math.round(lengthS * fps);
@@ -229,6 +258,11 @@ export async function paintedMp4(paint: Painter, bg: BgId, format: ReelFormat, l
  * and at under 500 MB with one (measured 2026-11-22). */
 const GIF_DELAY_MS = 80;
 const GIF_HOLD_MS = 2000;
+/* No GIF paints more than 250 frames (2026-11-28, when the lengths went to
+ * 30 s): 12.5 a second up to 20 s, a frame every 120 ms (8 a second) at
+ * 30 s. Still whole hundredths. */
+const GIF_MAX_FRAMES = 250;
+const gifDelay = (lengthS: number) => Math.max(GIF_DELAY_MS, Math.ceil((lengthS * 1000) / GIF_MAX_FRAMES / 10) * 10);
 const breathe = () => new Promise<void>((r) => setImmediate(r));
 /* `bg`: clear unless asked otherwise. On a ground the box is the whole
  * frame and every pixel is kept (the month GIF script, scripts/month-gif.ts,
@@ -236,8 +270,9 @@ const breathe = () => new Promise<void>((r) => setImmediate(r));
 export async function paintedGif(paint: Painter, lengthS: number, bg: BgId = "clear"): Promise<Buffer> {
   loadFaces();
   const [W, H] = REEL_FORMATS.story;
-  const frames = Math.round((lengthS * 1000) / GIF_DELAY_MS);
-  const clipAt = (i: number) => Math.min(lengthS, (i * GIF_DELAY_MS) / 1000);
+  const delay = gifDelay(lengthS);
+  const frames = Math.round((lengthS * 1000) / delay);
+  const clipAt = (i: number) => Math.min(lengthS, (i * delay) / 1000);
 
   /* Pass one: the box, on a sheet a quarter the size. Anything at all in
    * a pixel counts there, so a hairline is not missed. */
@@ -310,7 +345,7 @@ export async function paintedGif(paint: Painter, lengthS: number, bg: BgId = "cl
     const index = applyPalette(cut(i), palette, "rgba4444");
     gif.writeFrame(index, w, h, {
       palette: i === 0 ? palette : undefined,
-      delay: i === frames ? GIF_HOLD_MS : GIF_DELAY_MS,
+      delay: i === frames ? GIF_HOLD_MS : delay,
       transparent: clear >= 0,
       transparentIndex: Math.max(0, clear),
       dispose: 2,
@@ -335,6 +370,6 @@ function rowPainter(a: ReelAsk): Painter {
 }
 
 export const renderReelStill = (a: ReelAsk): Buffer => paintedStill(rowPainter(a), a.bg, a.format, a.lengthS);
-export const renderReelStrip = (a: ReelAsk): Buffer => paintedStrip(rowPainter(a), a.bg);
+export const renderReelStrip = (a: ReelAsk): Buffer => paintedStrip(rowPainter(a), a.bg, a.lengthS);
 export const renderReelMp4 = (a: ReelAsk): Promise<Buffer> => paintedMp4(rowPainter(a), a.bg, a.format, a.lengthS);
 export const renderReelGif = (a: ReelAsk): Promise<Buffer> => paintedGif(rowPainter(a), a.lengthS);

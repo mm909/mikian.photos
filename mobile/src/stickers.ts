@@ -1,3 +1,4 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { API, api } from "./api";
 import { copyImage, fetchFile, fromBase64, shareFile, type Fetched } from "./files";
 
@@ -117,8 +118,37 @@ export const GROUNDS = [
   { id: "black", label: "Black" },
 ] as const;
 export type GroundId = (typeof GROUNDS)[number]["id"];
-/* 1 s too (owner, 2026-11-27: "a 1-second option for the reels on the rows"). */
-export const LENGTHS = [1, 5, 10, 15] as const;
+/* HOW LONG A REEL RUNS: ANY WHOLE SECOND FROM 1 TO 30, on a wheel (owner,
+ * 2026-11-28: "I definitely need a time option. Like I actually need it to
+ * go for 2 seconds ... probably not a slider, but like an input for how
+ * long I want it to be. Maybe like a dial, like I'm setting an alarm on an
+ * iPhone"). It was four chips, 1, 5, 10 and 15. The site takes the same
+ * range (erg/reel/serverReel.ts reelLength). Five until one is picked;
+ * the one picked is kept on the phone for every reel after it. */
+export const REEL_MIN_S = 1;
+export const REEL_MAX_S = 30;
+export const REEL_DEFAULT_S = 5;
+const LEN_KEY = "row.reelLength";
+let lenKept: number | null = null;
+const okLen = (n: number) => Number.isInteger(n) && n >= REEL_MIN_S && n <= REEL_MAX_S;
+/* The length last picked, as known now (the default before it is read). */
+export const reelLengthNow = (): number => lenKept ?? REEL_DEFAULT_S;
+export async function savedReelLength(): Promise<number> {
+  if (lenKept === null) {
+    const raw = await AsyncStorage.getItem(LEN_KEY).catch(() => null);
+    const n = Number(raw);
+    lenKept = raw && okLen(n) ? n : REEL_DEFAULT_S;
+  }
+  return lenKept;
+}
+export function keepReelLength(n: number): void {
+  if (!okLen(n)) return;
+  lenKept = n;
+  AsyncStorage.setItem(LEN_KEY, String(n)).catch(() => null);
+}
+/* The frames a second the phone's film is made at, as the site makes it
+ * (serverReel.ts reelFps): 20, fewer past 22 s so no film is over 450. */
+export const filmFps = (len: number): number => Math.max(10, Math.min(20, Math.floor(450 / Math.max(1, len))));
 
 /* WHERE A SET OF CLIPS IS FILMED (2026-11-26). A row's reel overlays are
  * filmed off its recording (/api/row100k/app/reel); the M2D count-ups
@@ -182,11 +212,14 @@ const fresh = (src: ReelSource) => (src.key === "m2d" || src.key.startsWith("mon
 /* What a clip ends on, on ink, for the tile. */
 export const reelStillUri = (src: ReelSource, clip: ClipId) => once(`still|${src.key}|${clip}${fresh(src)}`, () => fetchFile(src.url(clip, "ink", 10, true), `reel-${clip}-${src.tag}.png`)).then((f) => f.uri);
 
-/* THE CLIP, MOVING: its five-second version as fifty small frames on one
- * picture (the site's REEL_STRIP, which these numbers repeat), for the
- * preview that plays when a clip is opened. Fetched once and kept. */
+/* THE CLIP, MOVING: fifty small frames on one picture (the site's
+ * REEL_STRIP, which these numbers repeat), for the preview that plays when
+ * a clip is opened. Spread over the length picked (2026-11-28, with the
+ * wheel), so the preview runs as long as the film will: a cell every
+ * len/50 seconds. Fetched once a length and kept. */
 export const STRIP = { frames: 50, cols: 10, rows: 5, fps: 10 } as const;
-export const reelStripUri = (src: ReelSource, clip: ClipId) => once(`strip|${src.key}|${clip}${fresh(src)}`, () => fetchFile(`${src.url(clip, "ink", 5, false)}&strip=1`, `reel-${clip}-${src.tag}-strip.jpg`)).then((f) => f.uri);
+export const reelStripUri = (src: ReelSource, clip: ClipId, len: number) =>
+  once(`strip|${src.key}|${clip}|${len}${fresh(src)}`, () => fetchFile(`${src.url(clip, "ink", len, false)}&strip=1`, `reel-${clip}-${src.tag}-${len}s-strip.jpg`)).then((f) => f.uri);
 
 /* FILM A CLIP, THEN SHARE IT, as two steps (2026-11-22, after the owner
  * pressed FILM and the button stayed grey: "I clicked filming and
