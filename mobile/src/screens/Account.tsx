@@ -215,12 +215,17 @@ export function SignIn(_props: { why: string }) {
   );
 }
 
-/* A signed-in account that has no rower yet: the four things the site's
- * join asks for, sent to the same route. */
+/* A signed-in account that has no rower yet: the three things the site's
+ * join needs, sent to the same route.
+ *
+ * NO INSTAGRAM AT SIGN-UP (owner, 2026-11-28: "We don't need to ask for
+ * Instagram when we first sign up ... I like having their Instagram because
+ * I want to be able to see who they are ... But we don't have to"): the
+ * handle is an optional line on Settings, Account; the join route has taken
+ * none since 2026-09-24 and stores "". */
 export function Join() {
   const { me, refresh, signOut } = useSession();
   const [name, setName] = useState(me.name ?? "");
-  const [instagram, setInstagram] = useState("");
   const [division, setDivision] = useState<"M" | "F" | "">("");
   const [birthday, setBirthday] = useState("");
   const [error, setError] = useState("");
@@ -230,7 +235,7 @@ export function Join() {
     setBusy(true);
     setError("");
     try {
-      await api("/api/row100k/join", { body: { displayName: name, instagram, division, birthday } });
+      await api("/api/row100k/join", { body: { displayName: name, division, birthday } });
       await refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "That did not work.");
@@ -245,8 +250,6 @@ export function Join() {
       </Text>
       <Eyebrow>Name on the board</Eyebrow>
       <TextInput style={field} value={name} onChangeText={setName} maxLength={40} accessibilityLabel="Name on the board" />
-      <Eyebrow>Instagram (optional)</Eyebrow>
-      <TextInput style={field} value={instagram} onChangeText={setInstagram} autoCapitalize="none" maxLength={30} accessibilityLabel="Instagram handle" />
       <Eyebrow>Board</Eyebrow>
       <View style={{ flexDirection: "row", gap: 10, marginTop: 8, marginBottom: 16 }}>
         {(["M", "F"] as const).map((d) => (

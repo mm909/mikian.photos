@@ -100,39 +100,31 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
   if (!page) {
     return wrap(
       <>
-        <Go label="Account" sub="Photo, bio, birthday, height, weight" onPress={() => onPage("account")} />
+        <Go label="Account" sub="Name, photo, Instagram, bio, birthday, height, weight" onPress={() => onPage("account")} />
         <Go label="Privacy" sub={s ? (s.isPrivate ? "Private account" : "Public account") : ""} onPress={() => onPage("privacy")} />
         <Go label="Notifications" sub="What you are told about" onPress={() => onPage("notifications")} />
         <Go label="Appearance" sub={look.dark ? "Dark" : "Light"} onPress={() => onPage("appearance")} />
         {/* THE CONCEPT2 LOGBOOK (2026-11-26, ../concept2.tsx): in
             development, an admin only until the owner says it goes live. */}
-        {/* ROW CLUB (owner, 2026-11-28): the host opens a lobby from here;
-            a rower finds an open one on the plus at the top. */}
-        {me.isAdmin && onClub ? <Go label="Row Club" sub="Open a lobby and start a row for everyone. In development." onPress={onClub} /> : null}
         {me.isAdmin ? <Go label="Concept2 Logbook" sub="Send your rows there by themselves" onPress={() => onPage("concept2")} /> : null}
-        {/* THE WIKI, the owner's plans, for him alone (owner, 2026-11-24:
-            "put it in the settings page"). */}
-        {/* M2D EXPOSURE, a press from the list (owner, 2026-11-25: "I need
-            that exposure page in the app"): what M2D can cost at the rate. */}
-        {/* ONE M2D ROW (owner, 2026-11-26: "the two M2D settings options
-            can be put into one M2D"): the exposure, then the return, on one
-            page. */}
-        {/* ANALYTICS, ONE ROW (owner, 2026-11-26: "we can probably group
-            all these into a settings tab ... analytics ... all those
-            back-end analytics that are designed for me"). */}
         {/* UTILITIES (owner, 2026-11-28: "for now, let's just put it in the
             settings, and we'll put like a settings category for utilities,
             and this is one of the utilities ... a planning utility"). In
             development, an admin's only (CLAUDE.md). */}
         {me.isAdmin ? <Go label="Utilities" sub="The meters planner. In development." onPress={() => onPage("utilities")} /> : null}
-        {me.isAdmin ? <Go label="Analytics" sub="App usage, M2D, what it costs, who stays. Only you see this." onPress={() => onPage("analytics")} /> : null}
-        {me.isAdmin && onWiki ? <Go label="Wiki" sub="The plans, the arcade, the order of work. Only you see this." onPress={onWiki} /> : null}
-        {arcadeFor(me) && onLocker ? <Go label="Locker" sub="Your piece's skins from the arcade's chests. Only you see this." onPress={onLocker} /> : null}
+        {/* ROW CLUB, ANALYTICS, THE ARCADE AND THE WIKI live on DEVELOPER
+            now (owner, 2026-11-28: "I'm thinking we can throw the Row Club
+            concept to the analytics, the wiki. I think all that can be
+            inside of the developer settings page ... if they're like all for
+            the arcade, in its own category as well. Like the locker can go
+            with the arcade as well"). The day the arcade opens to everybody
+            (arcade/gate.ts), the Locker comes back to the list for them. */}
+        {arcadeFor(me) && !me.isAdmin && onLocker ? <Go label="Locker" sub="Your piece's skins from the arcade's chests." onPress={onLocker} /> : null}
         <View style={{ height: 26 }} />
         {/* What the store asks to be a press away: the policy and the terms. */}
         <Go label="Privacy policy" onPress={() => Linking.openURL(SITE + "/row100k/app-privacy").catch(() => null)} />
         <Go label="Terms of use" onPress={() => Linking.openURL(SITE + "/row100k/app-terms").catch(() => null)} />
-        {me.isDev || me.isAdmin ? <Go label="Developer" sub={me.isAdmin ? "Resets for the arcade, the Developer password. Only you see this." : "Reset this account"} onPress={() => onPage("developer")} /> : null}
+        {me.isDev || me.isAdmin ? <Go label="Developer" sub={me.isAdmin ? "Row Club, analytics, the arcade, the wiki, the Developer account. Only you see this." : "Reset this account"} onPress={() => onPage("developer")} /> : null}
         <View style={{ height: 26 }} />
         <Act
           label="Sign out"
@@ -169,17 +161,9 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
   if (page === "usage") return wrap(me.isAdmin ? <AppUsage /> : null);
   if (page === "costs") return wrap(me.isAdmin ? <CostsPage /> : null);
   if (page === "churn") return wrap(me.isAdmin ? <ChurnPage /> : null);
-  if (page === "analytics")
-    return wrap(
-      me.isAdmin ? (
-        <>
-          <Go label="App usage" sub="Who uses the app and how much, weekly users against 100, where the meters are logged." onPress={() => onPage("usage")} />
-          <Go label="M2D" sub="What the match can cost, and what it buys: cost per rower, who keeps rowing." onPress={() => onPage("m2d")} />
-          <Go label="Costs" sub="What it costs a month to run, service by service." onPress={() => onPage("costs")} />
-          <Go label="Churn" sub="Who signs up and never rows, the odds of another row, month to month." onPress={() => onPage("churn")} />
-        </>
-      ) : null,
-    );
+  /* The Analytics page of before (2026-11-26), kept so a page pushed to it
+   * still opens; its rows are on Developer now. */
+  if (page === "analytics") return wrap(me.isAdmin ? <AnalyticsRows onPage={onPage} /> : null);
   if (page === "utilities")
     return wrap(me.isAdmin ? <Go label="Planner" sub="Meters by a day: a calendar of what to row, at a pace, in steps." onPress={() => onPage("plan")} /> : null);
   if (page === "plan") return wrap(me.isAdmin ? <PlannerPage rower={me.me?.rowerNumber ?? 0} /> : null);
@@ -187,10 +171,33 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
    * definitely just be in its own little settings folder"). */
   if (page === "about") return wrap(<About />);
   if (page === "concept2") return wrap(me.isAdmin ? <Concept2Card full /> : null);
+  /* DEVELOPER, IN GROUPS (owner, 2026-11-28; see the list above): ROW CLUB,
+   * ANALYTICS (each page a press away, as the Analytics page had them), THE
+   * ARCADE (the Locker and the resets), THE WIKI, and the Developer account.
+   * All of it an admin's alone but the last, which rower 000 sees too. */
   if (page === "developer") {
     return wrap(
       <>
-        {me.isAdmin ? <ArcadeDev /> : null}
+        {me.isAdmin ? (
+          <>
+            <Eye style={{ marginTop: 0, marginBottom: 0 }} left="Row Club" right="In development" />
+            {/* ROW CLUB (owner, 2026-11-28): the host opens a lobby from here;
+                a rower finds an open one on the plus at the top. */}
+            {onClub ? <Go label="Row Club" sub="Open a lobby and start a row for everyone." onPress={onClub} /> : null}
+            <View style={{ height: 26 }} />
+            <Eye style={{ marginTop: 0, marginBottom: 0 }} left="Analytics" right="Only you" />
+            <AnalyticsRows onPage={onPage} />
+            <View style={{ height: 26 }} />
+            <Eye style={{ marginTop: 0, marginBottom: 0 }} left="Arcade" right="Only you" />
+            {onLocker ? <Go label="Locker" sub="Your piece's skins from the arcade's chests." onPress={onLocker} /> : null}
+            <View style={{ height: 14 }} />
+            <ArcadeDev />
+            <View style={{ height: 26 }} />
+            {/* THE WIKI, the owner's plans, for him alone (owner, 2026-11-24). */}
+            <Eye style={{ marginTop: 0, marginBottom: 0 }} left="Wiki" right="Only you" />
+            {onWiki ? <Go label="Wiki" sub="The plans, the arcade, the order of work." onPress={onWiki} /> : null}
+          </>
+        ) : null}
         {me.isDev || me.isAdmin ? <DeveloperRows isDev={!!me.isDev} onPassword={() => onPage("password")} onReset={() => refresh()} /> : null}
       </>,
     );
@@ -234,6 +241,8 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
     <AccountPage
       s={s}
       name={me.me?.displayName ?? ""}
+      instagram={me.me?.instagram ?? ""}
+      division={me.me?.division ?? ""}
       num={me.me?.rowerNumber ?? 0}
       save={save}
       onPhoto={async () => setS((await api<{ settings: SocialSettings }>(PATH)).settings)}
@@ -245,8 +254,20 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
   );
 }
 
-/* ACCOUNT: the photo, the bio, and three lines that are the rower's own. */
-function AccountPage({ s, name, num, save, onPhoto, onDeleted }: { s: SocialSettings; name: string; num: number; save: (body: Record<string, unknown>) => Promise<boolean>; onPhoto: () => Promise<void>; onDeleted: () => Promise<void> }) {
+/* ACCOUNT: the photo, the name and the handle, the bio, and three lines
+ * that are the rower's own.
+ *
+ * THE NAME ON THE BOARD (owner, 2026-11-28: "on the account page. We need a
+ * section to edit your name") and THE INSTAGRAM, optional (the same day:
+ * "We don't need to ask for Instagram when we first sign up ... I like
+ * having their Instagram because I want to be able to see who they are"):
+ * both go to the site's own profile save, POST /api/row100k/join, which is
+ * the join and the settings page's name/handle/board save in one route.
+ * It writes all three of name, handle and board each time, so the board the
+ * rower is on is sent back as it is. The name is 2 to 40 characters, as at
+ * Join; a blank handle is none. */
+const HANDLE = /^@?[a-zA-Z0-9._]{1,30}$/;
+function AccountPage({ s, name, instagram, division, num, save, onPhoto, onDeleted }: { s: SocialSettings; name: string; instagram: string; division: string; num: number; save: (body: Record<string, unknown>) => Promise<boolean>; onPhoto: () => Promise<void>; onDeleted: () => Promise<void> }) {
   const [deleting, setDeleting] = useState(false);
   const { refresh } = useSession();
   /* The profile photo: one picture out of the library, sent, then named
@@ -272,6 +293,8 @@ function AccountPage({ s, name, num, save, onPhoto, onDeleted }: { s: SocialSett
    * and kept metric, as the site keeps them. */
   const inches = s.heightCm ? Math.round(s.heightCm / 2.54) : 0;
   const [bio, setBio] = useState(s.bio ?? "");
+  const [nm, setNm] = useState(name);
+  const [ig, setIg] = useState(instagram);
   const [ft, setFt] = useState(inches ? String(Math.floor(inches / 12)) : "");
   const [inch, setInch] = useState(inches ? String(inches % 12) : "");
   const [lb, setLb] = useState(s.weightKg ? String(Math.round(s.weightKg * 2.2046)) : "");
@@ -286,8 +309,24 @@ function AccountPage({ s, name, num, save, onPhoto, onDeleted }: { s: SocialSett
     const b = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(born.trim());
     if (born.trim() && !b) return setBad("Write the birthday as month/day/year: 04/23/1994.");
     const total = (Number(ft) || 0) * 12 + (Number(inch) || 0);
+    const cleanName = nm.replace(/\s+/g, " ").trim();
+    const cleanIg = ig.trim().replace(/^@+/, "");
+    if (cleanName.length < 2 || cleanName.length > 40) return setBad("The name on the board is 2 to 40 characters.");
+    if (cleanIg && !HANDLE.test(cleanIg)) return setBad("That Instagram handle does not look right: letters, numbers, dots and underscores only.");
     setState("busy");
     setBad("");
+    /* The name and the handle first, only when one changed. */
+    if (cleanName !== name || cleanIg !== instagram) {
+      try {
+        await api("/api/row100k/join", { body: { displayName: cleanName, instagram: cleanIg, division } });
+        setNm(cleanName);
+        setIg(cleanIg);
+        edits.n++;
+      } catch (err) {
+        setState("");
+        return setBad(err instanceof Error ? err.message : "The name did not save.");
+      }
+    }
     const ok = await save({
       bio,
       heightCm: total > 0 ? Math.round(total * 2.54) : null,
@@ -314,6 +353,34 @@ function AccountPage({ s, name, num, save, onPhoto, onDeleted }: { s: SocialSett
           {face && face !== "busy" ? <Text style={{ fontFamily: F.sans, fontSize: 13, lineHeight: 18, color: C.gray }}>{face}</Text> : null}
         </View>
       </View>
+
+      {label("Name on the board")}
+      <TextInput
+        accessibilityLabel="Name on the board"
+        value={nm}
+        onChangeText={(t) => {
+          setNm(t.slice(0, 40));
+          edited();
+        }}
+        maxLength={40}
+        autoCorrect={false}
+        style={[field, WEB_NO_RING]}
+      />
+      {label("Instagram · optional")}
+      <TextInput
+        accessibilityLabel="Instagram handle, optional"
+        value={ig}
+        onChangeText={(t) => {
+          setIg(t);
+          edited();
+        }}
+        autoCapitalize="none"
+        autoCorrect={false}
+        maxLength={31}
+        placeholder="@yourhandle"
+        placeholderTextColor={C.gray}
+        style={[field, WEB_NO_RING]}
+      />
 
       {label(`Bio · ${bio.length}/150`)}
       <TextInput
@@ -441,6 +508,20 @@ function DeleteSheet({ num, onClose, onDeleted }: { num: number; onClose: () => 
   );
 }
 
+/* ANALYTICS (owner, 2026-11-26: "all those back-end analytics that are
+ * designed for me"): App usage, M2D (the exposure, then the return: "the
+ * two M2D settings options can be put into one M2D"), Costs and Churn. */
+function AnalyticsRows({ onPage }: { onPage: (p: SettingsPage) => void }) {
+  return (
+    <>
+      <Go label="App usage" sub="Who uses the app and how much, weekly users against 100, where the meters are logged." onPress={() => onPage("usage")} />
+      <Go label="M2D" sub="What the match can cost, and what it buys: cost per rower, who keeps rowing." onPress={() => onPage("m2d")} />
+      <Go label="Costs" sub="What it costs a month to run, service by service." onPress={() => onPage("costs")} />
+      <Go label="Churn" sub="Who signs up and never rows, the odds of another row, month to month." onPress={() => onPage("churn")} />
+    </>
+  );
+}
+
 /* A line that leads to a page: its name, a word about what is there, and
  * the arrow. */
 /* What the Developer and an admin see in the list, under the policy and
@@ -533,7 +614,7 @@ function ArcadeDev() {
   };
   return (
     <>
-      <Eye style={{ marginTop: 0, marginBottom: 0 }} left="The arcade" right="Only you" />
+      <Eye style={{ marginTop: 0, marginBottom: 0 }} left="Resets" />
       <Act label={ask === WHOLE.id ? `Press again: ${WHOLE.label.toLowerCase()}` : WHOLE.label} danger onPress={() => press(WHOLE)} />
       <View style={{ height: 14 }} />
       <Eye style={{ marginTop: 0, marginBottom: 0 }} left="One at a time" />

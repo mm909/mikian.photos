@@ -19,8 +19,8 @@ import { PAGES, pageOf, type Block } from "../wiki/pages";
 const GROUPS: { word: string; ids: string[] }[] = [
   { word: "Now", ids: ["overnight", "today", "start", "order"] },
   { word: "Built, to play and tune", ids: ["show", "match", "home", "look", "ratings", "arcade", "loot", "g159"] },
-  { word: "Then", ids: ["small", "freethrow", "planner"] },
-  { word: "Later", ids: ["crawler", "posters", "together", "duel"] },
+  { word: "Then", ids: ["small", "planner"] },
+  { word: "Later", ids: ["posters", "together"] },
   { word: "Background", ids: ["business", "research"] },
 ];
 

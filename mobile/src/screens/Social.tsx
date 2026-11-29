@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Animated, Easing, FlatList, Keyboard, Modal, Platform, Pressable, RefreshControl, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Animated, Easing, FlatList, Keyboard, Modal, Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { pulled } from "../buzz";
 import { api, peek, rowsChanged, type Counts, type FollowState, type Notice, type Person, type Rel } from "../api";
 import { SearchIcon } from "../icons";
@@ -562,7 +562,7 @@ export function RowerMenu({
   onBlocked: () => void;
   onGone: () => void;
 }) {
-  const [step, setStep] = useState<"" | "block" | "report" | "delete">("");
+  const [step, setStep] = useState<"" | "block" | "report" | "delete" | "details">("");
   /* Notifications from this rower, and muting them, are one press each. */
   const flip = async (body: Record<string, unknown>) => {
     try {
@@ -601,6 +601,7 @@ export function RowerMenu({
   };
 
   if (step === "report") return <ReportSheet num={num} name={name} onClose={onClose} />;
+  if (step === "details" && adminId) return <RowerDetailsSheet num={num} name={name} onClose={onClose} />;
   return (
     <Sheet title={step === "block" ? "Block this rower" : step === "delete" ? "Delete this rower" : "This rower"} right={`${num3(num)} · ${name}`} onClose={onClose}>
       {step === "" ? (
@@ -609,6 +610,8 @@ export function RowerMenu({
           <Act label={rel.muted ? "Unmute" : "Mute"} onPress={() => flip({ action: "mute", on: !rel.muted })} />
           <Act label="Block" onPress={() => setStep("block")} />
           <Act label="Report" onPress={() => setStep("report")} />
+          {/* ROWER DETAILS (owner, 2026-11-28): everything kept about them. */}
+          {adminId ? <Act label="Rower details" onPress={() => setStep("details")} /> : null}
           {adminId ? (
             <Act
               label="Remove their profile photo"
@@ -652,6 +655,107 @@ export function RowerMenu({
           </View>
         </>
       )}
+    </Sheet>
+  );
+}
+
+/* ROWER DETAILS, FOR AN ADMIN ONLY (owner, 2026-11-28: "I need to be able
+ * to see some stats about them, like when did they join, and all of the
+ * like their PII stuff, like here's their email address and here's the
+ * information they filled out ... I feel like I need a place that I can see
+ * it"). A press on the three dots of somebody else's profile, drawn only
+ * when the profile answered with an adminId (an admin, not on their own
+ * page); the site refuses the read to anybody else (403,
+ * api/row100k/app/rower-details). Read each time it opens, kept nowhere. */
+type RowerDetails = {
+  rower: { rowerNumber: number; displayName: string; instagram: string; division: string; birthday: string | null; heightCm: number | null; weightKg: number | null; homeGym: string; shirtSize: string; bio: string; joined: string | null; isPrivate: boolean; followers: number; following: number };
+  account: { email: string; name: string; created: string | null; google: boolean; apple: boolean } | null;
+  months: { month: string; joined: string | null; cancelled: string | null; choice: string | null }[];
+  rows: { count: number; meters: number; seconds: number; first: string | null; last: string | null };
+  app: { platforms: { platform: string; days: number; opens: number; last: string | null }[]; lastSeen: string | null; lastPlatform: string; lastVersion: string };
+  push: { platform: string; tokens: number }[];
+  concept2: { linked: boolean; name?: string; status?: string; connected?: string | null; lastPush?: string | null };
+};
+const when = (v: string | null | undefined) => (v ? new Date(v).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) : "—");
+const onDay = (v: string | null | undefined) => (v ? new Date(v.length === 10 ? v + "T12:00:00Z" : v).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: v.length === 10 ? "UTC" : undefined }) : "—");
+function RowerDetailsSheet({ num, name, onClose }: { num: number; name: string; onClose: () => void }) {
+  const { height } = useWindowDimensions();
+  const [d, setD] = useState<RowerDetails | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let live = true;
+    api<RowerDetails>(`/api/row100k/app/rower-details?num=${num}`).then(
+      (r) => {
+        if (live) setD(r);
+      },
+      (err) => {
+        if (live) setError(err instanceof Error ? err.message : "Not read.");
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [num]);
+  const head = (t: string) => <Text style={[mono(10, true, C.gray, 0.14), { marginTop: 18, marginBottom: 2 }]}>{t}</Text>;
+  const line = (k: string, v: string) => (
+    <View key={k} style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: 16, paddingVertical: 8, borderBottomWidth: 1, borderColor: C.line }}>
+      <Text style={{ fontFamily: F.sans, fontSize: 14, color: C.gray }}>{k}</Text>
+      <Text selectable style={{ fontFamily: F.sans, fontSize: 14, color: C.ink, flexShrink: 1, textAlign: "right", fontVariant: ["tabular-nums"] }}>
+        {v || "—"}
+      </Text>
+    </View>
+  );
+  const r = d?.rower;
+  const inches = r?.heightCm ? Math.round(r.heightCm / 2.54) : 0;
+  const signIn = d?.account ? [d.account.google ? "Google" : "", d.account.apple ? "Apple" : ""].filter(Boolean).join(", ") || "Neither (email)" : "";
+  return (
+    <Sheet title="Rower details" right={`${num3(num)} · ${name}`} onClose={onClose}>
+      <ScrollView style={{ maxHeight: height * 0.7 }} contentContainerStyle={{ paddingBottom: 12 }}>
+        {error ? <Text style={[mono(11, false, C.accent, 0.1), { marginTop: 10 }]}>{error}</Text> : null}
+        {!d && !error ? <ActivityIndicator color={C.gray} style={{ marginVertical: 24 }} /> : null}
+        {d && r ? (
+          <>
+            {head("The rower")}
+            {line("Rower number", num3(r.rowerNumber))}
+            {line("Name on the board", r.displayName)}
+            {line("Instagram", r.instagram ? "@" + r.instagram : "")}
+            {line("Board", r.division === "M" ? "Men" : r.division === "F" ? "Women" : r.division)}
+            {line("Birthday", r.birthday ? onDay(r.birthday) : "")}
+            {line("Height", inches ? `${Math.floor(inches / 12)} ft ${inches % 12} in` : "")}
+            {line("Weight", r.weightKg ? `${Math.round(r.weightKg * 2.2046)} lb` : "")}
+            {line("Home gym", r.homeGym)}
+            {line("Shirt size", r.shirtSize)}
+            {line("Bio", r.bio)}
+            {line("Joined", when(r.joined))}
+            {line("Account", r.isPrivate ? "Private" : "Public")}
+            {line("Followers · following", `${fmtInt(r.followers)} · ${fmtInt(r.following)}`)}
+            {head("The sign-in")}
+            {line("Email", d.account?.email ?? "")}
+            {line("Name on the account", d.account?.name ?? "")}
+            {line("Signs in with", signIn)}
+            {line("Account made", when(d.account?.created))}
+            {head("Rows")}
+            {line("Rows, all time", fmtInt(d.rows.count))}
+            {line("Meters, all time", fmtInt(d.rows.meters))}
+            {line("First row", onDay(d.rows.first))}
+            {line("Last row", onDay(d.rows.last))}
+            {head("Months opted in")}
+            {d.months.length ? d.months.map((m) => line(m.month, (m.cancelled ? "Left " + onDay(m.cancelled) : "Since " + onDay(m.joined)) + (m.choice ? " · " + m.choice : ""))) : line("None", "")}
+            {head("The app")}
+            {line("Last seen", d.app.lastSeen ? `${when(d.app.lastSeen)} · ${d.app.lastPlatform}` : "")}
+            {line("Version", d.app.lastVersion)}
+            {d.app.platforms.map((p) => line(p.platform, `${fmtInt(p.days)} days · ${fmtInt(p.opens)} opens`))}
+            {line("Push", d.push.length ? d.push.map((p) => `${p.platform} ${p.tokens}`).join(", ") : "")}
+            {head("Concept2")}
+            {line("Logbook linked", d.concept2.linked ? "Yes" : "No")}
+            {d.concept2.linked ? line("Concept2 name", d.concept2.name ?? "") : null}
+            {d.concept2.linked ? line("Status", d.concept2.status ?? "") : null}
+            {d.concept2.linked ? line("Connected", when(d.concept2.connected)) : null}
+            {d.concept2.linked ? line("Last sent", when(d.concept2.lastPush)) : null}
+            <Text style={{ fontFamily: F.sans, fontSize: 12, lineHeight: 17, color: C.gray, marginTop: 14 }}>Only an admin sees this.</Text>
+          </>
+        ) : null}
+      </ScrollView>
     </Sheet>
   );
 }
