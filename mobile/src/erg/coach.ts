@@ -177,7 +177,10 @@ export function coachOf(a: ErgAnalysis, c: SteadyCraft, work: XY[], metersAt: Ma
     const dM = m.last - m.first;
     const r0 = Math.round(r.first);
     const r1 = Math.round(r.last);
-    if (dS >= 1 && dM <= -0.05) out.push({ goal: "For the same speed on less effort", act: `hold ${r0} strokes a minute and push harder with the legs when it bites.`, why: `The rate climbed ${r0} to ${r1} while the stroke shortened ${m.first.toFixed(2)} m to ${m.last.toFixed(2)} m.` });
+    /* SAY WHAT HAPPENED, AND WHETHER IT WAS GOOD (owner, 2026-11-29, of
+     * "push harder with legs when it bites": "What does ... 'when it bites'
+     * mean?"): no jargon without help, and the cue names the trade. */
+    if (dS >= 1 && dM <= -0.05) out.push({ goal: "For the same speed on less effort", act: `hold ${r0} strokes a minute, and when it gets hard push harder with the legs instead of rating up.`, why: `You rated up ${r0} to ${r1} as your stroke shortened ${m.first.toFixed(2)} m to ${m.last.toFixed(2)} m: the same speed for more effort.` });
     else if (dM <= -0.05) out.push({ goal: "To not fade at the end", act: "drive the legs harder in the last third.", why: `The stroke shortened ${m.first.toFixed(2)} m to ${m.last.toFixed(2)} m at much the same rate, so the split slipped.` });
     else if (dS <= -1 && dM >= 0) out.push({ goal: FASTER, act: `bring the rate back to ${r0} for the last third.`, why: `The rate came down ${r0} to ${r1} and the stroke held, so the length is there to rate up on.` });
     else out.push({ goal: WORKING, act: "you're really good at holding rate and length.", why: `For a faster time, the same stroke at ${Math.round(r.mean) + 1} strokes a minute.` });
@@ -230,9 +233,12 @@ const steadyGoodOf = (c: SteadyCraft) => c.steady !== null && c.steady >= STEADY
  * steady side. */
 export type SteadyCraft = Craft & { lessSteady?: boolean };
 
-/* THE WORDS UNDER RATE AND LENGTH: what happened, then what to do (owner,
- * 2026-11-21: "when we say rate climbed and stroke dropped, then like let's
- * maybe give a suggestion"). */
+/* THE WORDS UNDER RATE AND LENGTH: what happened, whether it was good, then
+ * what to do (owner, 2026-11-21: "when we say rate climbed and stroke
+ * dropped, then like let's maybe give a suggestion"; 2026-11-29: say WHAT
+ * happened and whether it was good or bad, "you rated up as your stroke
+ * shortened: the same speed for more effort"). Speed is rate times length,
+ * so each pair of moves has one plain verdict. */
 export function rateWords(a: ErgAnalysis): string | null {
   if (!a.rateTrend || !a.mpsTrend) return null;
   const dSpm = a.rateTrend.last - a.rateTrend.first;
@@ -242,9 +248,18 @@ export function rateWords(a: ErgAnalysis): string | null {
   const m0 = a.mpsTrend.first.toFixed(1);
   const m1 = a.mpsTrend.last.toFixed(1);
   if (Math.abs(dSpm) < 1 && Math.abs(dMps) < 0.1) return `You're really good at holding rate and length: about ${Math.round(a.rateTrend.mean)} at ${a.mpsTrend.mean.toFixed(1)} m a stroke, start to finish. For a faster time, the same stroke at ${Math.round(a.rateTrend.mean) + 1}.`;
-  if (dSpm >= 1 && dMps <= -0.1) return `The rate climbed ${r0} to ${r1} while the stroke shortened ${m0} m to ${m1} m. For the same speed on less effort, hold ${r0} and push harder with the legs.`;
-  if (dSpm <= -1 && dMps >= 0.1) return `The rate came down ${r0} to ${r1} and the stroke went ${m0} m to ${m1} m. For a faster time, keep that length and bring the rate back to ${r0} for the last third.`;
-  return `Rate went ${r0} to ${r1} strokes a minute, and the stroke ${m0} m to ${m1} m.`;
+  const up = dSpm >= 1;
+  const down = dSpm <= -1;
+  const longer = dMps >= 0.1;
+  const shorter = dMps <= -0.1;
+  if (up && shorter) return `You rated up ${r0} to ${r1} as your stroke shortened ${m0} m to ${m1} m: the same speed for more effort, a bad trade. Next time hold ${r0} and push harder with the legs.`;
+  if (down && longer) return `You rated down ${r0} to ${r1} and the stroke grew ${m0} m to ${m1} m: the length is there, a good sign. For a faster time, keep it and bring the rate back to ${r0} for the last third.`;
+  if (up && longer) return `You rated up ${r0} to ${r1} and the stroke grew ${m0} m to ${m1} m: more speed on both counts, a strong finish.`;
+  if (down && shorter) return `The rate fell ${r0} to ${r1} and the stroke shortened ${m0} m to ${m1} m: both gave way, so the split slipped. Open a little lighter.`;
+  if (up) return `You rated up ${r0} to ${r1} and kept the stroke at ${m0} m: more speed, and a good one, as long as the length holds.`;
+  if (down) return `The rate eased ${r0} to ${r1} at the same ${m0} m a stroke: the split slipped. Hold ${r0} to the end.`;
+  if (longer) return `Same rate, about ${Math.round(a.rateTrend.mean)}, and the stroke grew ${m0} m to ${m1} m: more speed for nothing, good.`;
+  return `Same rate, about ${Math.round(a.rateTrend.mean)}, but the stroke shortened ${m0} m to ${m1} m: the legs faded and the split slipped. Drive them harder in the last third.`;
 }
 
 /* THE WORDS UNDER HOW STEADY. */

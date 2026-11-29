@@ -5,6 +5,7 @@ import { ticks, type Pad, type XY } from "../erg/reviewGeom";
 import { medianOf, quantile } from "../pm5/craft";
 import { mono } from "../site";
 import { C, F } from "../theme";
+import { Glossed } from "../term";
 
 /* WHAT EVERY CHART ON A ROW'S ANALYTICS IS MADE OF: the card a picture sits
  * in, a word inside a chart, the grid and axes, a line beside its name.
@@ -74,7 +75,10 @@ export function Box({ title, note, say, fill, foot, children }: { title: string;
       {children}
       {say ? (
         <View style={{ borderLeftWidth: 3, borderColor: C.accent, paddingLeft: 10, marginTop: 12 }}>
-          <Text style={{ fontFamily: F.sans, fontSize: 14, lineHeight: 20, color: C.soft }}>{say}</Text>
+          <Text style={{ fontFamily: F.sans, fontSize: 14, lineHeight: 20, color: C.soft }}>
+            {/* A rowing word in it is underlined the first time (term.tsx). */}
+            <Glossed text={say} />
+          </Text>
         </View>
       ) : null}
       {foot ? (

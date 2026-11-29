@@ -9,6 +9,7 @@ import { C, F, fmtInt, fmtPace } from "../theme";
 import { Dots, Skel, tapSide, useLoad, useTap } from "../ui";
 import { Axes, Box, FieldDensity, Key, Lab, PAD } from "./reviewBits";
 import { Pages } from "./Pages";
+import { GlossMute, GlossScope, Glossed } from "../term";
 
 /* A ROW AGAINST EVERYONE, CARD BY CARD (owner, 2026-11-22: "for every one
  * of these stats on the telemetry page ... pace along the piece and rates
@@ -144,12 +145,12 @@ export function Flip({ w, name, own, other, labels }: { w: number; name: string;
       <Animated.View ref={card as never} {...tap} accessibilityHint="Tap for the other side" style={{ width: slot, marginHorizontal: -GUTTER, overflow: "hidden", height: sized ? h : undefined }}>
         <Animated.View style={{ width: slot * 4, flexDirection: "row", alignItems: "flex-start", transform: [{ translateX: x }] }}>
           <View onLayout={face(0)} style={{ width: slot, paddingHorizontal: GUTTER }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-            {other}
+            <GlossMute>{other}</GlossMute>
           </View>
           <View onLayout={face(1)} style={{ width: slot, paddingHorizontal: GUTTER }}>{own(false)}</View>
           <View onLayout={face(2)} style={{ width: slot, paddingHorizontal: GUTTER }}>{other}</View>
           <View onLayout={face(3)} style={{ width: slot, paddingHorizontal: GUTTER }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-            {own(false)}
+            <GlossMute>{own(false)}</GlossMute>
           </View>
         </Animated.View>
       </Animated.View>
@@ -577,6 +578,7 @@ export function MetricScreen({ id, mine }: { id: MetricId; mine: RowMeasure }) {
   const has = fieldHas(id, mine, f);
   const page = pageOf(id, mine, has ? f : null, w);
   return (
+    <GlossScope>
     <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 20, paddingBottom: 140 }}>
       <View onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))}>
         <Text style={{ fontFamily: F.black, fontSize: 28, lineHeight: 32, color: C.ink }}>{TITLES[id]}</Text>
@@ -600,11 +602,14 @@ export function MetricScreen({ id, mine }: { id: MetricId; mine: RowMeasure }) {
         {page.qa.map(([q, a]) => (
           <View key={q} style={{ marginTop: 22, borderTopWidth: 1, borderColor: C.line, paddingTop: 14 }}>
             <Text style={{ fontFamily: F.black, fontSize: 19, lineHeight: 24, color: C.ink }}>{q}</Text>
-            <Text style={{ fontFamily: F.sans, fontSize: 15, lineHeight: 22, color: C.soft, marginTop: 6 }}>{a}</Text>
+            <Text style={{ fontFamily: F.sans, fontSize: 15, lineHeight: 22, color: C.soft, marginTop: 6 }}>
+              <Glossed text={a} />
+            </Text>
           </View>
         ))}
       </View>
     </ScrollView>
+    </GlossScope>
   );
 }
 

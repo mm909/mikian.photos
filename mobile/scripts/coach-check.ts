@@ -7,7 +7,8 @@
  * at most ("4 is too many"); and the highlights are the rower's own. */
 import { createLive } from "../src/erg/model";
 import { coachOf, MAX_CUES, moreCue, planCues, rateWords, steadyWords, type Cue, type PlanNow } from "../src/erg/coach";
-import { highlightsOf, type HistRow } from "../src/erg/highlights";
+import { highlightFacts, highlightsOf, type HistRow } from "../src/erg/highlights";
+import { cornerOf, gradeOf } from "../src/erg/grades";
 import type { MPlan, Rowed } from "../src/planner";
 import { analyseSession, holdSplitS, nextSentences, type ErgAnalysis } from "../src/pm5/analysis";
 import { craftOf, type Craft } from "../src/pm5/craft";
@@ -201,6 +202,38 @@ ok("most meters in a week, with two weeks behind it", longH.includes("Your most 
 ok("three highlights at most, with a negative split", highlightsOf("l6", long, "Your", true).length <= 3, highlightsOf("l6", long, "Your", true));
 ok("a negative split is said when it fits", highlightsOf("x", [], "Your", true)[0] === "A negative split.", highlightsOf("x", [], "Your", true));
 ok("nothing true, nothing said", highlightsOf("a1", abe, "Your").length === 0, highlightsOf("a1", abe, "Your"));
+
+/* 11. THE READ AS PICTURES (owner, 2026-11-29: "we need to not have words
+ * here ... We need busy boxes and graphs"): each highlight carries its
+ * chart, this one last and the mark it beat; the grades; the corner; and
+ * the rate cue says what happened and whether it was good. */
+const facts = highlightFacts("l6", long, "Your");
+const wk = facts.find((f) => f.kind === "week");
+ok("the week's chart ends on this row's week", wk?.kind === "week" && wk.weeks[wk.weeks.length - 1].day === "2026-11-20" && wk.weeks[wk.weeks.length - 1].v === wk.me.v, wk);
+ok("a most-yet week is measured against the best week before", wk?.kind === "week" && !!wk.rule?.yet && wk.rule.v < wk.me.v, wk?.kind === "week" ? wk.rule : null);
+const fs = highlightFacts("s5", since, "Your").find((f) => f.kind === "fastest");
+ok("fastest since: the rule is the one quicker, on its day", fs?.kind === "fastest" && fs.rule?.day === "2026-09-01" && !fs.rule.yet && fs.past.length === 4, fs);
+ok("the lines are the facts' lines", JSON.stringify(highlightsOf("l6", long, "Your")) === JSON.stringify(facts.map((f) => f.line)));
+
+const field = [0.6, 0.8, 1.0, 1.2, 1.5, 1.9, 2.4, 3.0, 3.8, 5.0];
+ok("the steadiest spread is an A", gradeOf(field, 0.5, "low")?.letter === "A", gradeOf(field, 0.5, "low"));
+ok("the widest spread is an F", gradeOf(field, 6, "low")?.letter === "F", gradeOf(field, 6, "low"));
+ok("the middle is a C", gradeOf(field, 1.7, "low")?.letter === "C", gradeOf(field, 1.7, "low"));
+ok("a high score grades the other way", gradeOf([60, 65, 70, 75, 80, 85], 90, "high")?.letter === "A");
+ok("under five rowers, no grade", gradeOf([1, 2, 3, 4], 1, "low") === null);
+
+const pairs: [number, number][] = [[20, 10.5], [21, 10.8], [24, 9.6], [26, 9.2], [28, 9.0], [22, 10.0], [30, 8.6], [25, 9.9], [19, 11.0]];
+const longLow = cornerOf({ rate: 20, length: 10.9 }, pairs);
+ok("a low rate and a long stroke is long and low", longLow?.id === "longLow" && longLow.name === "Long & low", longLow);
+ok("the share counts the rowers in that corner", longLow?.count === pairs.filter((p) => p[0] < longLow!.mid.rate && p[1] >= longLow!.mid.length).length && longLow!.share === Math.round((longLow!.count / pairs.length) * 100), longLow);
+ok("short and high is the other corner", cornerOf({ rate: 30, length: 8.5 }, pairs)?.id === "shortHigh");
+ok("too small a field has no corner", cornerOf({ rate: 20, length: 10 }, pairs.slice(0, 2)) === null);
+
+const rated = coachOf(fadeA, fadeC, [], new Map(), null);
+const rq = rated.find((q) => q.goal === "For the same speed on less effort");
+ok("no 'when it bites'", rated.every((q) => !/bites/.test(q.act + q.why)) && !/bites/.test(rateWords(fadeA) ?? ""), rated);
+ok("the rate cue says what happened and that it cost more", !rq || /rated up .* as your stroke shortened .*the same speed for more effort/.test(rq.why), rq);
+ok("the words under rate and length say it was a bad trade", /rated up 24 to 27 as your stroke shortened.*bad trade/.test(rateWords(fadeA) ?? ""), rateWords(fadeA));
 
 console.log(failed ? `\n${failed} failed` : "\nall ok");
 process.exit(failed ? 1 : 0);

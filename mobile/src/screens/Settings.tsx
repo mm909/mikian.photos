@@ -12,6 +12,7 @@ import { resetLook, resetUnlocks, unlockAll } from "../arcade/locker";
 import { setXp } from "../arcade/progress";
 import { addBoxes, resetBoxes, resetRun } from "../arcade/run";
 import { useLookSwitch } from "../look";
+import { forgetSeen, GLOSSARY, setHighlight, useGloss } from "../glossary";
 import { arcadeFor } from "../arcade/gate";
 import { useSession } from "../session";
 import { STAMP } from "../splash";
@@ -50,7 +51,7 @@ import { Concept2Card } from "../concept2";
 /* DEVELOPER is one page (owner, 2026-11-24: every developer option "into
  * one submenu", like the others): the arcade's resets, the Developer
  * account's reset, and the way to PASSWORD. */
-export type SettingsPage = "account" | "privacy" | "notifications" | "appearance" | "concept2" | "developer" | "password" | "planner" | "return" | "m2d" | "usage" | "analytics" | "costs" | "churn" | "utilities" | "plan" | "about" | "arcade";
+export type SettingsPage = "account" | "privacy" | "notifications" | "appearance" | "concept2" | "developer" | "password" | "planner" | "return" | "m2d" | "usage" | "analytics" | "costs" | "churn" | "utilities" | "plan" | "about" | "arcade" | "glossary";
 
 const KIND: Record<string, [string, string]> = {
   passed: ["A rower I follow passes me", "At most one a day, however many passed."],
@@ -104,6 +105,10 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
         <Go label="Privacy" sub={s ? (s.isPrivate ? "Private account" : "Public account") : ""} onPress={() => onPage("privacy")} />
         <Go label="Notifications" sub="What you are told about" onPress={() => onPage("notifications")} />
         <Go label="Appearance" sub={look.dark ? "Dark" : "Light"} onPress={() => onPage("appearance")} />
+        {/* THE GLOSSARY (owner, 2026-11-29: "If we're using a rowing term ...
+            we should have a glossary ... put that in settings ... They can
+            turn it off"). */}
+        <Go label="Glossary" sub="Rowing words, in plain English" onPress={() => onPage("glossary")} />
         {/* THE CONCEPT2 LOGBOOK (2026-11-26, ../concept2.tsx): in
             development, an admin only until the owner says it goes live. */}
         {me.isAdmin ? <Go label="Concept2 Logbook" sub="Send your rows there by themselves" onPress={() => onPage("concept2")} /> : null}
@@ -211,6 +216,7 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
       </>,
     );
   }
+  if (page === "glossary") return wrap(<GlossaryPage />);
   if (page === "appearance") {
     return wrap(<Setting title="Dark mode" body="Ink for the page, cream for the type. Only on this phone." on={look.dark} onChange={look.setDark} />);
   }
@@ -806,6 +812,34 @@ function Go({ label, sub, onPress }: { label: string; sub?: string; onPress: () 
       </View>
       <Text style={{ fontFamily: F.black, fontSize: 16, color: C.gray }}>→</Text>
     </Pressable>
+  );
+}
+
+/* THE GLOSSARY: the switch that underlines a rowing word the first time it
+ * shows (term.tsx), and every word with what it is. A word pressed once is
+ * not underlined again; turning the switch back on underlines them all
+ * again. */
+function GlossaryPage() {
+  const g = useGloss();
+  return (
+    <>
+      <Setting
+        title="Highlight terms"
+        body="Underline a rowing word the first time it shows. Press it once to read it, and it is not underlined again."
+        on={g.on}
+        onChange={(v) => {
+          setHighlight(v);
+          if (v) forgetSeen();
+        }}
+      />
+      <Eye left="Every word" right={`${GLOSSARY.length} words`} style={{ marginBottom: 0 }} />
+      {GLOSSARY.map((t) => (
+        <View key={t.id} style={{ paddingVertical: 14, borderBottomWidth: 1, borderColor: C.line }}>
+          <Text style={{ fontFamily: F.black, fontSize: 18, lineHeight: 22, color: C.ink }}>{t.word}</Text>
+          <Text style={{ fontFamily: F.sans, fontSize: 15, lineHeight: 21, color: C.soft, marginTop: 4 }}>{t.say}</Text>
+        </View>
+      ))}
+    </>
   );
 }
 

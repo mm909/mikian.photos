@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { Animated, Easing, Platform, View } from "react-native";
+import { GlossMute } from "../term";
 import { Dots, tapSide, useTap } from "../ui";
 
 /* A CARD WITH AS MANY FACES AS IT HAS FIGURES (owner, 2026-11-23, of the
@@ -84,7 +85,7 @@ export function Pages({ w, pages, labels }: { w: number; pages: ReactNode[]; lab
                 importantForAccessibility={copy ? "no-hide-descendants" : "auto"}
                 accessibilityElementsHidden={copy}
               >
-                {p}
+                {copy ? <GlossMute>{p}</GlossMute> : p}
               </View>
             );
           })}

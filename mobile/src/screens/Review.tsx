@@ -9,13 +9,16 @@ import { fmtClock, fmtMeters, fmtPace, lbfToNewtons } from "../pm5/pm5";
 import { fmtTenthsClock, type TelemetryDoc } from "../pm5/session";
 import { Chip, Ctl, Dash, Eye, mono } from "../site";
 import { asSaved, loadDoc, type Row } from "../store";
-import { C, F, fmtInt } from "../theme";
+import { C, F, fmtClock as clockOf, fmtInt } from "../theme";
 import { Skel, sideways, useLoad } from "../ui";
 import { coachOf, rateWords, steadyWords, type PlanNow } from "../erg/coach";
 import { phoneToday, revive, type Rowed } from "../planner";
 import { useSession } from "../session";
-import { Ask, FIELD_PATH, fieldHas, Flip, PaceField, ratePages, rowerType, smallField, spreadStand, steadyPages, workPages, type FieldAnswer, type FieldForce, type MetricId } from "./Field";
-import { highlightsOf, type HistRow } from "../erg/highlights";
+import { Ask, FIELD_PATH, fieldHas, Flip, PaceField, ratePages, smallField, spreadStand, steadyPages, workPages, type FieldAnswer, type FieldForce, type MetricId } from "./Field";
+import { highlightFacts, type HistRow } from "../erg/highlights";
+import { cornerOf, gradeOf } from "../erg/grades";
+import { GlossScope, Glossed, Term } from "../term";
+import { GradeTile, HighlightTiles, NumberSheet, Quadrant, RangeChart, wholePace, type NumId, type RangeRow } from "./readCharts";
 import { Pages } from "./Pages";
 import { Axes, Box, BOX_PAD, Key, Lab, PAD, pathOf } from "./reviewBits";
 
@@ -114,6 +117,11 @@ export function Review({
    * stroke, and their figures one a rower (api/row100k/app/field). Nothing
    * is drawn of it until it has come. */
   const [all, setAll] = useState<FieldAnswer | null>(null);
+  /* The figure pressed in THE NUMBERS, its sheet open (readCharts.tsx). */
+  const [num0, setNum] = useState<{ id: NumId; v: number } | null>(null);
+  /* EVERY RECORDED ROW on this phone, its range (readCharts.tsx RangeChart):
+   * only on the viewer's own row, read after the rest has drawn. */
+  const [ranges, setRanges] = useState<RangeRow[] | null>(null);
   useEffect(() => {
     let live = true;
     api<FieldAnswer>(FIELD_PATH).then(
@@ -174,6 +182,41 @@ export function Review({
     };
   }, [row.id, rows, given]);
 
+  /* THE RANGE OF EVERY RECORDED ROW (owner, 2026-11-29: "a graph that's all
+   * my telemetry data ... my pace ... the highest, the lowest, intra row"):
+   * the latest twenty recordings on this phone, each its moving average's
+   * fastest and slowest stretch and its average split. */
+  useEffect(() => {
+    if (!state || state === "missing") return;
+    let live = true;
+    (async () => {
+      const recs = rows
+        .filter((r) => r.hasDoc)
+        .sort((x, y) => (x.day === y.day ? y.at - x.at : x.day < y.day ? 1 : -1))
+        .slice(0, 20);
+      const out: RangeRow[] = [];
+      for (const r of recs) {
+        try {
+          const d = r.id === row.id ? state.doc : await loadDoc(r.id);
+          if (!live) return;
+          if (!d) continue;
+          const an = analyseSession({ doc: d, id: r.id, history: [], compare: null });
+          const pts = trimEnds(an.series.filter((x) => x.counted && num(x.paceTenths) && (x.paceTenths as number) > 0).map((x) => ({ x: x.n, y: (x.paceTenths as number) / 10 })));
+          if (pts.length < 20) continue;
+          const sm = smooth(pts, windowOf(pts.length)).map((p) => p.y);
+          const avg = num(an.avgPaceTenths) ? an.avgPaceTenths / 10 : meanOf(sm);
+          out.push({ id: r.id, day: r.day, lo: Math.min(...sm), hi: Math.max(...sm), avg });
+        } catch {
+          /* A recording that will not read is left off the chart. */
+        }
+      }
+      if (live) setRanges(out.reverse());
+    })();
+    return () => {
+      live = false;
+    };
+  }, [state, rows, row.id]);
+
   const a = useMemo<ErgAnalysis | null>(() => {
     if (!state || state === "missing") return null;
     try {
@@ -201,15 +244,14 @@ export function Review({
   if (!a || !doc || !state || state === "missing") return null;
 
   const dr = a.driveRecovery;
-  /* TODO (owner, 2026-11-28, not built: "if I click on rate ... that could
-   * take me to a page talking about rates ... here's how everyone's rate
-   * looks like, and here's where you stand"): a press on a figure here opens
-   * its page against everyone, as a card's questions do (onMetric). */
+  /* A PRESS ON A NUMBER opens its sheet (owner, 2026-11-29: "I do wish that
+   * I could click on [the numbers] and then be given like an FAQ page about
+   * them"): what it is, everybody's with this row on it, one tip. */
   const numbers: CellData[] = [
-    num(a.avgPaceTenths) ? { k: "Average split", v: split(a.avgPaceTenths), u: "per 500 m" } : null,
-    num(a.avgSpm) ? { k: "Rate", v: a.avgSpm.toFixed(0), u: "strokes a minute" } : null,
-    num(a.metresPerStroke) ? { k: "Meters a stroke", v: a.metresPerStroke.toFixed(2), u: "distance per stroke" } : null,
-    num(a.avgWatts) ? { k: "Watts", v: fmtInt(a.avgWatts), u: "average power" } : null,
+    num(a.avgPaceTenths) ? { k: "Average split", v: wholePace(a.avgPaceTenths / 10), u: "per 500 m", on: { id: "pace", v: a.avgPaceTenths / 10 } } : null,
+    num(a.avgSpm) ? { k: "Rate", v: a.avgSpm.toFixed(0), u: "strokes a minute", on: { id: "rate", v: a.avgSpm } } : null,
+    num(a.metresPerStroke) ? { k: "Meters a stroke", v: a.metresPerStroke.toFixed(2), u: "distance per stroke", on: { id: "length", v: a.metresPerStroke } } : null,
+    num(a.avgWatts) ? { k: "Watts", v: fmtInt(a.avgWatts), u: "average power", on: { id: "watts", v: a.avgWatts } } : null,
     num(a.workPerStrokeJ) ? { k: "Work a stroke", v: fmtInt(a.workPerStrokeJ), u: "joules" } : null,
     dr && num(dr.ratio) ? { k: "Drive to recovery", v: `1 : ${dr.ratio.toFixed(1)}`, u: `${dr.driveS.toFixed(2)} s drive` } : null,
     num(a.dragFactor) ? { k: "Drag factor", v: fmtInt(a.dragFactor), u: "the damper" } : null,
@@ -238,7 +280,7 @@ export function Review({
   const deck = (name: string, own: (fill: boolean) => ReactNode, more: { pages: ReactNode[]; labels: string[] } | null) =>
     more && more.pages.length ? <Pages w={w} pages={[own(false), ...more.pages]} labels={[`Your ${name}`, ...more.labels]} /> : own(false);
   const steady: CellData[] = [
-    num(st.paceSdTenths) ? { k: "Split spread", v: `± ${fmtGap(st.paceSdTenths)}`, u: num(st.paceMeanTenths) ? `around ${split(Math.round(st.paceMeanTenths))}` : "" } : null,
+    num(st.paceSdTenths) ? { k: "Split spread", v: `± ${fmtGap(st.paceSdTenths)}`, u: num(st.paceMeanTenths) ? `around ${wholePace(st.paceMeanTenths / 10)}` : "" } : null,
     craft.rateSd !== null ? { k: "Rate held", v: `± ${craft.rateSd.toFixed(1)}`, u: "strokes a minute" } : null,
   ].filter((c): c is Exclude<CellData, null> => c !== null);
 
@@ -289,7 +331,7 @@ export function Review({
     const quick = pace.reduce((m, p) => (p.y < m.y ? p : m), pace[0]);
     const slow = pace.reduce((m, p) => (p.y > m.y ? p : m), pace[0]);
     const halves = a.halves ? (a.halves.level ? "The two halves came in level." : a.halves.negative ? `The second half was ${fmtGap(Math.abs(a.halves.deltaTenths))} a 500 quicker than the first: a negative split.` : `The second half was ${fmtGap(Math.abs(a.halves.deltaTenths))} a 500 slower than the first: it went out harder than it could hold.`) : "";
-    paceSay = `Quickest around ${fmtInt(Math.round(quick.x / 50) * 50)} m (${paceFmt(quick.y)}), slowest around ${fmtInt(Math.round(slow.x / 50) * 50)} m (${paceFmt(slow.y)}). ${halves}`.trim();
+    paceSay = `Quickest around ${fmtInt(Math.round(quick.x / 50) * 50)} m (${wholePace(quick.y)}), slowest around ${fmtInt(Math.round(slow.x / 50) * 50)} m (${wholePace(slow.y)}). ${halves}`.trim();
   }
   /* The words under rate and length and under how steady (erg/coach.ts). */
   const rateSay = range ? null : rateWords(a);
@@ -297,16 +339,27 @@ export function Review({
 
   /* COACHING is about the whole piece, whichever split is showing. */
   const allWork = range ? smooth(trimEnds(counted.filter((s) => num(s.workJ)).map((s) => ({ x: s.n, y: s.workJ as number }))), windowOf(counted.length)) : smooth(workRaw, win);
-  const highs = highlightsOf(row.id, history, name ? `${name}'s` : "Your", !!a.halves && a.halves.negative && !a.halves.level);
-  const kind = rowerType(stroke, stats, name ?? "You");
+  const highs = highlightFacts(row.id, history, name ? `${name}'s` : "Your", !!a.halves && a.halves.negative && !a.halves.level);
+  /* THE ROWER'S CORNER: their usual stroke over three recordings or more,
+   * and this row's when there are fewer, against every rower's. */
+  const usualStroke = stroke && stroke.rows >= 3 ? stroke : null;
+  const meStroke = usualStroke ?? (mine.rate !== null && mine.length !== null ? { rate: mine.rate, length: mine.length } : null);
+  const corner = stats ? cornerOf(meStroke, stats.pairs) : null;
+  /* THE GRADES (owner, 2026-11-29: "a grade for my pace and stroke
+   * steadiness"): the split spread and the same-stroke score against
+   * everyone's, A to F (erg/grades.ts). */
+  const paceGrade = stats ? gradeOf(stats.spread, mine.spread, "low", 0.05) : null;
+  const strokeGrade = stats ? gradeOf(stats.same, mine.same, "high", 0.5) : null;
   const cues = coachOf(a, craft, allWork, new Map(counted.map((s) => [s.n, s.distanceM])), field, own && who.totals && who.month ? { meters: who.totals.monthMeters, goal: who.month.goal, key: who.month.key, label: who.month.label } : null, own ? planNow : null);
 
   return (
+    /* Every rowing word underlined the first time it shows (term.tsx). */
+    <GlossScope>
     <View key="read" onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))}>
       {/* THE HEAD; the strokes, watts and drag are in THE NUMBERS (owner,
           2026-11-21). Under it the highlights, since 2026-11-28 in place
           of the read's rank and pacing sentences. */}
-      <Head a={a} />
+      <Head a={a} onSplit={num(a.avgPaceTenths) ? () => setNum({ id: "pace", v: (a.avgPaceTenths as number) / 10 }) : undefined} />
 
       {/* HIGHLIGHTS AND THE ROWER TYPE, where the rank and the pacing
           sentences were (owner, 2026-11-28: "those generic analytic
@@ -314,27 +367,33 @@ export function Review({
           that you are"): three true lines at most off the rower's own rows
           (erg/highlights.ts), then one line of their usual stroke against
           everyone's (Field.tsx rowerType). */}
-      {highs.length ? (
+      {/* EACH A SMALL CHART, NOT A LINE (owner, 2026-11-29: "we need to not
+          have words here ... We need busy boxes and graphs ... that still
+          tell a story"): the weeks' meters with this week in the blue and
+          the week it beat dashed; the past paces at the distance with this
+          one marked; the past lengths (readCharts.tsx). */}
+      {highs.length && w > 0 ? (
         <>
           <Eye left="Highlights" />
-          {highs.map((line, i) => (
-            <Text key={i} style={{ fontFamily: i === 0 ? F.black : F.bold, fontSize: i === 0 ? 19 : 16, lineHeight: i === 0 ? 26 : 23, color: C.ink, marginBottom: i < highs.length - 1 ? 8 : 0 }}>
-              {line}
-            </Text>
-          ))}
+          <HighlightTiles facts={highs} halves={a.halves} w={w} />
         </>
       ) : null}
-      {kind ? (
+      {/* THE ROWER TYPE AS A QUADRANT (owner, 2026-11-29: "I need to be
+          shown this on like a quadrant ... if I'm a long and low rower, who
+          are short and high rowers? ... how rare is that? Is that good? Is
+          that bad?"): every rower a dot, the four corners named, the share
+          in the rower's corner and one line on what it means. */}
+      {corner && meStroke && stats && w > 0 ? (
         <>
-          <Eye left="Rower type" />
-          <Text style={{ fontFamily: F.sans, fontSize: 16, lineHeight: 23, color: C.ink }}>{kind}</Text>
+          <Eye left="Rower type" right={usualStroke ? `Usual stroke, ${fmtInt(usualStroke.rows)} rows` : "This row"} />
+          <Quadrant me={meStroke} f={stats} corner={corner} w={w} who={name ?? "You"} />
         </>
       ) : null}
 
       {numbers.length ? (
         <>
-          <Eye left="The numbers" />
-          <Cells cells={numbers} />
+          <Eye left="The numbers" right="Press one" />
+          <Cells cells={numbers} onPick={(c) => setNum(c)} />
         </>
       ) : null}
 
@@ -356,9 +415,11 @@ export function Review({
                     time: start 1.8 s a 500 quicker." */}
                 <Text style={{ fontFamily: F.black, fontSize: 17, lineHeight: 23, color: C.ink }}>
                   <Text style={{ color: C.gray }}>{c.goal}: </Text>
-                  {c.act}
+                  <Glossed text={c.act} />
                 </Text>
-                <Text style={{ fontFamily: F.sans, fontSize: 14, lineHeight: 20, color: C.soft, marginTop: 4 }}>{c.why}</Text>
+                <Text style={{ fontFamily: F.sans, fontSize: 14, lineHeight: 20, color: C.soft, marginTop: 4 }}>
+                  <Glossed text={c.why} />
+                </Text>
               </View>
             </View>
           ))}
@@ -369,7 +430,7 @@ export function Review({
           <View style={{ borderLeftWidth: 3, borderColor: C.accent, paddingLeft: 14, paddingVertical: 2 }}>
             {a.next.map((line, i) => (
               <Text key={i} style={{ fontFamily: F.sans, fontSize: 16, lineHeight: 24, color: C.soft, marginBottom: i < a.next.length - 1 ? 8 : 0 }}>
-                {plain(line)}
+                <Glossed text={plain(line)} />
               </Text>
             ))}
           </View>
@@ -391,7 +452,14 @@ export function Review({
             "steadiness",
             (fill) => (
             <Box fill={fill} title="How steady" say={steadySay} foot={versus("steady") ? undefined : ask("steady")}>
-              {craft.steady !== null || craft.same !== null ? (
+              {/* GRADES, BIG, when there is a field to grade against; the
+                  scores out of a hundred small under them. */}
+              {paceGrade || strokeGrade ? (
+                <View style={{ flexDirection: "row", gap: 18, marginBottom: 14 }}>
+                  {paceGrade ? <GradeTile title="Pace steadiness" grade={paceGrade} score={craft.steady} /> : craft.steady !== null ? <Score k="Steady pace" v={craft.steady} word={stand ? stand.text : steadyWord(craft.steady)} /> : null}
+                  {strokeGrade ? <GradeTile title="Stroke consistency" grade={strokeGrade} score={craft.same} /> : craft.same !== null ? <Score k="Same stroke" v={craft.same} word={craft.same >= 85 ? "One stroke, repeated" : craft.same >= 70 ? "Mostly the same stroke" : "The stroke kept changing"} /> : null}
+                </View>
+              ) : craft.steady !== null || craft.same !== null ? (
                 <View style={{ flexDirection: "row", gap: 18, marginBottom: 14 }}>
                   {craft.steady !== null ? <Score k="Steady pace" v={craft.steady} word={stand ? stand.text : steadyWord(craft.steady)} /> : null}
                   {craft.same !== null ? <Score k="Same stroke" v={craft.same} word={craft.same >= 85 ? "One stroke, repeated" : craft.same >= 70 ? "Mostly the same stroke" : "The stroke kept changing"} /> : null}
@@ -461,6 +529,14 @@ export function Review({
           )
         : null}
 
+      {/* EVERY RECORDED ROW, ITS RANGE, on the viewer's own row (the
+          stats page is another agent's today, so it is here). */}
+      {w > 0 && ranges && ranges.length >= 3 ? (
+        <Box title="Every recorded row" note="Fastest to slowest stretch · tick: average">
+          <RangeChart rows={ranges} me={row.id} w={cw} />
+        </Box>
+      ) : null}
+
       {/* The splits as the monitor recorded them, or cut out of the tick
           stream and said so when the monitor sent none. A press on one
           draws the pictures above from that split alone; a second press,
@@ -500,7 +576,9 @@ export function Review({
           {fmtInt(a.packetsRecorded)} packets · {fmtInt(a.strokesCounted)} strokes
         </Text>
       </View>
+      {num0 ? <NumberSheet id={num0.id} value={num0.v} f={stats} onClose={() => setNum(null)} /> : null}
     </View>
+    </GlossScope>
   );
 }
 
@@ -510,7 +588,7 @@ export function Review({
 
 /* The time is the headline, in the one colour this product has; everything
  * beside it is what makes that time mean something. */
-function Head({ a }: { a: ErgAnalysis }) {
+function Head({ a, onSplit }: { a: ErgAnalysis; onSplit?: () => void }) {
   /* When it was rowed and what recorded it are at the very foot of the
    * page since 2026-11-23; the strokes, the watts and the drag are in THE
    * NUMBERS. The totals describe the whole row; when the detail below does not, that
@@ -527,7 +605,9 @@ function Head({ a }: { a: ErgAnalysis }) {
       <Eye left="Analytics" />
       <Text style={[mono(10, false, C.gray), { marginBottom: 4 }]}>Time</Text>
       <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={{ fontFamily: F.black, fontSize: 56, lineHeight: 60, letterSpacing: -1.5, color: C.accent, fontVariant: ["tabular-nums"] }}>
-        {a.clock}
+        {/* A long piece's time to the second (owner, 2026-11-29: "5K times
+            no decimal"); 2,000 m or shorter keeps its tenth. */}
+        {a.meters > 2000 ? clockOf(a.tenths / 10, false) : a.clock}
       </Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 28, rowGap: 10, marginTop: 12, paddingBottom: 14, borderBottomWidth: 1, borderColor: C.line }}>
         {a.meters > 0 ? (
@@ -537,10 +617,12 @@ function Head({ a }: { a: ErgAnalysis }) {
           </View>
         ) : null}
         {num(a.avgPaceTenths) ? (
-          <View>
-            <Text style={[mono(10, false, C.gray), { marginBottom: 4 }]}>Average split</Text>
-            <Text style={big}>{split(a.avgPaceTenths)}</Text>
-          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel="Average split, against everyone" disabled={!onSplit} onPress={onSplit} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+            <Text style={[mono(10, false, C.gray), { marginBottom: 4 }]}>
+              <Term id="split">Average split</Term>
+            </Text>
+            <Text style={big}>{wholePace(a.avgPaceTenths / 10)}</Text>
+          </Pressable>
         ) : null}
       </View>
       {flags.length ? (
@@ -558,22 +640,25 @@ function Head({ a }: { a: ErgAnalysis }) {
 
 /* ---- the figures -------------------------------------------------------- */
 
-type CellData = { k: string; v: string; u: string } | null;
+type CellData = { k: string; v: string; u: string; on?: { id: NumId; v: number } } | null;
 
 /* Figures two to a row, straight on the page: the word, the number, what it
  * is counted in. */
-function Cells({ cells, accent }: { cells: CellData[]; accent?: boolean }) {
+function Cells({ cells, accent, onPick }: { cells: CellData[]; accent?: boolean; onPick?: (on: { id: NumId; v: number }) => void }) {
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
       {cells.map((c) =>
         c ? (
-          <View key={c.k} style={{ width: "50%", paddingVertical: 9, paddingRight: 10 }}>
-            <Text style={[mono(10, false, C.gray), { marginBottom: 5 }]}>{c.k}</Text>
+          <Pressable key={c.k} accessibilityRole={c.on && onPick ? "button" : undefined} disabled={!c.on || !onPick} onPress={() => c.on && onPick?.(c.on)} style={({ pressed }) => ({ width: "50%", paddingVertical: 9, paddingRight: 10, opacity: pressed ? 0.6 : 1 })}>
+            <Text style={[mono(10, false, C.gray), { marginBottom: 5 }]}>
+              {c.k}
+              {c.on && onPick ? <Text style={{ color: C.accent }}> ›</Text> : null}
+            </Text>
             <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ fontFamily: F.black, fontSize: 24, lineHeight: 27, color: accent ? C.accent : C.ink, fontVariant: ["tabular-nums"] }}>
               {c.v}
             </Text>
             {c.u ? <Text style={[mono(10, false, C.gray, 0.1), { marginTop: 4 }]}>{c.u}</Text> : null}
-          </View>
+          </Pressable>
         ) : null,
       )}
     </View>
@@ -749,9 +834,14 @@ function PaceAlong({ pts, avgS, w }: { pts: XY[]; avgS: number; w: number }) {
   const sy = (v: number) => PAD.t + ((v - lo) / (hi - lo)) * ph;
   return (
     <Svg width={w} height={H}>
-      <Axes W={w} H={H} pad={PAD} ys={ticks(lo, hi, 4)} sy={sy} fmt={paceFmt} />
+      {(() => {
+        /* Whole seconds on the axis, unless the ticks are closer than a second apart. */
+        const ys = ticks(lo, hi, 4);
+        const fine = ys.length > 1 && Math.abs(ys[1] - ys[0]) < 1;
+        return <Axes W={w} H={H} pad={PAD} ys={ys} sy={sy} fmt={fine ? paceFmt : wholePace} />;
+      })()}
       <Line x1={PAD.l} x2={w - PAD.r} y1={sy(avgS)} y2={sy(avgS)} stroke={C.gray} strokeWidth={1.2} strokeDasharray="5 4" />
-      <Lab x={w - PAD.r} y={sy(avgS) - 4} anchor="end" size={8} color={C.soft}>{`AVERAGE ${paceFmt(avgS)}`}</Lab>
+      <Lab x={w - PAD.r} y={sy(avgS) - 4} anchor="end" size={8} color={C.soft}>{`AVERAGE ${wholePace(avgS)}`}</Lab>
       <Path d={pathOf(pts, sx, sy)} stroke={C.accent} strokeWidth={2} fill="none" strokeLinejoin="round" strokeLinecap="round" />
       {ticks(x0, x1, 3).map((v) => (
         <Lab key={v} x={sx(v)} y={H - PAD.b + 12} anchor="middle">
