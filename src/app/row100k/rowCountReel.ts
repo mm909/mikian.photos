@@ -12,8 +12,7 @@ import { LOOKS, fitSize, line, mFig, rolled } from "./m2dReel";
  * lines in equal digit cells, the same roll) with this row's own numbers,
  * read off the logged row and nothing else, so a typed row with no PM5
  * recording has them too. At most two lines of type, then the month's
- * word: the edition's name where the month has one (ROWVEMBER), its plain
- * name otherwise. No address, no handle (CLAUDE.md). Three clips:
+ * plain name (owner, 2026-11-28: November, never Rowvember). No address, no handle (CLAUDE.md). Three clips:
  *
  *   up-m      this row's meters
  *   up-mt     its meters, its time under them          (a timed row only)
@@ -31,7 +30,7 @@ export type RowCountAsk = {
   meters: number;
   /* 0 for a row logged without a time. */
   seconds: number;
-  /* The word under the figures, in capitals: "ROWVEMBER", "DECEMBER". */
+  /* The word under the figures, in capitals: "NOVEMBER", "DECEMBER". */
   word: string;
 };
 

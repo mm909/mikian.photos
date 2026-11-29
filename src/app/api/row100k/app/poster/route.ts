@@ -66,9 +66,8 @@ export async function GET(req: Request) {
     const mineNum = viewer.me?.rowerNumber ?? null;
 
     if (q.get("options") === "1") {
-      /* The ROWTEMBER sheet's chip wears the month's own name when it has
-       * one (rowPeriod.ts EDITIONS: ROWVEMBER in November), ROWTEMBER
-       * otherwise. */
+      /* The month chip wears the plain month name (owner, 2026-11-28:
+       * "it's November", never Rowvember). */
       /* ALL TIME FIRST, MONTHS BY THEIR NAMES (owner, 2026-11-26: "I think
        * that the all time should be the first option, and let's stick with
        * the September, November notation for Rowvember, Rowtember"). */

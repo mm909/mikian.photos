@@ -41,10 +41,9 @@ export type MonthStats = {
   /* "November 2026" */
   label: string;
   year: number;
-  /* The month's word in capitals: the edition where it has one
-   * (rowPeriod.ts EDITIONS: "ROWVEMBER"), its name otherwise ("OCTOBER"). */
+  /* The month's plain name in capitals: "NOVEMBER", "OCTOBER". */
   word: string;
-  /* "ROWVEMBER 2026" */
+  /* "NOVEMBER 2026" */
   title: string;
   days: number;
   /* The day of the month it is; a past month's last. */

@@ -23,7 +23,6 @@ import {
   type RecordBadge,
   type TotalRow,
   MONTH,
-  EDITION,
   defaultRowTitle,
 } from "@/lib/row100k";
 import { digitCount, fmtPacificDay } from "@/lib/blackoutRules";
@@ -37,7 +36,6 @@ import { myWaveShare } from "./shareables/waveShare";
 import { archivo, archivoBlack, spaceMono, css } from "./theme";
 import { frontCss } from "./frontCss";
 import { RowBar } from "./RowBar";
-import { Mark } from "./Mark";
 import { RowFooter } from "./RowFooter";
 import { JoinPanel } from "./JoinPanel";
 import { notJoined } from "./join/data";
@@ -63,15 +61,14 @@ import { L1 } from "./landings/L1";
 import { recordsHref } from "./records/recordsUrl";
 import { landingGround, sitePalette } from "./sitePalette";
 
-/* The nameplate is the edition's name in a month that has one — Rowtember
- * in September, Rowvember in November (rowPeriod.ts EDITIONS) — and the
- * month itself any other time (owner, 2026-09-24); the metadata says the
- * same. The link card follows: Rowvember unfurls with its own mark
- * (public/row100k/og-rowvember.png, drawn by scripts/og-rowvember.html),
- * every other month with the month-neutral ROWTEMBER card. */
-const PAGE_TITLE = EDITION ? `${EDITION} ${MONTH.year}` : MONTH.label;
+/* The nameplate is the month itself, every month (owner, 2026-09-24;
+ * 2026-11-28: "we're not calling it Rowvember, it's November"); the
+ * metadata says the same, and the link card is the month-neutral
+ * ROWTEMBER card (public/row100k/og.png). og-rowvember.png stays on disk,
+ * unused. */
+const PAGE_TITLE = MONTH.label;
 const PAGE_BLURB = `Every meter rowed in ${MONTH.label}, counted live.`;
-const OG_IMAGE = EDITION === "Rowvember" ? "/row100k/og-rowvember.png" : "/row100k/og.png";
+const OG_IMAGE = "/row100k/og.png";
 
 export const metadata: Metadata = {
   title: PAGE_TITLE,
@@ -501,27 +498,14 @@ export default async function Row100kPage() {
 
       <RowBar active="home" signedIn={!!actor} rowerNumber={me?.rowerNumber ?? null} admin={isAdmin} />
 
-      {/* The nameplate: the edition's name in a month that has one —
-       * ROWTEMBER in September, like a newspaper (owner call, 2026-09-05),
-       * ROWVEMBER in November with its V in the accent (Mark.tsx; owner,
-       * 2026-10-30) — any other month the month itself, alone — no date, no
-       * day count (owner, 2026-09-24: "the subtitle is just the month:
-       * December 2026"). */}
-      {EDITION ? (
-        <header className="front-head">
-          <div className="wrap front">
-            <h1>
-              <Mark /> <span className="yr">{MONTH.year}</span>
-            </h1>
-          </div>
-        </header>
-      ) : (
-        <header className="front-head off">
-          <div className="wrap front">
-            <p className="front-kicker mono">{MONTH.label}</p>
-          </div>
-        </header>
-      )}
+      {/* The nameplate: the month itself, alone — no date, no day count
+       * (owner, 2026-09-24: "the subtitle is just the month: December
+       * 2026"; 2026-11-28: November, never Rowvember). */}
+      <header className="front-head off">
+        <div className="wrap front">
+          <p className="front-kicker mono">{MONTH.label}</p>
+        </div>
+      </header>
 
       {/* THE BIG NUMBER. A joined rower: their own month on seven wheels,
        * one line under it saying whose (Dashboard, bare). Anyone else:

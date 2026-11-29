@@ -42,7 +42,7 @@ export type Month = {
 
 export type Period = Month | { kind: "all"; key: "all"; label: string; short: string; firstDay: string; lastDay: string };
 
-/* The first month there was: Rowtember. Nothing before it is a period. */
+/* The first month there was: September 2026. Nothing before it is a period. */
 export const FIRST_MONTH_KEY = "2026-09";
 export const GRACE_DAYS = 3;
 
@@ -84,28 +84,19 @@ export function monthFromKey(key: string): Month | null {
   };
 }
 
+/* THE MONTH'S NAME (owner, 2026-11-28: "we're not calling it Rowvember,
+ * it's November ... Everywhere it needs to be September and November
+ * instead of Rowtember and Rowvember"). Every month is its plain name —
+ * the nameplate, the default row title, the board's tier titles, the
+ * posters and every month sticker read it off here. Rowtember stays the
+ * organisation's name (rowtember.com, "matched by ROWTEMBER"), never a
+ * month's. Until then September had been "Rowtember" and November
+ * "Rowvember" (the editions, 2026-10-30); nothing stored changes. */
+export function monthName(m: Pick<Month, "label">): string {
+  return m.label.split(" ")[0];
+}
+
 /* The month a moment falls in, on the challenge clock. */
-/* THE EDITIONS (owner, 2026-10-30: "I need a Rowvember new logo and kick
- * off everything that is needed to ... get ready for ROWVEMBER"). A month
- * with a name of its own: September is Rowtember — the edition the whole
- * site grew up as — and November is Rowvember. Every other month is just
- * its month word (owner, 2026-09-25: no ROWTEMBER nameplate outside
- * September). The nameplate, the default row title, the wordmark and the
- * mark on every share card read the edition off here, so a new one is a
- * line in this table and nothing else. */
-const EDITIONS: Readonly<Record<number, string>> = { 9: "Rowtember", 11: "Rowvember" };
-
-/* "Rowtember" | "Rowvember" | null for a month with no edition name. */
-export function editionOf(m: Pick<Month, "month">): string | null {
-  return EDITIONS[m.month] ?? null;
-}
-
-/* The month's name as the site says it: the edition when it has one,
- * "October" otherwise. */
-export function monthName(m: Pick<Month, "month" | "label">): string {
-  return editionOf(m) ?? m.label.split(" ")[0];
-}
-
 export function monthOf(atMs: number): Month {
   return monthFromKey(pacificDayKey(atMs).slice(0, 7)) as Month;
 }

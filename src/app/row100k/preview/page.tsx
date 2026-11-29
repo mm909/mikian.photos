@@ -150,7 +150,7 @@ export default function Row100kPreview({
                   rows={MOCK_ROWS}
                   phase="open"
                   defaultDay="2026-09-20"
-                  defaultTitle={`Rowtember #${MOCK_ROWS.length + 1}`}
+                  defaultTitle={`September #${MOCK_ROWS.length + 1}`}
                   simulate
                 />
               </div>

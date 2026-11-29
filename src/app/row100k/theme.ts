@@ -97,8 +97,9 @@ html:has(.row100k){scroll-behavior:smooth}
 .row100k .bar-lead{display:flex;align-items:center;gap:12px;flex:none;min-width:0}
 .row100k .bar-brand{display:inline-flex;align-items:center;min-height:32px;font-family:var(--row-archivo-black),sans-serif;font-size:13px;line-height:1;letter-spacing:.01em;text-transform:uppercase;color:var(--ink);text-decoration:none;white-space:nowrap;transition:color 160ms ease}
 .row100k .bar-brand:hover{color:var(--water)}
-/* THE V OF ROWVEMBER in the accent (Mark.tsx) wherever the mark is type on
- * a ground; on an accent slab (.share-mark) it is the slab's own type. */
+/* The accent letter of the ROW logo (the O, Mark.tsx) wherever the mark
+ * is type on a ground; on an accent slab (.share-mark) it is the slab's
+ * own type. */
 .row100k .mk-v{color:var(--water)}
 /* The ROW logo: three letters want more size than the nine of a wordmark. */
 .row100k .mk-logo{font-size:1.55em;letter-spacing:.02em}

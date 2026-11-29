@@ -14,7 +14,7 @@ import { Waiting, sideways, useLoad, useScrollDir } from "../ui";
  * The other poster I need is one for M2D."). Nothing is drawn in the app:
  * the site's own poster engine draws each sheet on the server
  * (/api/row100k/app/poster) and it comes here as a PNG, the way a sticker
- * does. Pick whose (You, the month's edition, M2D), the time frame, the
+ * does. Pick whose (You, the month by its plain name, M2D), the time frame, the
  * colour and the size; the preview is the file that is shared. SHARE hands
  * it to the share sheet; SAVE does the same with the full print file for a
  * wall size (150 ppi), which the share sheet saves to Photos or Files. */

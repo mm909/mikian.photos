@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { getErgSession, listErgSessions } from "@/lib/pm5/store";
 import type { TelemetryDoc } from "@/lib/pm5/session";
 import { CHALLENGE } from "@/lib/row100k";
-import { editionOf, monthFromKey, monthName, pacificDayKey } from "@/lib/rowPeriod";
+import { monthFromKey, monthName, pacificDayKey } from "@/lib/rowPeriod";
 import { ergPageOpen, ergViewer } from "../../gate";
 import { reviewCss } from "../../reviewCss";
 import { ErgShell } from "../../Shell";
@@ -140,7 +140,9 @@ export default async function ErgReelPage({ params }: { params: { id: string } }
   const month = monthFromKey(day.slice(0, 7));
   const label = (month ? monthName(month) : "Month").toUpperCase();
   const totals = owner && month ? await monthMetres(owner, month.firstDay, day) : { before: 0, sameDay: 0 };
-  const markSrc = month && editionOf(month) === "Rowvember" ? "/row100k/rowvember/rowvember-mark.svg" : null;
+  /* No month mark over the reel: a month is its plain name (owner,
+   * 2026-11-28), and the ROWVEMBER mark file is no longer drawn. */
+  const markSrc: string | null = null;
 
   return (
     <Shell>

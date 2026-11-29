@@ -65,10 +65,12 @@ const whole = (p: number) => dotClock(p);
 /* A pace in tenths, or "-:--.-". */
 const tenthsWord = (p: number | undefined) => (p && Number.isFinite(p) && p < 600 ? fmtClock(p) : "-:--.-");
 
-/* THE EDITION'S NAME for the title card (CLAUDE.md: "September is Rowtember
- * and November is Rowvember"). */
-export function editionWord(d = new Date()): string {
-  return d.getMonth() === 10 ? "ROWVEMBER" : "ROWTEMBER";
+/* WHO PRESENTS on the title card: ROWTEMBER, the organisation, in every
+ * month. No month wears a name of its own (owner, 2026-11-28: "we're not
+ * calling it Rowvember, it's November"), so November's card no longer
+ * reads ROWVEMBER PRESENTS. */
+export function editionWord(): string {
+  return "ROWTEMBER";
 }
 
 /* ---- the row's clock, carried on between the monitor's words ---------- */

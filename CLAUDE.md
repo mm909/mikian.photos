@@ -51,17 +51,19 @@ Owner, 2026-11-14, of the erg saved-session page (cream paper, ink type, the big
 
 The default look is `paper` and the default palette is `paper-water` (`src/lib/rowSettings.ts`, `src/lib/rowPalette.ts`): `#0077B6` on cream, `#1A90D4` where the accent sits on ink. Every edition wears it, Rowvember included — the V of the Rowvember mark, the link card, the carousel cards and the reel graphics are that blue, and a new edition does not get a colour of its own unless the owner asks. History in one sentence: the owner pulled the site off the black look on 2026-10-30 ("Why is the site dark bro. Fix that.") and it wore a fall brown from that day until 2026-11-14; the brown stays a preset he can pick on the settings page. A look or palette row saved on the settings page before 2026-11-14 is ignored (`COSMETIC_EPOCH_MS`), never deleted. Do not make ink the default again unless the owner says so; he can still pick it on the settings page.
 
-## A month with a name is an edition, and "reset" never deletes
+## A month is its plain name, and "reset" never deletes
 
-Owner, 2026-10-30: "I need a rowvember new logo and kick off everything that is needed to reset the site (get ready for) ROWVEMBER"; "When I say reset I mean make sure we are prepared for next month. I obviously don't want any data deleted."
+Owner, 2026-11-28: "we're not calling it Rowvember, it's November ... Everywhere it needs to be September and November instead of Rowtember and Rowvember."
 
-September is Rowtember and November is Rowvember (`src/lib/rowPeriod.ts` EDITIONS); the nameplate, the wordmark (`src/app/row100k/Mark.tsx`), the default row title and the mark on every share card read the edition off there, and a new one is a line in that table. Getting ready for a month means code and assets — never a delete, a truncate or a `--clear` against the live database. The Rowvember logo files live in `public/row100k/rowvember/`; the link card is `public/row100k/og-rowvember.png` (drawn by `scripts/og-rowvember.html`, rendered by `scripts/og-render.mjs`).
+Every month reads as its plain name — September, November, NOVEMBER 2026, November Participant — on the site, the posters, the stickers and reels, and in the app (`monthName` in `src/lib/rowPeriod.ts`; the edition table that made September "Rowtember" and November "Rowvember" is gone). Rowtember stays the organisation's name: the domain rowtember.com, "matched by ROWTEMBER", the sender names, the Instagram account, the ROWTEMBER wordmark (`MARK` in `src/lib/row100k.ts`), and file, route and challenge keys. The Rowvember logo files remain in `public/row100k/rowvember/`, the link card `public/row100k/og-rowvember.png` (drawn by `scripts/og-rowvember.html`, rendered by `scripts/og-render.mjs`) and the Rowvember carousel cover in `public/row100k/title/`; none of them is used for a month's name.
+
+Owner, 2026-10-30: "When I say reset I mean make sure we are prepared for next month. I obviously don't want any data deleted." Getting ready for a month means code and assets — never a delete, a truncate or a `--clear` against the live database.
 
 ## Months wear their normal names; only shareables say ROW or ROWTEMBER
 
 Owner, 2026-11-20: "Lets also move to just normal month names, the event/app is rowtember but the months can be just september, november."; "Month names can revert to the normal month spelling, except for shareables, they should be ROW or ROWTEMBER."
 
-This replaces the naming half of the edition rule above: a month is September or November on the site and in the app, and ROWVEMBER is retired as a name. A shareable (a card, a poster, a reel) is signed ROW or ROWTEMBER; of the two, the owner picked ROW the same day ("Lets try it w/ just ROW"), and the share cards carry it (`MARK` in `src/app/row100k/share/cards.ts`). The "reset never deletes" half of that rule stands. As of 2026-11-20 the code still carries the Rowvember nameplate and assets; changing them is a task the owner has not yet started.
+This replaces the naming half of the edition rule above: a month is September or November on the site and in the app, and ROWVEMBER is retired as a name. A shareable (a card, a poster, a reel) is signed ROW or ROWTEMBER; of the two, the owner picked ROW the same day ("Lets try it w/ just ROW"), and the share cards carry it (`MARK` in `src/app/row100k/share/cards.ts`). The "reset never deletes" half of that rule stands. The code dropped the Rowvember nameplate and mark on 2026-11-28 (the rule above).
 
 ## The phone app follows the website, and is open to every rower
 
@@ -93,4 +95,4 @@ A change the bundle cannot carry needs a new build from him: a native module add
 
 Owner, 2026-11-14: "let's change our logo to row with the o in the Rowtemeber color."
 
-The site signs itself ROW, the O in the accent (`Logo` in `src/app/row100k/Mark.tsx`): the bar and the footer, in every month. The edition's name (ROWTEMBER, ROWVEMBER; `Mark`, `MARK`) still names the month on the front nameplate and on the share cards. The logo files live in `public/row100k/row/` (drawn by `scripts/row-logo.html`); the phone app in `mobile/` wears the same mark and icon.
+The site signs itself ROW, the O in the accent (`Logo` in `src/app/row100k/Mark.tsx`): the bar and the footer, in every month. The ROWTEMBER wordmark (`Mark`, `MARK`) names the organisation, never a month; since 2026-11-28 the front nameplate is the plain month. The logo files live in `public/row100k/row/` (drawn by `scripts/row-logo.html`); the phone app in `mobile/` wears the same mark and icon.

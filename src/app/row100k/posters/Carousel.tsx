@@ -1,5 +1,3 @@
-import { MARK } from "@/lib/row100k";
-
 /* THE CAROUSEL CARDS on the poster page (owner, 2026-10-30, with a rower
  * poster in the post format: "I need a title screen here. Just a post
  * size rowtember with the white background"; "And a thank you for opting
@@ -12,9 +10,10 @@ import { MARK } from "@/lib/row100k";
  * nothing about them is per rower or per month, and a static file beats
  * a canvas here. No address, no handle (the sticker rule).
  *
- * The month's own mark leads (row100k.ts MARK: ROWTEMBER, ROWVEMBER in
- * November); the other edition's card stays on the page, tagged, so the
- * November cover is here in October. Server component. */
+ * The cover is ROWTEMBER, the organisation's mark, in every month. The
+ * ROWVEMBER cover is off the page (owner, 2026-11-28: "we're not calling
+ * it Rowvember, it's November. That should change on the posters too");
+ * its files stay in public/row100k/title, unused. Server component. */
 
 const SIZES = [
   { key: "post", label: "Post 4:5", w: 1080, h: 1350 },
@@ -24,16 +23,11 @@ const SIZES = [
 
 type Card = { file: string; name: string; tag: string; alt: string };
 
-const EDITIONS: Card[] = [
-  { file: "rowtember", name: "Rowtember", tag: "TITLE SCREEN", alt: "ROWTEMBER on cream" },
-  { file: "rowvember", name: "Rowvember", tag: "TITLE SCREEN · NOVEMBER", alt: "ROWVEMBER on cream, the V in blue" },
-];
+const COVER: Card = { file: "rowtember", name: "Rowtember", tag: "TITLE SCREEN", alt: "ROWTEMBER on cream" };
 const THANKS: Card = { file: "thank-you", name: "Thank you", tag: "END SCREEN", alt: "THANK YOU FOR OPTING IN on cream" };
 
 export function Carousel() {
-  const lead = EDITIONS.filter((c) => c.file.toUpperCase() === MARK);
-  const rest = EDITIONS.filter((c) => c.file.toUpperCase() !== MARK);
-  const cards = [...lead, THANKS, ...rest];
+  const cards = [COVER, THANKS];
   return (
     <section className="po-car">
       <div className="wrap">

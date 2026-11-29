@@ -25,7 +25,7 @@ export type PaintOpts = {
   screen: ScreenId;
   /* The month's metres before this row; 0 counts the row alone. */
   startTotal: number;
-  /* "ROWVEMBER" — the word over the running total. */
+  /* "NOVEMBER" — the word over the running total. */
   label: string;
   /* The month's timed metres and seconds before this row. With them, the
    * pace under a RUNNING total is the month's (owner, 2026-11-21: "if

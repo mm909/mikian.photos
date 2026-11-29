@@ -26,8 +26,8 @@ export function RowFooter({ front }: { front?: boolean }) {
       <div className="foot-push" aria-hidden="true" />
       <footer>
         <div className={front ? "wrap front" : "wrap"}>
-          {/* The big word is the mark (Mark.tsx): ROWVEMBER in November,
-           * ROWTEMBER otherwise; the handles under it are the brand's and
+          {/* The big word is the ROW logo (Mark.tsx) in every
+           * month; the handles under it are the brand's and
            * do not move. */}
           <div className="big">
             <Logo />

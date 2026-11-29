@@ -139,7 +139,9 @@ export function MonthSheet({ open, onClose, top, m2d, onM2d }: { open: boolean; 
   );
 }
 
-export function BoardScreen({ onRower, onScrollDir, look = "bars" }: { onRower: (n: number) => void; onScrollDir?: (down: boolean) => void; /* Which look: the board as it is, or the sheet being tried. */ look?: "bars" | "sheet" }) {
+export type MonthShareTarget = { month: string; label: string; hidden: boolean };
+
+export function BoardScreen({ onRower, onScrollDir, onShareables, look = "bars" }: { onRower: (n: number) => void; onScrollDir?: (down: boolean) => void; /* The month's Shareables page, for the month shown. */ onShareables?: (t: MonthShareTarget) => void; /* Which look: the board as it is, or the sheet being tried. */ look?: "bars" | "sheet" }) {
   const dir = useScrollDir(onScrollDir);
   const { me, refresh } = useSession();
   /* The month on the screen: null is this month, whichever it is. */
@@ -222,7 +224,16 @@ export function BoardScreen({ onRower, onScrollDir, look = "bars" }: { onRower: 
             </Text>
           </View>
         ) : null}
-        {me.signedIn ? <MonthShare key={data.month.key} monthKey={data.month.key} label={data.month.label} hidden={data.meters === null} /> : null}
+        {/* SHAREABLES, AS M2D HAS THEM (owner, 2026-11-28: "I like how M2D
+         * has a shareables link on the board ... instead of saying share
+         * this month that drops down ... we bring it to a shareable page"):
+         * the same link, signed in only, to the month's own page
+         * (MonthSharePage, App.tsx "monthshare") for the month shown. */}
+        {me.signedIn && onShareables ? (
+          <Pressable accessibilityRole="link" accessibilityLabel={`Shareables for ${data.month.label}`} hitSlop={10} onPress={() => onShareables({ month: data.month.key, label: data.month.label, hidden: data.meters === null })} style={({ pressed }) => ({ alignSelf: "flex-start", marginTop: 14, opacity: pressed ? 0.5 : 1 })}>
+            <Text style={[mono(10, true, C.accent, 0.12), { textDecorationLine: "underline" }]}>Shareables ↗</Text>
+          </Pressable>
+        ) : null}
         {/* No OPT IN: a row is the opt-in (owner, 2026-11-28: "let's
          * remove the opt-in button on the month ... if you submit a row,
          * you've opted in"). */}
@@ -447,29 +458,24 @@ function monthMenu(months: Months, value: string, onPick: (k: string) => void): 
  * need stickers and shareables for total meters rowed in a given month,
  * like for November ... the month November 2026 with everyone's meters ...
  * put those in the app ... can the ones you give me be a GIF that's the
- * meters rolling up"). HERE, on the board, because this is where the
- * month's total is printed, every rower has the tab, and the month the
- * board shows (the title's menu) is the month they share: a past month's
- * shareables are a pick of the menu away. One SHARE line, shut until it is
- * pressed, so the board stays the board; open, the month's stickers
- * (/api/row100k/app/month-cards) and its count-ups (month-reel) in the
- * same tiles and viewers as a row's. While the blackout hides anyone's
- * meters there is no total, so the meters stickers and the reels stay
- * away; the rowers and the day still share. No address on any of it. */
-function MonthShare({ monthKey, label, hidden }: { monthKey: string; label: string; hidden: boolean }) {
-  const [open, setOpen] = useState(false);
-  const src = useMemo(() => monthReels(monthKey), [monthKey]);
+ * meters rolling up"). Reached from the board, because that is where the
+ * month's total is printed, and the month the board shows (the title's
+ * menu) is the month shared: a past month's shareables are a pick of the
+ * menu away. Since 2026-11-28 ("we bring it to a shareable page", as M2D
+ * does) a page over the tabs, opened by the board's Shareables link, so
+ * scrolling the reel tiles sideways never swipes the tab: the month's
+ * stickers (/api/row100k/app/month-cards), then its count-ups
+ * (month-reel), in the same tiles and viewers as a row's. While the
+ * blackout hides anyone's meters there is no total, so the meters
+ * stickers and the reels stay away; the rowers and the day still share.
+ * No address on any of it. */
+export function MonthSharePage({ month, label, hidden, onScrollDir }: { month: string; label: string; hidden: boolean; onScrollDir?: (down: boolean) => void }) {
+  const dir = useScrollDir(onScrollDir);
+  const src = useMemo(() => monthReels(month), [month]);
   return (
-    <View style={{ marginTop: 14 }}>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${open ? "Hide" : "Share"} ${label}: stickers and count-up reels`} onPress={() => setOpen(!open)} hitSlop={8} style={({ pressed }) => ({ alignSelf: "flex-start", opacity: pressed ? 0.5 : 1 })}>
-        <Text style={mono(11, true, C.accent, 0.14)}>{open ? "Share the month ▴" : "Share the month ▾"}</Text>
-      </Pressable>
-      {open ? (
-        <View style={{ marginTop: 6 }}>
-          <StickerTiles deckKey={monthDeck(monthKey)} title="Month stickers" empty="Nothing to share for this month yet." />
-          {hidden ? <Text style={[mono(11, false, C.gray), { marginTop: 14, lineHeight: 18 }]}>The month's meters are hidden during the blackout, so there are no count-ups until it lifts.</Text> : <Reels src={src} title="Month reels" aside="Counting up" />}
-        </View>
-      ) : null}
-    </View>
+    <ScrollView {...dir} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 132 }}>
+      <StickerTiles deckKey={monthDeck(month)} title={`${label} stickers`} empty="Nothing to share for this month yet." />
+      {hidden ? <Text style={[mono(11, false, C.gray), { marginTop: 14, lineHeight: 18 }]}>The month's meters are hidden during the blackout, so there are no count-ups until it lifts.</Text> : <Reels src={src} title={`${label} reels`} aside="Counting up" />}
+    </ScrollView>
   );
 }

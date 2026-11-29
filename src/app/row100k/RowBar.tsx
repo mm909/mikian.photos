@@ -162,8 +162,8 @@ export async function RowBar({
         {/* The line along the top that says a tap landed (NavProgress.tsx). */}
         <NavProgress />
         <span className="bar-lead">
-          {/* The wordmark, to the front page — the month's edition or the
-           * brand (Mark.tsx). */}
+          {/* The wordmark, to the front page — the ROW logo
+           * (Mark.tsx). */}
           <Link className="bar-brand" href="/">
             <Logo />
           </Link>

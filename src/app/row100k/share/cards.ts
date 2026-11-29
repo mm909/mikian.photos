@@ -25,10 +25,9 @@ import { ELITE_LABEL, clockShape, digitCount, shapeOf } from "@/lib/blackoutRule
  * knows how to paint a card onto a canvas, so a new card is one entry in
  * CARDS and nothing else changes.
  *
- * THE MARK on every card is MARK (row100k.ts): ROWTEMBER, or the month's
- * own edition — ROWVEMBER in November (owner, 2026-10-30) — set in the
- * same slab with the same tilt, so a November sticker signs itself as
- * Rowvember and the brand's word is nowhere written into a card.
+ * THE MARK on every card is ROW (MARK, below), set in the same slab with
+ * the same tilt; a month on a card is its plain name (owner, 2026-11-28:
+ * "it's November", never Rowvember).
  *
  * Every card paints on a TRANSPARENT canvas. They're stickers — they go on
  * top of an Instagram story, a photo, whatever the rower is already posting,
@@ -3364,7 +3363,7 @@ function drawStickerList(
   ctx.restore();
 }
 
-/* THE BOARD, one per division: "Rowvember · Nov 3" over "The board · Men",
+/* THE BOARD, one per division: "November · Nov 3" over "The board · Men",
  * then the ten. Never "top ten" (owner). A place is the row's place on the
  * public board; a hidden row prints none (boardPlaceText), so under lights
  * out the elite stay unranked here as they are everywhere. */

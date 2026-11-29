@@ -1,4 +1,4 @@
-import { editionOf, monthName, monthOf, prevMonth, weeksOf, FIRST_MONTH_KEY, type Month, type Week as PeriodWeek } from "./rowPeriod";
+import { monthName, monthOf, prevMonth, weeksOf, FIRST_MONTH_KEY, type Month, type Week as PeriodWeek } from "./rowPeriod";
 /* Row 100k — September 2026 challenge (/row100k).
  *
  * All the challenge's rules live here as pure functions so the API routes,
@@ -89,25 +89,22 @@ export const END_MS = MONTH.endMs;
 /* Grace: late-logging a row for this month is allowed for three days after. */
 export const LOG_CLOSE_MS = MONTH.logCloseMs;
 
-/* THE MONTH'S NAME as the site says it (owner, 2026-09-25: no ROWTEMBER
- * nameplate outside September). The edition's name in a month that has
- * one — "Rowtember" in September, "Rowvember" in November (rowPeriod.ts
- * EDITIONS; owner, 2026-10-30) — the bare month word any other month: row
- * titles, the default log title and every caps label that used to say
+/* THE MONTH'S NAME as the site says it: the plain month word in every
+ * month (owner, 2026-11-28: "Everywhere it needs to be September and
+ * November instead of Rowtember and Rowvember"; rowPeriod.ts monthName).
+ * Row titles, the default log title and every caps label that used to say
  * SEP 1 or OCT 3 read off these, so a new month arrives without a rewrite. */
-/* "Rowtember" | "Rowvember" | null: the edition this month is, if any. */
-export const EDITION = editionOf(MONTH);
 /* True in September alone — the one month that still has rules of its
  * own (barItems.ts: PARTNERS and FEED on the rail). */
 export const ROWTEMBER = MONTH.month === 9;
 /* "September", "October" */
 export const MONTH_WORD = MONTH.label.split(" ")[0];
-/* "Rowtember", "October", "Rowvember" */
+/* "September", "October", "November" — the same word as MONTH_WORD. */
 export const MONTH_NAME = monthName(MONTH);
-/* THE MARK — the word on the wordmark, the footer, the share dialog and
- * the slab every share card is stamped with: the edition's name while the
- * month has one, ROWTEMBER — the brand's own name — any other month. */
-export const MARK = (EDITION ?? "Rowtember").toUpperCase();
+/* THE MARK — the word on the wordmark, the footer and the share dialog:
+ * ROWTEMBER, the organisation's own name, in every month. It names no
+ * month (the month is MONTH_NAME). */
+export const MARK = "ROWTEMBER";
 /* "SEP 1", "OCT 1" — the first-day tag in the caps labels. */
 export const FIRST_DAY_TAG = `${MONTH.short} 1`;
 /* "2026-10-03": the last day a late log for this month is taken, and its
@@ -115,7 +112,7 @@ export const FIRST_DAY_TAG = `${MONTH.short} 1`;
 export const LATE_LOGS_THROUGH = pacificDay(LOG_CLOSE_MS - 1);
 export const LATE_LOGS_TAG = fmtDay(LATE_LOGS_THROUGH).toUpperCase();
 
-/* "Rowtember #7" / "October #7" — the title a row gets when none is typed,
+/* "September #7" / "October #7" — the title a row gets when none is typed,
  * numbered by how many rows the rower will then have. Named for the month
  * of the row, which is this one unless given (rollover review, 2026-09-28:
  * a Sep 30 row filed on Oct 1 is last month's row and is counted there). */
@@ -1002,8 +999,8 @@ export function fmtPaceTag(meters: number, seconds: number): string {
 }
 
 /* The two named rungs wear the month's name (2026-09-28, the October
- * rollover): "Rowtember Participant" in September, "October Participant"
- * after — MONTH_NAME, defined above. Nothing keys on the literal. */
+ * rollover): "September Participant", "October Participant", "November
+ * Participant" — MONTH_NAME, defined above. Nothing keys on the literal. */
 export const TIERS = [
   { meters: 10_000, key: "t10", label: "10K", rarity: "common", title: `${MONTH_NAME} Participant` },
   { meters: 50_000, key: "t50", label: "50K", rarity: "rare", title: `${MONTH_NAME} Athlete` },

@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
-import { EDITION } from "@/lib/row100k";
 import { barProps, resolveViewer } from "@/lib/row100kViewer";
 import { archivo, archivoBlack, spaceMono, css } from "../../../theme";
 import { RowBar } from "../../../RowBar";
@@ -58,8 +57,10 @@ function wholeSplit(s: string): string {
   return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
 }
 
-const SITE = EDITION ?? "Rowtember";
-const OG_IMAGE = EDITION === "Rowvember" ? "/row100k/og-rowvember.png" : "/row100k/og.png";
+/* The site signs as Rowtember, the organisation, in every month; no month
+ * wears its own name (owner, 2026-11-28). */
+const SITE = "Rowtember";
+const OG_IMAGE = "/row100k/og.png";
 
 export async function generateMetadata({ params }: { params: { num: string; entry: string } }): Promise<Metadata> {
   const num = parseNum(params.num);

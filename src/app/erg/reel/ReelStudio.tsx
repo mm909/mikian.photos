@@ -67,7 +67,7 @@ const MAX_LENGTH = 120;
 
 export type ReelProps = {
   series: ReelSeries;
-  /* "ROWVEMBER" */
+  /* "NOVEMBER" */
   label: string;
   /* Day of the month the row was rowed. */
   day: number;

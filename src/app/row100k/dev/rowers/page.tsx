@@ -26,7 +26,7 @@ const MOCK: AdminRower[] = NAMES.map((name, i) => {
       day: `2026-09-${String(2 + ((k * 3 + i) % 19)).padStart(2, "0")}`,
       meters,
       seconds: Math.round((meters / 500) * split),
-      title: k % 3 === 0 ? `Rowtember #${k + 1}` : k % 3 === 1 ? "Sunrise piece" : "",
+      title: k % 3 === 0 ? `September #${k + 1}` : k % 3 === 1 ? "Sunrise piece" : "",
     };
   }).sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0));
   return {
