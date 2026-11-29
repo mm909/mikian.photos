@@ -3,9 +3,11 @@
  * server: `npx tsx scripts/coach-check.ts` in mobile/.
  *
  * Owner, 2026-11-28: a split we tell them to hold is a whole second and is
- * never the one they held; a strong measure is said so plainly. */
+ * never the one they held; a strong measure is said so plainly; three cues
+ * at most ("4 is too many"); and the highlights are the rower's own. */
 import { createLive } from "../src/erg/model";
-import { coachOf, moreCue, planCues, rateWords, steadyWords, type Cue, type PlanNow } from "../src/erg/coach";
+import { coachOf, MAX_CUES, moreCue, planCues, rateWords, steadyWords, type Cue, type PlanNow } from "../src/erg/coach";
+import { highlightsOf, type HistRow } from "../src/erg/highlights";
 import type { MPlan, Rowed } from "../src/planner";
 import { analyseSession, holdSplitS, nextSentences, type ErgAnalysis } from "../src/pm5/analysis";
 import { craftOf, type Craft } from "../src/pm5/craft";
@@ -138,7 +140,7 @@ ok("the plan names tomorrow's meters", planned[0]?.goal === "Your plan" && plann
 ok("the plan says the meters a day to the goal, today counted", planned[0]?.why === "To hit 200,000 m by Dec 24: 6,800 m a day, 26 days of rowing left.", planned[0]?.why);
 ok("a row quicker than the plan's split is said so", planned.some((q) => q.act === "this one beat its split." && q.why === "Your plan's split is 2:00; this one was 1:57.1."), planned);
 ok("the plan speaks in place of the month", planned.every((q) => q.goal !== "To hit your month"), planned);
-ok("five cues at most", planned.length <= 5, planned.length);
+ok("three cues at most", planned.length <= 3, planned.length);
 
 const slowA: ErgAnalysis = { ...steadyA, avgPaceTenths: 1223 };
 const slowCues = planCues(slowA, at(holiday));
@@ -161,6 +163,44 @@ ok("a goal already rowed is said so", done[0]?.act === "you've hit 20,000 m.", d
 const later = coachOf(steadyA, steadyC, [], new Map(), null, month, at({ ...holiday, from: "2026-12-01" }), nov28);
 ok("a plan that does not cover today leaves the month's cue", later.some((q) => q.goal === "To hit your month") && later.every((q) => q.goal !== "Your plan"), later);
 ok("no plan is the coaching as before", JSON.stringify(coachOf(steadyA, steadyC, [], new Map(), null, month, null, nov28)) === JSON.stringify(coachOf(steadyA, steadyC, [], new Map(), null, month, undefined, nov28)) && JSON.stringify(later) === JSON.stringify(coachOf(steadyA, steadyC, [], new Map(), null, month, null, nov28)));
+
+/* 8. Three cues at most (owner, 2026-11-28: "Let's limit coaching to 3
+ * things. 4 is too many"), what is going well counted in. */
+ok("the cap is three", MAX_CUES === 3, MAX_CUES);
+for (const [name, cues] of [["steady", steadyCues], ["faded", fadeCues], ["negative", negCues], ["plan", planned], ["month", later]] as const) ok(`${name}: ${cues.length} cues, three at most`, cues.length <= 3, cues.map((q) => q.act));
+ok("a faded row's three are things to change", fadeCues.every((q) => q.goal !== "What's working"), fadeCues.map((q) => q.goal));
+
+/* 9. The words follow the field (owner, 2026-11-28: "one definitely can't
+ * say you're less steady on one and then more steady on the other"): a
+ * steady score of 86 on a split spread the field puts on the less steady
+ * side is not praised, in the box or the coaching. */
+const lessC = { ...steadyC, lessSteady: true };
+const lessCues = coachOf(steadyA, lessC, [], new Map(), null);
+ok("less steady than the field: the box does not praise the pacing", !/really good/.test(steadyWords(lessC) ?? ""), steadyWords(lessC));
+ok("less steady than the field: nor does the coaching", lessCues.every((q) => !/really good at holding one pace/.test(q.act)), lessCues);
+ok("less steady than the field, level halves: hold one number", lessCues.some((q) => /one number/.test(q.act)), lessCues);
+
+/* 10. HIGHLIGHTS, off the rower's own rows only (owner, 2026-11-28, of
+ * Abe's row: "we should be comparing it against his, not including mine").
+ * The row route sends one rower's rows; these are Abe's. */
+const r5 = (id: string, day: string, s: number, m = 5000, at = 0): HistRow => ({ id, day, m, s, at });
+const abe: HistRow[] = [r5("a1", "2026-10-02", 1500), r5("a2", "2026-10-20", 1520), r5("a3", "2026-11-03", 1530), r5("a4", "2026-11-10", 1525), r5("a5", "2026-11-28", 1510), r5("a6", "2026-11-29", 1400)];
+const abeH = highlightsOf("a5", abe, "Abe's");
+console.log(`\nAbe's 5K on Nov 28: ${abeH.join(" ")}`);
+ok("someone else's row is said with their name", abeH[0] === "Abe's fastest 5K this month.", abeH);
+ok("a quicker row the day after does not count against it", !abeH.some((l) => /yet/.test(l)), abeH);
+ok("the fastest of all is yet", highlightsOf("a6", abe, "Your")[0] === "Your fastest 5K yet.", highlightsOf("a6", abe, "Your"));
+ok("a first piece at a distance has no rank", highlightsOf("a1", abe, "Your").every((l) => !/fastest/.test(l)), highlightsOf("a1", abe, "Your"));
+const since = [r5("s1", "2026-09-01", 1400), r5("s2", "2026-09-10", 1500), r5("s3", "2026-09-20", 1510), r5("s4", "2026-10-15", 1520), r5("s5", "2026-11-05", 1450)];
+ok("fastest since the last one quicker", highlightsOf("s5", since, "Your")[0] === "Your fastest 5K since Sep 1.", highlightsOf("s5", since, "Your"));
+const long = [r5("l1", "2026-11-01", 480, 2000), r5("l2", "2026-11-02", 700, 3000), r5("l3", "2026-11-03", 470, 2000), r5("l4", "2026-11-04", 490, 2000), r5("l5", "2026-11-05", 300, 1000), r5("l6", "2026-11-20", 3800, 12_000)];
+const longH = highlightsOf("l6", long, "Your");
+console.log(`A 12,000 m on Nov 20: ${longH.join(" ")}`);
+ok("the longest row is said", longH.includes("Your longest row yet."), longH);
+ok("most meters in a week, with two weeks behind it", longH.includes("Your most meters in a week."), longH);
+ok("three highlights at most, with a negative split", highlightsOf("l6", long, "Your", true).length <= 3, highlightsOf("l6", long, "Your", true));
+ok("a negative split is said when it fits", highlightsOf("x", [], "Your", true)[0] === "A negative split.", highlightsOf("x", [], "Your", true));
+ok("nothing true, nothing said", highlightsOf("a1", abe, "Your").length === 0, highlightsOf("a1", abe, "Your"));
 
 console.log(failed ? `\n${failed} failed` : "\nall ok");
 process.exit(failed ? 1 : 0);

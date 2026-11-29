@@ -11,6 +11,7 @@ import { Chip, Ctl, Dash, Dateline, Dot, Eye, Lead, mono } from "../site";
 import type { Fetched } from "../files";
 import { GROUNDS, LENGTHS, M2D_REELS, STRIP, deck, filmReel, gifReel, rowReels, shareGif, reelStillUri, reelStripUri, copySticker, shareFilm, shareSticker, stickerUri, type ClipId, type GroundId, type ReelSource, type Sticker } from "../stickers";
 import type { Row } from "../store";
+import type { HistRow } from "../erg/highlights";
 import { C, F, LADDER, fmtClock, fmtInt, fmtPace, lifetimeTag } from "../theme";
 import type { Faked } from "./RowScreen";
 import { Avatar, Blocks, Btn, PhotoPair, Pop, Waiting, useCount, useLoad, useModalHold, sideways } from "../ui";
@@ -26,6 +27,9 @@ import { equip, useLocker } from "../arcade/locker";
 import { levelOf } from "../arcade/score";
 import { RARITY_COLOR, SKIN_BY_ID, STOCK, LAYER_WORD, wear } from "../arcade/skins";
 import { TokenArt } from "../arcade/Token";
+
+/* Nobody's phone pieces, kept the one array so the read is not redone. */
+const NO_ROWS: Row[] = [];
 
 /* ONE ROW'S PAGE (owner, 2026-11-20). The journey he walked: "right as they
  * finish they submit the row and see an animation of their meters going up
@@ -84,6 +88,10 @@ type RowData = {
   avatar?: string | null;
   /* The rower's usual, to read this row against. */
   usual?: { rows: number; avgPace: number; avgMeters: number; same: number; place: number; best: number } | null;
+  /* The rower's own rows, for the read's HIGHLIGHTS, and their usual rate
+   * and length, for its ROWER TYPE. Absent from a site not yet updated. */
+  history?: HistRow[] | null;
+  stroke?: { rows: number; rate: number; length: number } | null;
   canShare: boolean;
   canReel: boolean;
   likes?: number;
@@ -328,7 +336,12 @@ export function RowPage({
         </>
       ) : null}
 
-      {doc ? <Review row={{ id: r.id, day: r.day, meters: r.meters ?? 0 }} rows={rows} doc={doc} onMetric={onMetric} own={r.mine} /> : null}
+      {/* THE PHONE'S PIECES ARE THE VIEWER'S (owner, 2026-11-28, on Abe's
+          row: "it says 7th fastest of the 7 5,000 meter pieces. But we
+          should be comparing it against his, not including mine"): only
+          the viewer's own row is read against them. Somebody else's is
+          read against their own rows, from the site (`history`). */}
+      {doc ? <Review row={{ id: r.id, day: r.day, meters: r.meters ?? 0 }} rows={r.mine ? rows : NO_ROWS} doc={doc} onMetric={onMetric} own={r.mine} history={r.history} stroke={r.stroke} name={r.mine ? null : r.name.split(" ")[0] || r.name} /> : null}
 
       {fresh ? <Btn label="Done" onPress={onDone} style={{ marginTop: 34 }} /> : null}
 

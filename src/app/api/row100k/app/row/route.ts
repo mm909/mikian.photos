@@ -64,9 +64,26 @@ export async function GET(req: Request) {
      * split and length, and where this row's time stands among their rows
      * of the same distance. Never for a hidden row. */
     let usual: { rows: number; avgPace: number; avgMeters: number; same: number; place: number; best: number } | null = null;
+    /* THE ROWER'S OWN ROWS, for the HIGHLIGHTS at the head of the read
+     * (owner, 2026-11-28, of "7th fastest of the 7 5,000 meter pieces" on
+     * Abe's row: "we should be comparing it against his, not including
+     * mine"): day, meters, seconds and when logged, and the phone works out
+     * "Your fastest 5K this month" from them (mobile/src/erg/highlights.ts).
+     * And THE ROWER TYPE: their mean rate and meters a stroke over their
+     * real recordings, set against the field on the phone. */
+    let history: { id: string; day: string; m: number; s: number; at: number }[] | null = null;
+    let stroke: { rows: number; rate: number; length: number } | null = null;
     if (!masked && e.meters > 0 && e.seconds > 0) {
       try {
-        const all = await db.rowEntry.findMany({ where: { challenge: CHALLENGE, participantId: e.participantId, meters: { gt: 0 }, seconds: { gt: 0 } }, select: { meters: true, seconds: true } });
+        const all = await db.rowEntry.findMany({ where: { challenge: CHALLENGE, participantId: e.participantId, meters: { gt: 0 }, seconds: { gt: 0 } }, select: { id: true, day: true, meters: true, seconds: true, createdAt: true } });
+        history = all.map((r) => ({ id: r.id, day: r.day, m: r.meters, s: r.seconds, at: r.createdAt.getTime() }));
+        const recs = await db.rowTelemetry.findMany({
+          where: { simulated: false, strokes: { gte: 40 }, meters: { gt: 0 }, avgSpm: { gt: 0 }, OR: [{ participantId: e.participantId }, { entryId: { in: all.map((r) => r.id) } }] },
+          orderBy: { createdAt: "desc" },
+          take: 200,
+          select: { avgSpm: true, meters: true, strokes: true },
+        }).catch(() => []);
+        if (recs.length) stroke = { rows: recs.length, rate: recs.reduce((n, r) => n + (r.avgSpm ?? 0), 0) / recs.length, length: recs.reduce((n, r) => n + r.meters / r.strokes, 0) / recs.length };
         if (all.length >= 3) {
           const m = all.reduce((n, r) => n + r.meters, 0);
           const s = all.reduce((n, r) => n + r.seconds, 0);
@@ -118,6 +135,8 @@ export async function GET(req: Request) {
           rel: { following: rel.following, bell: rel.bell, muted: rel.muted },
           avatar: (await avatarsFor([e.participantId])).get(e.participantId) ?? null,
           usual,
+          history,
+          stroke,
           likes: await db.rowLike.count({ where: { entryId: e.id } }).catch(() => 0),
           liked: viewer.myParticipantId ? !!(await db.rowLike.findUnique({ where: { entryId_participantId: { entryId: e.id, participantId: viewer.myParticipantId } }, select: { id: true } }).catch(() => null)) : false,
           comments: await db.rowComment.count({ where: { entryId: e.id, deletedAt: null } }).catch(() => 0),

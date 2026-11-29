@@ -1,7 +1,9 @@
 /* COACHING, the words under a row (Review.tsx), kept out of the screen so
  * a script can read them with no phone: `npx tsx scripts/coach-check.ts`.
  *
- * WHAT TO DO NEXT ROW, at most five things, each read off this row's own
+ * WHAT TO DO NEXT ROW, at most three things (owner, 2026-11-28: "Let's
+ * limit coaching to 3 things. 4 is too many"; what is going well counts
+ * toward the three), each read off this row's own
  * numbers and nothing else: how it was paced, what the rate and the length
  * did, where the work per stroke peaked (a piece whose strongest strokes
  * come a thousand meters in wanted a warm-up: owner, 2026-11-21, "I reach
@@ -140,7 +142,7 @@ export function planCues(a: ErgAnalysis, p: PlanNow | null): Cue[] {
   return out;
 }
 
-export function coachOf(a: ErgAnalysis, c: Craft, work: XY[], metersAt: Map<number, number>, field: CoachField | null, month: MonthNow | null = null, plan: PlanNow | null = null, now?: Date): Cue[] {
+export function coachOf(a: ErgAnalysis, c: SteadyCraft, work: XY[], metersAt: Map<number, number>, field: CoachField | null, month: MonthNow | null = null, plan: PlanNow | null = null, now?: Date): Cue[] {
   /* A plan that covers today speaks in place of the month. */
   const out: Cue[] = planCues(a, plan);
   const mc = out.length ? null : monthCue(a, month, now);
@@ -148,7 +150,7 @@ export function coachOf(a: ErgAnalysis, c: Craft, work: XY[], metersAt: Map<numb
   const more = moreCue(a);
   if (more) out.push(more);
   const avg = num(a.avgPaceTenths) && a.avgPaceTenths > 0 ? a.avgPaceTenths : null;
-  const steadyGood = c.steady !== null && c.steady >= STEADY_GOOD;
+  const steadyGood = steadyGoodOf(c);
 
   const h = a.halves;
   if (h) {
@@ -208,12 +210,23 @@ export function coachOf(a: ErgAnalysis, c: Craft, work: XY[], metersAt: Map<numb
   else if (c.same !== null && c.same >= 85) out.push({ goal: WORKING, act: "you're really good at repeating the stroke.", why: "Every push has the same shape. Put more into it." });
 
   /* Two things going well at most, the first two found (pacing leads),
-   * and what to change comes before them when there are more than five. */
+   * and what to change comes before them when there are more than three. */
   let good = 0;
   const kept = out.filter((q) => q.goal !== WORKING || ++good <= 2);
-  if (kept.length <= 5) return kept;
-  return [...kept.filter((q) => q.goal !== WORKING), ...kept.filter((q) => q.goal === WORKING)].slice(0, 5);
+  if (kept.length <= MAX_CUES) return kept;
+  return [...kept.filter((q) => q.goal !== WORKING), ...kept.filter((q) => q.goal === WORKING)].slice(0, MAX_CUES);
 }
+export const MAX_CUES = 3;
+
+/* GOOD PACING IS SAID ONLY WHEN THE FIELD AGREES (owner, 2026-11-28: "these
+ * definitely have to correlate ... one definitely can't say you're less
+ * steady on one and then more steady on the other"): a steady score of 80
+ * is not "really good" on a row the split spread puts on the less steady
+ * side of everyone (Field.tsx spreadStand). */
+const steadyGoodOf = (c: SteadyCraft) => c.steady !== null && c.steady >= STEADY_GOOD && !c.lessSteady;
+/* The row's craft, and whether the field put its split spread on the less
+ * steady side. */
+export type SteadyCraft = Craft & { lessSteady?: boolean };
 
 /* THE WORDS UNDER RATE AND LENGTH: what happened, then what to do (owner,
  * 2026-11-21: "when we say rate climbed and stroke dropped, then like let's
@@ -233,9 +246,9 @@ export function rateWords(a: ErgAnalysis): string | null {
 }
 
 /* THE WORDS UNDER HOW STEADY. */
-export function steadyWords(c: Craft): string | null {
+export function steadyWords(c: SteadyCraft): string | null {
   if (c.steady === null) return null;
   const tens = Math.round(c.within1 * 10);
   const band = `${tens} strokes in 10 within a second of ${paceFmt(c.paceMean)}.`;
-  return c.steady >= STEADY_GOOD ? `You're really good at holding one pace: ${band}` : band.charAt(0).toUpperCase() + band.slice(1);
+  return steadyGoodOf(c) ? `You're really good at holding one pace: ${band}` : band.charAt(0).toUpperCase() + band.slice(1);
 }

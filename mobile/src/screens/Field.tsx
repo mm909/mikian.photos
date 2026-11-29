@@ -181,7 +181,7 @@ export function Ask({ onPress }: { onPress: () => void }) {
 /* Whether a card has anybody to be compared against. */
 export function fieldHas(id: MetricId, m: RowMeasure, f: FieldStats | null | undefined): f is FieldStats {
   if (!f || f.rowers < 1) return false;
-  if (id === "steady") return (m.spread !== null && f.spread.length > 0) || (m.steady !== null && f.steady.length > 0) || (m.same !== null && f.same.length > 0);
+  if (id === "steady") return (m.spread !== null && f.spread.length > 0) || (m.same !== null && f.same.length > 0);
   if (id === "pace") return !!m.pacing && !!f.pacing;
   if (id === "rate") return m.rate !== null && m.length !== null && f.pairs.length > 0;
   if (id === "work") return (m.work !== null && f.work.length > 0) || (m.fade !== null && f.fade.length > 0);
@@ -239,16 +239,33 @@ const FIGS: Record<FigKey, FigDef> = {
 /* Where the row lies, said plainly: from the side most of the field is on,
  * as a share of rowers once there are ten, as a count before that. */
 function standOf(d: FigDef, vals: number[], mine: number): string {
+  return standing(d, vals, mine).text;
+}
+/* The same, with the side it came down on: -1 the `win` side, 1 the
+ * `lose` side, 0 level. */
+function standing(d: FigDef, vals: number[], mine: number): { side: -1 | 0 | 1; text: string } {
   const list = d.key ? vals.map(d.key).sort((a, b) => a - b) : vals;
   const p = placeOf(list, d.key ? d.key(mine) : mine, d.tie);
   const beaten = d.side === "low" ? p.over : p.under;
   const ahead = d.side === "low" ? p.under : p.over;
   const of = (c: number) => (p.n >= 10 ? `${Math.max(1, Math.min(99, Math.round((100 * c) / p.n)))}% of rowers` : `${c} of the ${p.n} rowers`);
-  if (p.n === 1) return beaten ? `${d.win} than the one rower on record` : ahead ? `${d.lose} than the one rower on record` : "Level with the one rower on record";
-  if (beaten === p.n) return `${d.win} than every rower on record`;
-  if (ahead === p.n) return `${d.lose} than every rower on record`;
-  if (!beaten && !ahead) return "Level with every rower on record";
-  return beaten >= ahead ? `${d.win} than ${of(beaten)}` : `${d.lose} than ${of(ahead)}`;
+  if (!beaten && !ahead) return { side: 0, text: p.n === 1 ? "Level with the one rower on record" : "Level with every rower on record" };
+  const side = beaten >= ahead ? -1 : 1;
+  if (p.n === 1) return { side, text: `${side < 0 ? d.win : d.lose} than the one rower on record` };
+  if (beaten === p.n) return { side, text: `${d.win} than every rower on record` };
+  if (ahead === p.n) return { side, text: `${d.lose} than every rower on record` };
+  return { side, text: side < 0 ? `${d.win} than ${of(beaten)}` : `${d.lose} than ${of(ahead)}` };
+}
+
+/* THE ONE STEADINESS COMPARISON (owner, 2026-11-28: "one definitely can't
+ * say you're less steady on one and then more steady on the other ... Let's
+ * keep it at just this first one ... the less steady than 54% of rowers,
+ * where we're talking about the plus or minus thing"): the split spread
+ * against everyone, its side and its words, which the steady card's own
+ * words follow (Review.tsx, erg/coach.ts). */
+export function spreadStand(m: RowMeasure, f: FieldStats | null | undefined): { side: -1 | 0 | 1; text: string } | null {
+  if (!f || m.spread === null || !f.spread.length) return null;
+  return standing(FIGS.spread, f.spread, m.spread);
 }
 
 /* How big the gap to the middle is, against the middle half of the field. */
@@ -297,7 +314,11 @@ const figureNames = (keys: FigKey[], m: RowMeasure, f: FieldStats) => keys.filte
 /* The faces after a card's own, for Review.tsx: one a figure. The labels
  * are what a screen reader is told each dot is. */
 export function steadyPages(m: RowMeasure, f: FieldStats, w: number, foot?: ReactNode): { pages: ReactNode[]; labels: string[] } {
-  const keys: FigKey[] = ["spread", "steady", "same", "rateSd"];
+  /* The split spread is the one steadiness against everyone: the steady
+   * score and the rate held said it again, and could say it the other way
+   * (owner, 2026-11-28: "we have 3 screens that say the exact same thing").
+   * Same stroke is the shape of the push, not the pace. */
+  const keys: FigKey[] = ["spread", "same"];
   return { pages: figurePages(keys, m, f, w, foot), labels: figureNames(keys, m, f) };
 }
 export function workPages(m: RowMeasure, f: FieldStats, w: number, foot?: ReactNode): { pages: ReactNode[]; labels: string[] } {
@@ -414,12 +435,32 @@ const midPair = (f: FieldStats) => ({ rate: medianOf(f.pairs.map((p) => p[0]).so
 
 /* Which of the nine corners the rower is in: fewer or more strokes, longer
  * or shorter ones, or the field's own. */
-function rateCorner(m: RowMeasure, f: FieldStats): { rate: -1 | 0 | 1; length: -1 | 0 | 1; mid: { rate: number; length: number } } | null {
+function rateCorner(m: Pick<RowMeasure, "rate" | "length">, f: FieldStats): { rate: -1 | 0 | 1; length: -1 | 0 | 1; mid: { rate: number; length: number } } | null {
   if (m.rate === null || m.length === null || !f.pairs.length) return null;
   const mid = midPair(f);
   const dR = m.rate - mid.rate;
   const dL = m.length - mid.length;
   return { rate: Math.abs(dR) < 1 ? 0 : dR > 0 ? 1 : -1, length: Math.abs(dL) < 0.2 ? 0 : dL > 0 ? 1 : -1, mid };
+}
+
+/* THE ROWER TYPE (owner, 2026-11-28: "according to my rates and length, I
+ * in general row fewer strokes a minute than other people, and I row more
+ * meters a stroke ... this is the type of rower that you are"): the rower's
+ * own rate and length over their recordings (the row route's `stroke`)
+ * against the field's middle, by the same marks as rateCorner. It
+ * says only the sides the numbers are on. `who` is "You" or a first name. */
+export function rowerType(s: { rows: number; rate: number; length: number } | null | undefined, f: FieldStats | null | undefined, who: string): string | null {
+  if (!s || s.rows < 3 || !f || f.pairs.length < 3) return null;
+  const c = rateCorner(s, f);
+  if (!c) return null;
+  const rows = who === "You" ? "You row" : `${who} rows`;
+  const rate = c.rate < 0 ? "fewer strokes a minute" : "more strokes a minute";
+  const len = c.length > 0 ? "more meters a stroke" : "fewer meters a stroke";
+  if (c.rate === 0 && c.length === 0) return `${rows} the field's stroke: about its rate and its length.`;
+  if (c.rate === 0) return `${rows} ${c.length > 0 ? "long" : "short"}: about the field's rate, and ${len} than most rowers.`;
+  if (c.length === 0) return `${rows} ${c.rate < 0 ? "low" : "quick"}: ${rate} than most rowers, at about their length.`;
+  const name = c.rate < 0 ? (c.length > 0 ? "long and low" : "light") : c.length > 0 ? "big and quick" : "short and quick";
+  return `${rows} ${name}: ${rate} and ${len} than most rowers.`;
 }
 
 function rateWords(m: RowMeasure, f: FieldStats): string | null {
@@ -606,7 +647,7 @@ function steadyPage(m: RowMeasure, f: FieldStats | null, w: number): Page {
     value: m.spread !== null ? `± ${m.spread.toFixed(1)}` : m.steady !== null ? score(m.steady) : "--",
     unit: m.spread !== null ? "seconds, your split spread" : "steady pace, out of 100",
     stands: f ? (steadyWords(m, f) ?? NOBODY) : NOBODY,
-    charts: f ? <FigDeck keys={["spread", "steady", "same", "rateSd"]} m={m} f={f} w={w} /> : null,
+    charts: f ? <FigDeck keys={["spread", "same"]} m={m} f={f} w={w} /> : null,
     qa: [
       ["What does this say about you?", about],
       ["Which way is better?", "A lower spread is better, and a higher score is better. A split that stays within a second of its average is a piece rowed at one effort. Every surge above the average costs more than easing off below it gives back, because the work goes up much faster than the speed does, so the level piece is the cheapest way to row any time."],

@@ -14,7 +14,8 @@ import { Skel, sideways, useLoad } from "../ui";
 import { coachOf, rateWords, steadyWords, type PlanNow } from "../erg/coach";
 import { phoneToday, revive, type Rowed } from "../planner";
 import { useSession } from "../session";
-import { Ask, FIELD_PATH, fieldHas, Flip, PaceField, ratePages, smallField, steadyPages, workPages, type FieldAnswer, type FieldForce, type MetricId } from "./Field";
+import { Ask, FIELD_PATH, fieldHas, Flip, PaceField, ratePages, rowerType, smallField, spreadStand, steadyPages, workPages, type FieldAnswer, type FieldForce, type MetricId } from "./Field";
+import { highlightsOf, type HistRow } from "../erg/highlights";
 import { Pages } from "./Pages";
 import { Axes, Box, BOX_PAD, Key, Lab, PAD, pathOf } from "./reviewBits";
 
@@ -38,9 +39,10 @@ import { Axes, Box, BOX_PAD, Key, Lab, PAD, pathOf } from "./reviewBits";
  *
  * Every figure and every sentence comes out of analyseSession, the same
  * function the website runs (src/pm5/analysis.ts is a copy of the site's),
- * fed the document this phone recorded. It ranks the piece against the
- * other recorded pieces on this phone at the same distance, and lays the
- * best of them behind the force curve.
+ * fed the document this phone recorded. On the viewer's own row it lays
+ * the best of the phone's other pieces at the same distance behind the
+ * force curve; nobody's row is read against the viewer's pieces (owner,
+ * 2026-11-28). The highlights come from the rower's own rows.
  *
  * A PIECE CAN BE THIN: a 500 m demo, no force curve, no ticks. A section
  * with nothing to show is not drawn; nothing prints a placeholder chart.
@@ -74,7 +76,32 @@ const whole = (y: number) => String(Math.round(y));
 
 /* `doc` is the recording when the caller already has it (the row page
  * reads it off the site); without it the phone's own copy is opened. */
-export function Review({ row, rows, doc: given, onMetric, own = false }: { row: Pick<Row, "id" | "day" | "meters">; rows: Row[]; doc?: TelemetryDoc | null; /* Opens a card's questions, with this row's figures. */ onMetric?: (id: MetricId, mine: RowMeasure) => void; /* The viewer's own row: the month's cue is theirs to act on. */ own?: boolean }) {
+export function Review({
+  row,
+  rows,
+  doc: given,
+  onMetric,
+  own = false,
+  history,
+  stroke,
+  name,
+}: {
+  row: Pick<Row, "id" | "day" | "meters">;
+  /* The phone's own pieces, to rank and lay behind this one: the viewer's,
+   * so only on the viewer's own row (RowPage.tsx). */
+  rows: Row[];
+  doc?: TelemetryDoc | null;
+  /* Opens a card's questions, with this row's figures. */
+  onMetric?: (id: MetricId, mine: RowMeasure) => void;
+  /* The viewer's own row: the month's cue is theirs to act on. */
+  own?: boolean;
+  /* The rower's own rows off the site, for the HIGHLIGHTS (erg/highlights.ts). */
+  history?: HistRow[] | null;
+  /* The rower's usual rate and length, for the ROWER TYPE (Field.tsx rowerType). */
+  stroke?: { rows: number; rate: number; length: number } | null;
+  /* Somebody else's first name; none on the viewer's own row. */
+  name?: string | null;
+}) {
   const { me: who } = useSession();
   const [state, setState] = useState<{ doc: TelemetryDoc; compare: { title: string; doc: TelemetryDoc } | null; usual: number[] | null } | "missing" | null>(null);
   /* The width the page gives the read, measured: every chart is drawn at
@@ -174,6 +201,10 @@ export function Review({ row, rows, doc: given, onMetric, own = false }: { row: 
   if (!a || !doc || !state || state === "missing") return null;
 
   const dr = a.driveRecovery;
+  /* TODO (owner, 2026-11-28, not built: "if I click on rate ... that could
+   * take me to a page talking about rates ... here's how everyone's rate
+   * looks like, and here's where you stand"): a press on a figure here opens
+   * its page against everyone, as a card's questions do (onMetric). */
   const numbers: CellData[] = [
     num(a.avgPaceTenths) ? { k: "Average split", v: split(a.avgPaceTenths), u: "per 500 m" } : null,
     num(a.avgSpm) ? { k: "Rate", v: a.avgSpm.toFixed(0), u: "strokes a minute" } : null,
@@ -186,12 +217,16 @@ export function Review({ row, rows, doc: given, onMetric, own = false }: { row: 
   ].filter((c): c is Exclude<CellData, null> => c !== null);
 
   const st = a.steady;
-  const craft = craftOf(a, doc);
+  const own0 = craftOf(a, doc);
   /* This row as the figures the field is kept in, the field itself, and
    * the last line of a card: the way to its questions. */
-  const mine = measureOf(a, doc, craft);
+  const mine = measureOf(a, doc, own0);
   const field = all?.force ?? null;
   const stats = all?.stats ?? null;
+  /* HOW STEADY AGAINST EVERYONE is the split spread alone, and the steady
+   * card's words and the coaching follow its side (Field.tsx spreadStand). */
+  const stand = spreadStand(mine, stats);
+  const craft = { ...own0, lessSteady: stand?.side === 1 };
   const ask = (id: MetricId) => (onMetric ? <Ask onPress={() => onMetric(id, mine)} /> : undefined);
   const versus = (id: MetricId) => fieldHas(id, mine, stats);
   /* A CARD, THEN A FACE A FIGURE AGAINST EVERYONE (owner, 2026-11-23: "if
@@ -238,7 +273,6 @@ export function Review({ row, rows, doc: given, onMetric, own = false }: { row: 
   const work = thinPoints(workRaw);
   const workAvg = thinPoints(smooth(workRaw, win));
   const has = { pace: pace.length >= 3, rate: rate.length >= 3 || len.length >= 3, force: a.force !== null, work: work.length >= 3 };
-  const from = a.splitsFromMeters > 0 ? fmtInt(a.splitsFromMeters) : "";
   /* A chart is drawn inside its box: the box's edge and its padding off
    * each side. */
   const cw = w - 2 * BOX_PAD - 2;
@@ -263,15 +297,39 @@ export function Review({ row, rows, doc: given, onMetric, own = false }: { row: 
 
   /* COACHING is about the whole piece, whichever split is showing. */
   const allWork = range ? smooth(trimEnds(counted.filter((s) => num(s.workJ)).map((s) => ({ x: s.n, y: s.workJ as number }))), windowOf(counted.length)) : smooth(workRaw, win);
+  const highs = highlightsOf(row.id, history, name ? `${name}'s` : "Your", !!a.halves && a.halves.negative && !a.halves.level);
+  const kind = rowerType(stroke, stats, name ?? "You");
   const cues = coachOf(a, craft, allWork, new Map(counted.map((s) => [s.n, s.distanceM])), field, own && who.totals && who.month ? { meters: who.totals.monthMeters, goal: who.month.goal, key: who.month.key, label: who.month.label } : null, own ? planNow : null);
 
   return (
     <View key="read" onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))}>
-      {/* THE HEAD, and under its figures THE READ, where a line of strokes,
-          watts and drag used to be (owner, 2026-11-21: "instead of that
-          text where we say 483 strokes, 215 watt average, we can have the
-          read here"): those figures are in THE NUMBERS. */}
-      <Head a={a} read={a.read.map(plain)} />
+      {/* THE HEAD; the strokes, watts and drag are in THE NUMBERS (owner,
+          2026-11-21). Under it the highlights, since 2026-11-28 in place
+          of the read's rank and pacing sentences. */}
+      <Head a={a} />
+
+      {/* HIGHLIGHTS AND THE ROWER TYPE, where the rank and the pacing
+          sentences were (owner, 2026-11-28: "those generic analytic
+          statements that Strava would give"; "this is the type of rower
+          that you are"): three true lines at most off the rower's own rows
+          (erg/highlights.ts), then one line of their usual stroke against
+          everyone's (Field.tsx rowerType). */}
+      {highs.length ? (
+        <>
+          <Eye left="Highlights" />
+          {highs.map((line, i) => (
+            <Text key={i} style={{ fontFamily: i === 0 ? F.black : F.bold, fontSize: i === 0 ? 19 : 16, lineHeight: i === 0 ? 26 : 23, color: C.ink, marginBottom: i < highs.length - 1 ? 8 : 0 }}>
+              {line}
+            </Text>
+          ))}
+        </>
+      ) : null}
+      {kind ? (
+        <>
+          <Eye left="Rower type" />
+          <Text style={{ fontFamily: F.sans, fontSize: 16, lineHeight: 23, color: C.ink }}>{kind}</Text>
+        </>
+      ) : null}
 
       {numbers.length ? (
         <>
@@ -335,7 +393,7 @@ export function Review({ row, rows, doc: given, onMetric, own = false }: { row: 
             <Box fill={fill} title="How steady" say={steadySay} foot={versus("steady") ? undefined : ask("steady")}>
               {craft.steady !== null || craft.same !== null ? (
                 <View style={{ flexDirection: "row", gap: 18, marginBottom: 14 }}>
-                  {craft.steady !== null ? <Score k="Steady pace" v={craft.steady} word={steadyWord(craft.steady)} /> : null}
+                  {craft.steady !== null ? <Score k="Steady pace" v={craft.steady} word={stand ? stand.text : steadyWord(craft.steady)} /> : null}
                   {craft.same !== null ? <Score k="Same stroke" v={craft.same} word={craft.same >= 85 ? "One stroke, repeated" : craft.same >= 70 ? "Mostly the same stroke" : "The stroke kept changing"} /> : null}
                 </View>
               ) : null}
@@ -413,8 +471,11 @@ export function Review({ row, rows, doc: given, onMetric, own = false }: { row: 
               split ... We don't have to derive the 500 meter splits. We can
               just say what the 500 splits were"): the app records every
               stroke, so a 500 is a 500, said plainly. */}
-          <Eye left="Splits" right={`Every ${fmtInt(a.splits[0]?.meters ?? 500)} m${a.splitsDerived && from ? ` · from ${from} m, where this recording starts` : ""}`} />
-          <Text style={[mono(10, false, C.gray, 0.1), { marginBottom: 8, lineHeight: 15 }]}>{sel ? `${only}: the charts above show only its strokes. Press it again for the whole piece.` : "Press a split to see only its strokes in the charts above."}</Text>
+          {/* No "every 498 m from 2 m" over it, and no line on how to press
+              a split (owner, 2026-11-28: "we don't need to say that"; "I
+              also don't want the press a split to see only its strokes in
+              the charts. Copy"). A press still does it. */}
+          <Eye left="Splits" />
           <SplitsTable splits={a.splits} fastest={a.fastestSplit} w={w} on={pick ?? -1} onPick={(k) => setPick((cur) => (cur === k ? null : k))} />
         </>
       ) : null}
@@ -449,7 +510,7 @@ export function Review({ row, rows, doc: given, onMetric, own = false }: { row: 
 
 /* The time is the headline, in the one colour this product has; everything
  * beside it is what makes that time mean something. */
-function Head({ a, read }: { a: ErgAnalysis; read: string[] }) {
+function Head({ a }: { a: ErgAnalysis }) {
   /* When it was rowed and what recorded it are at the very foot of the
    * page since 2026-11-23; the strokes, the watts and the drag are in THE
    * NUMBERS. The totals describe the whole row; when the detail below does not, that
@@ -482,15 +543,6 @@ function Head({ a, read }: { a: ErgAnalysis; read: string[] }) {
           </View>
         ) : null}
       </View>
-      {read.length ? (
-        <View style={{ marginTop: 14 }}>
-          {read.map((line, i) => (
-            <Text key={i} style={{ color: C.ink, fontSize: i === 0 ? 19 : 16, lineHeight: i === 0 ? 26 : 23, fontFamily: i === 0 ? F.black : F.sans, marginBottom: i < read.length - 1 ? 10 : 0 }}>
-              {line}
-            </Text>
-          ))}
-        </View>
-      ) : null}
       {flags.length ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
           {flags.map((f) => (
