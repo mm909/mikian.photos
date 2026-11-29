@@ -676,7 +676,7 @@ type RowerDetails = {
   push: { platform: string; tokens: number }[];
   concept2: { linked: boolean; name?: string; status?: string; connected?: string | null; lastPush?: string | null };
 };
-const when = (v: string | null | undefined) => (v ? new Date(v).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) : "—");
+const stamp = (v: string | null | undefined) => (v ? new Date(v).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) : "—");
 const onDay = (v: string | null | undefined) => (v ? new Date(v.length === 10 ? v + "T12:00:00Z" : v).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: v.length === 10 ? "UTC" : undefined }) : "—");
 function RowerDetailsSheet({ num, name, onClose }: { num: number; name: string; onClose: () => void }) {
   const { height } = useWindowDimensions();
@@ -726,14 +726,14 @@ function RowerDetailsSheet({ num, name, onClose }: { num: number; name: string; 
             {line("Home gym", r.homeGym)}
             {line("Shirt size", r.shirtSize)}
             {line("Bio", r.bio)}
-            {line("Joined", when(r.joined))}
+            {line("Joined", stamp(r.joined))}
             {line("Account", r.isPrivate ? "Private" : "Public")}
             {line("Followers · following", `${fmtInt(r.followers)} · ${fmtInt(r.following)}`)}
             {head("The sign-in")}
             {line("Email", d.account?.email ?? "")}
             {line("Name on the account", d.account?.name ?? "")}
             {line("Signs in with", signIn)}
-            {line("Account made", when(d.account?.created))}
+            {line("Account made", stamp(d.account?.created))}
             {head("Rows")}
             {line("Rows, all time", fmtInt(d.rows.count))}
             {line("Meters, all time", fmtInt(d.rows.meters))}
@@ -742,7 +742,7 @@ function RowerDetailsSheet({ num, name, onClose }: { num: number; name: string; 
             {head("Months opted in")}
             {d.months.length ? d.months.map((m) => line(m.month, (m.cancelled ? "Left " + onDay(m.cancelled) : "Since " + onDay(m.joined)) + (m.choice ? " · " + m.choice : ""))) : line("None", "")}
             {head("The app")}
-            {line("Last seen", d.app.lastSeen ? `${when(d.app.lastSeen)} · ${d.app.lastPlatform}` : "")}
+            {line("Last seen", d.app.lastSeen ? `${stamp(d.app.lastSeen)} · ${d.app.lastPlatform}` : "")}
             {line("Version", d.app.lastVersion)}
             {d.app.platforms.map((p) => line(p.platform, `${fmtInt(p.days)} days · ${fmtInt(p.opens)} opens`))}
             {line("Push", d.push.length ? d.push.map((p) => `${p.platform} ${p.tokens}`).join(", ") : "")}
@@ -750,8 +750,8 @@ function RowerDetailsSheet({ num, name, onClose }: { num: number; name: string; 
             {line("Logbook linked", d.concept2.linked ? "Yes" : "No")}
             {d.concept2.linked ? line("Concept2 name", d.concept2.name ?? "") : null}
             {d.concept2.linked ? line("Status", d.concept2.status ?? "") : null}
-            {d.concept2.linked ? line("Connected", when(d.concept2.connected)) : null}
-            {d.concept2.linked ? line("Last sent", when(d.concept2.lastPush)) : null}
+            {d.concept2.linked ? line("Connected", stamp(d.concept2.connected)) : null}
+            {d.concept2.linked ? line("Last sent", stamp(d.concept2.lastPush)) : null}
             <Text style={{ fontFamily: F.sans, fontSize: 12, lineHeight: 17, color: C.gray, marginTop: 14 }}>Only an admin sees this.</Text>
           </>
         ) : null}
