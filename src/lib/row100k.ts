@@ -855,7 +855,7 @@ export function computeBoards(
       for (const e of list) {
         if (e.meters < dist) continue;
         const normalized = Math.round(e.seconds * (dist / e.meters) * 10) / 10;
-        if (!best || normalized < best.value) {
+        if (!best || normalized < best.value || (normalized === best.value && e.day > best.day)) {
           best = {
             participantId: p.id,
             name: p.displayName,
@@ -876,11 +876,16 @@ export function computeBoards(
     fastest[dist] = rows;
   }
 
+  /* A TIE GOES TO THE MOST RECENT, here and on the two below (owner,
+   * 2026-11-29, of his longest row on Sep 3 among ten 10Ks: "why is mine on
+   * September 3rd highlighted? ... my first 10K ... I have a bunch of ties
+   * ... let's do my most recent 10K would be my best"). Rows of one day keep
+   * the first read. */
   const longest: RecordRow[] = [];
   for (const p of participants) {
     const list = perParticipant.get(p.id) ?? [];
     let best: EntryLite | null = null;
-    for (const e of list) if (!best || e.meters > best.meters) best = e;
+    for (const e of list) if (!best || e.meters > best.meters || (e.meters === best.meters && e.day > best.day)) best = e;
     if (best) {
       longest.push({
         participantId: p.id,
@@ -904,7 +909,7 @@ export function computeBoards(
     let bestDay: string | null = null;
     let bestMeters = 0;
     for (const [day, m] of byDay) {
-      if (m > bestMeters) {
+      if (m > bestMeters || (m === bestMeters && bestDay !== null && day > bestDay)) {
         bestMeters = m;
         bestDay = day;
       }

@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import Svg, { Circle, G, Line, Path, Rect } from "react-native-svg";
 import { api, type Badge, type Best, type ErgRow, type Profile, type TelemetryPiece } from "../api";
 import { Eye, mono } from "../site";
 import { C, F, MONTHS, fmtClock, fmtInt } from "../theme";
-import { TelemetryMark, useLoad } from "../ui";
+import { TelemetryMark, Waiting, useLoad } from "../ui";
 import { pacificOffsetH } from "../pacific";
 
 /* THREE PIECES OF THE PROFILE (owner, 2026-11-29), drawn here so
@@ -12,13 +12,57 @@ import { pacificOffsetH } from "../pacific";
  *
  *   BestsBlock     the bests, graph first ("the best section on our profile
  *                  deserves some love")
- *   TelemetryLog   the recorded rows as cards, sorted three ways ("make
+ *   TelemetryLog   the recorded rows as cards, the newest three ("make
  *                  good cards for telemetry that look premium")
  *   Milestones     the badges tab ("we need a badge system ... another tab
  *                  on their profile ... but we don't call it an XP system")
  *
  * Colours are read off C while drawing (theme.ts: the dark look changes C
  * in place). */
+
+/* ----------------------------------------------------------- the head */
+
+/* THE HEAD OF THE STATS TAB, IN THE BESTS' LOOK (owner, 2026-11-29: "what's
+ * the most important? Definitely like total meters rowed. Here's your
+ * sessions. Here's your meters number ... your average split ... a time
+ * control is probably important in there ... I like how the best looks ...
+ * it looks a little dashboardy, but it's okay ... take inspiration from how
+ * we did the bests"). One wide tile: the time frame (the menu) at its head
+ * and the meters large; under it three tiles: sessions, time rowed and the
+ * average split. It was two ledgers under the menu. */
+export function StatsHead({ menu, reading, meters, sessions, seconds }: { menu: ReactNode; reading?: boolean; meters: number; sessions: number; seconds: number }) {
+  const split = meters > 0 && seconds > 0 ? fmtClock((seconds / meters) * 500, false) : "-:--";
+  const tiles: [string, string, string][] = [
+    ["Sessions", fmtInt(sessions), ""],
+    ["Time rowed", (seconds / 3600).toFixed(1), "h"],
+    ["Avg split", split, "/500"],
+  ];
+  return (
+    <View style={{ gap: 10, marginTop: 16 }}>
+      <View style={{ borderRadius: 14, borderCurve: "continuous", backgroundColor: C.tint, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 14 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+          {menu}
+          {reading ? <Text style={mono(10, false, C.gray)}>Reading</Text> : <Text style={mono(10, true, C.gray, 0.14)}>Meters</Text>}
+        </View>
+        <Text numberOfLines={1} adjustsFontSizeToFit accessibilityLabel={`${fmtInt(meters)} meters`} style={{ fontFamily: F.black, fontSize: 44, lineHeight: 50, color: C.ink, fontVariant: ["tabular-nums"], marginTop: 10, opacity: reading ? 0.3 : 1 }}>
+          {fmtInt(meters)}
+          <Text style={{ fontFamily: F.bold, fontSize: 15 }}> m</Text>
+        </Text>
+      </View>
+      <View style={{ flexDirection: "row", gap: 10, opacity: reading ? 0.3 : 1 }}>
+        {tiles.map(([k, v, u]) => (
+          <View key={k} accessible accessibilityLabel={`${k}: ${v} ${u}`} style={{ flex: 1, borderRadius: 14, borderCurve: "continuous", backgroundColor: C.tint, paddingHorizontal: 12, paddingVertical: 12 }}>
+            <Text numberOfLines={1} style={mono(9.5, true, C.gray, 0.12)}>{k}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 20, lineHeight: 26, color: C.ink, fontVariant: ["tabular-nums"], marginTop: 6 }}>
+              {v}
+              {u ? <Text style={{ fontFamily: F.bold, fontSize: 10.5 }}> {u}</Text> : null}
+            </Text>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
 
 /* ---------------------------------------------------------------- bests */
 
@@ -125,13 +169,13 @@ function BestTile({ b, rows, w, onPress }: { b: Best; rows: PicRow[]; w: number;
   } else if (b.key === "longest") {
     figure = b.value.replace(/\s*m$/, "");
     unit = "m";
-    pic = <Bars values={rows.slice(-28).map((r) => r.meters ?? 0)} w={chartW} h={38} />;
+    pic = <Bars values={rows.map((r) => r.meters ?? 0)} w={chartW} h={38} />;
   } else if (b.key === "bigday") {
     figure = b.value.replace(/\s*m$/, "");
     unit = "m";
     const days = new Map<string, number>();
     for (const r of rows) days.set(r.day, (days.get(r.day) ?? 0) + (r.meters ?? 0));
-    pic = <Bars values={[...days.values()].slice(-28)} w={chartW} h={38} />;
+    pic = <Bars values={[...days.values()]} w={chartW} h={38} />;
   }
   return (
     <Pressable accessibilityRole={onPress ? "link" : undefined} accessibilityLabel={`${b.label}: ${b.value}. Every row, ranked`} disabled={!onPress} onPress={onPress} style={({ pressed }) => ({ width: w || "48%", borderRadius: 14, borderCurve: "continuous", backgroundColor: C.tint, padding: 14, opacity: pressed ? 0.6 : 1 })}>
@@ -158,7 +202,9 @@ function PaceSpark({ values, w, h, line }: { values: number[]; w: number; h: num
   const pad = 4;
   const x = (i: number) => (values.length === 1 ? w / 2 : pad + (i * (w - pad * 2)) / (values.length - 1));
   const y = (v: number) => pad + ((v - lo) / span) * (h - pad * 2);
-  const best = values.indexOf(lo);
+  /* A tie goes to the most recent (owner, 2026-11-29: "let's do my most
+   * recent 10K would be my best"). */
+  const best = values.lastIndexOf(lo);
   const d = values.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(" ");
   return (
     <Svg width={w} height={h}>
@@ -169,31 +215,37 @@ function PaceSpark({ values, w, h, line }: { values: number[]; w: number; h: num
   );
 }
 
-/* Bars, oldest at the left; the tallest in the blue. */
+/* BARS THAT ARE THE ROWS (owner, 2026-11-29: "these bars are supposed to
+ * show the length of my rows, and same thing with the biggest day ... I
+ * don't think they're quite doing that. They're all like kind of the same
+ * height"). Every row (or day) of the period, oldest at the left, each as
+ * tall as its meters: the last 28 alone, scaled to their own tallest, left
+ * a best older than them out, and some other bar in the blue at full
+ * height. Many rows are thin bars side by side, with no gap. The foot is
+ * half a spread under the shortest, not zero, so a 5,000 and an 8,000 do
+ * not look alike. The blue is the best, of a tie the most recent ("let's do
+ * my most recent 10K would be my best"), never thinner than 2.5 points. */
 function Bars({ values, w, h }: { values: number[]; w: number; h: number }) {
   if (!values.length || w <= 0) return null;
   const hi = Math.max(...values, 1);
-  const gap = values.length > 16 ? 2 : 3;
-  const bw = Math.max(2, (w - gap * (values.length - 1)) / values.length);
-  const top = values.indexOf(Math.max(...values));
+  const lo = Math.min(...values);
+  const base = Math.max(0, lo - (hi - lo) * 0.5);
+  const span = Math.max(hi - base, 1);
+  const n = values.length;
+  const gap = n > 40 ? 0 : n > 16 ? 2 : 3;
+  const bw = Math.max(0.5, (w - gap * (n - 1)) / n);
+  const top = values.lastIndexOf(hi);
+  const tall = (v: number) => Math.max(2, ((v - base) / span) * h);
+  const topW = Math.max(bw, 2.5);
   return (
     <Svg width={w} height={h}>
-      {values.map((v, i) => {
-        const bh = Math.max(2, (v / hi) * h);
-        return <Rect key={i} x={i * (bw + gap)} y={h - bh} width={bw} height={bh} rx={Math.min(2, bw / 2)} fill={i === top ? C.accent : C.ink} opacity={i === top ? 1 : 0.22} />;
-      })}
+      {values.map((v, i) => (i === top ? null : <Rect key={i} x={i * (bw + gap)} y={h - tall(v)} width={bw} height={tall(v)} rx={gap ? Math.min(2, bw / 2) : 0} fill={C.ink} opacity={0.22} />))}
+      <Rect x={Math.min(w - topW, top * (bw + gap))} y={h - tall(hi)} width={topW} height={tall(hi)} rx={Math.min(2, topW / 2)} fill={C.accent} />
     </Svg>
   );
 }
 
 /* -------------------------------------------------------- telemetry log */
-
-type Sort = "recent" | "longest" | "fastest";
-const SORTS: { id: Sort; label: string }[] = [
-  { id: "recent", label: "Recent" },
-  { id: "longest", label: "Longest" },
-  { id: "fastest", label: "Fastest" },
-];
 
 /* "Sat, Nov 29 · 6:42 AM", on the real Pacific clock (pacific.ts). */
 function whenOf(iso: string): string {
@@ -214,49 +266,84 @@ function whenOf(iso: string): string {
  * the clock, the TELEMETRY mark, the meters large, the average split
  * floored to the second, the pace across the piece as a line (faster up,
  * the piece's average dashed), and the rate, the watts and the heart rate
- * when the monitor gave them. RECENT, LONGEST, FASTEST over it.
+ * when the monitor gave them.
+ *
+ * THREE, NEWEST FIRST, AND THE REST A PAGE AWAY (owner, the same day: "we
+ * don't need a filter actually for recent, longest, fastest. We'll just
+ * show them in ... most recent order ... show like maybe 3 of them and then
+ * have a button that says like view log and take me to another page that
+ * shows the whole log"): VIEW LOG opens TelemetryLogScreen, every piece.
  *
  * Read from GET /api/row100k/app/telemetry-log. Until the site has that
  * route (an app ahead of its site), the profile's own list of pieces as it
  * was. */
-export function TelemetryLog({ p, onRow, onErg }: { p: Profile; onRow?: (id: string) => void; onErg?: (id: string) => void }) {
+const FIRST = 3;
+const newest = (a: TelemetryPiece, b: TelemetryPiece) => (a.startedAt < b.startedAt ? 1 : -1);
+const pressOf = (r: TelemetryPiece, onRow?: (id: string) => void, onErg?: (id: string) => void) => (r.entryId ? (onRow ? () => onRow(r.entryId as string) : undefined) : onErg ? () => onErg(r.id) : undefined);
+export function TelemetryLog({ p, onRow, onErg, onAll }: { p: Profile; onRow?: (id: string) => void; onErg?: (id: string) => void; /* VIEW LOG: the whole log, its own page. */ onAll?: () => void }) {
   const path = `/api/row100k/app/telemetry-log?num=${p.rower.rowerNumber}`;
   const { data, error } = useLoad(() => api<{ pieces?: TelemetryPiece[] }>(path), [path, p.ergRows.length], path);
-  const [sort, setSort] = useState<Sort>("recent");
   const [w, setW] = useState(0);
   const pieces = data?.pieces;
-  if (!pieces) return error && p.ergRows.length ? <OldErgList rows={p.ergRows} onRow={onRow} onErg={onErg} /> : null;
+  if (!pieces) return error && p.ergRows.length ? <OldErgList rows={p.ergRows.slice(0, FIRST)} onRow={onRow} onErg={onErg} /> : null;
   if (!pieces.length) return null;
-  const sorted = [...pieces].sort((a, b) =>
-    sort === "longest" ? b.meters - a.meters || (a.startedAt < b.startedAt ? 1 : -1) : sort === "fastest" ? (a.paceTenths ?? 1e9) - (b.paceTenths ?? 1e9) : a.startedAt < b.startedAt ? 1 : -1,
-  );
+  const shown = [...pieces].sort(newest).slice(0, FIRST);
   return (
     <>
       <Eye left="Telemetry log" right={`${pieces.length} ${pieces.length === 1 ? "piece" : "pieces"}`} />
-      <View accessibilityRole="tablist" style={{ flexDirection: "row", gap: 6, marginBottom: 12 }}>
-        {SORTS.map((s) => {
-          const on = s.id === sort;
-          return (
-            <Pressable key={s.id} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={`Sort by ${s.label.toLowerCase()}`} onPress={() => setSort(s.id)} hitSlop={4} style={{ height: 30, paddingHorizontal: 14, borderRadius: 15, justifyContent: "center", backgroundColor: on ? C.ink : C.pale }}>
-              <Text style={{ fontFamily: F.semi, fontSize: 13, color: on ? C.paper : C.ink }}>{s.label}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
       <View onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))} style={{ gap: 10 }}>
-        {sorted.map((r) => (
-          <PieceCard key={r.id} r={r} w={w} onPress={r.entryId ? (onRow ? () => onRow(r.entryId as string) : undefined) : onErg ? () => onErg(r.id) : undefined} />
+        {shown.map((r) => (
+          <PieceCard key={r.id} r={r} w={w} onPress={pressOf(r, onRow, onErg)} />
         ))}
       </View>
+      {pieces.length > FIRST && onAll ? (
+        <Pressable accessibilityRole="link" accessibilityLabel={`View the whole log, ${pieces.length} pieces`} onPress={onAll} style={({ pressed }) => ({ marginTop: 10, height: 40, borderRadius: 10, borderCurve: "continuous", alignItems: "center", justifyContent: "center", backgroundColor: C.pale, opacity: pressed ? 0.6 : 1 })}>
+          <Text style={{ fontFamily: F.semi, fontSize: 14, color: C.ink }}>View log</Text>
+        </Pressable>
+      ) : null}
     </>
   );
 }
 
+/* THE WHOLE TELEMETRY LOG, a page of its own (VIEW LOG): every recorded
+ * piece of the rower's, newest first, the same cards. */
+export function TelemetryLogScreen({ num, onRow, onErg }: { num: number; onRow?: (id: string) => void; onErg?: (id: string) => void }) {
+  const path = `/api/row100k/app/telemetry-log?num=${num}`;
+  const { data, error, reload } = useLoad(() => api<{ pieces?: TelemetryPiece[] }>(path), [path], path);
+  const [w, setW] = useState(0);
+  const pieces = data?.pieces;
+  if (!pieces) return <Waiting error={error} onRetry={reload} />;
+  return (
+    <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: 140 }}>
+      <Eye left="Telemetry log" right={`${pieces.length} ${pieces.length === 1 ? "piece" : "pieces"}`} />
+      <View onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))} style={{ gap: 10 }}>
+        {[...pieces].sort(newest).map((r) => (
+          <PieceCard key={r.id} r={r} w={w} onPress={pressOf(r, onRow, onErg)} />
+        ))}
+      </View>
+    </ScrollView>
+  );
+}
+
+/* How steady a piece was: one standard deviation of its slices' paces
+ * around their mean, in seconds a 500 m. */
+function spreadOf(v: number[]): number | null {
+  if (v.length < 3) return null;
+  const m = v.reduce((a, b) => a + b, 0) / v.length;
+  return Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / (v.length - 1));
+}
+
+/* THE PACE, NOT THE WATTS (owner, 2026-11-29: "I don't really identify with
+ * the wattage number ... the pace number I can relate to a lot more ... on
+ * the preview here, I probably don't need this strokes per minute and the
+ * wattage"): the card's picture is the split across the piece, and the one
+ * figure under it how steady that split was (±s a 500 m); the heart rate
+ * stays when the monitor gave one. */
 function PieceCard({ r, w, onPress }: { r: TelemetryPiece; w: number; onPress?: () => void }) {
   const pace = r.paceTenths ? r.paceTenths / 10 : r.meters > 0 && r.tenths > 0 ? r.tenths / 10 / (r.meters / 500) : null;
+  const sd = spreadOf(r.spark);
   const facts: [string, string][] = [];
-  if (r.spm) facts.push([String(r.spm), "s/m"]);
-  if (r.watts) facts.push([String(r.watts), "W"]);
+  if (sd !== null) facts.push([`±${sd.toFixed(1)}`, "s /500"]);
   if (r.hr) facts.push([String(r.hr), "bpm"]);
   return (
     <Pressable accessibilityRole={onPress ? "link" : undefined} accessibilityLabel={`${fmtInt(r.meters)} meters${pace ? ` at ${fmtClock(pace, false)} a 500` : ""}, ${whenOf(r.startedAt)}`} disabled={!onPress} onPress={onPress} style={({ pressed }) => ({ borderRadius: 16, borderCurve: "continuous", backgroundColor: C.tint, borderWidth: 1, borderColor: C.line, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 12, opacity: pressed ? 0.65 : 1 })}>
@@ -281,7 +368,7 @@ function PieceCard({ r, w, onPress }: { r: TelemetryPiece; w: number; onPress?: 
       </View>
       {r.spark.length >= 2 && w > 32 ? (
         <View style={{ marginTop: 10 }}>
-          <PaceArea values={r.spark} w={w - 34} h={46} avg={pace} />
+          <PaceArea values={r.spark} w={w - 34} h={46} avg={pace} sd={sd} />
         </View>
       ) : null}
       {facts.length ? (
@@ -298,18 +385,26 @@ function PieceCard({ r, w, onPress }: { r: TelemetryPiece; w: number; onPress?: 
   );
 }
 
-/* The pace across a piece: a line in the blue over a pale wash, faster up,
- * the average dashed. */
-function PaceArea({ values, w, h, avg }: { values: number[]; w: number; h: number; avg: number | null }) {
-  const lo = Math.min(...values, avg ?? Infinity);
-  const hi = Math.max(...values, avg ?? -Infinity);
-  const span = Math.max(hi - lo, 1);
+/* The split across a piece, faster up: the line in the blue, the average
+ * dashed, and one spread either side of it washed in the blue, so a steady
+ * piece is a line inside a thin band and a ragged one leaves it. The box
+ * is never under 6 s a 500 m tall, so a steady piece looks steady. */
+function PaceArea({ values, w, h, avg, sd }: { values: number[]; w: number; h: number; avg: number | null; sd: number | null }) {
+  const mid = avg ?? values.reduce((a, b) => a + b, 0) / values.length;
+  let lo = Math.min(...values, mid - (sd ?? 0));
+  let hi = Math.max(...values, mid + (sd ?? 0));
+  if (hi - lo < 6) {
+    const c = (hi + lo) / 2;
+    lo = c - 3;
+    hi = c + 3;
+  }
+  const span = hi - lo;
   const x = (i: number) => (i * w) / (values.length - 1);
   const y = (v: number) => 3 + ((v - lo) / span) * (h - 6);
   const line = values.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(" ");
   return (
     <Svg width={w} height={h}>
-      <Path d={`${line} L${w} ${h} L0 ${h} Z`} fill={C.accent} opacity={0.12} />
+      {sd ? <Rect x={0} y={y(mid - sd)} width={w} height={Math.max(1, y(mid + sd) - y(mid - sd))} fill={C.accent} opacity={0.12} /> : null}
       {avg !== null ? <Line x1={0} x2={w} y1={y(avg)} y2={y(avg)} stroke={C.gray} strokeWidth={1} strokeDasharray="3 3" /> : null}
       <Path d={line} stroke={C.accent} strokeWidth={2} fill="none" strokeLinejoin="round" strokeLinecap="round" />
     </Svg>

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Alert, Animated, Easing, Image, PanResponder, Platform, Pressable, RefreshControl, ScrollView, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { Alert, Animated, Easing, Image, PanResponder, Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { pulled } from "../buzz";
 import { ROWER_URL, shareLink } from "../files";
 import Svg, { Line, Path, Rect } from "react-native-svg";
-import { api, edits, onRowsChanged, type Best, type Blocked, type Counts, type FiveK, type LogRow, type Profile, type Rel } from "../api";
+import { api, edits, onRowsChanged, type Best, type Blocked, type Counts, type FiveK, type LogRow, type Person, type Profile, type Rel } from "../api";
 import { MonthGrid, PaceLine } from "../charts";
 import { M2dIcon, GridIcon, RingIcon, StatsIcon } from "../icons";
 import { arcadeFor } from "../arcade/gate";
@@ -11,7 +11,7 @@ import { M2dPanel } from "./M2D";
 import { useIsLive, useLiveNow } from "../live/watch";
 import { LiveTag } from "./Watch";
 import { useSession } from "../session";
-import { Chip, Ctl, Dash, Eye, Ledger, WordMenu, mono } from "../site";
+import { Chip, Ctl, Dash, Eye, WordMenu, mono } from "../site";
 import { C, F, MONTHS, fmtClock, fmtInt, isDark } from "../theme";
 import { Avatar, Bar, Blocks, Btn, PhotoViewer, Waiting, modals, scrub, setSideDrag, Thumb, useLoad, useScrollDir } from "../ui";
 import { colW } from "../layout";
@@ -32,8 +32,8 @@ import { TokenArt } from "../arcade/Token";
 import { StoryRing } from "./Recap";
 import { pacificToday } from "../pacific";
 import type { SettingsPage } from "./Settings";
-import { FollowButton, RowerDetailsView, RowerMenu, type PeopleList } from "./Social";
-import { BestsBlock, MedalIcon, Milestones, TelemetryLog } from "./profileCards";
+import { FollowButton, RowerDetailsView, RowerMenu, Sheet, type PeopleList } from "./Social";
+import { BestsBlock, MedalIcon, Milestones, StatsHead, TelemetryLog } from "./profileCards";
 
 /* A ROWER'S PROFILE, the site's /r/[num] on a phone (looks/Profile.tsx and
  * its pieces), in the site's order:
@@ -155,7 +155,6 @@ type Sub = (typeof ALL_SUBS)[number];
 const subsFor = (game: boolean, info: boolean): readonly Sub[] => ALL_SUBS.filter((t) => (t === "info" ? info : t === "ratings" ? game && !info : true));
 
 const m2 = (s: number) => fmtClock(s, false);
-const hours = (s: number) => `${(s / 3600).toFixed(1)} h`;
 
 export function ProfileScreen({
   num,
@@ -176,7 +175,10 @@ export function ProfileScreen({
   onPosters,
   startSub,
   onWatch,
+  onTelemetryLog,
 }: {
+  /* VIEW LOG under the telemetry log's three: the whole log, its own page. */
+  onTelemetryLog?: (num: number) => void;
   /* POSTERS, beside SHARE on the rower's own page (owner, 2026-11-26:
    * "need to bring over the poster utility into the app"). */
   onPosters?: () => void;
@@ -410,26 +412,17 @@ export function ProfileScreen({
           {/* Back at the left, as a button (owner, 2026-11-23: "I don't
               really like the placement there in the middle ... maybe just
               back to the left"). */}
-          <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: 10, marginTop: 16, marginBottom: 12 }}>
-            <WordMenu options={p.periodOptions} value={turning && period ? period : p.period.key} onPick={setPeriod} ariaLabel="Which time frame" chip />
-            {turning ? <Text style={mono(11, false, C.gray)}>Reading</Text> : null}
-          </View>
+          {/* The time frame and the four figures, one head in the bests'
+              look (owner, 2026-11-29; profileCards.tsx StatsHead). */}
+          <StatsHead
+            menu={<WordMenu options={p.periodOptions} value={turning && period ? period : p.period.key} onPick={setPeriod} ariaLabel="Which time frame" chip />}
+            reading={turning}
+            meters={t?.meters ?? 0}
+            sessions={t?.sessions ?? 0}
+            seconds={t?.seconds ?? 0}
+          />
           {/* The month before, faint, until the one picked is read. */}
           <View pointerEvents={turning ? "none" : "auto"} style={{ opacity: turning ? 0.3 : 1 }}>
-          <Ledger
-            cells={[
-              [fmtInt(t?.meters ?? 0), "Meters"],
-              [fmtInt(t?.sessions ?? 0), "Sessions"],
-            ]}
-          />
-          <View style={{ marginTop: -2 }}>
-            <Ledger
-              cells={[
-                [hours(t?.seconds ?? 0), "Time rowed"],
-                [t && t.meters > 0 && t.seconds > 0 ? fmtClock((t.seconds / t.meters) * 500) : "-:--.-", "Average split"],
-              ]}
-            />
-          </View>
           {p.paceCurve.length >= 2 ? (
             <>
               {/* How many rows, not what the marks are (owner, 2026-11-23:
@@ -439,6 +432,13 @@ export function ProfileScreen({
               <PaceLine curve={p.paceCurve} dots={p.paceDots} fmt={(s) => fmtClock(s, false)} />
             </>
           ) : null}
+
+          {/* THE BESTS, above the field, and only the ones there are (owner,
+              2026-11-21: "if I haven't rowed a 10K yet or a 5K, then on the
+              best, let's hide it"; 2026-11-29: "the bests should be above
+              these charts ... above the field"); graph first since
+              2026-11-29 (profileCards.tsx). */}
+          <BestsBlock p={p} bests={rowed} onBest={onBest ? (key) => onBest(p.rower.rowerNumber, key) : undefined} />
 
           {p.field ? (
             <>
@@ -467,23 +467,20 @@ export function ProfileScreen({
             </>
           ) : null}
 
-          {/* THE BESTS, after the field, and only the ones there are (owner,
-              2026-11-21: "if I haven't rowed a 10K yet or a 5K, then on the
-              best, let's hide it ... let's move the best down after the
-              field"); graph first since 2026-11-29 (profileCards.tsx). */}
-          <BestsBlock p={p} bests={rowed} onBest={onBest ? (key) => onBest(p.rower.rowerNumber, key) : undefined} />
-
-          {/* THE TELEMETRY LOG (owner, 2026-11-21: "instead of the erg, let's
-              label that telemetry"; cards, sorted, 2026-11-29): each piece
-              opens the page of its row. */}
-          {p.ergRows.length ? <TelemetryLog p={p} onRow={onRow} onErg={onErg} /> : null}
-          {p.isMe ? <MonitorsRowed /> : null}
           {p.paceCurve.length < 2 && !p.field && !rowed.length && !p.ergRows.length ? <Text style={[mono(11, false, C.gray), { paddingVertical: 20 }]}>The stats fill in with the first timed rows.</Text> : null}
           {/* THE CALENDAR, BACK IN THE STATS (owner, 2026-11-24: "move that
               stat, the calendar, back to the stats tab"): the month's meters
               a day and every month against the 100K, as the third tab had
-              them. Read over all months, whatever time frame is picked. */}
+              them. Read over all months, whatever time frame is picked.
+              Before the telemetry log (owner, 2026-11-29: "the November,
+              the calendar should go before the telemetry log"). */}
           <Hundred p={p} />
+
+          {/* THE TELEMETRY LOG (owner, 2026-11-21: "instead of the erg, let's
+              label that telemetry"; cards, 2026-11-29; the newest three and
+              VIEW LOG, the same day): each piece opens the page of its row. */}
+          {p.ergRows.length ? <TelemetryLog p={p} onRow={onRow} onErg={onErg} onAll={onTelemetryLog ? () => onTelemetryLog(p.rower.rowerNumber) : undefined} /> : null}
+          {p.isMe ? <MonitorsRowed /> : null}
           </View>
           </>
     );
@@ -1251,12 +1248,19 @@ function RaceDay({ num, onRower }: { num: number; onRower?: (n: number) => void 
 export function BestsScreen({ num, best, onRow, onRower, onRankings }: { num: number; best: string; onRow: (id: string) => void; onRower?: (n: number) => void; onRankings?: (period: string, rec: string) => void }) {
   const options = best === RACE.key ? [...BESTS, RACE] : BESTS;
   const [key, setKey] = useState(options.some((b) => b.key === best) ? best : "longest");
-  const path = `/api/row100k/app/profile?num=${num}&m=all`;
+  /* WHOSE BESTS: the name is a press, and a search of the roster picks
+   * another rower (owner, 2026-11-29: "On the best page, allow me to select
+   * my name and search a different rower"). Their page is read as their
+   * profile is, so a private or hidden rower shows no rows here either. */
+  const [who, setWho] = useState(num);
+  const [picking, setPicking] = useState(false);
+  const path = `/api/row100k/app/profile?num=${who}&m=all`;
   const { data, error, reload } = useLoad(() => api<{ profile?: Profile }>(path), [path], path);
   if (!data?.profile) return <Waiting error={error} onRetry={reload} />;
   const p = data.profile;
+  const closed = !!p.rel?.locked || !!p.masked;
   const def = BESTS.find((b) => b.key === key) ?? BESTS[2];
-  const rows = p.logRows.filter((r) => !r.masked && (r.meters ?? 0) > 0);
+  const rows = closed ? [] : p.logRows.filter((r) => !r.masked && (r.meters ?? 0) > 0);
   type Line = { id: string | null; head: string; sub: string; value: string };
   let lines: Line[];
   if (def.at) {
@@ -1279,27 +1283,42 @@ export function BestsScreen({ num, best, onRow, onRower, onRankings }: { num: nu
   }
   return (
     <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 20, paddingBottom: 140 }}>
-      <View style={{ flexDirection: "row", alignItems: "baseline", flexWrap: "wrap", rowGap: 8 }}>
-        <Text style={mono(12, false, C.gray)}>{p.rower.displayName} · </Text>
-        <WordMenu options={options} value={key} onPick={setKey} ariaLabel="Which best" />
+      <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`${p.rower.displayName}'s bests. Pick another rower`} onPress={() => setPicking(true)} hitSlop={6} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 4, height: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: C.pale, maxWidth: "100%", opacity: pressed ? 0.6 : 1 })}>
+          <Text numberOfLines={1} style={{ fontFamily: F.semi, fontSize: 13.5, color: C.ink, flexShrink: 1 }}>
+            {p.rower.displayName}
+          </Text>
+          <Text style={{ fontFamily: F.semi, fontSize: 11, color: C.gray }}>▾</Text>
+        </Pressable>
+        <WordMenu options={options} value={key} onPick={setKey} ariaLabel="Which best" chip />
       </View>
-      {key === RACE.key ? (
-        <RaceDay num={num} onRower={onRower} />
-      ) : (
-        <>
-      <Text style={[mono(11, true), { borderBottomWidth: 2, borderColor: C.ink, paddingBottom: 8, marginTop: 24 }]}>
-        {lines.length} {def.key === "bigday" ? (lines.length === 1 ? "day" : "days") : lines.length === 1 ? "row" : "rows"} · all time
-      </Text>
-      {/* EVERYBODY'S, A PRESS AWAY (owner, 2026-11-23: "I can't see who has
-          the fastest 10K ... I need a link to that rankings page after my
-          best, so that way I can see where I fall"). */}
-      {onRankings ? (
-        <Pressable accessibilityRole="link" onPress={() => onRankings("all", RANK_OF[def.key] ?? "total")} hitSlop={6} style={({ pressed }) => ({ flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 12, borderBottomWidth: 1, borderColor: C.line, opacity: pressed ? 0.5 : 1 })}>
-          <Text style={mono(11, true, C.ink, 0.1)}>Everyone's {def.label.toLowerCase()} · rankings</Text>
-          <Text style={{ fontFamily: F.black, fontSize: 15, color: C.ink }}>→</Text>
+      {/* EVERYBODY'S, A PRESS AWAY (owner, 2026-11-23: "I need a link to
+          that rankings page after my best, so that way I can see where I
+          fall"), at the head of the page (2026-11-29: "that call out
+          shouldn't be here. It needs to be somewhere else on the page ...
+          on the top half"). */}
+      {onRankings && key !== RACE.key ? (
+        <Pressable accessibilityRole="link" accessibilityLabel={`Everyone's ${def.label.toLowerCase()}, ranked`} onPress={() => onRankings("all", RANK_OF[def.key] ?? "total")} hitSlop={6} style={({ pressed }) => ({ alignSelf: "flex-start", marginTop: 12, opacity: pressed ? 0.5 : 1 })}>
+          <Text style={[mono(10, true, C.accent, 0.12), { textDecorationLine: "underline" }]}>Everyone's rankings →</Text>
         </Pressable>
       ) : null}
-      {lines.length === 0 ? <Text style={[mono(11, false, C.gray), { paddingVertical: 16 }]}>None yet.</Text> : null}
+      {picking ? (
+        <RowerPick
+          onPick={(n) => {
+            setWho(n);
+            setPicking(false);
+          }}
+          onClose={() => setPicking(false)}
+        />
+      ) : null}
+      {key === RACE.key ? (
+        <RaceDay num={who} onRower={onRower} />
+      ) : (
+        <>
+      <Text style={[mono(11, true), { borderBottomWidth: 2, borderColor: C.ink, paddingBottom: 8, marginTop: 20 }]}>
+        {lines.length} {def.key === "bigday" ? (lines.length === 1 ? "day" : "days") : lines.length === 1 ? "row" : "rows"} · all time
+      </Text>
+      {lines.length === 0 ? <Text style={[mono(11, false, C.gray), { paddingVertical: 16 }]}>{closed ? (p.masked ? "Hidden while the lights are out." : "Private account.") : "None yet."}</Text> : null}
       {lines.map((l, i) => (
         <Pressable key={`${l.id ?? l.head}${i}`} accessibilityRole={l.id ? "link" : undefined} disabled={!l.id} onPress={() => l.id && onRow(l.id)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 54, borderBottomWidth: 1, borderColor: C.line, backgroundColor: i === 0 ? C.pale : "transparent", paddingHorizontal: 6, opacity: pressed ? 0.6 : 1 })}>
           <Text style={{ width: 30, fontFamily: F.mono, fontSize: 13, color: i === 0 ? C.accent : C.gray, fontVariant: ["tabular-nums"] }}>{i + 1}</Text>
@@ -1315,6 +1334,56 @@ export function BestsScreen({ num, best, onRow, onRower, onRankings }: { num: nu
         </>
       )}
     </ScrollView>
+  );
+}
+
+/* ANOTHER ROWER'S BESTS: a sheet with the roster's search in it (the
+ * search tab's own read, api/row100k/app/people?q=), a press on a line
+ * picks that rower. */
+function RowerPick({ onPick, onClose }: { onPick: (n: number) => void; onClose: () => void }) {
+  const [text, setText] = useState("");
+  const [found, setFound] = useState<Person[] | null>(null);
+  const turn = useRef(0);
+  useEffect(() => {
+    const q = text.trim();
+    const mine = ++turn.current;
+    if (!q) {
+      setFound(null);
+      return;
+    }
+    const wait = setTimeout(() => {
+      api<{ people: Person[] }>(`/api/row100k/app/people?q=${encodeURIComponent(q)}`)
+        .then((r) => mine === turn.current && setFound(r.people))
+        .catch(() => mine === turn.current && setFound([]));
+    }, 220);
+    return () => clearTimeout(wait);
+  }, [text]);
+  return (
+    <Sheet title="Rower" onClose={onClose}>
+      <TextInput
+        autoFocus
+        value={text}
+        onChangeText={setText}
+        placeholder="Name or number"
+        placeholderTextColor={C.gray}
+        autoCapitalize="none"
+        autoCorrect={false}
+        accessibilityLabel="Search rowers"
+        style={{ height: 40, borderRadius: 10, backgroundColor: C.pale, paddingHorizontal: 12, fontFamily: F.sans, fontSize: 15, color: C.ink, marginTop: 8 }}
+      />
+      <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: 320, marginTop: 6 }}>
+        {found && !found.length ? <Text style={[mono(11, false, C.gray), { paddingVertical: 14 }]}>Nobody by that name.</Text> : null}
+        {(found ?? []).map((r) => (
+          <Pressable key={r.rowerNumber} accessibilityRole="button" accessibilityLabel={`${r.name}'s bests`} onPress={() => onPick(r.rowerNumber)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 52, borderBottomWidth: 1, borderColor: C.line, opacity: pressed ? 0.6 : 1 })}>
+            <Avatar uri={r.avatar} name={r.name} num={r.numStr || r.rowerNumber} size={34} />
+            <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.semi, fontSize: 15, color: C.ink }}>
+              {r.name}
+            </Text>
+            <Text style={mono(11, false, C.gray)}>{r.numStr}</Text>
+          </Pressable>
+        ))}
+      </ScrollView>
+    </Sheet>
   );
 }
 

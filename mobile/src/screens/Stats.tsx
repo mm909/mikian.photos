@@ -197,19 +197,23 @@ export function StatsScreen({ onRower, onRow, onRankings, onScrollDir, onShareab
           (owner, 2026-11-23: "the time frame is like kind of off the
           corner ... we just need to center it, or ... put the time frame
           somewhere where ... it's clear that users can change it"). */}
-      <View style={{ flexDirection: "row", justifyContent: "center", flexWrap: "wrap", gap: 10, marginTop: 20 }}>
+      <View style={{ flexDirection: "row", justifyContent: "center", alignItems: "center", flexWrap: "wrap", gap: 10, marginTop: 20 }}>
         {monthWord(C.ink, 12, true, true)}
         {statWord}
+        {/* THE MONTH'S SHAREABLES FROM STATS TOO (owner, 2026-11-28: "Where
+            do I go for shareables on the stats? When I want to share the
+            month."): the board's link, to the same page (Board.tsx
+            MonthSharePage), for the month shown; signed in, a month only.
+            In the row of the two choices, out of the big figure (owner,
+            2026-11-29: "I don't like where the stickers link is sitting on
+            the stats page. Like it's above in the middle of the 233 or
+            223,000 meters for Anthony"). */}
+        {month && !m2d && me.signedIn && onShareables ? (
+          <Pressable accessibilityRole="link" accessibilityLabel={`Stickers for ${s.month.label}`} hitSlop={10} onPress={() => onShareables({ month: s.month.key, label: s.month.label, hidden: !!s.blackout?.active })} style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}>
+            <Text style={[mono(10, true, C.accent, 0.12), { textDecorationLine: "underline" }]}>Stickers ↗</Text>
+          </Pressable>
+        ) : null}
       </View>
-      {/* THE MONTH'S SHAREABLES FROM STATS TOO (owner, 2026-11-28: "Where do
-          I go for shareables on the stats? When I want to share the
-          month."): the board's link, to the same page (Board.tsx
-          MonthSharePage), for the month shown; signed in, a month only. */}
-      {month && !m2d && me.signedIn && onShareables ? (
-        <Pressable accessibilityRole="link" accessibilityLabel={`Stickers for ${s.month.label}`} hitSlop={10} onPress={() => onShareables({ month: s.month.key, label: s.month.label, hidden: !!s.blackout?.active })} style={({ pressed }) => ({ alignSelf: "center", marginTop: 12, opacity: pressed ? 0.5 : 1 })}>
-          <Text style={[mono(10, true, C.accent, 0.12), { textDecorationLine: "underline" }]}>Stickers ↗</Text>
-        </Pressable>
-      ) : null}
 
       {m2d ? <M2dStatsView onRower={onRower} /> : null}
       {m2d ? null : rec ? <Records key={rec.key} s={s} rec={rec} onRower={onRower} onRow={onRow} onAll={onRankings ? () => onRankings(period || s.period.key, rec.key) : undefined} /> : <ByPeriod s={s} mode={key as "day" | "week"} slot={slot} onSlot={setSlot} onMode={setStat} onRower={onRower} />}
