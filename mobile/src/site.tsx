@@ -205,7 +205,7 @@ export function Fig({ children }: { children: ReactNode }) {
 
 /* The YOU badge the site puts before the viewer's name. */
 export function You() {
-  return <Text style={{ fontFamily: F.monoBold, fontSize: 10, letterSpacing: 1.2, color: "#fff", backgroundColor: C.accent, paddingHorizontal: 6, paddingVertical: 1, marginRight: 8 }}>YOU</Text>;
+  return <Text style={{ fontFamily: F.monoBold, fontSize: 10, letterSpacing: 1.2, color: C.onAccent, backgroundColor: C.accent, paddingHorizontal: 6, paddingVertical: 1, marginRight: 8 }}>YOU</Text>;
 }
 
 /* THE DATELINE: the month, the day of it, and a square a day. */

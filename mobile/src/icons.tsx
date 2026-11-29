@@ -169,7 +169,7 @@ export function BellIcon({ count = 0, color = C.ink, size = 28 }: P & { count?: 
       </Svg>
       {full ? (
         <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: size * 0.27, alignItems: "center" }}>
-          <Text style={{ fontFamily: F.monoBold, fontSize: count > 9 ? size * 0.32 : size * 0.38, lineHeight: size * 0.42, color: "#fff" }}>{count > 9 ? "9+" : count}</Text>
+          <Text style={{ fontFamily: F.monoBold, fontSize: count > 9 ? size * 0.32 : size * 0.38, lineHeight: size * 0.42, color: C.onAccent }}>{count > 9 ? "9+" : count}</Text>
         </View>
       ) : null}
     </View>

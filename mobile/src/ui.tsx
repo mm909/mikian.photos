@@ -762,7 +762,7 @@ const build = () => StyleSheet.create({
   card: { borderTopWidth: StyleSheet.hairlineWidth * 2, borderColor: C.line, paddingVertical: 18 },
   btn: { backgroundColor: C.accent, minHeight: 52, alignItems: "center", justifyContent: "center", paddingHorizontal: 18, borderWidth: 1, borderColor: C.accent },
   btnQuiet: { backgroundColor: "transparent", borderColor: C.line },
-  btnText: { color: "#fff", fontSize: 13, fontFamily: F.monoBold, letterSpacing: 2.2, textTransform: "uppercase" },
+  btnText: { color: C.onAccent, fontSize: 13, fontFamily: F.monoBold, letterSpacing: 2.2, textTransform: "uppercase" },
   big: { fontSize: 56, fontFamily: F.black, color: C.ink, letterSpacing: -1, fontVariant: ["tabular-nums"] },
   mid: { fontSize: 28, fontFamily: F.black, color: C.ink, fontVariant: ["tabular-nums"] },
   body: { fontSize: 16, color: C.soft, lineHeight: 23, fontFamily: F.sans },

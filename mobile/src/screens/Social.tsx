@@ -38,7 +38,7 @@ const WEB_NO_RING = (Platform.OS === "web" ? { outlineStyle: "none" } : {}) as o
 export function Small({ label, onPress, fill, disabled }: { label: string; onPress: () => void; fill?: boolean; disabled?: boolean }) {
   return (
     <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} hitSlop={4} style={({ pressed }) => ({ height: 32, paddingHorizontal: 12, justifyContent: "center", borderWidth: 1.5, borderColor: fill ? C.accent : C.gray, backgroundColor: fill ? C.accent : "transparent", opacity: disabled ? 0.4 : pressed ? 0.6 : 1 })}>
-      <Text style={mono(10, true, fill ? "#fff" : C.ink, 0.12)}>{label}</Text>
+      <Text style={mono(10, true, fill ? C.onAccent : C.ink, 0.12)}>{label}</Text>
     </Pressable>
   );
 }
@@ -64,7 +64,7 @@ export function FollowButton({ num, state, onChange, block }: { num: number; sta
   if (block)
     return (
       <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={busy} onPress={press} style={({ pressed }) => ({ flex: 1, alignItems: "center", justifyContent: "center", height: 32, borderCurve: "continuous", borderRadius: 8, backgroundColor: state === "none" ? C.accent : C.pale, opacity: busy ? 0.4 : pressed ? 0.6 : 1 })}>
-        <Text style={{ fontFamily: F.semi, fontSize: 13.5, color: state === "none" ? "#fff" : C.ink }}>{label}</Text>
+        <Text style={{ fontFamily: F.semi, fontSize: 13.5, color: state === "none" ? C.onAccent : C.ink }}>{label}</Text>
       </Pressable>
     );
   return <Small label={label} fill={state === "none"} disabled={busy} onPress={press} />;
@@ -182,7 +182,7 @@ export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boo
   }, [a, on]);
   return (
     <Pressable accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{ checked: on }} onPress={() => onChange(!on)} hitSlop={10} style={{ width: 52, height: 30, borderRadius: 15, borderWidth: 1.5, borderColor: on ? C.accent : C.gray, backgroundColor: on ? C.accent : "#fff", justifyContent: "center" }}>
-      <Animated.View style={{ width: 22, height: 22, borderRadius: 11, marginLeft: 2.5, backgroundColor: on ? "#fff" : "#15171a", transform: [{ translateX: a.interpolate({ inputRange: [0, 1], outputRange: [0, 22] }) }] }} />
+      <Animated.View style={{ width: 22, height: 22, borderRadius: 11, marginLeft: 2.5, backgroundColor: on ? C.onAccent : "#15171a", transform: [{ translateX: a.interpolate({ inputRange: [0, 1], outputRange: [0, 22] }) }] }} />
     </Pressable>
   );
 }

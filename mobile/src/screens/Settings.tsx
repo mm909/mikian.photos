@@ -817,7 +817,7 @@ function Setting({ title, body, on, onChange }: { title: string; body: string; o
         <Text style={{ fontFamily: F.bold, fontSize: 16, color: C.ink }}>{title}</Text>
         {body ? <Text style={{ fontFamily: F.sans, fontSize: 13, lineHeight: 18, color: C.gray, marginTop: 4 }}>{body}</Text> : null}
       </View>
-      <Switch accessibilityLabel={title} value={on} onValueChange={onChange} trackColor={{ false: C.line, true: C.accent }} thumbColor={Platform.OS === "android" ? "#fff" : undefined} ios_backgroundColor={C.line} />
+      <Switch accessibilityLabel={title} value={on} onValueChange={onChange} trackColor={{ false: C.line, true: C.accent }} thumbColor={Platform.OS === "android" ? (on ? C.onAccent : "#fff") : undefined} ios_backgroundColor={C.line} />
     </View>
   );
 }

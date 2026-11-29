@@ -887,7 +887,7 @@ export function MonthGrid({ month, byDay, today, marks }: { month: { key: string
             return (
               <View key={i} accessibilityLabel={`${d}: ${m.toLocaleString("en-US")} meters`} style={{ flex: 1, aspectRatio: 1.15, alignItems: "center", justifyContent: "center", borderWidth: s < 0 ? 1 : 0, borderStyle: "dashed", borderColor: C.line, opacity: future ? 0.5 : 1 }}>
                 {s >= 0 ? <View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: C.accent, opacity: SHADES[s] }} /> : null}
-                {s >= 0 ? <Text style={{ fontFamily: F.monoBold, fontSize: 11, color: s >= 2 ? "#fff" : C.ink }}>{kilo(m)}</Text> : null}
+                {s >= 0 ? <Text style={{ fontFamily: F.monoBold, fontSize: 11, color: s >= 2 ? C.onAccent : C.ink }}>{kilo(m)}</Text> : null}
               </View>
             );
           })}

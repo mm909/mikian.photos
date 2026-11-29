@@ -142,7 +142,7 @@ export function EditRow({ row, onClose, onSaved }: { row: Editable; onClose: () 
               EDIT R<Text style={{ color: C.accent }}>O</Text>W
             </Text>
             <Pressable accessibilityRole="button" accessibilityLabel="Save" disabled={!ok || !dirty || !!busy} onPress={save} hitSlop={8} style={({ pressed }) => ({ width: 64, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: C.accent, opacity: !ok || !dirty || busy ? 0.35 : pressed ? 0.7 : 1 })}>
-              <Text style={mono(11, true, "#fff", 0.1)}>Save</Text>
+              <Text style={mono(11, true, C.onAccent, 0.1)}>Save</Text>
             </Pressable>
           </View>
 

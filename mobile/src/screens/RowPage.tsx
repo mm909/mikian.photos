@@ -594,7 +594,7 @@ function Logged({ fresh, meters, line, onRower, pretend }: { fresh: Fresh; meter
       {newTag ? (
         <Pop delay={1700}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 14 }}>
-            <Text style={{ fontFamily: F.monoBold, fontSize: 14, letterSpacing: 1, color: "#fff", backgroundColor: C.accent, paddingHorizontal: 9, paddingVertical: 3 }}>{newTag}</Text>
+            <Text style={{ fontFamily: F.monoBold, fontSize: 14, letterSpacing: 1, color: C.onAccent, backgroundColor: C.accent, paddingHorizontal: 9, paddingVertical: 3 }}>{newTag}</Text>
             <Text style={mono(11, true)}>New tag</Text>
           </View>
         </Pop>
@@ -1030,7 +1030,7 @@ export function StickerViewer({ rowId, onClose, only, empty, start }: { rowId?: 
   };
   const pill = (label: string, what: "share" | "copy", fill: boolean) => (
     <Pressable accessibilityRole="button" disabled={busy !== "" || !card} onPress={() => run(what)} style={({ pressed }) => ({ flex: 1, height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center", backgroundColor: fill ? C.accent : "transparent", borderWidth: fill ? 0 : 2, borderColor: "#fff", opacity: busy !== "" || !card ? 0.5 : pressed ? 0.7 : 1 })}>
-      <Text style={mono(12, true, "#fff", 0.14)}>{busy === what ? "Working" : label}</Text>
+      <Text style={mono(12, true, fill ? C.onAccent : "#fff", 0.14)}>{busy === what ? "Working" : label}</Text>
     </Pressable>
   );
   return (

@@ -26,6 +26,8 @@ const LIGHT = {
   /* The board's wash behind a row: the field's, and the viewer's own. */
   wash: "rgba(21,23,26,0.09)",
   washMe: "rgba(0,119,182,0.3)",
+  /* Type and icons drawn ON an accent fill (a filled button, a chip). */
+  onAccent: "#FFFFFF",
 };
 
 /* THE DARK LOOK (owner, 2026-11-21: "does the app look terrible if it's
@@ -34,7 +36,10 @@ const LIGHT = {
  * ink look turned over: ink for the ground, cream for the type, and the
  * blue the site uses where the accent sits on ink (#1A90D4, CLAUDE.md).
  * Never the default: cream is (CLAUDE.md, "never dark by default"). A rower
- * turns it on in SETTINGS, on that phone only. */
+ * turns it on in SETTINGS, on that phone only.
+ * MONOCHROME (owner, 2026-11-29: "What if we went monochrome in dark mode?
+ * Let's do that. Go monochrome in dark mode."): no blue and no green in the
+ * dark look; the accent is white, so what sits on it is black (onAccent). */
 const DARK: typeof LIGHT = {
   paper: "#000000",
   card: "#000000",
@@ -42,13 +47,14 @@ const DARK: typeof LIGHT = {
   soft: "#d0d0d0",
   gray: "#A8A8A8",
   line: "#262626",
-  accent: "#1A90D4",
-  accentLight: "#4FB3EA",
+  accent: "#FFFFFF",
+  accentLight: "#BDBDBD",
   pale: "#1c1c1c",
-  good: "#58b07c",
+  good: "#BDBDBD",
   tint: "#121212",
   wash: "rgba(244,243,238,0.08)",
-  washMe: "rgba(26,144,212,0.34)",
+  washMe: "rgba(255,255,255,0.22)",
+  onAccent: "#000000",
 };
 
 /* The colours in use. ONE object, changed in place by setLook, so every

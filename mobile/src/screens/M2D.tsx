@@ -277,7 +277,7 @@ function Go({ label, onPress, disabled }: { label: string; onPress: () => void; 
       onPress={onPress}
       style={({ pressed }) => ({ backgroundColor: disabled ? "transparent" : C.accent, borderWidth: 2, borderColor: disabled ? C.line : C.accent, paddingVertical: 15, alignItems: "center", opacity: pressed ? 0.7 : 1 })}
     >
-      <Text style={{ fontFamily: F.black, fontSize: 18, color: disabled ? C.gray : "#FFFFFF", textTransform: "uppercase", letterSpacing: 0.4 }}>{label}</Text>
+      <Text style={{ fontFamily: F.black, fontSize: 18, color: disabled ? C.gray : C.onAccent, textTransform: "uppercase", letterSpacing: 0.4 }}>{label}</Text>
     </Pressable>
   );
 }
@@ -354,8 +354,8 @@ function Picks({ v, pick, busy, onPick }: { v: M2dView; pick: string | null; bus
       <View style={{ marginTop: 20 }}>
         <Text style={mono(10, true, C.ink, 0.12)}>Your charity</Text>
         <View style={{ marginTop: 8, backgroundColor: C.accent, padding: 12 }}>
-          <Text style={{ fontFamily: F.black, fontSize: 15, color: "#FFFFFF", textTransform: "uppercase" }}>✓ {mine.name}</Text>
-          <Text style={{ fontFamily: F.sans, fontSize: 13, lineHeight: 18, color: "#FFFFFF", marginTop: 3 }}>{mine.what}</Text>
+          <Text style={{ fontFamily: F.black, fontSize: 15, color: C.onAccent, textTransform: "uppercase" }}>✓ {mine.name}</Text>
+          <Text style={{ fontFamily: F.sans, fontSize: 13, lineHeight: 18, color: C.onAccent, marginTop: 3 }}>{mine.what}</Text>
         </View>
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 8 }}>
           {mine.url ? (
@@ -392,8 +392,8 @@ function Picks({ v, pick, busy, onPick }: { v: M2dView; pick: string | null; bus
         onPress={() => choose(EVEN)}
         style={({ pressed }) => ({ marginTop: 10, borderWidth: 1, borderColor: evenOn ? C.accent : C.ink, backgroundColor: evenOn ? C.accent : "transparent", padding: 12, opacity: pressed ? 0.6 : 1 })}
       >
-        <Text style={{ fontFamily: F.black, fontSize: 15, color: evenOn ? "#FFFFFF" : C.ink, textTransform: "uppercase" }}>{evenOn ? "✓ " : ""}Split evenly</Text>
-        <Text style={{ fontFamily: F.sans, fontSize: 13, lineHeight: 18, color: evenOn ? "#FFFFFF" : C.gray, marginTop: 3 }}>A third to each of the three.</Text>
+        <Text style={{ fontFamily: F.black, fontSize: 15, color: evenOn ? C.onAccent : C.ink, textTransform: "uppercase" }}>{evenOn ? "✓ " : ""}Split evenly</Text>
+        <Text style={{ fontFamily: F.sans, fontSize: 13, lineHeight: 18, color: evenOn ? C.onAccent : C.gray, marginTop: 3 }}>A third to each of the three.</Text>
       </Pressable>
       {(v.charities ?? []).map((c) => {
         const on = pick === c.key;
@@ -409,11 +409,11 @@ function Picks({ v, pick, busy, onPick }: { v: M2dView; pick: string | null; bus
               onPress={() => choose(c.key)}
               style={({ pressed }) => ({ borderWidth: 1, borderColor: on ? C.accent : C.ink, backgroundColor: on ? C.accent : "transparent", padding: 12, opacity: pressed ? 0.6 : 1 })}
             >
-              <Text style={{ fontFamily: F.black, fontSize: 15, color: on ? "#FFFFFF" : C.ink, textTransform: "uppercase" }}>
+              <Text style={{ fontFamily: F.black, fontSize: 15, color: on ? C.onAccent : C.ink, textTransform: "uppercase" }}>
                 {on ? "✓ " : ""}
                 {c.name}
               </Text>
-              <Text style={{ fontFamily: F.sans, fontSize: 13, lineHeight: 18, color: on ? "#FFFFFF" : C.gray, marginTop: 3 }}>{c.what}</Text>
+              <Text style={{ fontFamily: F.sans, fontSize: 13, lineHeight: 18, color: on ? C.onAccent : C.gray, marginTop: 3 }}>{c.what}</Text>
             </Pressable>
             {c.url ? (
               <Pressable accessibilityRole="link" accessibilityLabel={`${c.name}'s site`} hitSlop={8} onPress={() => open(c.url as string)} style={{ alignSelf: "flex-start", marginTop: 6 }}>
@@ -540,7 +540,7 @@ function Split({ v, busy, onSave }: { v: M2dView; busy: boolean; onSave: (s: Rec
           }}
           style={({ pressed }) => ({ flex: 1, backgroundColor: C.accent, borderWidth: 2, borderColor: C.accent, paddingVertical: 12, alignItems: "center", opacity: busy || sum !== 100 ? 0.4 : pressed ? 0.7 : 1 })}
         >
-          <Text style={{ fontFamily: F.black, fontSize: 14, color: "#FFFFFF", textTransform: "uppercase" }}>{busy ? "Saving" : "Save"}</Text>
+          <Text style={{ fontFamily: F.black, fontSize: 14, color: C.onAccent, textTransform: "uppercase" }}>{busy ? "Saving" : "Save"}</Text>
         </Pressable>
       </View>
       <View style={{ alignSelf: "flex-start", marginTop: 12 }}>{link("Cancel", () => setDraft(null))}</View>
@@ -648,7 +648,7 @@ export function M2dScreen({ onRower, onScrollDir, onShareables, onFaqPage, onCon
               onPress={() => setJoining(true)}
               style={({ pressed }) => ({ alignSelf: "flex-start", marginTop: 18, backgroundColor: C.accent, paddingHorizontal: 16, paddingVertical: 10, opacity: pressed ? 0.7 : 1 })}
             >
-              <Text style={{ fontFamily: F.black, fontSize: 14, color: "#FFFFFF", textTransform: "uppercase", letterSpacing: 0.4 }}>Opt in to M2D</Text>
+              <Text style={{ fontFamily: F.black, fontSize: 14, color: C.onAccent, textTransform: "uppercase", letterSpacing: 0.4 }}>Opt in to M2D</Text>
             </Pressable>
           )
         ) : null}

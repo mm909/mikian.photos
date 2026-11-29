@@ -144,8 +144,8 @@ export function ClubField({ erg, width, height, active = true }: { erg: Erg; wid
   const xOf = (m: number) => pad + ((m - left) / span) * track;
 
   const dark = isDark();
-  const water = dark ? "#0A1C27" : "#DDEBF2";
-  const crest = dark ? "#4FB3EA" : "#0077B6";
+  const water = dark ? "#141414" : "#DDEBF2";
+  const crest = dark ? "#D0D0D0" : "#0077B6";
 
   /* The meters along the bottom: every 50, 100, 250 or 500 as the water widens. */
   const step = span <= 220 ? 50 : span <= 450 ? 100 : span <= 900 ? 250 : 500;

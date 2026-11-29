@@ -134,7 +134,7 @@ export function PostersScreen({ start, onScrollDir }: { start?: PosterSubject; o
   );
   const pill = (label: string, what: "share" | "save", fill: boolean) => (
     <Pressable accessibilityRole="button" disabled={busy !== "" || !uri} onPress={() => run(what)} style={({ pressed }) => ({ flex: 1, height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center", backgroundColor: fill ? C.accent : "transparent", borderWidth: fill ? 0 : 2, borderColor: C.ink, opacity: busy !== "" || !uri ? 0.5 : pressed ? 0.7 : 1 })}>
-      <Text style={mono(12, true, fill ? "#fff" : C.ink, 0.14)}>{busy === what ? "Working" : label}</Text>
+      <Text style={mono(12, true, fill ? C.onAccent : C.ink, 0.14)}>{busy === what ? "Working" : label}</Text>
     </Pressable>
   );
   const ratio = fmt ? fmt.w / fmt.h : 9 / 16;

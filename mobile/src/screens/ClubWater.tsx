@@ -156,8 +156,8 @@ export function ClubWater({ boats, width, height, mode, modeAt, meters, big }: {
   }
 
   const dark = isDark();
-  const water = dark ? "#0A1C27" : "#DDEBF2";
-  const crest = dark ? "#4FB3EA" : "#0077B6";
+  const water = dark ? "#141414" : "#DDEBF2";
+  const crest = dark ? "#D0D0D0" : "#0077B6";
 
   /* The water's own lines, drifting. */
   const waves: string[] = [];

@@ -196,7 +196,7 @@ function Minute({ w, pace }: { w: number; pace: number }) {
         {parts.map(([a, b, color]) => (
           <Rect key={a} x={x(a)} y={top} width={x(b - a)} height={bar} fill={color} stroke={C.ink} strokeWidth={1} />
         ))}
-        <SvgText x={x(20)} y={top + bar / 2 + 4} fontSize={12} fill="#FFFFFF" fontFamily={F.monoBold} textAnchor="middle">
+        <SvgText x={x(20)} y={top + bar / 2 + 4} fontSize={12} fill={C.onAccent} fontFamily={F.monoBold} textAnchor="middle">
           HOLD THE PACE
         </SvgText>
         {[0, 5, 35, 40, 60].map((s) => (

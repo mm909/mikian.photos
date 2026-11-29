@@ -948,7 +948,7 @@ function Big({ label, onPress, quiet, warn, disabled }: { label: string; onPress
       onPress={onPress}
       style={({ pressed }) => ({ minHeight: 64, marginBottom: 10, alignItems: "center", justifyContent: "center", paddingHorizontal: 18, borderWidth: 2, borderColor: warn ? C.accent : quiet ? C.ink : C.accent, backgroundColor: quiet ? "transparent" : C.accent, opacity: disabled ? 0.35 : pressed ? 0.7 : 1 })}
     >
-      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={1.3} style={{ fontFamily: F.black, fontSize: 22, letterSpacing: 0.5, textTransform: "uppercase", color: warn ? C.accent : quiet ? C.ink : "#fff", fontVariant: ["tabular-nums"] }}>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={1.3} style={{ fontFamily: F.black, fontSize: 22, letterSpacing: 0.5, textTransform: "uppercase", color: warn ? C.accent : quiet ? C.ink : C.onAccent, fontVariant: ["tabular-nums"] }}>
         {label}
       </Text>
     </Pressable>
