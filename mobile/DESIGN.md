@@ -1325,3 +1325,16 @@ His words, near enough: when someone is rowing live, show them as LIVE; tap them
 - **Where LIVE shows:** ROWING NOW across the top of the feed (faces ringed, LIVE under, meters; nothing when nobody is; read every 10 s while the feed is in front); LIVE under the face on a profile, which opens the watch; a LIVE mark at the end of a line of people (asks nothing itself).
 - JS only: no native build. The columns reach production with the deploy's `prisma db push`; until then the beat and the watch answer quietly and nothing shows.
 - **Open:** a picture of the race itself (the lanes) on the watch; whether the strip belongs among the stories; how many rowers it holds before it pages.
+
+## Round 77 (2026-11-29): shareables, the read's second pass, small fixes
+
+Owner, Nov 29, by voice: "it needs to be shareables"; "we want to make sure it's the same"; "these should be minutes increments"; "I just want the changes to be saved whenever I leave the page".
+
+- SHAREABLES is one sheet, opened the same way from everywhere (board, M2D, stats, profile, row page, feed), titled in the top bar's mark font. Chips: Row/You, Month, M2D, Reels, Posters (the profile's POSTERS button is gone). The thumbnail strip keeps the shown sticker centred.
+- Under each still sticker: SHARE and GIF outlined, COPY filled. The GIF is the PNG drawn flat on a solid ink drop shadow (a GIF has one bit of alpha, so no soft shadow). On iOS, COPY hands the GIF to the share sheet: expo-clipboard's setImageAsync goes through UIImage and Edits reads it back without alpha; a native PNG copy waits for a store build.
+- Count-up GIFs hold their zero 0.7 s, so an editor that skips the first frames still starts on 0.
+- The read: achievement bands are whole minutes; the stroke quadrant names no corners, one line says where the rower sits, what it means and one thing to do; every figure opens a sheet; grades open the ladder of what each letter takes; How steady follows a picked 500 m split (grades step aside); the recorded-rows chart sits under How steady with the steadiest row ringed.
+- The splash's meters are there from the first frame and count with the line's draw (one 1.6 s ease).
+- The telemetry tag is the ROW mark and TELEMETRY in white on a black pill (white outline in dark).
+- The account page saves itself (pause in typing, leaving, backgrounding); no SAVE button.
+- Usage "today" is the last 24 hours; live-erg panel minutes count from Nov 29 (older rows kept, not shown).
