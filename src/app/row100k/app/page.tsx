@@ -6,52 +6,60 @@ import { meterSnapshot } from "@/lib/homeStats";
 import { archivo, archivoBlack, spaceMono, css } from "../theme";
 import { RowBar } from "../RowBar";
 import { RowFooter } from "../RowFooter";
-import { CHARITIES, m2dWindow } from "../m2d";
 import { appCss } from "./appCss";
 import { LiveMeters } from "./LiveMeters";
-import { BoardClimb } from "./BoardClimb";
+import { Deck } from "./Deck";
+import { ForceLive, PaceLive } from "./LiveCharts";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "ROW, the rowing app (dev)",
-  description: "Connect to your monitor and watch every stroke. Every graph of every row, coaching after it, and you against everyone.",
+  description: "Connect to your rower and watch every stroke. Every graph of every row, a coach after it, and you against everyone.",
   robots: { index: false, follow: false },
 };
 
-/* THE LANDING PAGE OF ROW, THE APP. First built 2026-11-22 (owner: "Build
- * me a marketing page ... a landing page for row"); REWRITTEN 2026-11-28
- * as a marketing page on his read of the first one: "too many words";
- * "we need more screenshots of the app in here ... we need to think
- * marketing"; "instead of saying the board, just show them an image of the
- * board and people with different meters climbing it"; the race as "actual
- * video of it working"; "lean into the analytics and tracking and
- * history"; "I literally want to show every graph that we pull"; "a
- * section here for coaching ... close to the top fold"; "comparing
- * yourself to others ... here's your graph, here's someone else's graph";
- * the top fold carries how many meters have been rowed, "ticking up", and
- * the store links.
+/* THE LANDING PAGE OF ROW, THE APP. First built 2026-11-22; rewritten
+ * 2026-11-28 as a marketing page (few words, the app itself); THIRD PASS
+ * the same night on his read of the second:
  *
- * WHAT IS NOT ON IT, on his word the same day: no call for Android testers
- * and no /join fallback (the page goes live when the app is in the
- * stores); not "the app for the rowing machine"; no "sample row"; no
- * lanes-and-boats count; no meters-to-dollars; no disclaimers; nothing
- * that says a Concept2 monitor is needed. Standing: nothing for sale (no
- * price, no subscription, and the page never says the word for no
- * charge; it just does not mention cost), no cap on M2D, no handle or
- * address on any picture.
+ *   - the hook says rower, not monitor; the fold carries the meters rowed
+ *     alone (no rower count), the store buttons centred, and the whole of
+ *     a phone above the fold on a phone ("Right now only half a screenshot
+ *     is above the fold"): a short head, the count, the phone cut to the
+ *     small viewport height;
+ *   - the phone in the fold is the live row, all four of its pages, swiped
+ *     like the race was ("we want to do the exact same thing for the
+ *     front"): pace, the race and the produced page as clips filmed at a
+ *     clock's own speed, then the page that ends the row;
+ *   - LIVE and AFTER are two sections: the pace along the piece drawn to
+ *     the 1,000 m mark and the force curve drawn each stroke, live, then
+ *     every graph of the read, and right after it you against everyone;
+ *   - every chart card in one box of one height, the middle one centred
+ *     with the next ones a sliver at the sides, nothing clipping a border,
+ *     the splits with their watts;
+ *   - every number real ("Anyone where we're showing stats, I want to
+ *     show real data"), M2D nowhere on the page, and new sections: bests,
+ *     lifetime rankings, a row's page, shareables, a profile with its
+ *     photo, the September board at the 15th, a feed with pictures, and
+ *     the Concept2 Logbook behind C2_LIVE.
  *
- * THE PICTURES are the app itself (public/row100k/app-landing/), taken
- * 2026-11-28 off the app's web build in headless Chrome against the local
- * sandbox database (scripts/dev-app-db.mjs): the monitor and the race from
- * the demo row, the read of that demo row, and a sample rower's profile,
- * calendar and feed. Sample names only; the owner's own sandbox account
- * was renamed in the picture.
+ * THE PICTURES (public/row100k/app-landing/) were taken 2026-11-28 off the
+ * app's web build in headless Chrome, against a LOCAL copy of the live
+ * database (read from live, written only to a local Postgres; nothing was
+ * written to live). They are the owner's own account (rower 001, Mikian:
+ * his name, his photo and his rows, which he cleared for any picture) and
+ * the public board's names. The rows are his 5K of Nov 27 (19:16.4) and
+ * its read; the field in "against everyone" is every recording there is.
+ * The live row is the app's simulator rowed at a clock's own speed from
+ * about 1,000 m, the boats on the water his own past 5Ks (nobody else's).
+ * The board is September 2026 as it stood on the 15th. The feed is his
+ * own rows. The two live cards are drawn here (LiveCharts.tsx) off the
+ * recording of the Nov 27 row (liveData.ts).
  *
- * THE HOOK, three ways (the first is on the page):
- *   1. Connect to your monitor. Watch every stroke.
- *   2. Every stroke, live from your monitor.
- *   3. Your monitor, read stroke by stroke.
+ * STANDING: no price, never the word for no charge, no disclaimers, no
+ * handle or address on any picture, nothing about M2D (owner, 2026-11-28:
+ * "we shouldn't use M2D at all on ... the landing page for the app").
  *
  * IN DEVELOPMENT (CLAUDE.md, a new page starts there): admin-only in
  * production, a 404 for everyone else, open in local dev, no index, and
@@ -66,16 +74,20 @@ export const metadata: Metadata = {
 const APP_STORE_URL: string | null = null;
 const PLAY_URL: string | null = null;
 
+/* THE CONCEPT2 LOGBOOK, WRITTEN BACK TO. Not live on ROW yet; its section
+ * stays off the page until it is. Turn this on the day it is. */
+const C2_LIVE = false;
+
 const IMG = "/row100k/app-landing";
 
 /* Store-style buttons in the site's own type (not the stores' badge art). */
-function Stores() {
+function Stores({ className = "" }: { className?: string }) {
   const stores = [
     { href: APP_STORE_URL, small: "Download on the", big: "App Store" },
     { href: PLAY_URL, small: "Get it on", big: "Google Play" },
   ];
   return (
-    <div className="al-stores">
+    <div className={`al-stores ${className}`}>
       {stores.map((s) =>
         s.href ? (
           <a key={s.big} className="al-store" href={s.href}>
@@ -93,34 +105,52 @@ function Stores() {
   );
 }
 
-/* A screen of the app in a plain phone outline. */
-function Phone({ src, alt, eager = false }: { src: string; alt: string; eager?: boolean }) {
+/* A screen of the app in a thin dark frame: a still, or a clip with its
+ * first frame for a poster. */
+function Phone({ src, alt, clip, eager = false }: { src: string; alt: string; clip?: string; eager?: boolean }) {
   return (
     <div className="al-phone">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={src} alt={alt} width={780} height={1688} loading={eager ? "eager" : "lazy"} decoding="async" />
-    </div>
-  );
-}
-
-/* A strip of the app's own chart cards, scrolled sideways on a phone. */
-function Strip({ cards }: { cards: { src: string; alt: string }[] }) {
-  return (
-    <div className="al-strip">
-      {cards.map((c) => (
+      {clip ? (
+        <video src={clip} poster={src} autoPlay muted loop playsInline preload={eager ? "auto" : "metadata"} aria-label={alt} />
+      ) : (
         // eslint-disable-next-line @next/next/no-img-element
-        <img key={c.src} src={c.src} alt={c.alt} loading="lazy" decoding="async" />
-      ))}
+        <img src={src} alt={alt} width={780} height={1688} loading={eager ? "eager" : "lazy"} decoding="async" />
+      )}
     </div>
   );
 }
 
-function Head({ h, line }: { h: ReactNode; line?: string }) {
+/* One of the app's cards in the one box every card sits in. */
+function Box({ src, alt }: { src: string; alt: string }) {
   return (
-    <div className="al-head">
+    <div className="al-box">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={src} alt={alt} loading="lazy" decoding="async" />
+    </div>
+  );
+}
+
+function Head({ h, line, mid = false }: { h: ReactNode; line?: string; mid?: boolean }) {
+  return (
+    <div className={`al-head${mid ? " al-mid" : ""}`}>
       <h2>{h}</h2>
       {line ? <p>{line}</p> : null}
     </div>
+  );
+}
+
+/* A section of words beside one phone; `flip` puts the phone first on a
+ * wide screen. */
+function Beside({ h, line, src, alt, flip = false }: { h: string; line: string; src: string; alt: string; flip?: boolean }) {
+  return (
+    <section>
+      <div className={`al-wrap al-split${flip ? " al-flip" : ""}`}>
+        <Head h={h} line={line} />
+        <div className="al-shot">
+          <Phone src={src} alt={alt} />
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -128,122 +158,114 @@ export default async function AppLandingPage() {
   const viewer = await resolveViewer();
   if (process.env.NODE_ENV === "production" && !viewer.isAdmin) notFound();
   const snapshot = await meterSnapshot();
-  const m2d = m2dWindow();
 
   return (
     <div className={`row100k ${archivo.variable} ${archivoBlack.variable} ${spaceMono.variable}`}>
       <style>{css}</style>
       <style>{appCss}</style>
-      <RowBar {...barProps(viewer)} />
+      <RowBar {...barProps(viewer)} banners={false} />
 
       <section className="al-fold">
-        <div className="al-wrap al-split">
-          <div>
+        <div className="al-wrap al-fold-grid">
+          <div className="al-fold-words">
             <h1 className="al-h">
-              Connect to your monitor. <em>Watch every stroke.</em>
+              Connect to your rower. <em>Watch every stroke.</em>
             </h1>
             <LiveMeters snapshot={snapshot} />
             <Stores />
           </div>
-          <Phone src={`${IMG}/live.webp`} alt="ROW connected to the monitor: average pace, the finish you are on pace for, current pace, meters and time" eager />
+          <div className="al-wide">
+            <Deck kind="phone" label="ROW during a row: pace, the race, the produced page and the end of the row">
+              <Phone src={`${IMG}/live-pace.webp`} clip={`${IMG}/live-pace.mp4`} alt="Pace, live: average pace, the finish it is on pace for, current pace, meters and time, counting as the row goes" eager />
+              <Phone src={`${IMG}/live-race.webp`} clip={`${IMG}/live-race.mp4`} alt="The race, live: your boat in the middle lane against your own past 5Ks, the gap to each in seconds" />
+              <Phone src={`${IMG}/live-show.webp`} clip={`${IMG}/live-show.mp4`} alt="The produced page, live: meters left, average pace and finish over the race, the force curve of each stroke under it" />
+              <Phone src={`${IMG}/live-end.webp`} alt="The end of the row: discard it or log it" />
+            </Deck>
+          </div>
+          <Stores className="al-fold-stores" />
         </div>
       </section>
 
       <section>
         <div className="al-wrap">
-          <Head h="Every graph, every row." line="Pace, force, rate, length, work and steadiness, stroke by stroke." />
-          <Strip
-            cards={[
-              { src: `${IMG}/pace.webp`, alt: "Pace along the piece" },
-              { src: `${IMG}/force.webp`, alt: "Force curve" },
-              { src: `${IMG}/steady.webp`, alt: "How steady: steady pace and same stroke scores over the spread of every stroke" },
-              { src: `${IMG}/rate-length.webp`, alt: "Rate and length along the piece" },
-              { src: `${IMG}/work.webp`, alt: "Work per stroke" },
-              { src: `${IMG}/splits.webp`, alt: "Every 500 m split" },
-            ]}
-          />
-        </div>
-      </section>
-
-      <section>
-        <div className="al-wrap al-split">
-          <div>
-            <Head h="A coach after every row." line="What to change next time, by what you are after." />
+          <Head h="Drawn as you row." line="Pace and force, stroke by stroke." mid />
+          <div className="al-pair">
+            <PaceLive />
+            <ForceLive />
           </div>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className="al-card" src={`${IMG}/coaching.webp`} alt="Coaching: to row more meters, try 6,000 m at 1:58.4; to hold one pace, pace the next one the same way; for a faster time, row the next one a beat higher, 31 strokes a minute" loading="lazy" decoding="async" />
         </div>
       </section>
 
       <section>
         <div className="al-wrap">
-          <Head h="You, against everyone." line="Your graph over the field’s." />
-          <Strip
-            cards={[
-              { src: `${IMG}/vs-force.webp`, alt: "Your force curve against everyone's" },
-              { src: `${IMG}/vs-pace.webp`, alt: "Your pace through the piece against everyone's" },
-              { src: `${IMG}/vs-spread.webp`, alt: "How steady you were against everyone" },
-              { src: `${IMG}/vs-rate-length.webp`, alt: "Your rate and stroke length against every rower" },
-              { src: `${IMG}/vs-work.webp`, alt: "Your work per stroke against everyone" },
-              { src: `${IMG}/every-split.webp`, alt: "The split of every row you have rowed against everyone's" },
-              { src: `${IMG}/every-5k.webp`, alt: "Your 5Ks against everyone's" },
-              { src: `${IMG}/every-length.webp`, alt: "The length of every row you have rowed against everyone's" },
-            ]}
-          />
-        </div>
-      </section>
-
-      <section>
-        <div className="al-wrap al-split al-flip">
-          <div>
-            <Head h="Race your best." line="Your old rows and the rowers you follow, on the water with you." />
+          <Head h="Every graph, every row." line="After the row, all of it." mid />
+          <div className="al-wide">
+            <Deck kind="card" label="The read of one row, chart by chart">
+              <Box src={`${IMG}/card-steady.webp`} alt="How steady: steady pace 85, same stroke 78, the spread of every stroke's split" />
+              <Box src={`${IMG}/card-pace.webp`} alt="Pace along the piece" />
+              <Box src={`${IMG}/card-rate.webp`} alt="Rate and length along the piece" />
+              <Box src={`${IMG}/card-force.webp`} alt="Force curve, 483 strokes averaged" />
+              <Box src={`${IMG}/card-work.webp`} alt="Work per stroke" />
+              <Box src={`${IMG}/splits.webp`} alt="Every 500 m split: meters, time, split, rate and watts" />
+            </Deck>
           </div>
-          <div className="al-phone">
-            <video src={`${IMG}/race.mp4`} poster={`${IMG}/race.webp`} autoPlay muted loop playsInline preload="metadata" aria-label="The race in ROW: your boat in the middle lane against your past rows and other rowers, the gap to each in seconds" />
+          <div className="al-sub">
+            <Head h="You, against everyone." line="Your graph over the field’s." mid />
+          </div>
+          <div className="al-wide">
+            <Deck kind="card" label="One row against every rower">
+              <Box src={`${IMG}/vs-force.webp`} alt="Your force curve against everyone's" />
+              <Box src={`${IMG}/vs-pace.webp`} alt="Your pace through the piece against everyone's" />
+              <Box src={`${IMG}/vs-spread.webp`} alt="Split spread: steadier than 67% of rowers" />
+              <Box src={`${IMG}/vs-work.webp`} alt="Joules a stroke: bigger strokes than 71% of rowers" />
+              <Box src={`${IMG}/vs-length.webp`} alt="Meters a stroke against every rower" />
+              <Box src={`${IMG}/vs-same.webp`} alt="Same stroke against every rower" />
+            </Deck>
           </div>
         </div>
       </section>
 
       <section>
         <div className="al-wrap al-split">
-          <div>
-            <Head h="Log a row. Keep them all." line="Every row, every month, the pace of all of them." />
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img className="al-card al-cal" src={`${IMG}/calendar.webp`} alt="The calendar of meters per day, and every month against 100,000 m" loading="lazy" decoding="async" />
+          <Head h="A coach after every row." line="What to change next time." />
+          <div className="al-shot al-coach">
+            <Box src={`${IMG}/coaching.webp`} alt="Coaching by what you are after: a longer row, a faster time, the same speed on less effort, and what is working" />
           </div>
-          <Phone src={`${IMG}/history.webp`} alt="A rower's page: meters, sessions, time rowed, average split and the pace of every row" />
         </div>
       </section>
+
+      <Beside flip h="Your fastest 5K, kept." line="Every best, ranked." src={`${IMG}/bests.webp`} alt="Bests: your fastest 5Ks, all time, ranked" />
+      <Beside h="Ranked for life." line="Every meter you have ever rowed." src={`${IMG}/rankings.webp`} alt="Rankings, all time, total meters" />
+      <Beside flip h="Every row, its own page." line="The photos, the numbers, the read." src={`${IMG}/row.webp`} alt="A row's page: 5,000 m at 1:55.6, the two photos, and the row against your usual" />
 
       <section>
-        <div className="al-wrap">
-          <Head h="Climb the month." line="Every meter counts toward 100,000." />
-          <BoardClimb />
-        </div>
-      </section>
-
-      <section>
-        <div className="al-wrap al-split al-flip">
-          <div>
-            <Head h="Row with your friends." line="Follow rowers. See every row. Know when someone passes you." />
+        <div className="al-wrap al-split">
+          <Head h="Made to post." line="Stickers, reels and posters. For your story, your feed and your wall." />
+          <div className="al-wide">
+            <Deck kind="phone" label="Shareables: stickers, reel overlays and posters">
+              <Phone src={`${IMG}/stickers.webp`} alt="Stickers for your story and reel overlays for your edit" />
+              <Phone src={`${IMG}/posters.webp`} alt="A poster of your rows, in sizes for a story, a post and print" />
+            </Deck>
           </div>
-          <Phone src={`${IMG}/feed.webp`} alt="The feed: rows from the rowers you follow, with distance, pace and time" />
         </div>
       </section>
 
-      {m2d.over ? null : (
+      <Beside flip h="Your page." line="Your photo, your rows, your numbers." src={`${IMG}/profile.webp`} alt="A rower's profile: the photo, rows, followers, and a photo from every row" />
+      <Beside h="Climb the month." line="Every meter counts toward 100,000." src={`${IMG}/board.webp`} alt="The September board on the 15th: meters rowed this month and the 100K club" />
+      <Beside flip h="Row with your friends." line="Follow rowers. See every row." src={`${IMG}/feed.webp`} alt="The feed: a row with its distance, pace, time and photo" />
+
+      {C2_LIVE ? (
         <section>
           <div className="al-wrap">
-            <Head h="M2D" line="Concept2’s Holiday Challenge, matched by ROWTEMBER. You pick the Las Vegas charity." />
-            <p className="al-charity mono">{CHARITIES.map((c) => c.name).join(" · ")}</p>
+            <Head h="Straight to your Logbook." line="Every row goes to your Concept2 Logbook by itself." mid />
           </div>
         </section>
-      )}
+      ) : null}
 
       <section className="al-end">
         <div className="al-wrap">
           <h2 className="al-h al-h-end">
-            Connect to your monitor. <em>Watch every stroke.</em>
+            Connect to your rower. <em>Watch every stroke.</em>
           </h2>
           <Stores />
         </div>

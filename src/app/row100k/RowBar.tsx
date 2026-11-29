@@ -42,6 +42,7 @@ export async function RowBar({
   signedIn,
   rowerNumber,
   admin,
+  banners = true,
   children,
 }: {
   active?: NavKey;
@@ -52,6 +53,10 @@ export async function RowBar({
   signedIn?: boolean;
   rowerNumber?: number | null;
   admin?: boolean;
+  /* false: no strip under the bar at all, raffle or M2D (the ROW app
+   * landing, owner 2026-11-28: "we shouldn't use M2D at all on ... the
+   * landing page for the app"). */
+  banners?: boolean;
   children?: React.ReactNode;
 }) {
   let isSignedIn = signedIn ?? false;
@@ -84,7 +89,7 @@ export async function RowBar({
    * where the raffle itself is. Dismissed is a cookie the × sets
    * (RaffleBanner), read here so a closed banner never renders again —
    * not even for a frame. The viewer's own ticket is one indexed count. */
-  const raffle = active === "partners" ? null : openRaffle();
+  const raffle = active === "partners" || !banners ? null : openRaffle();
   let banner: React.ReactNode = null;
   if (raffle) {
     let dismissed = false;
@@ -112,7 +117,7 @@ export async function RowBar({
    * but /m2d, until the Concept2 Holiday Challenge closes; gone for good
    * once its x is pressed (M2dBanner.tsx). The dollars raised ride on it
    * once the window opens; a failed read just leaves them off. */
-  if (!banner && active !== "m2d") {
+  if (!banner && banners && active !== "m2d") {
     const w = m2dWindow();
     let dismissed = false;
     try {
