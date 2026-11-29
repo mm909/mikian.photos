@@ -731,7 +731,7 @@ function Tabs({ value, onPick, pos, width, subs }: { value: Sub; onPick: (t: Sub
   const tabs: { id: Sub; label: string }[] = ([
     { id: "rows" as Sub, label: "Photos of every row" },
     { id: "stats", label: "Stats" },
-    { id: "badges", label: "Milestones" },
+    { id: "badges", label: "Badges" },
     { id: "m2d", label: "M2D, the Concept2 Holiday Challenge" },
     { id: "ratings", label: "Ratings" },
     { id: "info", label: "Info" },

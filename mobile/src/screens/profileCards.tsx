@@ -1,10 +1,10 @@
-import { useState, type ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
-import Svg, { Circle, G, Line, Path, Rect } from "react-native-svg";
-import { api, type Badge, type Best, type ErgRow, type Profile, type TelemetryPiece } from "../api";
+import { useId, useState, type ReactNode } from "react";
+import { Pressable, ScrollView, Text, View } from "react-native";
+import Svg, { Circle, Defs, Ellipse, G, Line, LinearGradient, Path, Polygon, RadialGradient, Rect, Stop, Text as SvgText } from "react-native-svg";
+import { api, type Badge, type BadgeFamily, type Best, type ErgRow, type Profile, type TelemetryPiece } from "../api";
 import { Eye, mono } from "../site";
 import { C, F, MONTHS, fmtClock, fmtInt } from "../theme";
-import { TelemetryMark, useLoad } from "../ui";
+import { TelemetryMark, sideways, useLoad } from "../ui";
 import { pacificOffsetH } from "../pacific";
 
 /* THREE PIECES OF THE PROFILE (owner, 2026-11-29), drawn here so
@@ -336,85 +336,344 @@ function OldErgList({ rows, onRow, onErg }: { rows: ErgRow[]; onRow?: (id: strin
   );
 }
 
-/* ----------------------------------------------------------- milestones */
+/* --------------------------------------------------------------- badges */
 
-const SHELVES: { group: Badge["group"]; label: string }[] = [
-  { group: "firsts", label: "Firsts" },
-  { group: "distance", label: "Distance" },
-  { group: "count", label: "Rows" },
-  { group: "meters", label: "Meters" },
-  { group: "habit", label: "Habits" },
-  { group: "speed", label: "Speed" },
+/* THE FAMILIES, in the poster's order: each its own plate shape and its
+ * own enamel, so a badge says which family it is before it is read (owner,
+ * 2026-11-29: "like a poster of Pokemon ... grouping them with similar
+ * color or similar look that can denote which ones are which"). The
+ * enamels are the badge's art and stay in the dark look. */
+const FAMILIES: { family: BadgeFamily; label: string; enamel: string }[] = [
+  { family: "firsts", label: "Firsts", enamel: "#C8102E" },
+  { family: "rows", label: "Rows", enamel: "#243B6B" },
+  { family: "meters", label: "Meters", enamel: "#0077B6" },
+  { family: "months", label: "100K months", enamel: "#7A4E2D" },
+  { family: "streaks", label: "Streaks", enamel: "#E8590C" },
+  { family: "performance", label: "Performance", enamel: "#6741D9" },
 ];
+/* A month's own enamel, January first: every month its own badge ("every
+ * month should have its own like icon ... for the 100K"). */
+const MONTH_ENAMEL = ["#1864AB", "#C2255C", "#2B8A3E", "#E67700", "#5F3DC4", "#0B7285", "#D6336C", "#F08C00", "#C8102E", "#D9480F", "#7A4E2D", "#364FC7"];
+const SHORT_MONTH = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+
+/* THE METALS, a rung each, climbing (owner, 2026-11-29: "one doesn't look
+ * cooler than the other"): bronze, silver, gold, platinum, a deep gold,
+ * and black and gold at the top. Each is a light, a middle and a dark. */
+const METALS: [string, string, string][] = [
+  ["#E8B48A", "#B87333", "#6E3F1C"],
+  ["#F4F6F8", "#B9BFC6", "#6B737C"],
+  ["#FFF1B8", "#E0B43C", "#8A6412"],
+  ["#FFFFFF", "#CFE0EE", "#7A8FA6"],
+  ["#FFE08A", "#C9952B", "#5E3F08"],
+  ["#FFE9A6", "#D4A537", "#1A1A1A"],
+];
+/* Which metal a rung wears: the bottom of every ladder bronze, the top of
+ * every ladder black and gold, however tall the ladder. */
+function levelOf(tier: number, tiers: number): number {
+  if (tiers <= 1) return 2;
+  const map: Record<number, number[]> = { 2: [0, 5], 3: [0, 2, 5], 4: [0, 1, 2, 5], 5: [0, 1, 2, 3, 5], 6: [0, 1, 2, 3, 4, 5] };
+  return (map[tiers] ?? map[6])[Math.min(tier, 6) - 1] ?? 5;
+}
+
+/* The figure on the enamel: the distance, the count, the meters, the days. */
+function figureOf(b: Badge): string {
+  const k = b.key;
+  if (k === "first-5k") return "5K";
+  if (k === "first-10k") return "10K";
+  if (k === "first-half") return "21K";
+  if (k === "first-marathon") return "42K";
+  if (k.startsWith("rows-")) return k.slice(5);
+  if (k.startsWith("life-")) return k === "life-1000k" ? "1M" : `${k.slice(5, -1)}K`;
+  if (k.startsWith("streak-")) return k.slice(7);
+  if (k === "day-10k") return "10K";
+  if (k === "hour") return "60";
+  if (k === "sub2-5k") return "5K";
+  if (k === "sub2-10k") return "10K";
+  return "";
+}
+
+const C0 = 32;
+const poly = (n: number, r: number, rot: number) =>
+  Array.from({ length: n }, (_, i) => {
+    const a = ((rot + (360 / n) * i) * Math.PI) / 180;
+    return `${(C0 + r * Math.cos(a)).toFixed(2)},${(C0 + r * Math.sin(a)).toFixed(2)}`;
+  }).join(" ");
+const star = (cx: number, cy: number, r: number) =>
+  Array.from({ length: 10 }, (_, i) => {
+    const a = ((-90 + 36 * i) * Math.PI) / 180;
+    const rr = i % 2 ? r * 0.45 : r;
+    return `${(cx + rr * Math.cos(a)).toFixed(2)},${(cy + rr * Math.sin(a)).toFixed(2)}`;
+  }).join(" ");
+
+/* The plate's outline, family by family, about the middle of a 64 box. */
+function Plate({ family, fill, stroke, strokeWidth }: { family: BadgeFamily; fill: string; stroke?: string; strokeWidth?: number }) {
+  const p = { fill, stroke, strokeWidth };
+  switch (family) {
+    case "rows":
+      return <Polygon points={poly(6, 22, -90)} strokeLinejoin="round" {...p} />;
+    case "meters":
+      return <Path d="M32 9 L51 15.5 V30 C51 42 43 50 32 55 C21 50 13 42 13 30 V15.5 Z" strokeLinejoin="round" {...p} />;
+    case "months":
+      return <Rect x={12} y={12} width={40} height={40} rx={9} {...p} />;
+    case "streaks":
+      return <Polygon points={poly(8, 22.5, 22.5)} strokeLinejoin="round" {...p} />;
+    case "performance":
+      return <Path d="M32 8 L55 32 L32 56 L9 32 Z" strokeLinejoin="round" {...p} />;
+    default:
+      return <Circle cx={C0} cy={C0} r={21} {...p} />;
+  }
+}
+
+/* A BADGE, DRAWN (owner, 2026-11-29: "these buttons look the same ... it
+ * doesn't feel very incentivizing"). A metal plate in the family's shape
+ * with the family's enamel inside it and the badge's figure on that; every
+ * rung up the ladder adds to it: bronze bare; silver a ring of beads; gold
+ * rays behind; platinum laurels; the deep gold a star; the top, black and
+ * gold, three stars. Locked, the same badge faint ("I could see it ... not
+ * highlighted"). */
+export function BadgeArt({ b, size, lit }: { b: Badge; size: number; lit?: boolean }) {
+  const uid = useId().replace(/[^A-Za-z0-9]/g, "");
+  const on = lit ?? !!b.earned;
+  const lv = levelOf(b.tier ?? 1, b.tiers ?? 1);
+  const [light, mid, dark] = METALS[lv];
+  const fam = FAMILIES.find((f) => f.family === b.family) ?? FAMILIES[0];
+  const mo = b.month ? Number(b.month.slice(5, 7)) - 1 : -1;
+  const enamel = mo >= 0 ? MONTH_ENAMEL[mo] : fam.enamel;
+  const fig = figureOf(b);
+  const inner = "translate(32 32) scale(0.8) translate(-32 -32)";
+  return (
+    <Svg width={size} height={size} viewBox="0 0 64 64" opacity={on ? 1 : 0.3}>
+      <Defs>
+        <LinearGradient id={`m${uid}`} x1="0" y1="0" x2="1" y2="1">
+          <Stop offset="0" stopColor={light} />
+          <Stop offset="0.55" stopColor={mid} />
+          <Stop offset="1" stopColor={dark} />
+        </LinearGradient>
+        <RadialGradient id={`e${uid}`} cx="0.38" cy="0.3" r="0.8">
+          <Stop offset="0" stopColor="#FFFFFF" stopOpacity={0.32} />
+          <Stop offset="0.6" stopColor="#FFFFFF" stopOpacity={0} />
+        </RadialGradient>
+      </Defs>
+      {/* gold and up: rays behind the plate */}
+      {lv >= 2 ? (
+        <G opacity={0.9}>
+          {Array.from({ length: 16 }, (_, i) => {
+            const a = (i * 22.5 * Math.PI) / 180;
+            const w = (5 * Math.PI) / 180;
+            const r0 = 22;
+            const r1 = lv >= 5 ? 31.5 : 30;
+            return <Polygon key={i} points={`${C0 + r0 * Math.cos(a - w)},${C0 + r0 * Math.sin(a - w)} ${C0 + r1 * Math.cos(a)},${C0 + r1 * Math.sin(a)} ${C0 + r0 * Math.cos(a + w)},${C0 + r0 * Math.sin(a + w)}`} fill={lv >= 5 ? light : mid} />;
+          })}
+        </G>
+      ) : null}
+      {/* platinum and up: laurels on both sides */}
+      {lv >= 3
+        ? [-1, 1].map((s) => (
+            <G key={s}>
+              {[0, 1, 2, 3].map((i) => {
+                const deg = s < 0 ? 100 + i * 20 : 80 - i * 20;
+                const a = (deg * Math.PI) / 180;
+                const x = C0 + 24.5 * Math.cos(a);
+                const y = C0 + 24.5 * Math.sin(a);
+                return <Ellipse key={i} cx={x} cy={y} rx={1.8} ry={4.2} rotation={deg + (s < 0 ? -20 : 20)} origin={`${x}, ${y}`} fill={mid} stroke={dark} strokeWidth={0.4} />;
+              })}
+            </G>
+          ))
+        : null}
+      <Plate family={b.family} fill={`url(#m${uid})`} stroke={dark} strokeWidth={1} />
+      <G transform={inner}>
+        <Plate family={b.family} fill={lv >= 5 ? "#151515" : enamel} stroke={dark} strokeWidth={1.2} />
+        {lv >= 5 ? (
+          <G transform="translate(32 32) scale(0.84) translate(-32 -32)">
+            <Plate family={b.family} fill={enamel} />
+          </G>
+        ) : null}
+        <Plate family={b.family} fill={`url(#e${uid})`} />
+      </G>
+      {/* silver and up: a ring of beads inside the rim */}
+      {lv >= 1
+        ? Array.from({ length: 12 }, (_, i) => {
+            const a = ((i * 30 - 90) * Math.PI) / 180;
+            const r = b.family === "performance" ? 13 : 15.5;
+            return <Circle key={i} cx={C0 + r * Math.cos(a)} cy={C0 + r * Math.sin(a)} r={0.85} fill={light} opacity={0.85} />;
+          })
+        : null}
+      {b.family === "months" && mo >= 0 ? (
+        <>
+          <SvgText x={C0} y={29} textAnchor="middle" fontFamily={F.monoBold} fontSize={7.5} fill="#FFFFFF" letterSpacing={0.6}>
+            {SHORT_MONTH[mo]}
+          </SvgText>
+          <SvgText x={C0} y={40} textAnchor="middle" fontFamily={F.black} fontSize={10} fill="#FFFFFF">
+            100K
+          </SvgText>
+        </>
+      ) : (
+        <>
+          <BadgeGlyph family={b.family} k={b.key} />
+          <SvgText x={C0} y={b.family === "performance" ? 38.5 : 39.5} textAnchor="middle" fontFamily={F.black} fontSize={fig.length >= 3 ? 9.5 : 11.5} fill="#FFFFFF">
+            {fig}
+          </SvgText>
+        </>
+      )}
+      {/* the deep gold a star on top; the top three */}
+      {lv >= 4 ? <Polygon points={star(C0, 5.5, 4.6)} fill={light} stroke={dark} strokeWidth={0.6} /> : null}
+      {lv >= 5 ? (
+        <>
+          <Polygon points={star(C0 - 9, 7.5, 3.2)} fill={light} stroke={dark} strokeWidth={0.5} />
+          <Polygon points={star(C0 + 9, 7.5, 3.2)} fill={light} stroke={dark} strokeWidth={0.5} />
+        </>
+      ) : null}
+    </Svg>
+  );
+}
+
+/* The small picture over the figure: a flag, a stack, a wave, a flame, a
+ * bolt. */
+function BadgeGlyph({ family, k }: { family: BadgeFamily; k: string }) {
+  const g = { stroke: "#FFFFFF", strokeWidth: 1.6, fill: "none", strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+  switch (family) {
+    case "firsts":
+      return (
+        <>
+          <Line x1={28} y1={29} x2={28} y2={19} {...g} />
+          <Path d="M28 19.5 H36 L34 22.5 L36 25.5 H28" {...g} fill="#FFFFFF" />
+        </>
+      );
+    case "rows":
+      return (
+        <>
+          <Line x1={26} y1={21} x2={38} y2={21} {...g} />
+          <Line x1={26} y1={24.5} x2={38} y2={24.5} {...g} />
+          <Line x1={26} y1={28} x2={38} y2={28} {...g} />
+        </>
+      );
+    case "meters":
+      return <Path d="M24 25 C26.7 22.3 29.3 27.7 32 25 C34.7 22.3 37.3 27.7 40 25" {...g} />;
+    case "streaks":
+      return <Path d="M32 29.5 C29 29.5 27.7 27.2 28.4 25 C29 23 30.7 22.3 30.7 20 C33 21.3 33.4 23 33 24.3 C34 24 34.7 23 34.7 22 C36 23.3 36.3 25 36 26.3 C35.5 28.3 34 29.5 32 29.5 Z" {...g} fill="#FFFFFF" />;
+    default:
+      return k === "hour" ? (
+        <>
+          <Circle cx={32} cy={24} r={4.6} {...g} />
+          <Path d="M32 21.6 V24 L33.8 25.2" {...g} />
+        </>
+      ) : (
+        <Path d="M33.2 19 L29 25 H32 L31 30 L35.2 24 H32.2 Z" {...g} fill="#FFFFFF" />
+      );
+  }
+}
 
 const dateOf = (day: string) => `${MONTHS[Number(day.slice(5, 7)) - 1].slice(0, 3)} ${Number(day.slice(8, 10))}, ${day.slice(0, 4)}`;
-const amount = (v: number, unit: NonNullable<Badge["progress"]>["unit"]) => (unit === "m" ? `${fmtInt(v)} m` : `${fmtInt(v)} ${unit === "rows" ? (v === 1 ? "row" : "rows") : unit === "days" ? (v === 1 ? "day" : "days") : v === 1 ? "month" : "months"}`);
+const unitWord = (v: number, unit: NonNullable<Badge["progress"]>["unit"]) => (unit === "m" ? "m" : unit === "rows" ? (v === 1 ? "row" : "rows") : unit === "days" ? (v === 1 ? "day" : "days") : v === 1 ? "month" : "months");
+const toGo = (b: Badge) => {
+  const p = b.progress;
+  if (!p) return "";
+  const gap = Math.max(0, p.need - p.have);
+  return `${fmtInt(gap)} ${unitWord(gap, p.unit)} to go`;
+};
 
-/* MILESTONES, THE BADGES TAB (owner, 2026-11-29: "we definitely need
- * achievements and badges ... a badge for first 5K, 100th activity ...
- * Strava has a bunch ... another tab on their profile ... a way for us to
- * show [progress] ... but we don't call it an XP system"). How many are
- * earned, the next one and how far there is to go, then the shelves:
- * firsts, distance, rows, meters, habits, speed. An earned badge is a
- * filled medal with the day it was earned; a locked one is an outline, and
- * says how far along it is where there is something to count.
- *
+/* BADGES, THE TAB (owner, 2026-11-29; until that day "Milestones"). From
+ * the top:
+ *   CLOSE    up to three locked badges genuinely within reach, closest
+ *            first, each with how far there is to go ("when I'm 5 rows
+ *            away from 250 rows"); none close, the one furthest along by
+ *            name alone, no percent
+ *   EARNED   the ones earned, the latest first, in one line that scrolls
+ *            across
+ *   X OF Y   the count, not first ("I don't think it's the first item
+ *            there")
+ *   POSTER   every badge, family by family, each family's ladder from the
+ *            bottom rung up, earned bright and the rest faint ("We want to
+ *            be able to complete it ... collect all")
  * Read from GET /api/row100k/app/badges (lib/rowBadges.ts), all time. */
-export function Milestones({ num }: { num: number }) {
+export function Badges({ num }: { num: number }) {
   const path = `/api/row100k/app/badges?num=${num}`;
-  const { data, error } = useLoad(() => api<{ badges: Badge[] | null; next: string | null }>(path), [path], path);
-  if (!data) return <Text style={[mono(11, false, C.gray), { paddingVertical: 24 }]}>{error ? "The milestones arrive with the next update of the site." : "Reading"}</Text>;
+  const { data, error } = useLoad(() => api<{ badges: Badge[] | null; next: string | null; close?: string[] }>(path), [path], path);
+  const [w, setW] = useState(0);
+  /* A site from before the families: the same as no answer yet. */
+  const stale = !!data?.badges && data.badges.some((b) => !b.family);
+  if (!data || stale) return <Text style={[mono(11, false, C.gray), { paddingVertical: 24 }]}>{error || stale ? "The badges arrive with the next update of the site." : "Reading"}</Text>;
   const badges = data.badges;
   if (!badges) return <Text style={[mono(11, false, C.gray), { paddingVertical: 24 }]}>Nothing to show here.</Text>;
-  const got = badges.filter((b) => b.earned).length;
-  const next = badges.find((b) => b.key === data.next) ?? null;
+  const got = badges.filter((b) => b.earned);
+  const close = (data.close ?? []).map((k) => badges.find((b) => b.key === k)).filter((b): b is Badge => !!b);
+  const next = close.length ? null : (badges.find((b) => b.key === data.next) ?? null);
+  const recent = [...got].sort((a, b) => (a.earned! < b.earned! ? 1 : a.earned! > b.earned! ? -1 : 0));
+  const cell = w > 0 ? Math.floor(w / 4) : 0;
   return (
-    <View style={{ paddingTop: 18 }}>
-      <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" }}>
-        <Text style={{ fontFamily: F.black, fontSize: 28, color: C.ink, fontVariant: ["tabular-nums"] }}>
-          {got}
-          <Text style={{ fontFamily: F.bold, fontSize: 14, color: C.gray }}> of {badges.length}</Text>
-        </Text>
-        <Text style={mono(10, true, C.gray, 0.14)}>Milestones</Text>
-      </View>
-      <Meter f={badges.length ? got / badges.length : 0} />
-      {next && next.progress ? (
-        <View style={{ marginTop: 18, borderRadius: 14, borderCurve: "continuous", backgroundColor: C.tint, padding: 14, flexDirection: "row", gap: 14, alignItems: "center" }}>
-          <Medal b={next} size={52} />
+    <View style={{ paddingTop: 18 }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+      {close.map((b, i) => (
+        <View key={b.key} accessible accessibilityLabel={`${b.name}. ${toGo(b)}`} style={{ marginTop: i ? 10 : 0, borderRadius: 14, borderCurve: "continuous", backgroundColor: C.tint, padding: 12, flexDirection: "row", gap: 14, alignItems: "center" }}>
+          <BadgeArt b={b} size={56} lit />
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={mono(10, true, C.gray, 0.14)}>Next</Text>
-            <Text numberOfLines={1} style={{ fontFamily: F.bold, fontSize: 16, color: C.ink, marginTop: 2 }}>
-              {next.name}
+            <Text numberOfLines={1} style={{ fontFamily: F.bold, fontSize: 16, color: C.ink }}>
+              {b.name}
             </Text>
-            <Meter f={next.progress.have / next.progress.need} thin />
-            <Text style={[mono(10, false, C.gray, 0.06), { marginTop: 6 }]}>
-              {amount(next.progress.have, next.progress.unit)} of {amount(next.progress.need, next.progress.unit)} · {amount(next.progress.need - next.progress.have, next.progress.unit)} to go
-            </Text>
+            <Meter f={b.progress ? b.progress.have / b.progress.need : 0} thin />
+            <Text style={[mono(10, false, C.gray, 0.06), { marginTop: 6 }]}>{toGo(b)}</Text>
           </View>
         </View>
+      ))}
+      {next ? (
+        <View accessible accessibilityLabel={`Next: ${next.name}`} style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
+          <BadgeArt b={next} size={44} />
+          <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.bold, fontSize: 15, color: C.ink }}>
+            {next.name}
+          </Text>
+          <Text style={mono(10, true, C.gray, 0.14)}>Next</Text>
+        </View>
       ) : null}
-      {SHELVES.map((s) => {
-        const on = badges.filter((b) => b.group === s.group);
-        if (!on.length) return null;
-        return (
-          <View key={s.group}>
-            <Eye left={s.label} right={`${on.filter((b) => b.earned).length} of ${on.length}`} style={{ marginTop: 30 }} />
-            <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: 18 }}>
-              {on.map((b) => (
-                <View key={b.key} accessible accessibilityLabel={`${b.name}. ${b.line}. ${b.earned ? `Earned ${dateOf(b.earned)}` : "Not yet"}`} style={{ width: "33.33%", alignItems: "center", paddingHorizontal: 4 }}>
-                  <Medal b={b} size={64} />
-                  <Text numberOfLines={2} style={{ fontFamily: F.semi, fontSize: 12.5, lineHeight: 16, color: b.earned ? C.ink : C.gray, textAlign: "center", marginTop: 8 }}>
-                    {b.name}
-                  </Text>
-                  <Text numberOfLines={1} style={[mono(9.5, false, C.gray, 0.04), { marginTop: 3, textAlign: "center" }]}>
-                    {b.earned ? dateOf(b.earned) : b.progress && b.progress.have > 0 ? `${Math.floor((b.progress.have / b.progress.need) * 100)}%` : b.line}
-                  </Text>
+      {recent.length ? (
+        <>
+          <Eye left="Earned" style={{ marginTop: close.length || next ? 30 : 0 }} />
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} {...sideways} contentContainerStyle={{ gap: 6 }}>
+            {recent.map((b) => (
+              <BadgeCell key={b.key} b={b} width={92} art={72} date />
+            ))}
+          </ScrollView>
+        </>
+      ) : null}
+      <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", marginTop: 34 }}>
+        <Text style={{ fontFamily: F.black, fontSize: 28, color: C.ink, fontVariant: ["tabular-nums"] }}>
+          {got.length}
+          <Text style={{ fontFamily: F.bold, fontSize: 14, color: C.gray }}> of {badges.length}</Text>
+        </Text>
+        <Text style={mono(10, true, C.gray, 0.14)}>Badges</Text>
+      </View>
+      <Meter f={badges.length ? got.length / badges.length : 0} />
+      {cell > 0
+        ? FAMILIES.map((f) => {
+            const on = badges.filter((b) => b.family === f.family).sort((a, b) => a.tier - b.tier || (a.month ?? "").localeCompare(b.month ?? ""));
+            if (!on.length) return null;
+            return (
+              <View key={f.family}>
+                <Eye left={f.label} right={`${on.filter((b) => b.earned).length} of ${on.length}`} style={{ marginTop: 30 }} />
+                <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: 16 }}>
+                  {on.map((b) => (
+                    <BadgeCell key={b.key} b={b} width={cell} art={Math.min(66, cell - 14)} />
+                  ))}
                 </View>
-              ))}
-            </View>
-          </View>
-        );
-      })}
+              </View>
+            );
+          })
+        : null}
+    </View>
+  );
+}
+export { Badges as Milestones };
+
+function BadgeCell({ b, width, art, date }: { b: Badge; width: number; art: number; date?: boolean }) {
+  return (
+    <View accessible accessibilityLabel={`${b.name}. ${b.line}. ${b.earned ? `Earned ${dateOf(b.earned)}` : "Not yet"}`} style={{ width, alignItems: "center", paddingHorizontal: 3 }}>
+      <BadgeArt b={b} size={art} />
+      <Text numberOfLines={2} style={{ fontFamily: F.semi, fontSize: 12, lineHeight: 15, color: b.earned ? C.ink : C.gray, textAlign: "center", marginTop: 6 }}>
+        {b.name}
+      </Text>
+      {date && b.earned ? (
+        <Text numberOfLines={1} style={[mono(9.5, false, C.gray, 0.04), { marginTop: 2, textAlign: "center" }]}>
+          {dateOf(b.earned)}
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -428,63 +687,7 @@ function Meter({ f, thin }: { f: number; thin?: boolean }) {
   );
 }
 
-/* A MEDAL: a round plate with its shelf's picture. Earned, the plate is
- * ink and the picture is the paper; locked, a dashed ring and a grey
- * picture. */
-export function Medal({ b, size }: { b: Badge; size: number }) {
-  const on = !!b.earned;
-  const fg = on ? C.paper : C.gray;
-  const glyph = { stroke: fg, strokeWidth: 2, fill: "none", strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
-  return (
-    <Svg width={size} height={size} viewBox="0 0 48 48">
-      {on ? (
-        <>
-          <Circle cx={24} cy={24} r={23} fill={C.ink} />
-          <Circle cx={24} cy={24} r={19.5} stroke={C.accent} strokeWidth={1.6} fill="none" />
-        </>
-      ) : (
-        <Circle cx={24} cy={24} r={22} stroke={C.line} strokeWidth={2} strokeDasharray="3 3" fill="none" />
-      )}
-      <G transform="translate(12 12)" opacity={on ? 1 : 0.7}>
-        {b.group === "firsts" ? (
-          /* a flag */
-          <>
-            <Line x1={6} y1={21} x2={6} y2={3} {...glyph} />
-            <Path d="M6 4 H18 L15 8.5 L18 13 H6" {...glyph} />
-          </>
-        ) : b.group === "distance" ? (
-          /* a road running away */
-          <>
-            <Path d="M8 21 L11 3 M16 21 L13 3" {...glyph} />
-            <Line x1={12} y1={14} x2={12} y2={16} {...glyph} />
-            <Line x1={12} y1={8} x2={12} y2={9.5} {...glyph} />
-          </>
-        ) : b.group === "count" ? (
-          /* a stack of rows */
-          <>
-            <Rect x={4} y={4} width={16} height={4} rx={1.5} {...glyph} />
-            <Rect x={4} y={10} width={16} height={4} rx={1.5} {...glyph} />
-            <Rect x={4} y={16} width={16} height={4} rx={1.5} {...glyph} />
-          </>
-        ) : b.group === "meters" ? (
-          /* water */
-          <>
-            <Path d="M3 9 C6 6 9 12 12 9 C15 6 18 12 21 9" {...glyph} />
-            <Path d="M3 15 C6 12 9 18 12 15 C15 12 18 18 21 15" {...glyph} />
-          </>
-        ) : b.group === "habit" ? (
-          /* a flame */
-          <Path d="M12 21 C7.5 21 5.5 17.5 6.5 14 C7.5 11 10 10 10 6.5 C13.5 8.5 14 11 13.5 13 C15 12.5 16 11 16 9.5 C18 11.5 18.5 14 18 16 C17.3 19 15 21 12 21 Z" {...glyph} />
-        ) : (
-          /* a bolt */
-          <Path d="M13.5 3 L6 13.5 H11.5 L10.5 21 L18 10.5 H12.5 Z" {...glyph} />
-        )}
-      </G>
-    </Svg>
-  );
-}
-
-/* THE MILESTONES TAB's picture: a medal on its ribbon, in one line. */
+/* THE BADGES TAB's picture: a medal on its ribbon, in one line. */
 export function MedalIcon({ color, size }: { color: string; size: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
