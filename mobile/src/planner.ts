@@ -1,0 +1,290 @@
+/* THE PLANNER, as arithmetic (owner, 2026-11-28, Settings → Utilities;
+ * the page is screens/Planner.tsx). His words:
+ *
+ *   "a certain number of meters by a given day ... I want to do 200,000
+ *   meters between this time and this time ... we need to consider like the
+ *   start time and end time for the date range ... the holiday challenge
+ *   goes from Thanksgiving to Christmas Eve, so it's not just the month."
+ *
+ *   "we want to let users put in their own numbers, like, well, it says 10K
+ *   on Saturday, but I'm actually going to do a 5, or turn off a day
+ *   altogether."
+ *
+ *   "we want to recommend nice spacing ... I know that I'm only going to row
+ *   in 5K increments ... 200K ... I'm not going to row like 6,000 meters.
+ *   Instead, I'm going to have 2 days at 5K and 1 day at 10K. So ... assign
+ *   meters in increments of X meters ... Or we could say split evenly."
+ *
+ * The site's plan (src/app/row100k/plan/planMath.ts) is one month and days
+ * on or off; this one is any run of days, a number of the rower's own on a
+ * day, and the spread in steps. Pure functions over "YYYY-MM-DD" strings,
+ * no React and no clock.
+ *
+ * The rule: what the rower rowed in the range counts first; a day with a
+ * number of their own holds that number; what is still left is spread over
+ * the days still to come that are neither off nor their own. Every change
+ * spreads again by itself. */
+
+export const DEFAULT_GOAL = 100_000;
+export const DEFAULT_STEP = 5_000;
+export const PLAN_V = 1;
+
+export type MPlan = {
+  v: number;
+  goal: number;
+  /* The first and last day of the range, both rowed. */
+  from: string;
+  to: string;
+  /* The target average split for the whole range, as typed ("2:00");
+   * "" for none. */
+  pace: string;
+  /* 0 splits evenly; otherwise every planned day is a whole number of
+   * these meters. */
+  step: number;
+  /* The days with a number of the rower's own. */
+  set: Record<string, number>;
+  /* The days turned off. */
+  off: string[];
+};
+
+/* A day of the rower's own rows: all the meters, and the seconds and meters
+ * of the timed rows among them (api/row100k/app/plan). */
+export type Rowed = { m: number; s: number; tm: number };
+
+export type PlanDay = {
+  day: string;
+  /* Gone, the one it is, or still to come. */
+  when: "past" | "today" | "next";
+  rowed: number;
+  /* What the plan has for the day; 0 for a day off or a day gone. */
+  plan: number;
+  off: boolean;
+  own: boolean;
+};
+
+/* ------------------------------------------------------------- the days */
+
+const ms = (d: string) => Date.parse(d + "T00:00:00Z");
+const key = (t: number) => new Date(t).toISOString().slice(0, 10);
+
+export const isDay = (d: unknown): d is string => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(ms(d)) && key(ms(d)) === d;
+export const addDays = (d: string, n: number) => key(ms(d) + n * 86_400_000);
+/* 0 is Sunday. */
+export const dow = (d: string) => new Date(ms(d)).getUTCDay();
+
+export function daysIn(from: string, to: string): string[] {
+  const out: string[] = [];
+  for (let d = from; d <= to && out.length < 400; d = addDays(d, 1)) out.push(d);
+  return out;
+}
+
+/* The day on this phone's clock. The site's answer (Pacific) wins when it
+ * is in. */
+export function phoneToday(): string {
+  const n = new Date();
+  return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
+}
+
+export function monthOf(today: string): [string, string] {
+  const first = today.slice(0, 8) + "01";
+  const [y, m] = [Number(today.slice(0, 4)), Number(today.slice(5, 7))];
+  return [first, addDays(key(Date.UTC(y, m, 1)), -1)];
+}
+
+/* THE HOLIDAY CHALLENGE: Thanksgiving (the fourth Thursday of November)
+ * through Christmas Eve; this year's, or next year's once it is over. In
+ * 2026, Nov 26 – Dec 24. */
+export function holidayOf(today: string): [string, string] {
+  let y = Number(today.slice(0, 4));
+  if (today > `${y}-12-24`) y += 1;
+  const nov1 = `${y}-11-01`;
+  const firstThu = addDays(nov1, (4 - dow(nov1) + 7) % 7);
+  return [addDays(firstThu, 21), `${y}-12-24`];
+}
+
+/* ------------------------------------------------------------ the spread */
+
+/* `total` in `n` whole-meter parts that add back up to it. */
+export function evenSplit(total: number, n: number): number[] {
+  if (n <= 0) return [];
+  const t = Math.max(0, Math.round(total));
+  const base = Math.floor(t / n);
+  const extra = t - base * n;
+  return Array.from({ length: n }, (_, i) => base + (i < extra ? 1 : 0));
+}
+
+/* `total` in whole steps over `n` days, rounded UP to a step (a 5K rower
+ * does not row 6,000 m): every day gets the same number of steps, and the
+ * steps over are spaced through the days, not stacked at the front. 20K in
+ * 5Ks over three days is 5K, 10K, 5K; 20K over ten days is 5K on four of
+ * them, every two or three days. */
+export function stepSplit(total: number, n: number, step: number): number[] {
+  if (n <= 0) return [];
+  if (!(step > 0)) return evenSplit(total, n);
+  const k = Math.ceil(Math.max(0, Math.round(total)) / step);
+  const base = Math.floor(k / n);
+  const extra = k - base * n;
+  const out = Array.from({ length: n }, () => base);
+  for (let j = 0; j < extra; j++) out[Math.floor(((j + 0.5) * n) / extra)] += 1;
+  return out.map((c) => c * step);
+}
+
+export type Laid = {
+  days: PlanDay[];
+  rowed: number;
+  /* The goal less what is rowed. */
+  left: number;
+  /* What the days to come add up to: `left`, or more when the steps
+   * round up, or less when no day is open to take the rest. */
+  planned: number;
+  /* Days to come that the spread could use. */
+  open: number;
+};
+
+export function layOut(plan: MPlan, today: string, rowed: Record<string, Rowed>): Laid {
+  const all = daysIn(plan.from, plan.to);
+  const off = new Set(plan.off);
+  let done = 0;
+  for (const d of all) done += rowed[d]?.m ?? 0;
+  const left = Math.max(0, Math.round(plan.goal) - done);
+  const ahead = all.filter((d) => d >= today);
+  const own = ahead.filter((d) => !off.has(d) && plan.set[d] !== undefined);
+  const free = ahead.filter((d) => !off.has(d) && plan.set[d] === undefined);
+  const ownSum = own.reduce((s, d) => s + plan.set[d], 0);
+  const parts = stepSplit(Math.max(0, left - ownSum), free.length, plan.step);
+  const spread: Record<string, number> = {};
+  free.forEach((d, i) => (spread[d] = parts[i]));
+  const days = all.map<PlanDay>((d) => {
+    const when = d < today ? "past" : d === today ? "today" : "next";
+    const isOff = when !== "past" && off.has(d);
+    const isOwn = when !== "past" && !isOff && plan.set[d] !== undefined;
+    return { day: d, when, rowed: rowed[d]?.m ?? 0, plan: when === "past" || isOff ? 0 : isOwn ? plan.set[d] : (spread[d] ?? 0), off: isOff, own: isOwn };
+  });
+  return { days, rowed: done, left, planned: days.reduce((s, d) => s + d.plan, 0), open: free.length };
+}
+
+/* --------------------------------------------------------- the pace */
+
+/* "1:59.9" or "2:05" into seconds per 500 m; null for anything else. */
+export function parseSplit(v: string): number | null {
+  const m = /^\s*(\d{1,2}):(\d{2})(?:\.(\d))?\s*$/.exec(v);
+  if (!m || Number(m[2]) > 59) return null;
+  const s = Number(m[1]) * 60 + Number(m[2]) + (m[3] ? Number(m[3]) / 10 : 0);
+  return s > 0 ? s : null;
+}
+
+/* 40:00 for 2,400 s; 1:05:00 over the hour. */
+export function hms(sec: number): string {
+  const t = Math.round(sec);
+  const h = Math.floor(t / 3600);
+  const m = Math.floor((t % 3600) / 60);
+  const s = String(t % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
+}
+
+export function splitClock(s: number): string {
+  const t = Math.round(s * 10);
+  return `${Math.floor(t / 600)}:${String(Math.floor((t % 600) / 10)).padStart(2, "0")}.${t % 10}`;
+}
+
+/* THE PACE FOR THE REST (the site's requiredSplit): the split the meters
+ * still to row must average for the whole goal to average `goal` per
+ * 500 m, given the timed rows so far. Untimed meters are left out of both
+ * sides. Null with nothing left, or nothing timed yet (then the rest is the
+ * goal split itself). */
+export function restSplit(goalM: number, split: number, rowed: Record<string, Rowed>, from: string, to: string): number | null {
+  let m = 0;
+  let s = 0;
+  let tm = 0;
+  for (const d of daysIn(from, to)) {
+    m += rowed[d]?.m ?? 0;
+    s += rowed[d]?.s ?? 0;
+    tm += rowed[d]?.tm ?? 0;
+  }
+  if (!(tm > 0)) return null;
+  const target = goalM - (m - tm);
+  const left = target - tm;
+  if (left <= 0) return null;
+  return ((target / 500) * split - s) / (left / 500);
+}
+
+/* ------------------------------------------------------- what is typed */
+
+/* "200000", "200,000", "200k", "7.5k". */
+export function parseMeters(text: string): number | null {
+  const t = text.trim().replace(/,/g, "").toLowerCase();
+  if (t === "") return null;
+  const k = /^(\d+(?:\.\d+)?)\s*k$/.exec(t);
+  if (k) return Math.round(Number(k[1]) * 1000);
+  return /^\d+$/.test(t) ? Number(t) : null;
+}
+
+/* "11/26/2026" into "2026-11-26". */
+export function parseDate(text: string): string | null {
+  const b = /^\s*(\d{1,2})\/(\d{1,2})\/(\d{4})\s*$/.exec(text);
+  if (!b) return null;
+  const d = `${b[3]}-${b[1].padStart(2, "0")}-${b[2].padStart(2, "0")}`;
+  return isDay(d) ? d : null;
+}
+export const showDate = (d: string) => `${d.slice(5, 7)}/${d.slice(8, 10)}/${d.slice(0, 4)}`;
+
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+export const shortDate = (d: string) => `${MON[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}`;
+export const longDate = (d: string) => `${DOW[dow(d)]} · ${shortDate(d)}`;
+
+/* "10k", "7.5k", "800": what fits in a calendar square. */
+export function fmtK(m: number): string {
+  if (m < 1000) return String(Math.round(m));
+  const k = Math.round(m / 100) / 10;
+  return Number.isInteger(k) ? `${k}k` : `${k.toFixed(1)}k`;
+}
+
+/* --------------------------------------------------------- kept */
+
+export function freshPlan(today: string): MPlan {
+  const [from, to] = monthOf(today);
+  return { v: PLAN_V, goal: DEFAULT_GOAL, from, to, pace: "", step: 0, set: {}, off: [] };
+}
+
+/* A saved plan, read back: anything unreadable is a fresh one, and a
+ * number or an off day outside the range is dropped. */
+export function revive(raw: string | null, today: string): MPlan {
+  const fresh = freshPlan(today);
+  if (!raw) return fresh;
+  let p: Partial<MPlan>;
+  try {
+    p = JSON.parse(raw) as Partial<MPlan>;
+  } catch {
+    return fresh;
+  }
+  if (!p || typeof p !== "object") return fresh;
+  const from = isDay(p.from) ? p.from : fresh.from;
+  const to = isDay(p.to) && p.to >= from ? p.to : from > fresh.to ? from : fresh.to;
+  return inRange({
+    v: PLAN_V,
+    goal: typeof p.goal === "number" && p.goal > 0 ? Math.round(p.goal) : DEFAULT_GOAL,
+    from,
+    to,
+    pace: typeof p.pace === "string" ? p.pace : "",
+    step: typeof p.step === "number" && p.step > 0 ? Math.round(p.step) : 0,
+    set: p.set && typeof p.set === "object" ? Object.fromEntries(Object.entries(p.set).filter(([d, m]) => isDay(d) && typeof m === "number" && m >= 0).map(([d, m]) => [d, Math.round(m as number)])) : {},
+    off: Array.isArray(p.off) ? p.off.filter(isDay) : [],
+  });
+}
+
+/* A new range keeps the rower's own days that are still in it. */
+export function inRange(plan: MPlan): MPlan {
+  const within = (d: string) => d >= plan.from && d <= plan.to;
+  return { ...plan, set: Object.fromEntries(Object.entries(plan.set).filter(([d]) => within(d))), off: plan.off.filter(within).sort() };
+}
+
+/* A day's own number, or the day off, or back to the plan. */
+export function setDay(plan: MPlan, day: string, m: number | "off" | null): MPlan {
+  const set = { ...plan.set };
+  delete set[day];
+  const off = plan.off.filter((d) => d !== day);
+  if (m === "off") return { ...plan, set, off: [...off, day].sort() };
+  if (typeof m === "number") set[day] = Math.max(0, Math.round(m));
+  return { ...plan, set, off };
+}

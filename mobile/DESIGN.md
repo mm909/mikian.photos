@@ -1167,3 +1167,12 @@ His notes, watching the demo, and what was done:
 - "the map changes every 5 and the types of mobs you're facing changes every 10": the map's zone still turns every five floors; a run of ten floors is one kind of monster now, eight skins and two bosses (KINDS).
 
 Open: not yet seen on a screen; the boss at his own pace now leaves 12–30% hull, more with items.
+
+## Round 65 (2026-11-28): the meters planner, the first utility
+
+- HIS WORDS: "for now, let's just put it in the settings, and we'll put like a settings category for utilities, and this is one of the utilities ... a planning utility"; "I want to do 200,000 meters between this time and this time ... the holiday challenge goes from Thanksgiving to Christmas Eve, so it's not just the month"; "a calendar view of how many meters each [day]"; "allow them to put in a target pace ... the average pace per 500 meters for the entire course"; "it says 10K on Saturday, but I'm actually going to do a 5, or turn off a day altogether"; "assign meters in increments of X meters ... Or we could say split evenly."
+- BUILT: Settings → UTILITIES → PLANNER (`screens/Planner.tsx`, the math in `src/planner.ts`). A goal in meters; FROM and TO (this month by default, HOLIDAY CHALLENGE a chip away: Thanksgiving, the fourth Thursday of November, to Dec 24); an optional target split; SPACING, split evenly or in steps (5,000 m when chosen; 20K over three days is 5K, 10K, 5K, the extra steps spaced through the days, and the total rounded up to a step). The calendar, Sunday first: days gone show what was rowed, days to come what to row and, with a pace, the time it takes; a press on a day to come sets a number of the rower's own (in the blue) or turns it OFF, and the open days spread again. The rows in the range count toward the goal first; with a pace, the line under it says the split the rest must average.
+- WHERE THE ROWS COME FROM: a new read-only route, `GET /api/row100k/app/plan?from&to`, the rower's own meters by day (and the timed meters and seconds among them) plus Pacific today.
+- KEPT ON THE PHONE (AsyncStorage `row.planner.<rower number>`): the site's plan keeps its own in the browser (row100k/plan/PlanTool.tsx), and nothing on the site stores a plan.
+- IN DEVELOPMENT: the Utilities row, the page and the route answer an admin only in production, until he says it goes live.
+- NOT SEEN on a phone: checked by type and by a script over the math only.
