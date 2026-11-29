@@ -103,11 +103,27 @@ export const LENGTHS = [1, 5, 10, 15] as const;
  * same clip, ground, length, still, strip and gif asks, so one strip of
  * tiles and one viewer serve both. `key` keeps their files apart. */
 export type ReelSource = { key: string; tag: string; clips: readonly Clip[]; url: (clip: ClipId, bg: string, len: number, still: boolean) => string };
-export const rowReels = (rowId: string): ReelSource => ({
-  key: rowId,
+/* A ROW'S OWN COUNT-UPS (owner, 2026-11-28: "the normal row reels should
+ * still get ... reels for like their numbers counting up ... a M2D reel
+ * should be specific just to M2D"). Filmed off the logged row's meters and
+ * seconds (/api/row100k/app/row-reel), so every row has them, a typed one
+ * with no recording too; the two with a time only on a timed row. They sit
+ * in the row's own REELS after the recording's clips. */
+export const COUNT_CLIPS = [
+  { id: "up-m", label: "Meters" },
+  { id: "up-mt", label: "Meters + time" },
+  { id: "up-split", label: "Split" },
+] as const;
+const COUNT_IDS = new Set<string>(COUNT_CLIPS.map((c) => c.id));
+/* `recorded`: the row has a PM5 recording (the row's canReel), so the six
+ * clips filmed off it come first. `timed`: the row has a time. The meters
+ * and seconds are in the key, so a row edited since is filmed afresh. */
+export const rowReels = (rowId: string, o: { recorded: boolean; timed: boolean; meters?: number | null; seconds?: number | null } = { recorded: true, timed: true }): ReelSource => ({
+  key: `${rowId}|${o.meters ?? ""}|${o.seconds ?? ""}`,
   tag: rowId.slice(-6),
-  clips: CLIPS,
-  url: (clip, bg, len, still) => `${API}/api/row100k/app/reel?row=${rowId}&clip=${clip}&bg=${bg}&len=${len}${still ? "&still=1" : ""}`,
+  clips: [...(o.recorded ? CLIPS : []), ...COUNT_CLIPS.filter((c) => o.timed || c.id === "up-m")],
+  url: (clip, bg, len, still) =>
+    `${API}/api/row100k/app/${COUNT_IDS.has(clip) ? "row-reel" : "reel"}?row=${rowId}&clip=${clip}&bg=${bg}&len=${len}${still ? "&still=1" : ""}`,
 });
 /* THE M2D COUNT-UPS (owner, 2026-11-26: "I definitely need an animated
  * meters rolling up for my total meters rowed during M2D ... an animation

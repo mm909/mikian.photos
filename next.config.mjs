@@ -30,6 +30,8 @@ const nextConfig = {
       "/api/row100k/app/reel": ["./src/app/row100k/share/fonts/*", "./node_modules/h264-mp4-encoder/**/*"],
       // The M2D count-ups (row100k/m2dReel.ts) are filmed the same way.
       "/api/row100k/app/m2d-reel": ["./src/app/row100k/share/fonts/*", "./node_modules/h264-mp4-encoder/**/*"],
+      // And a row's own count-ups (row100k/rowCountReel.ts).
+      "/api/row100k/app/row-reel": ["./src/app/row100k/share/fonts/*", "./node_modules/h264-mp4-encoder/**/*"],
     },
   },
 

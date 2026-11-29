@@ -158,6 +158,14 @@ export function RowPage({
   useEffect(() => {
     if (mayShare) deck(id).catch(() => null);
   }, [mayShare, id]);
+  /* The row's reels: the recording's clips where it has one (canReel),
+   * then its own count-ups. */
+  const rd = data?.row;
+  const rowSrc = useMemo(
+    () => (rd && mayShare ? rowReels(rd.id, { recorded: rd.canReel, timed: (rd.seconds ?? 0) > 0, meters: rd.meters, seconds: rd.seconds }) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rd?.id, rd?.canReel, rd?.meters, rd?.seconds, mayShare],
+  );
   if (!data) return <Waiting error={error} onRetry={reload} />;
   const r = data.row;
   const doc = r.doc ?? localDoc ?? null;
@@ -287,7 +295,10 @@ export function RowPage({
           "We can prob separate the M2d's stickers and reels from the normal
           ones. Have them in their own row?"). */}
       {mayShare ? <Stickers rowId={r.id} part="row" onOpen={(id) => setSharing({ start: id, only: ROW_ONLY })} /> : null}
-      {r.canReel && !r.masked && !fake ? <Reels src={rowReels(r.id)} /> : null}
+      {/* THE ROW'S REELS on every row the viewer may share (owner,
+          2026-11-28): a recorded row's clips, then its own numbers counting
+          up, which need no recording, so a typed row has those alone. */}
+      {mayShare && !fake && rowSrc ? <Reels src={rowSrc} /> : null}
       {mayShare && !fake ? <Stickers rowId={r.id} part="m2d" onOpen={(id) => setSharing({ start: id, only: "m2d-" })} /> : null}
       {/* THE M2D COUNT-UPS: the rower's M2D total and everyone's, not this
           row, so they need no recording. */}

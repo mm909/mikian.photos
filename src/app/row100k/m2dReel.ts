@@ -43,8 +43,8 @@ const INK = "#15171a";
 const BLUE = "#1A90D4";
 const FACE = '"Archivo Black"';
 
-type Look = { ground: string | null; fg: string; two: string; edge: string | null };
-const LOOKS: Record<BgId, Look> = {
+export type Look = { ground: string | null; fg: string; two: string; edge: string | null };
+export const LOOKS: Record<BgId, Look> = {
   green: { ground: "#00ff00", fg: "#ffffff", two: BLUE, edge: INK },
   /* A blue 2 on a blue key goes out with the key. */
   blue: { ground: "#0000ff", fg: "#ffffff", two: "#ffffff", edge: INK },
@@ -64,7 +64,7 @@ export function rolled(clipS: number, lengthS: number): number {
 }
 
 const usd = (d: number) => `$${d.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const mFig = (m: number) => `${Math.round(m).toLocaleString("en-US")} M`;
+export const mFig = (m: number) => `${Math.round(m).toLocaleString("en-US")} M`;
 
 /* Digits in equal cells, so a number that is counting does not shiver
  * (erg/reel/paint.ts does the same). */
@@ -72,13 +72,13 @@ function cells(ctx: Ctx, s: string): number[] {
   const cell = ctx.measureText("0").width;
   return Array.from(s).map((ch) => (ch >= "0" && ch <= "9" ? cell : ctx.measureText(ch).width));
 }
-function fitSize(ctx: Ctx, s: string, size: number, maxW: number): number {
+export function fitSize(ctx: Ctx, s: string, size: number, maxW: number): number {
   ctx.font = `${size}px ${FACE}`;
   const w = cells(ctx, s).reduce((a, b) => a + b, 0);
   return w > maxW ? (size * maxW) / w : size;
 }
 /* One bold line, centred on cx, its edge first where the ground wants one. */
-function line(ctx: Ctx, L: Look, s: string, cx: number, y: number, size: number, color: string) {
+export function line(ctx: Ctx, L: Look, s: string, cx: number, y: number, size: number, color: string) {
   ctx.font = `${size}px ${FACE}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
