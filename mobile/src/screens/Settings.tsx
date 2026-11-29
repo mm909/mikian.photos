@@ -4,8 +4,8 @@ import { AppUsage } from "./Usage";
 import { PlannerPage } from "./Planner";
 import { ChurnPage, CostsPage } from "./Analytics";
 import * as Updates from "expo-updates";
-import { useEffect, useState, type ReactNode } from "react";
-import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, Switch, Text, TextInput, View } from "react-native";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ActivityIndicator, AppState, Linking, Platform, Pressable, ScrollView, Switch, Text, TextInput, View } from "react-native";
 import { SITE, api, edits, type SocialSettings } from "../api";
 import { resetBoat, resetCoins, resetHull, resetSkills } from "../arcade/boat";
 import { resetLook, resetUnlocks, unlockAll } from "../arcade/locker";
@@ -42,7 +42,7 @@ import { Concept2Card } from "../concept2";
  *   APPEARANCE     dark mode, on this phone
  *
  * and the way out. A switch saves as it is pressed; what is typed on the
- * account page saves with SAVE.
+ * account page saves itself (2026-11-29, AccountPage).
  *
  * THE DEVELOPER ACCOUNT (owner, 2026-11-23; lib/devAccount.ts on the site):
  * signed in as the Developer, RESET THIS ACCOUNT puts rower 001's copy
@@ -314,42 +314,103 @@ function AccountPage({ s, name, instagram, division, num, save, onPhoto, onDelet
   const [inch, setInch] = useState(inches ? String(inches % 12) : "");
   const [lb, setLb] = useState(s.weightKg ? String(Math.round(s.weightKg * 2.2046)) : "");
   const [born, setBorn] = useState(s.birthday ? `${s.birthday.slice(5, 7)}/${s.birthday.slice(8, 10)}/${s.birthday.slice(0, 4)}` : "");
-  const [state, setState] = useState<"" | "busy" | "saved">("");
+  /* IT SAVES ITSELF (owner, 2026-11-29: "I just want the changes to be
+   * saved whenever I leave the page. I don't want to have to click the save
+   * button. I definitely don't want to make a change, leave the page, and
+   * have it not be saved"). A moment after the typing stops, and again as
+   * the page goes (the arrow, a swipe, another tab) or the app does, what is
+   * typed goes up; there is no SAVE. What does not pass (a birthday not
+   * month/day/year, a name too short) stays here with its line in the
+   * accent, and the rest is saved without it. Until that day, SAVE. */
+  const [state, setState] = useState<"" | "busy" | "saved" | "failed">("");
   const [bad, setBad] = useState("");
-  const edited = () => {
-    setState("");
-    setBad("");
-  };
-  const submit = async () => {
-    const b = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(born.trim());
-    if (born.trim() && !b) return setBad("Write the birthday as month/day/year: 04/23/1994.");
-    const total = (Number(ft) || 0) * 12 + (Number(inch) || 0);
-    const cleanName = nm.replace(/\s+/g, " ").trim();
-    const cleanIg = ig.trim().replace(/^@+/, "");
-    if (cleanName.length < 2 || cleanName.length > 40) return setBad("The name on the board is 2 to 40 characters.");
-    if (cleanIg && !HANDLE.test(cleanIg)) return setBad("That Instagram handle does not look right: letters, numbers, dots and underscores only.");
-    setState("busy");
-    setBad("");
-    /* The name and the handle first, only when one changed. */
-    if (cleanName !== name || cleanIg !== instagram) {
-      try {
-        await api("/api/row100k/join", { body: { displayName: cleanName, instagram: cleanIg, division } });
-        setNm(cleanName);
-        setIg(cleanIg);
-        edits.n++;
-      } catch (err) {
-        setState("");
-        return setBad(err instanceof Error ? err.message : "The name did not save.");
-      }
-    }
-    const ok = await save({
-      bio,
+  const now = useRef({ nm, ig, bio, ft, inch, lb, born });
+  now.current = { nm, ig, bio, ft, inch, lb, born };
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  const alive = useRef(true);
+  const dirty = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const chain = useRef<Promise<void>>(Promise.resolve());
+  const read = (v: typeof now.current) => {
+    const b = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(v.born.trim());
+    const bornOk = !v.born.trim() || !!b;
+    const total = (Number(v.ft) || 0) * 12 + (Number(v.inch) || 0);
+    const body: Record<string, unknown> = {
+      bio: v.bio,
       heightCm: total > 0 ? Math.round(total * 2.54) : null,
-      weightKg: Number(lb) > 0 ? Math.round((Number(lb) / 2.2046) * 10) / 10 : null,
-      birthday: b ? `${b[3]}-${b[1].padStart(2, "0")}-${b[2].padStart(2, "0")}` : null,
-    });
-    setState(ok ? "saved" : "");
+      weightKg: Number(v.lb) > 0 ? Math.round((Number(v.lb) / 2.2046) * 10) / 10 : null,
+    };
+    if (bornOk) body.birthday = b ? `${b[3]}-${b[1].padStart(2, "0")}-${b[2].padStart(2, "0")}` : null;
+    const cleanName = v.nm.replace(/\s+/g, " ").trim();
+    const cleanIg = v.ig.trim().replace(/^@+/, "");
+    return { body, bornOk, cleanName, nameOk: cleanName.length >= 2 && cleanName.length <= 40, cleanIg, igOk: !cleanIg || HANDLE.test(cleanIg) };
   };
+  /* What the server has, so an untouched page sends nothing. */
+  const kept = useRef<{ name: string; ig: string; body: string } | null>(null);
+  if (!kept.current) kept.current = { name, ig: instagram, body: JSON.stringify(read(now.current).body) };
+  const flush = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    if (!dirty.current) return chain.current;
+    dirty.current = false;
+    chain.current = chain.current.then(async () => {
+      const k = kept.current!;
+      const v = read(now.current);
+      const why: string[] = [];
+      if (!v.bornOk) why.push("Write the birthday as month/day/year: 04/23/1994.");
+      if (!v.nameOk) why.push("The name on the board is 2 to 40 characters.");
+      if (!v.igOk) why.push("That Instagram handle does not look right: letters, numbers, dots and underscores only.");
+      let failed = false;
+      let went = false;
+      if (alive.current) setState("busy");
+      /* The name and the handle go by the join route, only when one changed. */
+      const sendName = v.nameOk ? v.cleanName : k.name;
+      const sendIg = v.igOk ? v.cleanIg : k.ig;
+      if (sendName !== k.name || sendIg !== k.ig) {
+        try {
+          await api("/api/row100k/join", { body: { displayName: sendName, instagram: sendIg, division } });
+          k.name = sendName;
+          k.ig = sendIg;
+          edits.n++;
+          went = true;
+        } catch (err) {
+          failed = true;
+          why.push(err instanceof Error ? err.message : "The name did not save.");
+        }
+      }
+      const key = JSON.stringify(v.body);
+      if (key !== k.body) {
+        if (await saveRef.current(v.body)) {
+          k.body = key;
+          went = true;
+        } else failed = true;
+      }
+      /* A failed send is tried again on the next edit or the way out. */
+      if (failed) dirty.current = true;
+      if (!alive.current) return;
+      setBad(why.join(" "));
+      setState(failed ? "failed" : went ? "saved" : "");
+    });
+    return chain.current;
+  };
+  const edited = () => {
+    dirty.current = true;
+    setState("");
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => void flush(), 1200);
+  };
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (st) => {
+      if (st !== "active") void flush();
+    });
+    return () => {
+      sub.remove();
+      alive.current = false;
+      void flush();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const field = { borderWidth: 1, borderColor: C.line, backgroundColor: C.card, borderCurve: "continuous", borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10, fontFamily: F.sans, fontSize: 16, color: C.ink } as const;
   const label = (t: string) => <Text style={[mono(10, false, C.gray, 0.14), { marginTop: 18, marginBottom: 6 }]}>{t}</Text>;
 
@@ -475,9 +536,14 @@ function AccountPage({ s, name, instagram, division, num, save, onPhoto, onDelet
       </View>
 
       {bad ? <Text style={[mono(11, false, C.accent, 0.1), { marginTop: 12 }]}>{bad}</Text> : null}
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 14, marginTop: 22 }}>
-        <Small label={state === "busy" ? "Saving" : "Save"} fill disabled={state === "busy"} onPress={submit} />
-        {state === "saved" ? <Text style={mono(11, false, C.gray)}>Saved</Text> : null}
+      {/* No SAVE: a quiet word of where it stands, and RETRY when it did not go. */}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 14, marginTop: 18, minHeight: 18 }}>
+        {state === "busy" ? <Text style={mono(11, false, C.gray)}>Saving</Text> : state === "saved" ? <Text style={mono(11, false, C.gray)}>Saved</Text> : null}
+        {state === "failed" ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Not saved. Try again." onPress={() => void flush()} hitSlop={10}>
+            <Text style={mono(11, false, C.accent)}>Not saved · Retry</Text>
+          </Pressable>
+        ) : null}
       </View>
 
       {/* THE WAY OUT FOR GOOD. Apple asks that an account made in an app

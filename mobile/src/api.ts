@@ -161,7 +161,7 @@ export type SocialSettings = { isPrivate: boolean; notifyOff: string[]; kinds: s
 /* The two questions behind the stats (api/row100k/app/stories). */
 export type Stories = {
   weekly?: { weeks: { start: string; rowers: number; live: boolean }[]; avg4: number; prev4: number | null; goal: number };
-  rowers: { today: number; todayDay: string; weeks: number[]; days: { day: string; rowers: number }[]; months: { key: string; label: string; year: string; rowers: number; rows: number; meters: number }[]; everyone: number };
+  rowers: { today: number; /* Rowers with a row in the last 24 hours (2026-11-29). */ last24?: number; todayDay: string; weeks: number[]; days: { day: string; rowers: number }[]; months: { key: string; label: string; year: string; rowers: number; rows: number; meters: number }[]; everyone: number };
   when: { hours: number[]; weekdays: number[]; rows: number };
   /* Three more (2026-11-21): who makes the 100K, how far a row is, how
    * long a 5K takes. Absent from a server that has not been updated. */

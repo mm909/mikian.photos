@@ -19,7 +19,6 @@ import { Logo, LOGO_ASPECT } from "./logo";
 import { C, F } from "./theme";
 
 const KEEP = "row.splash.total";
-const COUNT_MS = 1100;
 const HOLD_MS = 380;
 const FADE_MS = 280;
 /* How long to wait for a total when this phone has none kept. */
@@ -29,14 +28,15 @@ const WAIT_MS = 700;
  * with"; "the splash screen, instead of having ROW on it, it can just have
  * the icon and then the number of meters going up. I don't think I want to
  * say ROW on it"). The force curve draws itself in from the catch to the
- * finish, left to right, as the round-6 splash did, and the count starts
- * as the line lands. Until then the word rolled in letter by letter (11-23).
+ * finish, left to right, as the round-6 splash did, and the count runs
+ * with it. Until then the word rolled in letter by letter (11-23).
  *
  * Nothing else is written on it: the foot line, FOR YOURSELF AND OTHERS and
  * the version stamp (11-23), came off with the word. The stamp is still in
  * Settings, under About. */
 const LOGO_W = 150;
-const DRAW_MS = 900;
+/* The line and the count share it, so it is the old draw and count in one. */
+const DRAW_MS = 1600;
 const DRAW_EASE = Easing.bezier(0.55, 0, 0.25, 1);
 
 const VERSION = (() => {
@@ -69,12 +69,13 @@ export function metersVersion(total: number): string {
 /* The stamp as the splash prints it, V and all; Settings' ABOUT shows it too. */
 export const STAMP = `V${BUILD.meters > 0 ? `${metersVersion(BUILD.meters)}${BUILD.letter}` : VERSION}`;
 
-/* THE COUNT POPS UP AS ZEROS FIRST (owner, 2026-11-23: "the meters count
- * kind of just pops in. Can that also pop up, but pop up as all zeros and
- * then start counting ... pop up all the zeros and then the M, and then
- * start counting"). The zeros and the M spring up into place; the count
- * starts once they are there. */
-const NUM_POP_MS = 360;
+/* THE METERS ARE THERE FROM THE START (owner, 2026-11-29: "we don't want
+ * the meters to pop in. We want the meters to be there and just start
+ * counting up while the wave is being drawn"). The zeros and the M stand
+ * under the mark from the first frame the mark does, and the count rides
+ * the same 0 → 1 the line is drawn on: half the line, half the meters.
+ * Until then (11-23) the zeros sprang up once the line had landed and the
+ * count ran after it. */
 
 /* EVERY PLACE IS THERE FROM THE START, AND ONE MORE (owner, 2026-11-23:
  * "Always add a 0 in front of the digits that we end with ... Even when
@@ -128,11 +129,12 @@ export function Splash() {
     return true;
   });
   const [meters, setMeters] = useState(0);
+  /* The opening waits only on the kept total (a read off the phone) before
+     the line and the count set off together. */
+  const [ready, setReady] = useState(false);
   const [known, setKnown] = useState(false);
   const fade = useRef(new Animated.Value(1)).current;
-  /* The logo draws in first; the count waits for it. */
   const draw = useRef(new Animated.Value(0)).current;
-  const numPop = useRef(new Animated.Value(0)).current;
   const target = useRef(0);
   const gone = useRef(false);
 
@@ -145,87 +147,69 @@ export function Splash() {
   useEffect(() => {
     if (!on) return;
     shown = true;
-    let raf = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let wait: ReturnType<typeof setTimeout> | undefined;
     let started = false;
     let still = false;
-    let popped = false;
-    let asked = false;
+    let p = 0;
+    /* The count is read off the line, so a fresher total landing mid-draw
+       only moves where it ends. */
+    const sub = draw.addListener(({ value }) => {
+      p = value;
+      setMeters(Math.round(target.current * value));
+    });
 
-    const run = () => {
-      asked = true;
-      if (started || !popped) return;
+    const start = () => {
+      if (started || gone.current) return;
       started = true;
-      if (!target.current) {
-        timer = setTimeout(leave, HOLD_MS + 300);
-        return;
-      }
-      setMeters(0);
-      setKnown(true);
+      if (wait) clearTimeout(wait);
+      setKnown(target.current > 0);
+      setReady(true);
       if (still) {
-        numPop.setValue(1);
+        draw.setValue(1);
         setMeters(target.current);
         timer = setTimeout(leave, HOLD_MS + 400);
         return;
       }
-      Animated.spring(numPop, { toValue: 1, friction: 7, tension: 110, useNativeDriver: Platform.OS !== "web" }).start();
-      timer = setTimeout(count, NUM_POP_MS);
-    };
-    const count = () => {
-      const t0 = Date.now();
-      const tick = () => {
-        const p = Math.min(1, (Date.now() - t0) / COUNT_MS);
-        const eased = 1 - Math.pow(1 - p, 3);
-        setMeters(Math.round(target.current * eased));
-        if (p < 1) raf = requestAnimationFrame(tick);
-        else timer = setTimeout(leave, HOLD_MS);
-      };
-      raf = requestAnimationFrame(tick);
-    };
-
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then((v) => {
-        still = v;
-      }, () => null)
-      .then(() => {
-        const popDone = () => {
-          popped = true;
-          if (asked) run();
-        };
-        if (still) {
-          draw.setValue(1);
-          popDone();
-        } else {
-          /* A dash offset is not a style the native driver carries. */
-          Animated.timing(draw, { toValue: 1, duration: DRAW_MS, easing: DRAW_EASE, useNativeDriver: false }).start();
-          setTimeout(popDone, DRAW_MS - 60);
-        }
-      })
-      .then(() => AsyncStorage.getItem(KEEP).catch(() => null))
-      .then((kept) => {
-        const n = Number(kept);
-        if (n > 0 && !target.current) target.current = n;
-        if (target.current) run();
+      /* A dash offset is not a style the native driver carries. */
+      Animated.timing(draw, { toValue: 1, duration: DRAW_MS, easing: DRAW_EASE, useNativeDriver: false }).start(() => {
+        setMeters(target.current);
+        timer = setTimeout(leave, HOLD_MS);
       });
+    };
 
     api<{ meters: number }>("/api/row100k/app/total").then(
       (r) => {
         if (!(r.meters > 0)) return;
         /* A fresher total is where the count ends, if it is still counting. */
-        if (r.meters > target.current) target.current = r.meters;
+        if (r.meters > target.current) {
+          target.current = r.meters;
+          if (started) setMeters(Math.round(r.meters * p));
+        }
         AsyncStorage.setItem(KEEP, String(r.meters)).catch(() => null);
-        run();
+        start();
       },
       () => null,
     );
-    const wait = setTimeout(run, WAIT_MS);
+
+    Promise.all([
+      AccessibilityInfo.isReduceMotionEnabled().then((v) => v, () => false),
+      AsyncStorage.getItem(KEEP).catch(() => null),
+    ]).then(([v, kept]) => {
+      still = v;
+      const n = Number(kept);
+      if (n > 0 && !target.current) target.current = n;
+      if (target.current) start();
+      /* No total kept on this phone: the fresh one gets a moment, then the mark goes alone. */
+      else wait = setTimeout(start, WAIT_MS);
+    });
     /* However it goes, the app is never held behind the opening for long. */
-    const cap = setTimeout(leave, DRAW_MS + WAIT_MS + NUM_POP_MS + COUNT_MS + HOLD_MS + 600);
+    const cap = setTimeout(leave, WAIT_MS + DRAW_MS + HOLD_MS + 800);
 
     return () => {
-      cancelAnimationFrame(raf);
+      draw.removeListener(sub);
       if (timer) clearTimeout(timer);
-      clearTimeout(wait);
+      if (wait) clearTimeout(wait);
       clearTimeout(cap);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -239,16 +223,14 @@ export function Splash() {
           <Logo size={LOGO_W} color={C.accent} draw={draw} />
         </View>
         <View style={{ height: 64, alignItems: "center", justifyContent: "flex-start", marginTop: 14 }}>
-          {known ? (
-            <Animated.View style={{ alignItems: "center", opacity: numPop.interpolate({ inputRange: [0, 0.35, 1], outputRange: [0, 1, 1], extrapolate: "clamp" }), transform: [{ translateY: numPop.interpolate({ inputRange: [0, 1], outputRange: [18, 0] }) }, { scale: numPop.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1] }) }] }}>
-              <Text style={{ fontFamily: F.black, fontSize: 30, lineHeight: 36, color: C.ink, fontVariant: ["tabular-nums"] }}>
-                {zeroed(meters, target.current)}
-                <Text style={{ color: C.accent }}> M</Text>
-              </Text>
-              {/* No METERS ROWED under it (owner, 2026-11-26: "Take meters
-                  rowed out of the splash"). */}
-            </Animated.View>
+          {ready && known ? (
+            <Text style={{ fontFamily: F.black, fontSize: 30, lineHeight: 36, color: C.ink, fontVariant: ["tabular-nums"] }}>
+              {zeroed(meters, target.current)}
+              <Text style={{ color: C.accent }}> M</Text>
+            </Text>
           ) : null}
+          {/* No METERS ROWED under it (owner, 2026-11-26: "Take meters
+              rowed out of the splash"). */}
         </View>
         {/* THE FOOT LINE, without the version (owner, 2026-11-28: "I still
             want for yourself and others down at the bottom, but we don't

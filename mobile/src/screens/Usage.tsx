@@ -26,6 +26,7 @@ type Usage = {
   meterShare?: { today: number | null; week: number | null; prior4: number | null };
   recorded?: { week: number | null; weekRows: number; prior4: number | null; prior4Rows: number };
   panels?: { panel: string; minutes: number; rowers: number }[];
+  panelsSince?: string;
   signedOut?: number;
   todayUsers: number;
   todayOpens: number;
@@ -36,6 +37,8 @@ type Usage = {
 const PATH = "/api/row100k/app/usage";
 const STORIES = "/api/row100k/app/stories";
 const short = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+/* A moment as its Pacific day: "Nov 29". */
+const sinceAt = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/Los_Angeles" });
 /* The live erg view's panels, by the names the top bar gives them. */
 /* "show" is the race page's show, seen by every rower; the arcade game on it
  * is the owner's alone (arcade/gate.ts), so it is not called the arcade here
@@ -56,7 +59,7 @@ function Rowing({ head, row }: { head: (s: string, aside?: string) => ReactNode;
   return (
     <>
       {head("Rowers who rowed", "one row or more")}
-      {row("A day, the last 7", fmtInt(r.weeks[0] ?? 0), `${r.today} so far today · ${r.weeks[1] ?? 0} the week before`)}
+      {row("A day, the last 7", fmtInt(r.weeks[0] ?? 0), `${r.last24 ?? r.today} in the last 24 h · ${r.weeks[1] ?? 0} the week before`)}
       {w ? row("A week, the last 4", fmtInt(w.avg4), `goal ${w.goal}${w.prev4 != null ? ` · ${w.prev4} the 4 before` : ""}${live ? ` · ${live.rowers} this week` : ""}`) : null}
       {w && w.weeks.length ? (
         <View style={{ marginTop: 12 }}>
@@ -116,7 +119,10 @@ export function AppUsage() {
           4-week average"). */}
       {d.versus ? (
         <>
-          {head("Today", "vs a 4-week average day")}
+          {/* THE LAST 24 HOURS, NOT THE DAY SO FAR (owner, 2026-11-29: "when
+              we say today, it definitely mean the last 24 hours";
+              row100k/appUsage.ts). */}
+          {head("Last 24 hours", "vs a 4-week average day")}
           {d.versus.map((v) => vs(v.label, v.today, v.avgDay))}
           {/* OFF A MONITOR OR TYPED IN (owner, 2026-11-26: "how many rows
               have telemetry data versus are just logged manually"). */}
@@ -128,10 +134,12 @@ export function AppUsage() {
             </>
           ) : null}
           {/* THE LIVE ERG VIEW (owner: "which panel users are spending their
-              time on"). */}
+              time on"), AS OF THIS UPDATE (2026-11-29: "we can kind of say
+              like as of usage as of this update"): counted from the server's
+              panelsSince; the lines before it are kept, not shown. */}
           {d.panels ? (
             <>
-              {head("The live erg view", "minutes, last 28 days")}
+              {head("The live erg view", `minutes, since ${d.panelsSince ? sinceAt(d.panelsSince) : "Nov 29"}`)}
               {d.panels.length ? (
                 d.panels.map((p) => row(PANEL[p.panel] ?? p.panel, `${p.minutes} min`, `${p.rowers} ${p.rowers === 1 ? "rower" : "rowers"}`))
               ) : (
@@ -170,7 +178,7 @@ export function AppUsage() {
         </>
       ) : null}
       {d.signedOut ? row("Phones not signed in", fmtInt(d.signedOut), "Opened the app and never signed in, counted from this update.") : null}
-      {head("Today", short(d.today))}
+      {head("Last 24 hours")}
           {row("Rowers who opened the app", fmtInt(d.todayUsers))}
           {row("Times it was opened", fmtInt(d.todayOpens), "Each time it comes to the front, a minute apart at least.")}
         </>
@@ -219,7 +227,7 @@ export function AppUsage() {
       {d.meterShare ? (
         <>
           {head("Meters logged on the app")}
-          {row("Today", d.meterShare.today == null ? "—" : `${d.meterShare.today}%`)}
+          {row("Last 24 hours", d.meterShare.today == null ? "—" : `${d.meterShare.today}%`)}
           {row("Last 7 days", d.meterShare.week == null ? "—" : `${d.meterShare.week}%`)}
           {row("The 4 weeks before", d.meterShare.prior4 == null ? "—" : `${d.meterShare.prior4}%`, "Before Nov 26 a row is the app's when it has a recording or a caption; a typed one counts as the site's.")}
         </>

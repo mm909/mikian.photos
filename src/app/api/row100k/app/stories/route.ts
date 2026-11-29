@@ -79,6 +79,11 @@ export async function GET() {
       weekdays[new Date(`${r.day}T12:00:00Z`).getUTCDay()]++;
     }
     const on = (day: string) => byDay.get(day)?.size ?? 0;
+    /* THE LAST 24 HOURS (owner, 2026-11-29: "when we say today, it definitely
+     * mean the last 24 hours"): the rowers with a row rowed (or, typed in,
+     * sent) since this hour yesterday. The owner's usage page reads it. */
+    const since24 = nowMs() - 86_400_000;
+    const last24 = new Set(rows.filter((r) => (rowedAt.get(r.id) ?? r.createdAt).getTime() >= since24).map((r) => r.participantId)).size;
 
     /* The last four weeks, a day at a time, today last. */
     const days = Array.from({ length: 28 }, (_, i) => {
@@ -223,7 +228,7 @@ export async function GET() {
       slower: { bands, cells, paceFrom: LO, paceTo: HI, paceStep: PACE_STEP, rows: timed.length, short: group(timed.filter((r) => r.m < 3000).map((r) => r.s)), long: group(timed.filter((r) => r.m >= 9000).map((r) => r.s)) },
       often: { days: dayCounts, weeks: perWeek.length, median: mid(perWeek), mean: perWeek.length ? Math.round((perWeek.reduce((a, b) => a + b, 0) / perWeek.length) * 10) / 10 : 0, rowers: new Set([...rowerWeeks.keys()].map((k) => k.split("|")[1])).size, spans: new Set([...rowerWeeks.keys()].map((k) => k.split("|")[0])).size },
       weekly: { weeks: weekly, avg4: avgOf(last4), prev4: prev4.length === 4 ? avgOf(prev4) : null, goal: 100 },
-      rowers: { today: on(today), todayDay: today, weeks: [week(0), week(1), week(2)], days, months, everyone: new Set(rows.map((r) => r.participantId)).size },
+      rowers: { today: on(today), last24, todayDay: today, weeks: [week(0), week(1), week(2)], days, months, everyone: new Set(rows.map((r) => r.participantId)).size },
       when: { hours, weekdays, rows: rows.length },
       club: { months: club, everMade: everMade.size, goal: GOAL },
       length: { bins, median: Math.round(mid(lengths)), rows: lengths.length, fives: lengths.filter((m) => near(m, 5000)).length, tens: lengths.filter((m) => near(m, 10000)).length, longest: lengths.length ? Math.max(...lengths) : 0 },

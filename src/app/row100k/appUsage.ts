@@ -64,8 +64,11 @@ export type AppUsage = {
    * with a recording, the last 7 days and the 4 weeks before. */
   recorded: { week: number | null; weekRows: number; prior4: number | null; prior4Rows: number };
   /* THE LIVE ERG VIEW (owner: "which panel users are spending their time
-   * on"): minutes on each panel over the last 28 days, and the rowers. */
+   * on"): minutes on each panel since PANELS_SINCE (until 2026-11-29, the
+   * last 28 days), and the rowers. */
   panels: { panel: string; minutes: number; rowers: number }[];
+  /* The moment the panels are counted from (PANELS_SINCE). */
+  panelsSince: string;
   /* Phones that opened the app and have not signed in. */
   signedOut: number;
   todayUsers: number;
@@ -75,10 +78,27 @@ export type AppUsage = {
   android: { have: number; goal: number; testers: { name: string; sent: boolean; onApp: boolean }[]; installs: number };
 };
 
+/* TODAY IS THE LAST 24 HOURS (owner, 2026-11-29: "Make sure the usage stats
+ * is off of a 24-hour period ... when we say today, it definitely mean the
+ * last 24 hours"). Every "today" here is from this hour yesterday to now,
+ * not the Pacific day so far; the weeks and the 28 days stay whole days.
+ * The app's opens are kept a line a day (RowAppSeen), so the rowers in it
+ * are exact (the line's last open) and the opens are those days' lines
+ * that had an open in the last 24 hours. */
+const DAY_MS = 86_400_000;
+/* THE LIVE ERG VIEW, AS OF THIS UPDATE (owner, 2026-11-29: "We can probably
+ * clear the live erg view because we're changing it so much ... not wipe
+ * that data ... when I'm looking at the usage data, we can kind of say like
+ * as of usage as of this update"). Only the panel lines begun after this
+ * moment are counted; every line before it stays in RowPanelTime, untouched.
+ * A rower's Nov 29 line begun before it stays out whole. */
+export const PANELS_SINCE = "2026-11-29T23:40:00Z";
+
 const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 export async function appUsage(): Promise<AppUsage> {
   const today = pacificDay(nowMs());
+  const cut24 = nowMs() - DAY_MS;
   const since28 = addDays(today, -27);
   /* NONE OF THE OWNER'S OWN (owner, 2026-11-26: "this usage page should
    * exclude any of my usage"): his accounts and the Developer sign-in are
@@ -89,7 +109,7 @@ export async function appUsage(): Promise<AppUsage> {
     (await db.rowParticipant.findMany({ where: { userId: { in: [...notMe] } }, select: { id: true } })).map((p) => p.id),
   );
   const [seenAll, pushAll, testers] = await Promise.all([
-    db.rowAppSeen.findMany({ select: { userId: true, day: true, platform: true, opens: true } }),
+    db.rowAppSeen.findMany({ select: { userId: true, day: true, platform: true, opens: true, updatedAt: true } }),
     db.rowPushToken.findMany({ select: { userId: true, platform: true, createdAt: true, updatedAt: true } }),
     androidTesters(),
   ]);
@@ -213,7 +233,9 @@ export async function appUsage(): Promise<AppUsage> {
     const on = seen.filter((s) => s.day === day);
     days.push({ day, users: new Set(on.map((s) => s.userId)).size, opens: on.reduce((a, s) => a + s.opens, 0) });
   }
-  const t = days[days.length - 1];
+  /* The last 24 hours: a day line with an open since this hour yesterday. */
+  const seen24 = seen.filter((s) => s.updatedAt.getTime() >= cut24);
+  const t = { users: new Set(seen24.map((s) => s.userId)).size, opens: seen24.reduce((a, s) => a + s.opens, 0) };
 
   /* THE FOUR-WEEK COMPARISONS. Days are Pacific. */
   const from = addDays(today, -34);
@@ -236,14 +258,15 @@ export async function appUsage(): Promise<AppUsage> {
   );
   const onApp = (r: (typeof allLogged)[number]) => r.via === "app" || (r.via === "" && (recorded.has(r.id) || !!r.caption));
   const logged = allLogged.filter(onApp);
-  const shareOf = (a: string, b: string) => {
-    const inside = allLogged.filter((r) => within(pacificDay(r.createdAt.getTime()), a, b));
+  const shareOf = (a: string, b: string, last24 = false) => {
+    const inside = allLogged.filter((r) => (last24 ? r.createdAt.getTime() >= cut24 : within(pacificDay(r.createdAt.getTime()), a, b)));
     const all = inside.reduce((m, r) => m + r.meters, 0);
     return all > 0 ? Math.round((inside.filter(onApp).reduce((m, r) => m + r.meters, 0) / all) * 100) : null;
   };
-  type Ev = { day: string; who: string; n: number };
-  const ev = (xs: { createdAt: Date; participantId: string }[]): Ev[] => xs.map((x) => ({ day: pacificDay(x.createdAt.getTime()), who: x.participantId, n: 1 }));
-  const seenEv: Ev[] = seen.filter((s) => s.day >= from).map((s) => ({ day: s.day, who: s.userId, n: s.opens }));
+  /* `at`: when it happened (an open: the day line's last), for the last 24 hours. */
+  type Ev = { day: string; who: string; n: number; at: number };
+  const ev = (xs: { createdAt: Date; participantId: string }[]): Ev[] => xs.map((x) => ({ day: pacificDay(x.createdAt.getTime()), who: x.participantId, n: 1, at: x.createdAt.getTime() }));
+  const seenEv: Ev[] = seen.filter((s) => s.day >= from).map((s) => ({ day: s.day, who: s.userId, n: s.opens, at: s.updatedAt.getTime() }));
   const weekStart = addDays(today, -6);
   const priorDay0 = addDays(today, -28);
   const priorWeek0 = addDays(today, -34);
@@ -282,10 +305,12 @@ export async function appUsage(): Promise<AppUsage> {
       return n ? tot / n : null;
     })() : weekDays ? (sum(priorWeek0, addDays(today, -7)) / weekDays) * 7 : null;
     const r1 = (v: number | null) => (v == null ? null : Math.round(v * 10) / 10);
+    const in24 = xs.filter((x) => x.at >= cut24);
     return {
       key,
       label,
-      today: sum(today, today),
+      /* The last 24 hours, against the average whole day of the 28 before today. */
+      today: how === "people" ? new Set(in24.map((x) => x.who)).size : in24.reduce((m, x) => m + x.n, 0),
       avgDay: dayN ? r1(perDay(addDays(today, -dayN), addDays(today, -1)) / dayN) : null,
       week: sum(weekStart, today),
       avgWeek: r1(weekTotal),
@@ -332,14 +357,14 @@ export async function appUsage(): Promise<AppUsage> {
     return { name: x.name || x.email.split("@")[0], sent: !!x.sent, onApp: !!p && (p.platforms.has("android") || (p.platforms.has("phone") && !p.platforms.has("ios"))) };
   });
   const seenDays = seen.map((s) => s.day).sort();
-  const meterShare = { today: shareOf(today, today), week: shareOf(weekStart, today), prior4: shareOf(priorWeek0, addDays(today, -7)) };
+  const meterShare = { today: shareOf(today, today, true),week: shareOf(weekStart, today), prior4: shareOf(priorWeek0, addDays(today, -7)) };
   const recShare = (a: string, b: string) => {
     const inside = allLogged.filter((r) => within(pacificDay(r.createdAt.getTime()), a, b));
     return { n: inside.length, pct: inside.length ? Math.round((inside.filter((r) => recorded.has(r.id)).length / inside.length) * 100) : null };
   };
   const rw = recShare(weekStart, today);
   const rp = recShare(priorWeek0, addDays(today, -7));
-  const panelRows = (await db.rowPanelTime.findMany({ where: { day: { gte: addDays(today, -27) } }, select: { userId: true, panel: true, seconds: true } })).filter((p) => !notMe.has(p.userId));
+  const panelRows = (await db.rowPanelTime.findMany({ where: { createdAt: { gte: new Date(PANELS_SINCE) } }, select: { userId: true, panel: true, seconds: true } })).filter((p) => !notMe.has(p.userId));
   const pm = new Map<string, { s: number; who: Set<string> }>();
   for (const p of panelRows) {
     const e = pm.get(p.panel) ?? { s: 0, who: new Set<string>() };
@@ -356,6 +381,7 @@ export async function appUsage(): Promise<AppUsage> {
     meterShare,
     recorded: { week: rw.pct, weekRows: rw.n, prior4: rp.pct, prior4Rows: rp.n },
     panels,
+    panelsSince: PANELS_SINCE,
     signedOut,
     since: seenDays[0] ?? null,
     accounts: by.size,
