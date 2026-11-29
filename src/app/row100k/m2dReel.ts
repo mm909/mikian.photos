@@ -56,11 +56,15 @@ export const LOOKS: Record<BgId, Look> = {
 
 type Ctx = Parameters<Painter>[0];
 
-/* The roll: an ease out over the first four fifths of the clip, then the
- * figure held, so it can be read before the clip ends. */
+/* The roll: zero held for the first tenth, then an even climb (eased in
+ * and out) to four fifths of the clip, then the figure held, so it can be
+ * read before the clip ends. It was an ease-out that passed half the figure
+ * in the first half second (owner, 2026-11-28: "When imported, this GIF
+ * starts at like 900K almost instead of 0"). */
 export function rolled(clipS: number, lengthS: number): number {
-  const t = Math.min(1, Math.max(0, clipS / Math.max(0.1, lengthS * 0.8)));
-  return 1 - Math.pow(1 - t, 3);
+  const L = Math.max(0.1, lengthS);
+  const t = Math.min(1, Math.max(0, (clipS - L * 0.1) / (L * 0.7)));
+  return t * t * (3 - 2 * t);
 }
 
 const usd = (d: number) => `$${d.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
