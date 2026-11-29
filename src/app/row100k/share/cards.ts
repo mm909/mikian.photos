@@ -3493,6 +3493,36 @@ const rowtemberReceipt: ShareCard = {
   },
 };
 
+/* THE RECEIPT, M2D (owner, 2026-11-28, passing on a rower's note on the
+ * receipt: "if the dollar amount was added, I'm thinking right below the
+ * meters and 'meters 2 dollars' somewhere on it"; "Add this as a
+ * shareable"). The receipt line for line, with DOLLARS under METERS — this
+ * row's own dollars, the figure the M2D: this row stickers carry
+ * (m2d.ts m2dShare row) — and METERS 2 DOLLARS set small at its foot.
+ * Offered with the row's M2D stickers (the m2d- prefix the app's M2D strip
+ * matches on), so only for a row inside the M2D window, and never for a
+ * hidden rower. The plain receipt is unchanged. No address, no cap. */
+const m2dReceipt: ShareCard = {
+  id: "m2d-receipt",
+  label: "The receipt, M2D",
+  width: 1080,
+  height: 1020,
+  light: true,
+  available: (d) => !!d.row && !d.masked && !!d.m2d?.row && d.m2d.row.meters > 0,
+  draw(ctx, data, fonts) {
+    const row = data.row;
+    const m = data.m2d?.row;
+    if (!row || !m) return;
+    drawMark(ctx, [{ text: MARK }], { cx: this.width / 2, cy: 120, size: 96, fontFamily: fonts.black });
+    const lines = receiptLines(row);
+    lines.splice(1, 0, ["DOLLARS", usd(m.dollars)]);
+    const step = Math.min(104, (this.height - 450) / (lines.length - 1));
+    lines.forEach(([k, v], i) => dottedLine(ctx, k, v, 90, this.width - 90, 300 + i * step, 50, fonts));
+    /* The foot sits a clear line under the last figure, whatever the count. */
+    drawCenteredText(ctx, "METERS 2 DOLLARS", { cx: this.width / 2, baseline: 300 + (lines.length - 1) * step + 120, font: `40px ${fonts.mono}`, color: "#ffffff", tracking: 10, maxWidth: this.width - 180 });
+  },
+};
+
 /* THE SPLITS (owner, the same day: "we can definitely replicate the mile
  * splits shareable, because that can just be the ... 500 meter splits").
  * Each 500 m of a row off a connected erg as a bar as long as it was fast,
@@ -3900,6 +3930,7 @@ export const CARDS: ShareCard[] = [
   // runs. Only the app's deck sets data.m2d (serverCard.ts), so the site's
   // share dialog never offers them.
   ...m2dRowCards,
+  m2dReceipt,
   m2dDayCard,
   ...m2dMeCards,
   ...m2dAllCards,
