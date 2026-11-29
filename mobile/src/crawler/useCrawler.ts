@@ -114,6 +114,14 @@ export function useCrawler(erg: Erg, on: boolean): Crawled {
     base.current = { m: l0.meters, t: l0.elapsedS };
     crawler.current = createCrawler(cfgNow());
     let prevM = l0.meters;
+    /* SMOOTH PLAYBACK (owner, 2026-11-29, of the demo: "a little jittery. Why can't we just have a
+     * nice smooth playback?"). The monitor's meters come in steps (the demo's ten a second, a
+     * PM5's few), so they are not handed to her as they land: they go into `owed` and are paid
+     * out every frame at the speed they have been arriving (`vel`, meters a second of the row's
+     * clock), plus a share of what is owed, so she walks evenly and never falls behind. */
+    let owed = 0;
+    let vel = 0;
+    let lastArrive = 0;
     let prevStrokes = l0.strokes;
     let pending: { w0: number; at: number } | null = null;
     let last = Date.now();
@@ -136,6 +144,12 @@ export function useCrawler(erg: Erg, on: boolean): Crawled {
       if (dm < -1) dm = l.meters;
       dm = Math.max(0, dm);
       prevM = l.meters;
+      if (dm > 0) {
+        const gap = lastArrive ? Math.min(2, ((wall - lastArrive) / 1000) * speed) : 0;
+        if (gap > 0.02) vel = vel ? vel + (dm / gap - vel) * 0.35 : dm / gap;
+        lastArrive = wall;
+        owed += dm;
+      } else if (lastArrive && wall - lastArrive > 1500) vel *= 0.9; // the row has stopped: ease off
       /* A stroke: its split, once its power has come (or a quarter second has gone). */
       const fire = (p: { w0: number }) => {
         const pace = l.watts !== p.w0 && l.watts > 0 ? paceOfWatts(l.watts) : l.pace;
@@ -158,7 +172,10 @@ export function useCrawler(erg: Erg, on: boolean): Crawled {
       const n = Math.max(1, Math.ceil(left / (1 / 30)));
       const each = left / n;
       for (let i = 0; i < n; i++) {
-        c.step(each, { dm: dm / n, rest, ended: l.ended, rowT: Math.max(0, l.elapsedS - base.current.t) });
+        /* the piece over: everything owed at once, so the last meters count */
+        const pay = l.ended ? owed : Math.min(owed, vel * each + owed * Math.min(1, each * 1.5));
+        owed -= pay;
+        c.step(each, { dm: pay, rest, ended: l.ended, rowT: Math.max(0, l.elapsedS - base.current.t) });
         left -= each;
       }
       if (wall - drawn >= 30) {

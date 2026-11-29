@@ -9,7 +9,7 @@
  * dives through it with no phone. */
 import { TS, astar, genFloor, walkable, type Door, type Floor, type Room, type RoomSpec } from "./floor";
 import { clamp, lerp, mulberry, type Rnd } from "./rng";
-import { DIFF, ENTER, FLOOR_SEED, MOBDEF, SKILLS, SKILL_OF, T, ZONES, type Diff, type Foe, type MobType, type Skill } from "./tune";
+import { DIFF, ENTER, FLOOR_SEED, MOBDEF, PATTERN_OF, SKILLS, SKILL_NAME, T, UNLOCKS, ZONES, skillFor, type Diff, type Foe, type MobType, type Skill } from "./tune";
 
 export type CrawlerCfg = {
   /* The rower's median 5K split, seconds per 500 m (difficulty.ts). */
@@ -54,9 +54,10 @@ export type Shot =
   | { kind: "foe"; type: Foe; x: number; y: number; vx: number; vy: number; t: number; life: number; atk: Attack; m: Mob; done?: boolean; delay?: undefined };
 /* A particle's colour is a word the drawing looks up in the skin (palette.ts partCol). */
 export type Part = { x: number; y: number; vx: number; vy: number; g: number; life: number; t: number; c: string; s: number };
-export type Pop = { x: number; y: number; txt: string; col: "hurt" | "heal"; size: number; t: number; dur: number };
+export type Pop = { x: number; y: number; txt: string; col: "hurt" | "heal" | "dmg" | "big"; size: number; t: number; dur: number };
 export type Orb = { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; heal: number; got?: boolean; mt?: number };
-export type Title = { k: string; n: string; s: string; dur: number; cls: "" | "boss" | "ko"; t: number; id: number };
+/* sk: the skills a NEW SKILLS title shows, each with its mark and its three strokes. */
+export type Title = { k: string; n: string; s: string; dur: number; cls: "" | "boss" | "ko" | "skill"; t: number; id: number; sk?: Skill[] };
 export type Leg = { pts: [number, number][]; cum: number[]; L: number; meters: number; m: number; door: Door | null; room: Room | null; toStairs: boolean; arrive: boolean; doorS: number; ci: number; qs: Float64Array; N: number; s: number; wait?: number };
 export type Dir = "d" | "u" | "r" | "l";
 export type Hero = { x: number; y: number; vx: number; vy: number; dir: Dir; dist: number; speed: number; throwT: number; throwAt: Mob | null; rollT: number; hurtT: number; sink: number; th: number; omK: number; sgn: number; lx: number; ly: number; rx: number; ry: number; lb: number; rho0: number };
@@ -125,6 +126,11 @@ export type G = {
   ward: number;
   zaps: { x1: number; y1: number; x2: number; y2: number; t: number }[];
   casts: Record<Skill, number>;
+  /* The cast just thrown, for the screen-wide effect and the HUD's slot (it shows what went, not
+   * the shuriken it falls back to); titles waiting their turn; the walk down the stairs. */
+  castFx: { skill: Skill; t: number; n: number } | null;
+  ttlQ: Title[];
+  descT: number;
 };
 
 export type Pose = "idle" | "walk" | "run" | "wind" | "throw" | "hurt" | "roll" | "sit" | "fall";
@@ -335,11 +341,19 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
       ward: 0,
       zaps: [],
       casts: Object.fromEntries(SKILLS.map((k) => [k, 0])) as Record<Skill, number>,
+      castFx: null,
+      ttlQ: [],
+      descT: 0,
     };
     startFloor(0);
   }
-  function title(k: string, n: string, s: string, dur: number, cls: Title["cls"] = "") {
-    G.ttl = { k, n, s, dur, cls, t: 0, id: (G.ttl ? G.ttl.id : 0) + 1 };
+  let ttlId = 0;
+  function title(k: string, n: string, s: string, dur: number, cls: Title["cls"] = "", sk?: Skill[]) {
+    G.ttl = { k, n, s, dur, cls, t: 0, id: ++ttlId, sk };
+  }
+  /* A title after the one up now. */
+  function titleNext(k: string, n: string, s: string, dur: number, cls: Title["cls"] = "", sk?: Skill[]) {
+    G.ttlQ.push({ k, n, s, dur, cls, t: 0, id: ++ttlId, sk });
   }
   function startFloor(f: number) {
     G.fi = f;
@@ -365,8 +379,13 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
     G.hp = T.hpMax;
     G.hpTrail = T.hpMax;
     G.floorMin[f] = T.hpMax;
+    G.descT = 0;
+    G.ttlQ = [];
     beginLeg(legM(), false, true);
     title("FLOOR " + (f + 1), ZONES[f].n, f === 0 ? "Pull " + fmtPace(target()) : "", 4.2);
+    /* what this floor teaches, in its first hallway */
+    const sk = UNLOCKS[f];
+    if (sk) titleNext(f === 0 ? "YOUR THROW" : "NEW SKILLS", sk.map((k) => SKILL_NAME[k]).join(" · "), sk.map((k) => PATTERN_OF[k].split("").join(" ")).join("   ·   "), 5.2, "skill", sk);
   }
   function reveal(r: Room) {
     r.seen = true;
@@ -529,9 +548,9 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
   /* ---------- strokes & throws ----------
      THE THROW RULE (owner, 2026-11-28): a throw every 3 strokes. Each stroke at the target split or
      faster lights a pip; one stroke slower than target clears the pips and the count starts over.
-     The third lit pip throws. If all three were at bomb pace (target âˆ’ 2 s or faster) the throw is
+     The third lit pip throws. If all three were at bomb pace (target − 2 s or faster) the throw is
      a bomb. The check is whole seconds: on a 2:00 target, 2:00.9 counts.
-     FUTURE (owner's idea, not built): "8 different spells by going higher pace, slower pace ..." â€”
+     FUTURE (owner's idea, not built): "8 different spells by going higher pace, slower pace ..." —
      the 3-stroke window is the natural place for it: read the shape of the three strokes
      (fast-fast-fast = bomb today; e.g. slow-fast-fast, a rate change, a power spike) and map each
      shape to a spell. Keep the whole-second pace check per stroke. */
@@ -552,7 +571,7 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
     if (ok) {
       G.combo.push(bomb);
       if (G.combo.length >= T.combo) {
-        const sk = SKILL_OF[G.combo.map((b) => (b ? "F" : "N")).join("")];
+        const sk = skillFor(G.combo.map((b) => (b ? "F" : "N")).join(""), G.fi);
         G.combo = [];
         if (G.queue.length < 2) G.queue.push(sk);
         G.fireSeq++;
@@ -633,6 +652,13 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
     }
     h.throwT = 0.4;
     h.throwAt = m0;
+    G.castFx = { skill, t: 0, n: (G.castFx?.n ?? 0) + 1 };
+    /* a burst in the skill's colour from her hand, big enough to read from the seat */
+    for (let k = 0; k < 18; k++) {
+      const a2 = (k / 18) * 6.28,
+        sp = 60 + fr() * 50;
+      addPart({ x: h.x, y: h.y - 12, vx: Math.cos(a2) * sp, vy: Math.sin(a2) * sp * 0.7, g: 0, life: 0.45, t: 0, c: "skill:" + skill, s: 2 });
+    }
     G.casts[skill]++;
     if (bomb) G.bombs++;
     else G.stars++;
@@ -653,7 +679,7 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
       }
     } else if (s.skill === "mend") {
       heal(K.mend.heal);
-      pop(h.x, h.y - 26, "+" + K.mend.heal, "heal", 22);
+      pop(h.x, h.y - 26, "+" + Math.round(K.mend.heal), "heal", 32);
     } else if (s.skill === "frost") {
       G.slowT = K.frost.slow;
       for (let k = 0; k < 14; k++) addPart({ x: s.x, y: s.y, vx: (fr() - 0.5) * 120, vy: (fr() - 0.5) * 80, g: 0, life: 0.6, t: 0, c: "frost", s: 2 });
@@ -665,6 +691,8 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
     m.pend = Math.max(0, m.pend - a);
     m.hp -= a;
     m.hurtT = 0.18;
+    /* DAMAGE NUMBERS ON THE MOBS (owner, 2026-11-29): a throw is 10, whole numbers only */
+    if (a > 0.001) pop(m.x + (fr() - 0.5) * 8, m.y - (m.type === "boss" ? 34 : 20), String(Math.max(1, Math.round(a * 10))), big ? "big" : "dmg", big ? 36 : 30, 0.9);
     const h = G.hero,
       d = Math.hypot(m.x - h.x, m.y - h.y) || 1;
     m.kx += ((m.x - h.x) / d) * (big ? 5 : 3);
@@ -705,7 +733,7 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
     const h = G.hero;
     if (G.ward > 0) {
       G.ward--;
-      pop(h.x, h.y - 24, "BLOCK", "heal", 18);
+      pop(h.x, h.y - 24, "BLOCK", "heal", 28);
       G.shake = Math.max(G.shake, 1);
       return;
     }
@@ -722,7 +750,9 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
       h.vx += (dx / dl) * 45;
       h.vy += (dy / dl) * 45;
     }
-    pop(h.x, h.y - 24, "âˆ’" + Math.max(1, Math.round(d)), "hurt", 22);
+    /* A plain hyphen and a whole number (owner, 2026-11-29: "a weird number's popping up ... A to
+     * the 7th": the minus sign was saved garbled, and the font has no U+2212 anyway). */
+    pop(h.x, h.y - 24, "-" + Math.max(1, Math.round(d)), "hurt", 32);
     for (let k = 0; k < 6; k++) addPart({ x: h.x, y: h.y - 8, vx: (fr() - 0.5) * 70, vy: -fr() * 60, g: 140, life: 0.45, t: 0, c: "heart", s: 1 });
     G.minHp = Math.min(G.minHp, Math.max(0, G.hp));
     G.floorMin[G.fi] = Math.min(G.floorMin[G.fi], Math.max(0, G.hp));
@@ -795,6 +825,11 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
     G.fade = 0;
     G.fadeOut = Math.max(0, G.fadeOut - dt * 1.1);
     if (G.ttl) G.ttl.t += dt;
+    if ((!G.ttl || G.ttl.t >= G.ttl.dur) && G.ttlQ.length) G.ttl = G.ttlQ.shift()!;
+    if (G.castFx) {
+      G.castFx.t += dt;
+      if (G.castFx.t > 1.2) G.castFx = null;
+    }
     G.hpTrail = G.hpTrail > G.hp ? Math.max(G.hp, G.hpTrail - dt * (G.hpTrail - G.hp > 12 ? 30 : 12)) : G.hp;
     const ox = h.x,
       oy = h.y;
@@ -860,7 +895,7 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
         if (d < 6) {
           o.got = true;
           heal(o.heal);
-          pop(h.x, h.y - 26, "+" + Math.round(o.heal), "heal", 22);
+          pop(h.x, h.y - 26, "+" + Math.max(1, Math.round(o.heal)), "heal", 32);
         } else {
           o.mt = (o.mt || 0) + dt;
           const st = Math.min(d, (60 + o.mt * 280) * dt);
@@ -941,14 +976,37 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
       G.fade = Math.max(G.fade, h.sink * 0.92);
     }
     if (L.toStairs) {
-      const k = clamp((u - 0.86) / 0.12, 0, 1);
+      /* STAIRS: SHE WALKS TO THEM, THEN GOES DOWN (owner, 2026-11-29: "I started going down the
+       * steps before I was at the steps ... clipping through the floor"). The going down starts
+       * only once she stands on the top step, whatever the meters say; she is drawn onto its
+       * middle as she sinks. */
+      const sx = (G.floor.stairs.x + 0.5) * TS,
+        sy = (G.floor.stairs.y + 0.5) * TS,
+        there = Math.hypot(h.x - sx, h.y - sy) < 7;
+      if (G.descT > 0 || (there && u > 0.86)) G.descT += dt;
+      const k = clamp(G.descT / T.descS, 0, 1);
+      if (k > 0) {
+        h.x = lerp(h.x, sx, Math.min(1, dt * 8));
+        h.y = lerp(h.y, sy, Math.min(1, dt * 8));
+        h.vx *= 0.7;
+        h.vy *= 0.7;
+      }
       h.sink = k;
       G.fade = Math.max(G.fade, k);
     }
     if (L.room && s >= L.doorS - 8 && !L.room.seen) reveal(L.room);
     if (L.m >= L.meters - 1e-6) {
       if (L.toStairs) {
-        if (G.fi + 1 < floors()) startFloor(G.fi + 1);
+        /* down once she has gone all the way down; a sped-up demo that outruns her is put on the
+         * top step after two seconds */
+        L.wait = (L.wait ?? 0) + dt;
+        if (L.wait > 2 && G.descT === 0) {
+          h.x = (G.floor.stairs.x + 0.5) * TS;
+          h.y = (G.floor.stairs.y + 0.5) * TS;
+          h.vx = h.vy = 0;
+          G.descT = 0.001;
+        }
+        if (G.descT >= T.descS && G.fi + 1 < floors()) startFloor(G.fi + 1);
         return;
       }
       /* the meters are rowed, but she walks at most so fast (a sped-up demo outruns her): the room

@@ -1067,7 +1067,7 @@ console.log(`floor chunks: ${LOOK_IDS.reduce((a, l) => a + chunks[l].length, 0)}
   for (let y = 0; y < N; y++)
     for (let x = 0; x < N; x++) {
       const u = Math.min(1, Math.hypot(x + 0.5 - N / 2, y + 0.5 - N / 2) / (N / 2));
-      /* the prototype's light: darkness = base âˆ’ 1.28 (1 âˆ’ r/R)Â², R at the edge */
+      /* the prototype's light: darkness = base − 1.28 (1 − r/R)², R at the edge */
       const a = Math.max(0, Math.min(1, 1 - 1.28 * (1 - u) * (1 - u)));
       /* six steps, the way the prototype quantises its fog */
       const q = Math.round(a * 6) / 6;

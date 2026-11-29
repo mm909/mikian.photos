@@ -192,7 +192,8 @@ export function skillCol(skill: string, look: Look): string {
     case "bomb":
       return objPal(look).F;
   }
-  return paper ? "#7a7266" : "#d7dde3";
+  /* the shuriken: the paper looks' water-blue, a cold white on the dark ones */
+  return paper ? "#0077B6" : "#eef4ff";
 }
 /* A particle's colour word (game.ts) in a skin. */
 export function partCol(c: string, look: Look, zi: number): string {
@@ -223,5 +224,6 @@ export function partCol(c: string, look: Look, zi: number): string {
   }
   if (c.startsWith("mob:")) return mobPal(c.slice(4) as MobType, zi, false, look).l;
   if (c.startsWith("shot:")) return shotCol(c.slice(5) as Foe, look);
+  if (c.startsWith("skill:")) return skillCol(c.slice(6), look);
   return "#ffffff";
 }

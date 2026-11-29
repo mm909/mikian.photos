@@ -23,19 +23,20 @@ export const ZONES: Zone[] = [
 ];
 
 export const T = {
-  floors: 5, // 5 floors Ã— 3 rooms for a 5K
+  floors: 5, // 5 floors × 3 rooms for a 5K
   diveM: 5000, // the dive the numbers below are tuned for; another distance scales legs and HP by distance / diveM
   legM: 64, // meters of rowing per hallway walk (a long cutscene with the dive report)
-  stairM: 40, // boss room â†’ stairs down
+  stairM: 40, // boss room → stairs down
+  descS: 0.9, // seconds she takes going down the stairs, once she stands on them
   combo: 3, // strokes in a row at target split (or faster) for one throw
-  bombBy: 2, // all three at target âˆ’ 2 s (or faster) and the throw is a bomb
+  bombBy: 2, // all three at target − 2 s (or faster) and the throw is a bomb
   rooms: [
     [2, 2, 1, 1],
     [2, 2, 1, 1],
     [2, 1, 1, 1, 1],
     [2, 1, 1, 1, 1],
     [2, 2, 1, 1, 1],
-  ] as number[][], // the shape of a floor's fight rooms: each mob's HP in throws at a 2:00 Â· 24 spm target
+  ] as number[][], // the shape of a floor's fight rooms: each mob's HP in throws at a 2:00 · 24 spm target
   /* ROOMS BEFORE THE BOSS, 3 to 5 a floor (owner, 2026-11-28). Fixed per floor, because each floor's
    * picture is painted at build time from its layout. A floor's fight budget (twice the sum of its
    * row above, as when it had two rooms) is shared out over its rooms, times roomFit; a room with a
@@ -56,7 +57,7 @@ export const T = {
   splash: 0.5, // a bomb's hit on every other mob, in throws
   /* THE EIGHT SKILLS (owner, 2026-11-28: "8 different spells that I can cast by changing my pace
    * ... Shuriken can be like you rowed all 3 at the normal pace"). Each of the three strokes is
-   * NORMAL (at target, not bomb pace) or FAST (bomb pace, target âˆ’ bombBy or faster): 2Â³ patterns,
+   * NORMAL (at target, not bomb pace) or FAST (bomb pace, target − bombBy or faster): 2³ patterns,
    * each its own skill. Hits are in throws; every pattern with a fast stroke does at least what
    * the shuriken does, so rowing on target still clears. */
   skill: {
@@ -78,6 +79,32 @@ export const SKILL_OF: Record<string, Skill> = { NNN: "star", NNF: "twin", NFN: 
 export const PATTERN_OF: Record<Skill, string> = Object.fromEntries(Object.entries(SKILL_OF).map(([p, s]) => [s, p])) as Record<Skill, string>;
 export const SKILL_NAME: Record<Skill, string> = { star: "Shuriken", twin: "Twin stars", chain: "Chain spark", mend: "Mend", frost: "Frost", ward: "Ward", spear: "Spear", bomb: "Bomb" };
 
+/* THE SKILLS COME A FLOOR AT A TIME (owner, 2026-11-29: "start off the user with just one skill
+ * that you can either fail, neutral, or really pass ... normal or heavy ... later on ... you can
+ * upgrade to have 2 skills ... that gives you 4 choices ... If you fail, you just have to restart
+ * the casting"; "I kind of want a rotation"). Floor 1 is the one throw: NORMAL (all three at
+ * target) is the shuriken, HEAVY (all three at bomb pace) the bomb. Each floor after adds the
+ * patterns below, announced in the floor's first hallway. A pattern not yet learned casts the
+ * normal throw. The three-stroke combo and the slow stroke that breaks it are the same on every
+ * floor.
+ * UTILITY SKILLS, LATER (owner, 2026-11-29, named, not built): heal yourself or the others (for
+ * multiplayer), a lock-pick (a locked door or chest), a few dashes a dive, a blizzard. Each would
+ * be another entry here with a pattern (or another control: the force curve, the stroke rate; see
+ * mobile/PLANS.md) and its effect in game.ts landed(). */
+export const UNLOCKS: Skill[][] = [
+  ["star", "bomb"], // floor 1: the throw, normal or heavy (2 choices)
+  ["mend", "frost"], // floor 2: F N N, N F F (4)
+  ["twin", "spear"], // floor 3: N N F, F F N (6)
+  ["chain", "ward"], // floor 4: N F N, F N F (all 8)
+];
+/* The skills known on floor `fi` (0-based). */
+export const known = (fi: number): Skill[] => UNLOCKS.slice(0, Math.max(1, fi + 1)).flat();
+/* What a pattern casts on floor `fi`: its skill once learned, else the normal throw. */
+export function skillFor(pattern: string, fi: number): Skill {
+  const s = SKILL_OF[pattern] ?? "star";
+  return known(fi).includes(s) ? s : "star";
+}
+
 export type Diff = "easy" | "medium" | "hard";
 /* Medium is the rower's median 5K split, Easy 2 s slower, Hard 2 s faster. */
 export const DIFF: Record<Diff, number> = { easy: 2, medium: 0, hard: -2 };
@@ -94,7 +121,7 @@ export const MOBDEF: Record<Foe, MobDef> = {
 };
 export const ENTER: Record<Foe, number> = { rat: 0.95, eel: 1.3, crab: 1.45, wisp: 1.3, boss: 2.7 };
 
-/* THE FLOORS ARE PAINTED AT BUILD TIME (scripts/crawler-art.ts â†’ assets/crawler/), so each floor's
+/* THE FLOORS ARE PAINTED AT BUILD TIME (scripts/crawler-art.ts → assets/crawler/), so each floor's
  * layout comes from a fixed seed: the phone generates the same rooms the picture was painted from. */
 export const FLOOR_SEED = (f: number): number => 0x2a17 + f * 7919;
 export const ART_FLOORS = 5;

@@ -2,13 +2,15 @@
  * mobile/. Rows whole dives through the pure rules a thirtieth of a second at a time, a stroke
  * every 60/spm s at a steady pace, and prints how far each got. The bar (prototype v3, owner
  * 2026-11-28): a 5K held on target clears the dive at about 4,700–4,850 m with half her health
- * or more left on each floor; one second slower never throws; bomb pace clears sooner.
+ * or more left on each floor; one second slower never throws; bomb pace clears sooner. The
+ * skills come a floor at a time (tune.ts UNLOCKS, owner 2026-11-29): the last table counts each
+ * floor's casts in a mixed dive and flags any skill cast before its floor teaches it.
  *
  *   npx tsx scripts/crawler-check.ts            the table
  *   npx tsx scripts/crawler-check.ts --wobble   ±1.5 s of noise on every stroke */
 import { createCrawler, fmtPace, type CrawlerCfg } from "../src/crawler/game";
 import { mulberry } from "../src/crawler/rng";
-import { SKILLS, SKILL_NAME, PATTERN_OF, type Diff } from "../src/crawler/tune";
+import { SKILLS, SKILL_NAME, PATTERN_OF, known, type Diff, type Skill } from "../src/crawler/tune";
 
 const wobble = process.argv.includes("--wobble");
 
@@ -21,6 +23,9 @@ function dive(cfg: CrawlerCfg, off: number, seed: number, spm = cfg.spmT, rest =
   let acc = 0,
     t = 0,
     n = 0;
+  /* the casts on each floor, to check a skill never goes before its floor teaches it */
+  const byFloor: Record<Skill, number>[] = [];
+  let seen = { ...c.G.casts };
   while (c.G.mode !== "over" && c.G.mode !== "win" && n < 500000) {
     /* A rest plan: 4 minutes on, 1 off; the monitor's meters stand still in the rest. */
     const resting = rest && t % 300 >= 240;
@@ -36,6 +41,10 @@ function dive(cfg: CrawlerCfg, off: number, seed: number, spm = cfg.spmT, rest =
         c.stroke(wobble ? Math.max(90, p + (wr() * 2 - 1) * 1.5) : p);
       }
     }
+    const f = c.G.fi;
+    byFloor[f] ??= Object.fromEntries(SKILLS.map((k) => [k, 0])) as Record<Skill, number>;
+    for (const k of SKILLS) if (c.G.casts[k] !== seen[k]) byFloor[f][k] += c.G.casts[k] - seen[k];
+    seen = { ...c.G.casts };
     n++;
   }
   const G = c.G;
@@ -52,6 +61,7 @@ function dive(cfg: CrawlerCfg, off: number, seed: number, spm = cfg.spmT, rest =
     fails: G.fails,
     minutes: +(t / 60).toFixed(1),
     casts: G.casts,
+    byFloor,
   };
 }
 
@@ -109,4 +119,11 @@ for (const distance of [2000, 1000]) {
   const r = dive({ median: 120, diff: "medium", spmT: 24, distance: 5000 }, 0, 12345, 24, false, true);
   console.log("\nskills cast in a mixed dive (" + (r.win ? "CLEAR" : "short") + " at " + r.meters + " m):");
   for (const k of SKILLS) console.log(`  ${PATTERN_OF[k]}  ${SKILL_NAME[k].padEnd(12)} ${r.casts[k]}`);
+  /* THE SKILLS COME A FLOOR AT A TIME (tune.ts UNLOCKS): floor 1 the shuriken and the bomb, each
+   * floor after two more; a pattern not yet learned casts the shuriken. */
+  console.log("\nby floor (" + SKILLS.map((k) => PATTERN_OF[k]).join(" ") + "):");
+  r.byFloor.forEach((b, f) => {
+    const bad = SKILLS.filter((k) => b[k] > 0 && !known(f).includes(k));
+    console.log(`  F${f + 1}  ${SKILLS.map((k) => String(b[k]).padStart(3)).join(" ")}   knows ${known(f).length}${bad.length ? "   CAST BEFORE ITS FLOOR: " + bad.join(", ") : ""}`);
+  });
 }

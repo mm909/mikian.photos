@@ -913,7 +913,16 @@ function Monitor({ erg, arcade, startPage, onPage, onLog, onAdd, onDone, onRead,
 
       {/* On its side a demo's strip and the dots share one line, so the
           pages keep the height (the race's lanes most of all). */}
-      {wide && erg.demoCtl ? (
+      {/* On its side over the arcade the demo's strip floats over the foot of
+          the crawler instead of taking a line from it (owner, 2026-11-29:
+          "the demo bar is causing some issues here. I can't see the full
+          screen"); it fades by itself a few seconds after a touch, and the
+          crawler keeps nothing at its foot on its side. */}
+      {wide && erg.demoCtl && dotsOff ? (
+        <View style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}>
+          <DemoBar ctl={erg.demoCtl} meters={live.meters} wide padX={padX} />
+        </View>
+      ) : wide && erg.demoCtl ? (
         <DemoBar ctl={erg.demoCtl} meters={live.meters} wide padX={padX} lead={dots} />
       ) : (
         <>

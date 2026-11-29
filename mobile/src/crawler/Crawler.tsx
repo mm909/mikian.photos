@@ -7,7 +7,7 @@ import { TS } from "./floor";
 import { fmtClock, fmtM, fmtPace, fmtPaceW, type Crawler, type G as Game, type Mob } from "./game";
 import { HUD, LOOKS, LOOK_IDS, LOOK_NAME, isPaper, lookFor, objPal, partCol, rgb, rgba, shotCol, skillCol, zonePal, type Hud, type Look, type LookPick } from "./palette";
 import { clamp, lerp } from "./rng";
-import { SKILL_NAME, SKILL_OF, T, ZONES, type Skill } from "./tune";
+import { PATTERN_OF, SKILL_NAME, T, ZONES, skillFor, type Skill } from "./tune";
 import type { Crawled } from "./useCrawler";
 
 /* THE ROW CRAWLER ON THE ARCADE PAGE (owner, 2026-11-28: "we can replace [the current game] with
@@ -26,7 +26,7 @@ export function CrawlerPage({ crawled, width, height, active }: { crawled: Crawl
     if (!active) return;
     return crawled.subscribe(() => setN((n) => (n + 1) % 1e9));
   }, [active, crawled]);
-  const cam = useRef({ x: 0, y: 0, floor: -1, last: 0, hudLast: 0, cine: 0, rep: 0, fireSeq: 0, fireT: -9 });
+  const cam = useRef({ x: 0, y: 0, floor: -1, last: 0, hudLast: 0, cine: 0, rep: 0, fireSeq: 0, fireT: -9, eta: 0 });
   const c = crawled.crawler.current;
   if (!c || !width || !height) return <View style={{ width, height, backgroundColor: "#000" }} />;
   const look = lookFor(crawled.look, c.G.fi);
@@ -38,7 +38,7 @@ export function CrawlerPage({ crawled, width, height, active }: { crawled: Crawl
   );
 }
 
-type Cam = { x: number; y: number; floor: number; last: number; hudLast: number; cine: number; rep: number; fireSeq: number; fireT: number };
+type Cam = { x: number; y: number; floor: number; last: number; hudLast: number; cine: number; rep: number; fireSeq: number; fireT: number; eta: number };
 type Ctx = { cx: number; cy: number; S: number; sheet: ImageSourcePropType; out: ReactNode[] };
 
 /* A sprite with its feet at world (x, y), as the prototype's blit. */
@@ -48,21 +48,24 @@ function spr(k: Ctx, id: string, key: string, x: number, y: number, o: { flip?: 
   const [sx, sy, w, h] = r;
   const q = o.sy && o.sy !== 1 ? Math.max(0.05, o.sy) : 1;
   const hh = Math.max(1, Math.round(h * q));
-  const left = Math.round(x - w / 2);
-  const top = Math.round(y - hh + 1);
+  const left = x - w / 2;
+  const top = y - hh + 1;
   let vis = hh;
-  if (o.clipY != null) vis = clamp(Math.round(o.clipY) - top, 0, hh);
-  if (vis <= 0) return;
+  if (o.clipY != null) vis = clamp(o.clipY - top, 0, hh);
+  if (vis <= 0.05) return;
   const S = k.S;
+  /* SMOOTH (owner, 2026-11-29: "Why can't we just have a nice smooth playback?"): positions are
+   * kept to the fraction and rounded once, on the screen's own pixels, not the world's (a world
+   * pixel is 2 to 4 of them, so rounding there walked her in hops against the camera). */
   k.out.push(
     <View
       key={id}
       style={{
         position: "absolute",
-        left: (left - k.cx) * S,
-        top: (top - k.cy) * S,
+        left: Math.round((left - k.cx) * S),
+        top: Math.round((top - k.cy) * S),
         width: w * S,
-        height: vis * S,
+        height: Math.round(vis * S),
         overflow: "hidden",
         opacity: o.a ?? 1,
         transform: o.flip ? [{ scaleX: -1 }] : undefined,
@@ -74,7 +77,7 @@ function spr(k: Ctx, id: string, key: string, x: number, y: number, o: { flip?: 
 }
 function rect(k: Ctx, id: string, x: number, y: number, w: number, h: number, color: string, a = 1) {
   if (w <= 0 || h <= 0) return;
-  k.out.push(<View key={id} style={{ position: "absolute", left: (Math.round(x) - k.cx) * k.S, top: (Math.round(y) - k.cy) * k.S, width: w * k.S, height: h * k.S, backgroundColor: color, opacity: a }} />);
+  k.out.push(<View key={id} style={{ position: "absolute", left: Math.round((x - k.cx) * k.S), top: Math.round((y - k.cy) * k.S), width: Math.max(1, Math.round(w * k.S)), height: Math.max(1, Math.round(h * k.S)), backgroundColor: color, opacity: a }} />);
 }
 function oval(k: Ctx, id: string, x: number, y: number, rx: number, ry: number, color: string, a = 1) {
   if (rx <= 0 || ry <= 0) return;
@@ -85,6 +88,43 @@ function ring(k: Ctx, id: string, x: number, y: number, r: number, color: string
   k.out.push(<View key={id} style={{ position: "absolute", left: (x - r - k.cx) * k.S, top: (y - r * 0.6 - k.cy) * k.S, width: r * 2 * k.S, height: r * 1.2 * k.S, borderRadius: r * k.S, borderWidth: k.S, borderColor: color, opacity: clamp(a, 0, 1) }} />);
 }
 const shadow = (k: Ctx, id: string, x: number, y: number, r: number) => oval(k, id, x, y, r, Math.max(1, r * 0.4), "rgba(0,0,0,0.35)");
+
+/* THE SKILL'S OWN THING, in her hand or in the air (owner, 2026-11-29: "the skill at the very end
+ * always looks like the shuriken"): the star, the bomb and the heart are their sprites; the others
+ * are the HUD's mark for them, `size` world pixels across, centred on (x, y), on a glow of their
+ * colour. */
+function skillItem(k: Ctx, id: string, skill: Skill, x: number, y: number, look: Look, t: number, size = 11) {
+  const col = skillCol(skill, look);
+  if (skill === "star") {
+    oval(k, id + "g", x, y, size * 0.5, size * 0.5, col, 0.35);
+    spr(k, id, `o|star|${Math.floor(t * 20) % 2}`, x, y + 4);
+    return;
+  }
+  if (skill === "bomb") {
+    oval(k, id + "g", x, y, size * 0.55, size * 0.55, col, 0.35);
+    spr(k, id, `o|bomb|${Math.floor(t * 12) % 2}`, x, y + 5);
+    return;
+  }
+  if (skill === "mend") {
+    oval(k, id + "g", x, y, size * 0.55, size * 0.55, col, 0.4);
+    spr(k, id, "o|heart|0", x, y + 4);
+    return;
+  }
+  oval(k, id + "g", x, y, size * 0.62, size * 0.62, col, 0.4);
+  const S = k.S,
+    px = size * S;
+  k.out.push(
+    <View key={id} style={{ position: "absolute", left: Math.round((x - k.cx) * S - px / 2), top: Math.round((y - k.cy) * S - px / 2), width: px, height: px }}>
+      <SkillIcon kind={skill} u={HUD[look]} col={col} />
+    </View>,
+  );
+}
+/* The skill the three pips are building: the strokes so far, the rest as the last one went, and
+ * only what this floor has taught (tune.ts UNLOCKS); with a throw waiting, that throw. */
+export function building(G: Game): Skill {
+  if (G.queue.length && !G.combo.length) return G.queue[0];
+  return skillFor(Array.from({ length: 3 }, (_, i) => (G.combo[Math.min(i, G.combo.length - 1)] ? "F" : "N")).join(""), G.fi);
+}
 
 function World({ c, look, width, height, cam }: { c: Crawler; look: Look; width: number; height: number; cam: Cam }) {
   const G = c.G;
@@ -114,15 +154,15 @@ function World({ c, look, width, height, cam }: { c: Crawler; look: Look; width:
   }
   const shx = G.shake > 0 ? Math.round((Math.random() - 0.5) * G.shake * 2) : 0,
     shy = G.shake > 0 ? Math.round((Math.random() - 0.5) * G.shake * 2) : 0;
-  const cx = Math.round(cam.x - W / 2) + shx,
-    cy = Math.round(cam.y - H * 0.55) + shy;
+  const cx = cam.x - W / 2 + shx,
+    cy = cam.y - H * 0.55 + shy;
   const k: Ctx = { cx, cy, S, sheet: SHEETS[look], out: [] };
 
   /* the floor, the squares in view */
   const chunks = FLOORS[look][Math.min(G.fi, FLOORS[look].length - 1)] ?? [];
   for (const ch of chunks) {
     if (ch.x + ch.w < cx || ch.y + ch.h < cy || ch.x > cx + W || ch.y > cy + H) continue;
-    k.out.push(<Image key={`f${ch.x}-${ch.y}`} source={ch.src} fadeDuration={0} style={{ position: "absolute", left: (ch.x - cx) * S, top: (ch.y - cy) * S, width: ch.w * S, height: ch.h * S }} />);
+    k.out.push(<Image key={`f${ch.x}-${ch.y}`} source={ch.src} fadeDuration={0} style={{ position: "absolute", left: Math.round((ch.x - cx) * S), top: Math.round((ch.y - cy) * S), width: ch.w * S, height: ch.h * S }} />);
   }
   const inView = (x: number, y: number, m = 40) => x > cx - m && x < cx + W + m && y > cy - m && y < cy + H + m;
   /* doors, shutting behind her */
@@ -229,24 +269,17 @@ function World({ c, look, width, height, cam }: { c: Crawler; look: Look; width:
     if (s.kind === "star") {
       if (s.delay > 0) return;
       const col = skillCol(s.skill, look);
-      if (s.skill === "mend") spr(k, `s${i}`, "o|heart|0", s.x, s.y + 4);
-      else {
-        if (s.skill !== "star") oval(k, `sg${i}`, s.x, s.y + 1, 5, 5, col, 0.55);
-        if (s.skill === "spear") {
-          /* a streak behind it, the way it flies */
-          const [m] = s.asg[0];
-          const dx = m.x - s.x,
-            dy = m.y - 6 - s.y,
-            d = Math.hypot(dx, dy) || 1;
-          for (let q = 1; q <= 4; q++) rect(k, `sp${i}-${q}`, s.x - (dx / d) * q * 3 - 1, s.y - (dy / d) * q * 3, 2, 2, col, 0.8 - q * 0.15);
-        }
-        spr(k, `s${i}`, `o|star|${Math.floor(t * 20) % 2}`, s.x, s.y + 4);
-        if (s.skill === "ward") ring(k, `sr${i}`, s.x, s.y + 1, 6, col, 0.9);
-      }
+      /* a streak behind it, the way it flies, in its colour */
+      const [m] = s.asg[0];
+      const dx = m.x - s.x,
+        dy = m.y - 6 - s.y,
+        d = Math.hypot(dx, dy) || 1;
+      for (let q = 1; q <= (s.skill === "spear" ? 6 : 3); q++) rect(k, `sp${i}-${q}`, s.x - (dx / d) * q * 3 - 1, s.y - (dy / d) * q * 3 - 1, 3, 3, col, 0.8 - q * 0.12);
+      skillItem(k, `s${i}`, s.skill, s.x, s.y, look, t, 13);
     } else if (s.kind === "bomb") {
       if (s.delay > 0) return;
       shadow(k, `ss${i}`, lerp(s.sx, s.tx ?? s.sx, s.t / s.dur), lerp(s.sy + 8, s.ty ?? s.sy, s.t / s.dur), 3);
-      spr(k, `s${i}`, `o|bomb|${Math.floor(t * 12) % 2}`, s.x, s.y + 5);
+      skillItem(k, `s${i}`, "bomb", s.x, s.y, look, t, 13);
     } else if (s.kind === "foe") {
       const col = shotCol(s.type, look),
         sp = Math.hypot(s.vx, s.vy) || 1;
@@ -335,14 +368,38 @@ function World({ c, look, width, height, cam }: { c: Crawler; look: Look; width:
   if (G.hurtV > 0) k.out.push(<View key="hurt" style={{ position: "absolute", left: 0, top: 0, width, height, borderWidth: 4 * S, borderColor: "rgb(220,30,20)", opacity: Math.min(1, G.hurtV * 2) }} />);
   const fa = Math.max(G.fade, G.fadeOut);
   if (fa > 0) k.out.push(<View key="fade" style={{ position: "absolute", left: 0, top: 0, width, height, backgroundColor: L.k, opacity: clamp(fa, 0, 1) }} />);
+  /* THE CAST, ACROSS THE WHOLE SCREEN (owner, 2026-11-29: "I see what skill we're casting down
+   * at the bottom, but ... I need to see some effect on the screen"): a wash of the skill's colour,
+   * a thick ring that runs out from her to the edges, and the skill's name, big, for a moment. */
+  const fx = G.castFx;
+  if (fx && fx.t < 0.9) {
+    const fc = skillCol(fx.skill, look);
+    const u = fx.t;
+    const R2 = 24 + (u / 0.6) * Math.max(width, height) * 0.9;
+    if (u < 0.35) k.out.push(<View key="cfw" pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, width, height, backgroundColor: fc, opacity: 0.22 * (1 - u / 0.35) }} />);
+    if (u < 0.6)
+      k.out.push(
+        <View key={`cfr${fx.n}`} pointerEvents="none" style={{ position: "absolute", left: hx - R2, top: hy - 4 * S - R2, width: R2 * 2, height: R2 * 2, borderRadius: R2, borderWidth: Math.max(6, 5 * S), borderColor: fc, opacity: 0.85 * (1 - u / 0.6) }} />,
+      );
+    const ta = clamp(Math.min(u / 0.08, (0.9 - u) / 0.25), 0, 1);
+    k.out.push(
+      <Text key="cfn" pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: height * 0.4, textAlign: "center", fontFamily: F.black, fontSize: Math.min(56, width * 0.12), letterSpacing: 2, color: fc, opacity: ta, textShadowColor: isPaper(look) ? "#fffaf0" : "#000000", textShadowRadius: 8, transform: [{ scale: 1 + 0.25 * clamp(1 - u / 0.15, 0, 1) }] }}>
+        {SKILL_NAME[fx.skill].toUpperCase()}
+      </Text>,
+    );
+  }
   /* the numbers that float up, and the sleepers' z */
   const toS = (x: number, y: number) => [(x - cx) * S, (y - cy) * S];
   G.pops.forEach((p, i) => {
     const a = clamp(1 - (p.t / p.dur) ** 2, 0, 1),
       [x, y] = toS(p.x, p.y - p.t * 16);
-    const col = p.col === "hurt" ? (look === "ink" ? "#c0392b" : "#ff6a4a") : look === "ink" ? "#2f7d32" : "#8be05a";
+    const paperL = isPaper(look);
+    const col =
+      p.col === "hurt" ? (paperL ? "#c0392b" : "#ff6a4a") : p.col === "heal" ? (paperL ? "#2f7d32" : "#8be05a") : p.col === "big" ? (paperL ? "#d9822b" : "#ffd36b") : paperL ? "#1c1a17" : "#ffffff";
+    /* a hit's number pops big and settles */
+    const sc = p.col === "dmg" || p.col === "big" ? 1 + 0.5 * clamp(1 - p.t / 0.15, 0, 1) : 1;
     k.out.push(
-      <Text key={`pop${i}`} style={{ position: "absolute", left: x - 40, top: y - p.size * 0.6, width: 80, textAlign: "center", fontFamily: F.black, fontSize: p.size, color: col, opacity: a, textShadowColor: L.pop, textShadowRadius: isPaper(look) ? 0 : 3, textShadowOffset: { width: 0, height: isPaper(look) ? 0 : 1 } }}>
+      <Text key={`pop${i}`} style={{ position: "absolute", left: x - 60, top: y - p.size * 0.6, width: 120, textAlign: "center", fontFamily: F.black, fontSize: p.size, color: col, opacity: a, textShadowColor: L.pop, textShadowRadius: 4, textShadowOffset: { width: 0, height: paperL ? 0 : 1 }, transform: [{ scale: sc }] }}>
         {p.txt}
       </Text>,
     );
@@ -377,21 +434,37 @@ function drawHero(k: Ctx, c: Crawler, look: Look) {
     spr(k, "hero", key, h.x, h.y + 1 + h.sink * 18, { a: 1 - h.sink * 0.5, clipY: h.y + 1, flip: dir === "l" });
     return;
   }
+  /* WHAT SHE IS BUILDING, READ FROM THE SEAT (owner, 2026-11-29: "It's hard to tell by just
+   * looking at my character what skill I'm going to be using ... the thing that I'm holding ...
+   * should definitely change color ... get bigger"). Each lit pip grows the orb in her hand and its
+   * glow, in the colour of the skill the pips are building; a pool of that colour spreads under
+   * her feet; with all three lit the skill's own mark rides over her head, pulsing, until it goes. */
+  const q = G.queue.length ? 1 : G.combo.length / T.combo;
+  const sk = building(G);
+  const col = skillCol(sk, look);
+  const holding = q > 0.01 && c.fighting() && pose !== "sit" && pose !== "roll";
+  if (holding) oval(k, "pool", h.x, h.y, 6 + q * 8, (6 + q * 8) * 0.38, col, 0.22 + q * 0.2);
   shadow(k, "heros", h.x, h.y, 5);
   spr(k, "hero", key, h.x, h.y + 1, { flip: dir === "l" });
-  /* a ward: a ring round her until it takes a blow */
-  if (G.ward > 0) ring(k, "ward", h.x, h.y - 8, 11 + Math.sin(G.t * 6), skillCol("ward", look), 0.85);
-  if (pose === "wind") spr(k, "herowind", `o|star|${Math.floor(G.t * 20) % 2}`, h.x + (dir === "l" ? 3 : dir === "r" ? -3 : 5), h.y - 17);
-  /* the orb in her hand grows with each lit pip; orange while every pip is at bomb pace */
-  const q = G.queue.length ? 1 : G.combo.length / T.combo,
-    bm = G.queue.length ? G.queue[0] !== "star" : G.combo.some(Boolean);
-  if (q > 0.01 && c.fighting() && pose !== "sit" && pose !== "wind" && pose !== "throw" && pose !== "roll" && dir !== "u") {
-    const hx = Math.round(h.x + (dir === "l" ? -6 : dir === "r" ? 6 : 5)),
-      hy = Math.round(h.y - (dir === "d" ? 8 : 9)),
+  /* A WARD: a soft bubble round her until it takes a blow (owner, 2026-11-29: "I don't like the
+   * animation for the shield ... like a track around my body"). */
+  if (G.ward > 0) {
+    const wc = isPaper(look) ? "#0077B6" : skillCol("ward", look),
+      br = 13 + Math.sin(G.t * 3) * 0.8;
+    oval(k, "wardg", h.x, h.y - 8, br + 2, br + 2, wc, 0.1);
+    oval(k, "ward", h.x, h.y - 8, br, br, wc, 0.16);
+    oval(k, "wardh", h.x - br * 0.4, h.y - 8 - br * 0.45, br * 0.28, br * 0.18, "#ffffff", 0.45);
+  }
+  if (pose === "wind") skillItem(k, "herowind", G.castFx?.skill ?? sk, h.x + (dir === "l" ? 3 : dir === "r" ? -3 : 5), h.y - 21, look, G.t, 12);
+  if (holding && pose !== "wind" && pose !== "throw") {
+    const hx = h.x + (dir === "l" ? -6 : dir === "r" ? 6 : 5),
+      hy = h.y - (dir === "d" ? 8 : 9),
       full = q >= 0.985;
-    const rad = 1 + q * 2.2 + (full ? Math.sin(G.t * 14) * 0.8 : 0);
-    oval(k, "orbg", hx, hy, rad + 2, rad + 2, O.y, full ? 0.5 : 0.3);
-    oval(k, "orb", hx, hy, rad, rad, full ? (G.queue.length ? skillCol(G.queue[0], look) : "#ffffff") : bm ? O.F : O.f);
+    const rad = 1.5 + q * 3.5 + (full ? Math.sin(G.t * 14) * 0.9 : 0);
+    oval(k, "orbg2", hx, hy, rad + 5, rad + 5, col, full ? 0.3 : 0.18);
+    oval(k, "orbg", hx, hy, rad + 2, rad + 2, O.y, full ? 0.55 : 0.35);
+    oval(k, "orb", hx, hy, rad, rad, col);
+    if (full) skillItem(k, "orbsk", sk, h.x, h.y - 30 + Math.sin(G.t * 6) * 1.5, look, G.t, 14);
   }
 }
 
@@ -544,15 +617,23 @@ function SkillIcon({ kind, u, col }: { kind: Skill; u: Hud; col: string }) {
       );
   }
 }
-function Bar({ u, fill, trail, trailColor, color, shakeX, glow }: { u: Hud; fill: number; trail: number; trailColor: string; color: string; shakeX?: number; glow?: string }) {
+function Bar({ u, fill, trail, trailColor, color, shakeX, glow, width }: { u: Hud; fill: number; trail: number; trailColor: string; color: string; shakeX?: number; glow?: string; width: number }) {
   return (
-    <View style={{ flex: 1, minWidth: 0, height: 18, backgroundColor: u.track, borderWidth: 2, borderColor: glow ?? u.line, borderRadius: 4, overflow: "hidden", transform: shakeX ? [{ translateX: shakeX }] : undefined }}>
+    <View style={{ width, height: 20, backgroundColor: u.track, borderWidth: 2, borderColor: glow ?? u.line, borderRadius: 4, overflow: "hidden", transform: shakeX ? [{ translateX: shakeX }] : undefined }}>
       <View style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${clamp(trail, 0, 1) * 100}%`, backgroundColor: trailColor }} />
       <View style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${clamp(fill, 0, 1) * 100}%`, backgroundColor: color }} />
     </View>
   );
 }
 
+/* THE HUD HAS NO BOX (owner, 2026-11-29, on its side: "the UI HUD at the bottom is pretty big ...
+ * get rid of the shadow that's behind the whole thing ... maybe there's enough contrast there that
+ * we don't need the box"): every piece carries its own contrast (the bars and pips their outlines,
+ * the words a halo of the look's backdrop). FIXED SIZES ("what happens when we have 3 rooms instead
+ * of 5? ... those health bars ... get a little bigger"): the bars are a set width whatever the
+ * floor's room count; the room pips sit in the middle (upright: "we should have that in the
+ * center"). On its side everything is in one line at the top, and the foot of the screen is left
+ * to the world (and to the demo's strip, which floats there now: RowScreen.tsx). */
 function HudLayer({ c, crawled, look, width, height, cam }: { c: Crawler; crawled: Crawled; look: Look; width: number; height: number; cam: Cam }) {
   const G = c.G;
   const u = HUD[look];
@@ -563,13 +644,18 @@ function HudLayer({ c, crawled, look, width, height, cam }: { c: Crawler; crawle
   const rdt = Math.min(0.1, Math.max(0, now - (cam.hudLast || now)));
   cam.hudLast = now;
   const dist = c.cfg.distance;
+  const paper = isPaper(look);
+  /* the halo every HUD word wears: the look's backdrop, so it reads on the floor and in the dark */
+  const halo = { textShadowColor: paper ? "rgba(244,239,228,0.95)" : "rgba(0,0,0,0.9)", textShadowRadius: 6, textShadowOffset: { width: 0, height: 0 } };
+  /* the bars' width: set by the screen, never by the rooms */
+  const barW = land ? clamp(width * 0.2, 140, 230) : Math.floor((Math.min(width, 560) - 24 - 14 - 2 * 27) / 2);
   /* health */
   const low = G.hp > 0 && G.hp <= 25;
   const hitShake = G.hero.hurtT > 0.15 ? (Math.floor(G.t * 40) % 2 ? 3 : -3) : 0;
   const hpBox = (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 7, flex: land ? 1.15 : 1, minWidth: 0 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
       <Heart color={u.hp} size={20} />
-      <Bar u={u} fill={G.hp / T.hpMax} trail={G.hpTrail / T.hpMax} trailColor={u.hptrail} color={u.hp} shakeX={hitShake} glow={low && Math.floor(G.t * 2) % 2 ? u.hp : undefined} />
+      <Bar u={u} width={barW} fill={G.hp / T.hpMax} trail={G.hpTrail / T.hpMax} trailColor={u.hptrail} color={u.hp} shakeX={hitShake} glow={low && Math.floor(G.t * 2) % 2 ? u.hp : undefined} />
     </View>
   );
   /* the room's health: what is left, and what is already on its way to it */
@@ -583,17 +669,17 @@ function HudLayer({ c, crawled, look, width, height, cam }: { c: Crawler; crawle
       rpd += Math.max(0, m.hp - m.pend);
     }
   const roomBox = (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 7, flex: 1, minWidth: 0, opacity: inFight ? 1 : 0.25 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 7, opacity: inFight ? 1 : 0.3 }}>
+      <Bar u={u} width={barW} fill={inFight ? rpd / G.roomMax : 0} trail={inFight ? rhp / G.roomMax : 0} trailColor={rgba(rgb(u.hudk.length === 7 ? u.hudk : "#ffffff"), 0.35)} color={u.room} />
       <Skull color={u.room} size={20} />
-      <Bar u={u} fill={inFight ? rpd / G.roomMax : 0} trail={inFight ? rhp / G.roomMax : 0} trailColor={rgba(rgb(u.hudk.length === 7 ? u.hudk : "#ffffff"), 0.35)} color={u.room} />
     </View>
   );
-  /* the floor's rooms, 3 to 5, and the boss last (square) */
+  /* the floor's rooms, 3 to 5, and the boss last (square), in the middle */
   const fr = c.floorRooms();
   const kRoom = fr.k;
   const pulse = 1 + 0.3 * (0.5 + 0.5 * Math.sin(G.t * Math.PI * 2.5));
   const dive = (
-    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: land ? "center" : "flex-start", gap: 8 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}>
       {Array.from({ length: fr.n + 1 }, (_, i) => {
         const boss = i === fr.n;
         return (
@@ -606,7 +692,7 @@ function HudLayer({ c, crawled, look, width, height, cam }: { c: Crawler; crawle
               borderWidth: 3,
               marginLeft: boss ? 4 : 0,
               borderColor: i < kRoom ? u.ok : i === kRoom ? (boss ? u.bad : u.hudk) : boss ? u.bad : u.huddim,
-              backgroundColor: i < kRoom ? u.ok : "transparent",
+              backgroundColor: i < kRoom ? u.ok : u.track,
               transform: i === kRoom && G.mode !== "win" ? [{ scale: pulse }] : undefined,
             }}
           />
@@ -614,7 +700,7 @@ function HudLayer({ c, crawled, look, width, height, cam }: { c: Crawler; crawle
       })}
     </View>
   );
-  /* the travel cutscene: the bars close in, the HUD's foot drops away */
+  /* the travel cutscene: the bars close in, the strokes' row drops away */
   const cineOn = G.mode === "travel" && !G.rest;
   cam.cine += ((cineOn ? 1 : 0) - cam.cine) * Math.min(1, rdt * 4);
   const rep = cineOn && G.stateT > 0.9 && !(G.leg && G.leg.toStairs && G.leg.m / G.leg.meters > 0.8);
@@ -633,13 +719,31 @@ function HudLayer({ c, crawled, look, width, height, cam }: { c: Crawler; crawle
   const shake = brk < 0.45 ? Math.sin((brk / 0.45) * Math.PI * 4) * 7 * (1 - brk / 0.45) : 0;
   const go = G.t - cam.fireT < 0.6 ? 1 + 0.3 * (1 - (G.t - cam.fireT) / 0.6) : 1;
   const full = G.queue.length > 0 && !G.combo.length;
-  /* the skill the pips are building: the strokes so far, the rest as the last one went */
-  const building: Skill = full
-    ? G.queue[0]
-    : SKILL_OF[Array.from({ length: 3 }, (_, i) => (G.combo[Math.min(i, G.combo.length - 1)] ? "F" : "N")).join("")];
-  const lit = c.fighting() && !red && (G.combo.length > 0 || full);
-  const cp = narrow ? 28 : 34;
-  const foot = (
+  /* the slot shows the skill the pips build, and for a moment after a cast the one that went */
+  const castNow = G.castFx && G.castFx.t < 0.8 && !G.combo.length && !G.queue.length ? G.castFx.skill : null;
+  const slot: Skill = castNow ?? building(G);
+  const lit = c.fighting() && !red && (G.combo.length > 0 || full || !!castNow);
+  const cp = land ? 26 : narrow ? 28 : 34;
+  const strokes = (
+    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: land ? 10 : narrow ? 10 : 16 }}>
+      <View style={{ minWidth: land ? 70 : narrow ? 76 : 92, alignItems: "center" }}>
+        <Text style={{ fontFamily: F.black, fontSize: land ? 26 : narrow ? 26 : 30, color: pst, fontVariant: ["tabular-nums"], transform: [{ scale: ping }], ...halo }}>{fmtPaceW(ls ? ls.p : tg)}</Text>
+      </View>
+      <View style={{ flexDirection: "row", gap: land ? 8 : narrow ? 9 : 12, alignItems: "center", transform: [{ translateX: shake }] }}>
+        {[0, 1, 2].map((i) => {
+          const on = !red && i < G.combo.length;
+          const b = on && G.combo[i];
+          const bg = red ? u.bad : on ? (b ? u.fire : u.good) : u.track;
+          const bc = red ? u.bad : on ? (b ? u.fire : u.good) : u.huddim;
+          return <View key={i} style={{ width: cp, height: cp, borderRadius: cp / 2, borderWidth: 3, borderColor: go > 1.01 ? "#ffffff" : bc, backgroundColor: go > 1.01 ? u.good : bg, transform: [{ scale: on ? 1.08 : go }] }} />;
+        })}
+      </View>
+      <View style={{ width: land ? 38 : narrow ? 36 : 44, height: land ? 38 : narrow ? 36 : 44, opacity: lit ? 1 : 0.3, transform: [{ scale: lit ? 1.12 : 1 }] }}>
+        <SkillIcon kind={slot} u={u} col={skillCol(slot, look)} />
+      </View>
+    </View>
+  );
+  const foot = land ? null : (
     <View
       pointerEvents="none"
       style={{
@@ -648,33 +752,16 @@ function HudLayer({ c, crawled, look, width, height, cam }: { c: Crawler; crawle
         right: 0,
         bottom: 0,
         alignItems: "center",
+        paddingBottom: 14,
         opacity: 1 - cam.cine,
         transform: [{ translateY: cam.cine * 34 }],
       }}
     >
-      <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 92, backgroundColor: u.hud, opacity: 0.9 }} />
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: narrow ? 10 : 16, paddingHorizontal: 14, paddingTop: 22, paddingBottom: 14, maxWidth: 560 }}>
-        <View style={{ minWidth: narrow ? 76 : 92, alignItems: "center" }}>
-          <Text style={{ fontFamily: F.black, fontSize: narrow ? 26 : 30, color: pst, fontVariant: ["tabular-nums"], transform: [{ scale: ping }] }}>{fmtPaceW(ls ? ls.p : tg)}</Text>
-        </View>
-        <View style={{ flexDirection: "row", gap: narrow ? 9 : 12, alignItems: "center", transform: [{ translateX: shake }] }}>
-          {[0, 1, 2].map((i) => {
-            const on = !red && i < G.combo.length;
-            const b = on && G.combo[i];
-            const bg = red ? u.bad : on ? (b ? u.fire : u.good) : u.track;
-            const bc = red ? u.bad : on ? (b ? u.fire : u.good) : u.huddim;
-            return <View key={i} style={{ width: cp, height: cp, borderRadius: cp / 2, borderWidth: 3, borderColor: go > 1.01 ? "#ffffff" : bc, backgroundColor: go > 1.01 ? u.good : bg, transform: [{ scale: on ? 1.08 : go }] }} />;
-          })}
-        </View>
-        <View style={{ width: narrow ? 36 : 44, height: narrow ? 36 : 44, opacity: lit ? 1 : 0.22, transform: [{ scale: lit ? 1.12 : 1 }] }}>
-          <SkillIcon kind={building} u={u} col={skillCol(building, look)} />
-        </View>
-      </View>
+      {strokes}
     </View>
   );
   /* the hallway report */
   const spd = G.rowT > 1 && G.meters > 1 ? G.meters / G.rowT : 500 / tg;
-  const paper = isPaper(look);
   const sh = paper ? 0 : 1;
   const stat = (big: string, small: string, right: boolean, size = 1) => (
     <View style={{ alignItems: right ? "flex-end" : "flex-start" }}>
@@ -683,17 +770,19 @@ function HudLayer({ c, crawled, look, width, height, cam }: { c: Crawler; crawle
     </View>
   );
   /* THE HALLWAY REPORT (owner, 2026-11-28): the meters to go, the projected finish, the average
-   * pace, and a countdown to the next door at the pace of the last stroke, that pace small. */
+   * pace, and a countdown to the next door. Just the seconds (owner, 2026-11-29: "we don't need to
+   * say at 2:04 now ... just say 4 seconds to the door, and adjust it with their updated ETA"):
+   * at the speed she is rowing now, eased so it counts down a second at a time and not in jumps. */
   const leg = c.legLeft();
   const nowSpd = ls && ls.p > 0 ? 500 / ls.p : spd;
-  const arrive = leg ? Math.ceil(leg.m / nowSpd) : 0;
+  cam.eta = cam.eta ? cam.eta + (nowSpd - cam.eta) * Math.min(1, rdt * 1.5) : nowSpd;
+  const arrive = leg ? Math.max(0, Math.ceil(leg.m / Math.max(0.5, cam.eta))) : 0;
   const statPos = land ? { top: height * 0.26 } : { bottom: height * 0.13 };
   const report =
     cam.rep > 0.02 ? (
       <>
         <View pointerEvents="none" style={{ position: "absolute", left: land ? width * 0.05 : 18, ...statPos, gap: 16, opacity: cam.rep, transform: [{ translateY: (1 - cam.rep) * 10 }] }}>
           {stat(`${arrive} s`, leg?.stairs ? "to the stairs" : "to the door", false)}
-          {ls ? <Text style={{ fontFamily: F.black, fontSize: 17, color: u.title, opacity: 0.85, marginTop: -10, fontVariant: ["tabular-nums"] }}>{`at ${fmtPaceW(ls.p)} now`}</Text> : null}
           {stat(fmtPaceW(500 / spd), "avg pace", false)}
         </View>
         <View pointerEvents="none" style={{ position: "absolute", right: land ? width * 0.05 : 18, ...statPos, gap: 16, opacity: cam.rep, transform: [{ translateY: (1 - cam.rep) * 10 }] }}>
@@ -702,16 +791,34 @@ function HudLayer({ c, crawled, look, width, height, cam }: { c: Crawler; crawle
         </View>
       </>
     ) : null;
-  /* titles: the floor, the boss, a knockout */
+  /* titles: the floor, the boss, a knockout, and the skills a floor teaches (each with its mark and
+   * its three strokes, N at target, F at bomb pace) */
   const tt = G.ttl;
   const tOn = tt ? clamp(Math.min(tt.t / 0.6, (tt.dur - tt.t) / 0.6), 0, 1) : 0;
-  const tCol = tt && (tt.cls === "boss" || tt.cls === "ko") ? u.bad : u.title;
+  const tCol = tt && (tt.cls === "boss" || tt.cls === "ko") ? u.bad : tt && tt.cls === "skill" ? u.ok : u.title;
   const title =
     tt && tOn > 0 ? (
       <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: height * (land ? 0.27 : 0.31), alignItems: "center", paddingHorizontal: 16, opacity: tOn, transform: [{ translateY: (1 - tOn) * 12 }] }}>
         <Text style={{ fontFamily: F.black, fontSize: 18, letterSpacing: 5, color: tCol, textShadowColor: u.glow, textShadowRadius: 14 * sh }}>{tt.k}</Text>
-        {tt.n ? <Text style={{ fontFamily: F.black, fontSize: land ? 34 : narrow ? 30 : 38, color: u.title, textAlign: "center", marginTop: 8, marginBottom: 6, textShadowColor: u.glow, textShadowRadius: 14 * sh }}>{tt.n}</Text> : null}
-        {tt.s ? <Text style={{ fontFamily: F.black, fontSize: 21, color: u.title, opacity: 0.95, textShadowColor: u.glow, textShadowRadius: 14 * sh }}>{tt.s}</Text> : null}
+        {tt.sk ? (
+          <View style={{ flexDirection: "row", gap: land ? 40 : 26, marginTop: 12 }}>
+            {tt.sk.map((s2) => (
+              <View key={s2} style={{ alignItems: "center", gap: 6 }}>
+                <View style={{ width: 56, height: 56 }}>
+                  <SkillIcon kind={s2} u={u} col={skillCol(s2, look)} />
+                </View>
+                <Text style={{ fontFamily: F.black, fontSize: land ? 26 : 24, color: u.title, ...halo }}>{SKILL_NAME[s2]}</Text>
+                <Text style={{ fontFamily: F.black, fontSize: 20, letterSpacing: 3, color: u.title, opacity: 0.9, ...halo }}>{PATTERN_OF[s2].split("").join(" ")}</Text>
+              </View>
+            ))}
+          </View>
+        ) : (
+          <>
+            {tt.n ? <Text style={{ fontFamily: F.black, fontSize: land ? 34 : narrow ? 30 : 38, color: u.title, textAlign: "center", marginTop: 8, marginBottom: 6, textShadowColor: u.glow, textShadowRadius: 14 * sh }}>{tt.n}</Text> : null}
+            {tt.s ? <Text style={{ fontFamily: F.black, fontSize: 21, color: u.title, opacity: 0.95, textShadowColor: u.glow, textShadowRadius: 14 * sh }}>{tt.s}</Text> : null}
+          </>
+        )}
+        {tt.sk ? <Text style={{ fontFamily: F.bold, fontSize: 15, color: u.title, opacity: 0.8, marginTop: 10, ...halo }}>N at target · F at bomb pace</Text> : null}
       </View>
     ) : null;
   /* the letterbox */
@@ -722,18 +829,20 @@ function HudLayer({ c, crawled, look, width, height, cam }: { c: Crawler; crawle
       <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: lb, backgroundColor: u.cine, transform: [{ translateY: lb * (1 - cam.cine) }] }} />
     </>
   );
-  /* the top: health, the room, the dive */
+  /* the top: health, the room, the dive; on its side the strokes too, in the middle */
   const top = (
     <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0 }}>
-      <View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: u.hud, opacity: 0.9 }} />
       {land ? (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 14, paddingTop: 8, paddingBottom: 10 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 14, paddingTop: 8 }}>
           {hpBox}
-          {dive}
+          <View style={{ alignItems: "center", gap: 6 }}>
+            {dive}
+            <View style={{ opacity: 1 - cam.cine }}>{strokes}</View>
+          </View>
           {roomBox}
         </View>
       ) : (
-        <View style={{ paddingHorizontal: 12, paddingTop: 10, paddingBottom: 10, gap: 8 }}>
+        <View style={{ paddingHorizontal: 12, paddingTop: 10, gap: 10, alignItems: "center" }}>
           <View style={{ flexDirection: "row", gap: 14 }}>
             {hpBox}
             {roomBox}
@@ -751,7 +860,7 @@ function HudLayer({ c, crawled, look, width, height, cam }: { c: Crawler; crawle
   const pick = crawled.look;
   const chips = (
     <Pressable accessibilityRole="button" accessibilityLabel={`Look: ${LOOK_NAME[pick]}. Press for the next.`} onPress={() => crawled.setLook(picks[(picks.indexOf(pick) + 1) % picks.length])} hitSlop={8} style={{ paddingVertical: 8, paddingHorizontal: 14, borderWidth: 2, borderColor: u.hudk, backgroundColor: u.hud, borderRadius: 6 }}>
-      <Text style={{ fontFamily: F.bold, fontSize: 14, color: u.hudk }}>{`Look: ${LOOK_NAME[pick]}  â€º`}</Text>
+      <Text style={{ fontFamily: F.bold, fontSize: 14, color: u.hudk }}>{`Look: ${LOOK_NAME[pick]}  ›`}</Text>
     </Pressable>
   );
   let card: ReactNode = null;
@@ -764,12 +873,12 @@ function HudLayer({ c, crawled, look, width, height, cam }: { c: Crawler; crawle
       <View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, alignItems: "center", justifyContent: "center", backgroundColor: paper ? "rgba(244,239,228,0.6)" : "rgba(0,0,0,0.5)" }}>
         <View style={{ backgroundColor: u.hud, borderColor: u.line, borderWidth: 2, borderRadius: 12, paddingVertical: 20, paddingHorizontal: 26, maxWidth: "86%", alignItems: "center" }}>
           <Text style={{ fontFamily: F.black, fontSize: 34, color: u.hudk, marginBottom: 10 }}>{won ? "Dive clear" : "Row over"}</Text>
-          <Text style={{ fontFamily: F.bold, fontSize: 19, color: u.hudk, marginVertical: 4, fontVariant: ["tabular-nums"] }}>{won ? `${fmtM(G.meters)} m Â· ${fmtPaceW(av)} /500` : `Floor ${at.floor + 1} Â· room ${Math.min(G.idx + 1, G.rooms.length)} of ${G.rooms.length}`}</Text>
+          <Text style={{ fontFamily: F.bold, fontSize: 19, color: u.hudk, marginVertical: 4, fontVariant: ["tabular-nums"] }}>{won ? `${fmtM(G.meters)} m · ${fmtPaceW(av)} /500` : `Floor ${at.floor + 1} · room ${Math.min(G.idx + 1, G.rooms.length)} of ${G.rooms.length}`}</Text>
           <Text style={{ fontFamily: F.bold, fontSize: 19, color: u.hudk, marginVertical: 4 }}>{G.koN ? `Knocked out ${G.koN} time${G.koN > 1 ? "s" : ""}` : "Never knocked out"}</Text>
-          <Text style={{ fontFamily: F.bold, fontSize: 17, color: u.huddim, marginVertical: 4 }}>{(Object.entries(G.casts) as [Skill, number][]).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k2, n]) => `${n} ${SKILL_NAME[k2].toLowerCase()}`).join(" Â· ") || "No skills cast"}</Text>
+          <Text style={{ fontFamily: F.bold, fontSize: 17, color: u.huddim, marginVertical: 4 }}>{(Object.entries(G.casts) as [Skill, number][]).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k2, n]) => `${n} ${SKILL_NAME[k2].toLowerCase()}`).join(" · ") || "No skills cast"}</Text>
           {won && leftM >= 1000 ? (
             <Pressable accessibilityRole="button" accessibilityLabel="Dive again" onPress={crawled.again} style={{ marginTop: 14, paddingVertical: 10, paddingHorizontal: 18, borderWidth: 2, borderColor: u.hudk, borderRadius: 8 }}>
-              <Text style={{ fontFamily: F.black, fontSize: 18, color: u.hudk }}>Dive again Â· {fmtM(leftM)} m</Text>
+              <Text style={{ fontFamily: F.black, fontSize: 18, color: u.hudk }}>Dive again · {fmtM(leftM)} m</Text>
             </Pressable>
           ) : null}
           <View style={{ marginTop: 14 }}>{chips}</View>
@@ -787,7 +896,7 @@ function HudLayer({ c, crawled, look, width, height, cam }: { c: Crawler; crawle
       {fresh && !end ? (
         <View style={{ position: "absolute", left: 12, right: 12, bottom: lb + 12, alignItems: "center", gap: 8 }}>
           <Text style={{ fontFamily: F.bold, fontSize: 14, color: u.title, textAlign: "center", textShadowColor: u.glow, textShadowRadius: 8 * sh }}>
-            {`Target ${fmtPace(tg)} Â· bomb ${fmtPace(tg - T.bombBy)} Â· ${c.cfg.spmT} spm`}
+            {`Target ${fmtPace(tg)} · bomb ${fmtPace(tg - T.bombBy)} · ${c.cfg.spmT} spm`}
           </Text>
           {chips}
         </View>
