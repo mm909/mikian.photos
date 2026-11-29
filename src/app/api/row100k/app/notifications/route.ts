@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
-import { fmtRowerNumber } from "@/lib/row100k";
+import { CHALLENGE, fmtRowerNumber } from "@/lib/row100k";
+import { monthFromKey } from "@/lib/rowPeriod";
 import { stampParts } from "@/app/row100k/feed/view";
 import { numbersHidden, rowedWords } from "@/lib/rowNotify";
 import { avatarsFor } from "@/lib/rowSocial";
@@ -14,7 +15,18 @@ import { asRower, no, yes } from "../social";
  * not shown as a blank. A row's line says how far and how fast, as its push
  * did ("rowed 5,000 m at 1:57.0."), read off the row as it is now; while
  * lights out or its run-up is on it says "logged a row." and no more
- * (lib/rowNotify.ts). No other sentence has metres in it. */
+ * (lib/rowNotify.ts). No other sentence has metres in it.
+ *
+ * THE NUMBERS RIDE BESIDE THE SENTENCE (2026-11-28; owner: "most
+ * notifications are name, row, this many meters at this time ... I don't
+ * like that I'm reading a sentence when I'm actually looking at 3 stats"):
+ * a ROWED line also answers `meters` and `seconds` (the row as it is now),
+ * and a PASSED line `meters` (the passer's total on that month's board) and
+ * `others` (how many more passed you that day), so the app draws a card and
+ * not a sentence. The numbers are null whenever the sentence would carry
+ * none: lights out, its run-up, or a row that is no longer that rower's.
+ * `text` stays as it was, for an app that has not been updated; the push
+ * itself is untouched. */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -29,17 +41,35 @@ export async function GET() {
       where: { participantId: me.id },
       orderBy: { createdAt: "desc" },
       take: PAGE,
-      select: { id: true, kind: true, actorId: true, entryId: true, actors: true, readAt: true, createdAt: true },
+      select: { id: true, kind: true, actorId: true, entryId: true, day: true, actors: true, readAt: true, createdAt: true },
     });
     const ids = [...new Set(rows.flatMap((r) => [...(r.actorId ? [r.actorId] : []), ...r.actors]))];
     const rowedIds = [...new Set(rows.flatMap((r) => (r.kind === "rowed" && r.entryId ? [r.entryId] : [])))];
+    /* The months a PASSED line was about, and who passed in each. */
+    const passMonths = new Map<string, Set<string>>();
+    for (const r of rows) {
+      if (r.kind !== "passed" || !r.actorId || !r.day) continue;
+      const key = r.day.slice(0, 7);
+      passMonths.set(key, (passMonths.get(key) ?? new Set<string>()).add(r.actorId));
+    }
     const [actors, blocks, pending, entries, dark] = await Promise.all([
       ids.length ? db.rowParticipant.findMany({ where: { id: { in: ids } }, select: { id: true, rowerNumber: true, displayName: true } }) : Promise.resolve([]),
       db.rowBlock.findMany({ where: { OR: [{ blockerId: me.id }, { blockedId: me.id }] }, select: { blockerId: true, blockedId: true } }),
       db.rowFollow.findMany({ where: { followeeId: me.id, status: "pending" }, select: { followerId: true } }),
       rowedIds.length ? db.rowEntry.findMany({ where: { id: { in: rowedIds } }, select: { id: true, participantId: true, meters: true, seconds: true } }) : Promise.resolve([]),
-      rowedIds.length ? numbersHidden() : Promise.resolve(true),
+      rowedIds.length || passMonths.size ? numbersHidden() : Promise.resolve(true),
     ]);
+    /* A passer's total on that month's board, keyed "YYYY-MM|participantId". */
+    const monthTotal = new Map<string, number>();
+    if (!dark)
+      await Promise.all(
+        [...passMonths].map(async ([key, who]) => {
+          const m = monthFromKey(key);
+          if (!m) return;
+          const sums = await db.rowEntry.groupBy({ by: ["participantId"], where: { challenge: CHALLENGE, participantId: { in: [...who] }, day: { gte: m.firstDay, lte: m.lastDay } }, _sum: { meters: true } });
+          for (const s of sums) monthTotal.set(`${key}|${s.participantId}`, s._sum.meters ?? 0);
+        }),
+      );
     const rowOf = new Map(entries.map((e) => [e.id, e]));
     const by = new Map(actors.map((a) => [a.id, a]));
     const faces = await avatarsFor(ids);
@@ -50,6 +80,9 @@ export async function GET() {
       const a = r.actorId ? by.get(r.actorId) : undefined;
       if (!a || cut.has(a.id)) return [];
       let text = "";
+      let meters: number | null = null;
+      let seconds: number | null = null;
+      let others = 0;
       if (r.kind === "follow") text = "started following you.";
       else if (r.kind === "request") text = "asked to follow you.";
       else if (r.kind === "accepted") text = "accepted your follow request.";
@@ -57,7 +90,13 @@ export async function GET() {
         /* The row's numbers, when it is still that rower's and nothing is
          * hiding them. */
         const e = r.entryId ? rowOf.get(r.entryId) : undefined;
-        text = !dark && e && e.participantId === a.id ? rowedWords(e.meters, e.seconds) : "logged a row.";
+        if (!dark && e && e.participantId === a.id) {
+          text = rowedWords(e.meters, e.seconds);
+          if (e.meters > 0) {
+            meters = e.meters;
+            seconds = e.seconds > 0 ? e.seconds : null;
+          }
+        } else text = "logged a row.";
       }
       else if (r.kind === "liked") text = "liked your row.";
       else if (r.kind === "commented") text = "commented on your row.";
@@ -65,7 +104,9 @@ export async function GET() {
       else if (r.kind === "mentioned") text = "mentioned you in a comment.";
       else if (r.kind === "likedComment") text = "liked your comment.";
       else if (r.kind === "passed") {
-        const others = r.actors.filter((id) => id !== a.id && by.has(id) && !cut.has(id)).length;
+        others = r.actors.filter((id) => id !== a.id && by.has(id) && !cut.has(id)).length;
+        const t = !dark && r.day ? monthTotal.get(`${r.day.slice(0, 7)}|${a.id}`) : undefined;
+        if (t && t > 0) meters = t;
         text = others === 0 ? "passed you on the board." : `and ${others} other${others === 1 ? "" : "s"} you follow passed you on the board.`;
       } else return [];
       return [
@@ -77,6 +118,9 @@ export async function GET() {
           name: a.displayName,
           avatar: faces.get(a.id) ?? null,
           text,
+          meters,
+          seconds,
+          others,
           /* Where a tap leads: the row, the board, or the rower. */
           entryId: r.kind === "rowed" || r.kind === "liked" || r.kind === "commented" || r.kind === "replied" || r.kind === "mentioned" || r.kind === "likedComment" ? r.entryId : null,
           /* A request still waiting carries its own two buttons. */

@@ -5,7 +5,7 @@ import { api, peek, rowsChanged, type Counts, type FollowState, type Notice, typ
 import { SearchIcon } from "../icons";
 import { useSession } from "../session";
 import { Ctl, mono } from "../site";
-import { C, F, fmtInt } from "../theme";
+import { C, F, MONTHS, fmtClock, fmtInt } from "../theme";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Avatar, Waiting, useKeyboardHeight, useLoad, useModalHold, useScrollDir } from "../ui";
 
@@ -386,6 +386,85 @@ export function PeopleScreen({ list, num, onRower }: { list: PeopleList; num?: n
  * Unread lines wear a blue square. Opening the screen marks them read.
  * Nothing else lives here: settings are behind the menu on the profile
  * (screens/Settings.tsx). */
+
+/* A CARD, NOT A SENTENCE, FOR A LINE THAT IS NUMBERS (owner, 2026-11-28:
+ * "most notifications are name, row, this many meters at this time ... I
+ * like the amount of space vertically that this is currently taking up ...
+ * But I don't like that I'm reading a sentence when I'm actually looking at
+ * 3 stats. I'm looking at who did what, when ... maybe we could make those
+ * notifications be little cards"). WHO: the grey number and the bold name,
+ * as the board prints them. WHAT: a small mono tag. WHEN: beside the tag.
+ * The numbers at the right, big, in tabular figures: a ROWED line its
+ * metres with the time and the split under them (the split drops its
+ * tenths, not rounded, as the push does), a PASSED line the passer's total
+ * on that month's board. A line the server sent no numbers for (lights out,
+ * or a server not yet updated) keeps its tag and draws no numbers. The
+ * social lines (a follow, a like, a comment) stay a sentence, under the
+ * same name line. */
+const CARD_TAG: Partial<Record<Notice["kind"], string>> = { rowed: "Rowed", passed: "Passed you" };
+
+/* WHEN: "now", "12m", "3h" within the day; past that the clock, since the
+ * day is already the head above it. */
+function when(it: Notice): string {
+  const m = Math.max(0, Math.floor((Date.now() - Date.parse(it.absIso)) / 60_000));
+  if (!(m >= 0)) return it.clockStr;
+  if (m < 1) return "now";
+  if (m < 60) return `${m}m`;
+  if (m < 24 * 60) return `${Math.floor(m / 60)}h`;
+  return it.clockStr;
+}
+
+function NoticeBody({ item, onPress }: { item: Notice; onPress: () => void }) {
+  const tag = CARD_TAG[item.kind];
+  const ago = when(item);
+  const nameLine = (
+    <Text numberOfLines={1} style={{ fontFamily: F.bold, fontSize: 15, lineHeight: 20, color: C.ink }}>
+      <Text style={{ fontFamily: F.mono, fontSize: 12, color: C.gray }}>{item.numStr} · </Text>
+      {item.name}
+    </Text>
+  );
+  if (!tag) {
+    /* A social line: the name line, the sentence under it, the when. */
+    return (
+      <Pressable accessibilityRole="link" accessibilityLabel={`${item.name} ${item.text} ${ago}`} onPress={onPress} style={({ pressed }) => ({ flex: 1, paddingVertical: 10, opacity: pressed ? 0.6 : 1 })}>
+        {nameLine}
+        <Text numberOfLines={2} style={{ fontFamily: F.sans, fontSize: 14, lineHeight: 19, color: C.soft, marginTop: 2 }}>
+          {item.text.replace(/\.$/, "")}
+          <Text style={{ fontFamily: F.mono, fontSize: 11, color: C.gray }}>{`  ·  ${ago.toUpperCase()}`}</Text>
+        </Text>
+      </Pressable>
+    );
+  }
+  const meters = item.meters && item.meters > 0 ? item.meters : null;
+  const seconds = meters && item.seconds && item.seconds > 0 ? item.seconds : null;
+  const others = item.kind === "passed" ? item.others ?? 0 : 0;
+  const what = meters || item.kind === "passed" ? tag : "Logged a row";
+  /* Under the metres: the time and the split for a row; the month for a pass. */
+  const under = item.kind === "rowed" ? (seconds && meters ? `${fmtClock(seconds, false)} · ${fmtClock((500 * seconds) / meters, false)}/500` : null) : meters ? MONTHS[Number(item.dayKey.slice(5, 7)) - 1] ?? null : null;
+  const said = [item.name, `rower ${item.numStr}`, what, others ? `and ${others} more` : "", meters ? `${fmtInt(meters)} meters` : "", seconds && meters ? `${fmtClock(seconds, false)}, split ${fmtClock((500 * seconds) / meters, false)}` : "", ago].filter(Boolean).join(", ");
+  return (
+    <Pressable accessibilityRole="link" accessibilityLabel={said} onPress={onPress} style={({ pressed }) => ({ flex: 1, flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 10, opacity: pressed ? 0.6 : 1 })}>
+      <View style={{ flex: 1 }}>
+        {nameLine}
+        <Text numberOfLines={1} style={[mono(10, true, C.ink, 0.14), { marginTop: 4 }]}>
+          {what}
+          {others ? <Text style={mono(10, true, C.ink, 0.14)}>{` +${others}`}</Text> : null}
+          <Text style={mono(10, false, C.gray, 0.14)}>{`  ·  ${ago}`}</Text>
+        </Text>
+      </View>
+      {meters ? (
+        <View style={{ alignItems: "flex-end" }}>
+          <Text style={{ fontFamily: F.black, fontSize: 22, lineHeight: 26, color: C.ink, fontVariant: ["tabular-nums"] }}>
+            {fmtInt(meters)}
+            <Text style={{ fontFamily: F.mono, fontSize: 11, color: C.gray }}> M</Text>
+          </Text>
+          {under ? <Text style={[mono(10.5, false, C.soft, 0.06), { marginTop: 1, fontVariant: ["tabular-nums"] }]}>{under}</Text> : null}
+        </View>
+      ) : null}
+    </Pressable>
+  );
+}
+
 export function NewsScreen({ onRower, onRow, onBoard, onPeople }: { onRower: (n: number) => void; onRow: (id: string, talk?: boolean) => void; onBoard: () => void; onPeople: (list: PeopleList) => void }) {
   const { me, refresh } = useSession();
   const { data, error, loading, reload } = useLoad(() => api<{ items: Notice[]; unread: number }>("/api/row100k/app/notifications"), [], "/api/row100k/app/notifications");
@@ -433,17 +512,12 @@ export function NewsScreen({ onRower, onRow, onBoard, onPeople }: { onRower: (n:
       renderItem={({ item, index }) => (
         <View>
           {index === 0 || data.items[index - 1].dayKey !== item.dayKey ? <Text style={[mono(11, false, C.gray, 0.14), { paddingTop: 22, paddingBottom: 4 }]}>{item.dayStr}</Text> : null}
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 60, borderBottomWidth: 1, borderColor: C.line }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 64, borderBottomWidth: 1, borderColor: C.line }}>
             <View>
               <Avatar uri={item.avatar} name={item.name} num={item.numStr || item.rowerNumber} size={36} />
               {item.unread ? <View style={{ position: "absolute", right: -2, top: -2, width: 10, height: 10, borderRadius: 5, backgroundColor: C.accent, borderWidth: 2, borderColor: C.paper }} /> : null}
             </View>
-            <Pressable accessibilityRole="link" accessibilityLabel={`${item.name} ${item.text}`} onPress={() => open(item)} style={({ pressed }) => ({ flex: 1, paddingVertical: 10, opacity: pressed ? 0.6 : 1 })}>
-              <Text style={{ fontFamily: F.sans, fontSize: 15, lineHeight: 20, color: C.ink }}>
-                <Text style={{ fontFamily: F.bold }}>{item.name}</Text> {item.text}
-              </Text>
-              <Text style={{ fontFamily: F.mono, fontSize: 11, color: C.gray, marginTop: 3 }}>{item.clockStr}</Text>
-            </Pressable>
+            <NoticeBody item={item} onPress={() => open(item)} />
             {item.open ? (
               <View style={{ flexDirection: "row", gap: 8 }}>
                 <Small label="Confirm" fill disabled={busy === item.rowerNumber} onPress={() => answer(item.rowerNumber, "accept")} />
