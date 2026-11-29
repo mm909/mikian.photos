@@ -166,7 +166,8 @@ export function badgesOf(args: { rows: BadgeRow[]; telemetryEntryIds: Set<string
   out.push({ key: "sub2-5k", group: "speed", name: "Sub-2:00 5K", line: "A 5K under 2:00 a 500 m (under 20:00)", earned: firstAt((r) => near(r, 5000) && paceOf(r) < 120) });
   out.push({ key: "sub2-10k", group: "speed", name: "Sub-2:00 10K", line: "A 10K under 2:00 a 500 m (under 40:00)", earned: firstAt((r) => near(r, 10_000) && paceOf(r) < 120) });
   out.push({ key: "hour", group: "speed", name: "The hour", line: "One row of 60 minutes or more", earned: firstAt((r) => r.seconds >= 3600) });
-  out.push({ key: "race-day", group: "firsts", name: "Race day", line: "Finish the Rowtember race day 5K", earned: args.raceDay });
+  /* No race day badge (owner, 2026-11-29: "take race day off as a first on
+   * the achievements"). `raceDay` is still taken, for the callers. */
 
   return out;
 }

@@ -112,7 +112,10 @@ function CommunityCard({ c }: { c: Community }) {
  * dot turns it at once. */
 function Hero({ data, width, onRow, onRower }: { data: ExploreData; width: number; onRow: (id: string) => void; onRower: (n: number) => void }) {
   const cards: ReactElement[] = [];
-  if (data.latest) cards.push(<LatestCard key="latest" it={data.latest} onRow={onRow} onRower={onRower} />);
+  /* THE MONTH IN NUMBERS ALONE (owner, 2026-11-29: "let's just do the stats
+   * page on the search and not the blown up profile"): the last row's card
+   * is kept below, unused, should he want it back. */
+  void LatestCard;
   cards.push(<CommunityCard key="community" c={data.community} />);
   const [at, setAt] = useState(0);
   const fade = useRef(new Animated.Value(1)).current;
