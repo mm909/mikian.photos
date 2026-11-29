@@ -59,15 +59,50 @@ export const SIGMA = 3;
 export const RISE_S = 6;
 export const Q_MAX = 1.5;
 
-/* ---- the run ---- */
+/* ---- THE DUNGEON (owner, 2026-11-28: "dungeon crawler like ... a row
+ * crawler ... instead of floor it could be like a room number ... you're
+ * entering in a 5K dungeon. We've put in mobs with HP such that if you rowed
+ * this 5K how we expect you to, you'll be able to get through all of it ...
+ * a dungeon is 5K, and if you want to do it in 5 1K increments, that's
+ * okay"). What was a run of ten floors is a DUNGEON of ten ROOMS, a boss in
+ * the fifth and the tenth, and it is DUNGEON_M of rowing long: its rooms and
+ * the rests between them add up to the meters a 5K plays after the intro
+ * and before the kick-out (PLAY_M), and are no longer cut to the piece. A 1K
+ * plays a fifth of it and the next row goes on from the room it reached,
+ * the monster's HP where it was left (run.ts). Each room's monster has the
+ * HP the rower's EXPECTED PACE (their median 5K, else the planner's split,
+ * else 2:00; useShow.ts) does in that room's meters, a little under
+ * (HP_FIT), so a 5K rowed as expected clears the dungeon about as the
+ * kick-out comes. In the code a dungeon is still a "run" and a room a
+ * "floor" (`at`, `run`, floorOf), so the saved runs read as they did. ---- */
 export const PER_STAGE = 5;
 export const RUN_FLOORS = 10;
-/* A floor's room in meters (at a 5K's scale), by its place in the run: the
- * first four of a stage, then the boss. Rolled a little either way. */
+export const DUNGEON_M = 5000;
+/* A 5K's meters between the intro (125) and the kick-out (250 to go). */
+export const PLAY_M = DUNGEON_M - 125 - 250;
+/* A NEW LOOK EVERY THIRD DUNGEON (owner: "a unique art style every ...
+ * 3"): the board's colours (Board.tsx ZONES) by the dungeons done. The kind
+ * of monster still changes every dungeon. */
+export const ART_EVERY = 3;
+export const artSetOf = (run: number): number => Math.floor(Math.max(0, run) / ART_EVERY);
+/* A room's share of the dungeon, by its place: the first four of a stage,
+ * then the boss. Rolled a little either way. */
 const ROOM_A = [50, 65, 80, 95];
 const ROOM_B = [360, 400, 440, 480];
 const BOSS_A = 750;
 const BOSS_B = 1300;
+const WEIGHT_SUM = ROOM_A.reduce((a, b) => a + b, 0) + ROOM_B.reduce((a, b) => a + b, 0) + BOSS_A + BOSS_B;
+/* The meters of the nine rests inside a dungeon (four short, a boss's, four
+ * short) and of the KOs' beats (about 5 m each at 2:00). */
+const DUNGEON_RESTS = 8 * 25 + 120;
+const DUNGEON_KOS = 10 * 5;
+const ROOM_SCALE = (PLAY_M - DUNGEON_RESTS - DUNGEON_KOS) / WEIGHT_SUM;
+/* The HP a room's monster has against what the expected pace does in its
+ * meters: a little under, for the strokes that come in slower than the
+ * pace and the throws that wait for a catch (scripts/pve-check.ts). */
+export const HP_FIT = 0.9;
+/* The pace a dungeon expects with no 5Ks and no plan to go by. */
+export const EXPECTED_DEFAULT = 120;
 /* Every run done makes the next one's rooms this much bigger, and the
  * rower this much harder hitting (a STAR). */
 export const RUN_GROW = 1.12;
@@ -131,6 +166,31 @@ export const RING_HURT = 0.75;
 export const PATCH_MEND = 0.1;
 /* The row's seconds a KO plays before the rest begins. */
 export const KO_S = 1.2;
+/* THE ENTRANCE (owner, 2026-11-28: "the monster just appears and there's no
+ * like entry, waiting time, animation ... Even though there's a countdown,
+ * it just starts"): a monster comes up the river from behind for this many
+ * of the row's seconds before the fight is on: nothing fills, it throws
+ * nothing. */
+export const ENTER_S = 1.6;
+
+/* SHOT ON THE CATCH (owner, 2026-11-28: "the shooting maybe happening on
+ * the catch ... when I'm actually pulling is when it shoots. So it can
+ * charge up, but then it doesn't shoot until I pull ... my stroke rate is
+ * like a limiting factor on how fast we can shoot ... I do one big pull and
+ * it fills up my bar, and then I'm waiting until I pull it again, and then
+ * it'll drop a bomb or something ... and the mob goes over it"; "for now
+ * everything's 100% accurate"). A skill still fills by the meters at its
+ * pace; full, it holds, and goes off on the next stroke the monitor counts,
+ * one skill a stroke at most (the heavy one first). What fills past full is
+ * kept, up to CHARGE_CAP, so a wait for the catch costs no damage. Blue is
+ * THROWN at the monster; red is A BOMB dropped in the water where the boat
+ * is, and goes off as the monster, CHASE_M behind, rows over it. With no
+ * stroke count from the monitor for STROKELESS_S while the meters move, a
+ * stroke is taken every STROKE_GUESS_S. */
+export const CHARGE_CAP = 2;
+export const CHASE_M = 14;
+export const STROKELESS_S = 6;
+export const STROKE_GUESS_S = 2.2;
 
 /* XP: a floor's, a boss's stage, a run done. */
 export const killXp = (i: number, boss: boolean): number => (boss ? 80 : 25) + 5 * i;
@@ -168,6 +228,13 @@ export const SKILLS: SkillDef[] = [
   skill("anchor", "ANCHOR", 2, 16, 0, SKILL_COLOR[2], 0.55),
 ];
 export const SKILL_BY_ID: Record<string, SkillDef> = Object.fromEntries(SKILLS.map((s) => [s.id, s]));
+/* THE CLASS GOES HERE, NOT BUILT (owner, 2026-11-28: "eventually you
+ * probably pick a class ... we don't have to build this class system yet
+ * ... the first class ... He's got to be able to deal damage in an auto
+ * battle format ... probably throwing stuff"). The one class there is today
+ * throws (blue) and drops bombs (red); another class would be its own KIT
+ * here, picked by a saved choice, with its shots' look in Show.tsx (drawn
+ * by slot and `from`). */
 /* THE KIT EVERY ROW PLAYS: blue and red. */
 export const KIT: SkillDef[] = SKILLS.filter((s) => s.id !== "jab");
 /* Kept for the swarm: one a slot. */
@@ -220,12 +287,26 @@ export const artOf = (i: number, run = 0): number => {
 };
 /* A floor's room in meters at a 5K's scale. */
 export const roomOf = (i: number, seed: number, run = 0): number => {
-  const grow = RUN_GROW ** run;
+  const grow = RUN_GROW ** run * ROOM_SCALE;
   const st = stageOf(i);
   if (isBoss(i)) return Math.round((st ? BOSS_B : BOSS_A) * grow);
   const r = prng(seed * 31 + i * 7919 + run * 104729)();
   const base = (st ? ROOM_B : ROOM_A)[i % PER_STAGE];
   return Math.round(base * (0.88 + 0.24 * r) * grow);
+};
+/* How far through its dungeon the rower is, 0 to 1, at room `i` with
+ * `left` of its monster's HP to go: the rooms and rests behind, in meters. */
+export const dungeonDone = (i: number, left: number, seed: number, run = 0): number => {
+  let all = 0;
+  let done = 0;
+  for (let j = 0; j < RUN_FLOORS; j++) {
+    const room = roomOf(j, seed, run);
+    const rest = j < RUN_FLOORS - 1 ? restOf(room, 1, isBoss(j)) : 0;
+    all += room + rest;
+    if (j < i) done += room + rest;
+    else if (j === i) done += room * (1 - Math.max(0, Math.min(1, left)));
+  }
+  return all > 0 ? done / all : 0;
 };
 export const restOf = (room: number, scale = 1, boss = true): number => (boss ? Math.max(REST_LEAST * Math.max(0.5, scale), Math.min(REST_MOST * scale, room * REST_SHARE)) : REST_FLOOR * Math.max(0.5, Math.min(1, scale)));
 
@@ -236,13 +317,20 @@ export const fillOf = (pace: number, target: number): number => {
   if (pace > target + 0.5) return 0;
   return Math.min(Q_MAX, 1 + Math.max(0, target + 0.5 - pace) / RISE_S);
 };
+/* Damage a meter at a pace, every skill of the kit at the rower's `base`:
+ * the expected pace's is what a room's HP is set off. */
+export const dpmAt = (pace: number, base: number): number => KIT.reduce((a, d) => a + d.share * fillOf(pace, base + d.slow), 0);
 /* What one hit of a skill does: its share of a point a meter. */
 export const hitOf = (d: SkillDef): number => d.share * d.fillM;
 /* A skill's view at the rower's red pace `base`. */
 export const skillAt = (def: SkillDef, base: number, charge = 0): SkillView => ({ def, charge, q: 0, target: base + def.slow, hit: hitOf(def) });
 
 export type Monster = { i: number; n: number; name: string; boss: boolean; stage: number; floor: number; hp: number; max: number; born: number; seed: number; atkAt: number; atk: number; room: number };
+/* `from`: "me" thrown, "pet" the puffin's, "bomb" a bomb going off. */
 export type PShot = { n: number; at: number; from: string; slot: number; dmg: number; q: number; kill: boolean; monster: number };
+/* A bomb in the water: where it went in (the row's meters), when, and what
+ * it does when the monster gets there. */
+export type Mine = { n: number; m: number; at: number; dmg: number; monster: number };
 /* A monster's hit on the hull (`dot`: the overtime's drain, no throw). */
 export type PHit = { n: number; at: number; dmg: number; boss: boolean; dot?: boolean };
 export type Ko = { i: number; n: number; name: string; boss: boolean; seed: number; at: number; xp: number; floor: number; /* The item it dropped, and the one that pushed out. */ item?: ItemKind; out?: ItemKind };
@@ -295,10 +383,18 @@ export type PveView = {
   kos: Ko[];
   event: PEvent | null;
   events: number;
+  /* The bombs in the water, and the HP left of the room the run is at (1 a
+   * fresh one): what the next row starts the room with. */
+  mines: Mine[];
+  left: number;
+  /* The dungeon's seed, for its rooms (roomOf, dungeonDone). */
+  course: number;
 };
 
 export type Pve = {
-  step(t: number, pace: number, m: number): PveView;
+  /* `strokes`: the monitor's stroke count; without it a full skill goes
+   * off at once (old callers). */
+  step(t: number, pace: number, m: number, strokes?: number): PveView;
   view(): PveView;
   rest(t: number): void;
   /* THE KICK-OUT: no more monsters; a boss still up fights on in overtime. */
@@ -308,26 +404,35 @@ export type Pve = {
 /* `scale`: the share of a 5K the show is cut to; rooms are cut with it.
  * `from`: the floor and run the rower's last row reached (run.ts).
  * `stars`: runs finished before, each a STAR_DMG more damage. */
-export function createPve({ t0, m0 = 0, seed, own = TARGET, boat = NO_UPGRADES, scale = 1, from = { at: 0, run: 0 }, stars = 0 }: { t0: number; m0?: number; seed: number; own?: number; sigma?: number; boat?: BoatLv; skills?: SkillDef[]; scale?: number; from?: { at: number; run: number }; stars?: number }): Pve {
+/* `own`: the expected pace, which sets both the skills' paces and the
+ * rooms' HP. `scale` cuts only the overtime now; `from.hp` is the share of
+ * its HP the room's monster had when the last row stopped. */
+export function createPve({ t0, m0 = 0, seed, own = TARGET, boat = NO_UPGRADES, scale = 1, from = { at: 0, run: 0 }, stars = 0 }: { t0: number; m0?: number; seed: number; own?: number; sigma?: number; boat?: BoatLv; skills?: SkillDef[]; scale?: number; from?: { at: number; run: number; hp?: number }; stars?: number }): Pve {
   const rnd = prng(seed);
   const ownW = Math.round(own);
   const base = ownW + easeOf(boat.ease ?? 0);
   const fillMul = quickMul(boat.quick);
   const hullMax = hullOf(boat.hull);
-  const course = seed % 100000;
+  /* THE SAME DUNGEON ROW TO ROW: its rooms are set by the dungeon, not the
+   * row, so a room left half done is the same room the next row. */
+  const course = 1 + ((from.run * 7919) % 100000);
+  void seed;
   const speedOwn = 500 / ownW;
+  /* What the expected pace does a meter, and so a room's HP. */
+  const dpm = Math.max(0.2, dpmAt(ownW, base));
   /* The hits of a stage: the hull lasts BUDGET_X of its rooms' time at the
    * rower's own pace. */
   const atkOf = (i: number, run: number): number => {
     const st = stageOf(i) * PER_STAGE;
     let m = 0;
-    for (let j = st; j < st + PER_STAGE; j++) m += roomOf(j, course, run) * scale;
+    for (let j = st; j < st + PER_STAGE; j++) m += roomOf(j, course, run);
     const secs = (BUDGET_X * m) / speedOwn;
     return ((hullMax * ATK_S) / secs) * (isBoss(i) ? BOSS_ATK : 1);
   };
-  const spawn = (i: number, run: number, at: number): Monster => {
-    const room = roomOf(i, course, run) * scale;
-    const mo: Monster = { i, n: artOf(i, run), name: nameOf(i, run), boss: isBoss(i), stage: stageOf(i), floor: floorOf(i, run), hp: room, max: room, born: at, seed: Math.floor(rnd() * 1e6), atkAt: at + ATK_S, atk: atkOf(i, run), room };
+  const spawn = (i: number, run: number, at: number, hpLeft = 1): Monster => {
+    const room = roomOf(i, course, run);
+    const max = Math.max(1, Math.round(room * dpm * HP_FIT));
+    const mo: Monster = { i, n: artOf(i, run), name: nameOf(i, run), boss: isBoss(i), stage: stageOf(i), floor: floorOf(i, run), hp: Math.max(1, max * Math.max(0.02, Math.min(1, hpLeft))), max, born: at, seed: Math.floor(rnd() * 1e6), atkAt: at + ENTER_S + ATK_S, atk: atkOf(i, run), room };
     if (mo.boss && v) mo.atk = bossAtk(mo);
     return mo;
   };
@@ -337,7 +442,7 @@ export function createPve({ t0, m0 = 0, seed, own = TARGET, boat = NO_UPGRADES, 
    * the stage's clock. */
   const bossAtk = (mo: Monster): number => {
     const per = (v.power * mightOf() * fillQuick()) / fillMul;
-    const secs = (BOSS_SLACK * mo.room) / per / speedOwn;
+    const secs = (BOSS_SLACK * mo.hp) / (dpm * HP_FIT * per) / speedOwn;
     const hits = Math.max(1, secs / ATK_S);
     /* Its hits land softer with the life ring: timed as they land. */
     return Math.max(mo.atk * 0.5 / BOSS_ATK, (v.hull * (1 - BOSS_LEFT)) / hits / hurtOf());
@@ -392,23 +497,45 @@ export function createPve({ t0, m0 = 0, seed, own = TARGET, boat = NO_UPGRADES, 
     kos: [],
     event: null,
     events: 0,
+    mines: [],
+    left: 1,
+    course,
   };
-  v.monster = spawn(at0, from.run, t0);
+  v.monster = spawn(at0, from.run, t0, from.hp ?? 1);
+  /* The stroke count last seen, when a stroke last came, and the last
+   * stroke taken for one when none come. */
+  let strokes0 = -1;
+  let strokeT = t0;
+  let guessT = t0;
+  /* A monster the kick-out took off with HP left: kept for the next row. */
+  let keptLeft = -1;
 
-  const shoot = (at: number, m: number, sv: SkillView) => {
+  /* A SKILL GOES OFF on a catch: blue thrown (its damage now, the throw
+   * drawn in flight), red a bomb in the water (its damage when the monster
+   * gets there). The pet throws a tenth after either. */
+  const release = (at: number, m: number, sv: SkillView) => {
     const mo = v.monster;
     if (!mo) return;
     const want = sv.hit * v.power * mightOf();
-    /* The pet's shot comes a beat after the rower's, a tenth of it. */
-    const pet = has("pet") && mo.hp > want ? want * PET_SHARE : 0;
-    const all = want + pet;
-    v.dealt += Math.min(mo.hp, all);
-    mo.hp = Math.max(0, mo.hp - all);
+    const pet = has("pet") ? want * PET_SHARE : 0;
+    if (sv.def.slot === 2) {
+      v.mines = [...v.mines, { n: (v.mines[v.mines.length - 1]?.n ?? 0) + 1, m, at, dmg: want, monster: mo.i }];
+      if (pet) deal(at + 0.15, m, pet, "pet", 0, sv.q);
+      return;
+    }
+    deal(at, m, want, "me", sv.def.slot, sv.q);
+    if (pet && v.monster) deal(at + 0.15, m, pet, "pet", 0, sv.q);
+  };
+  const deal = (at: number, m: number, dmg: number, from: string, slot: number, q: number) => {
+    const mo = v.monster;
+    if (!mo) return;
+    v.dealt += Math.min(mo.hp, dmg);
+    mo.hp = Math.max(0, mo.hp - dmg);
     const kill = mo.hp <= 1e-6;
-    v.shots.push({ n: (v.shots[v.shots.length - 1]?.n ?? 0) + 1, at, from: "me", slot: sv.def.slot, dmg: Math.max(1, Math.round(want)), q: sv.q, kill: kill && !pet, monster: mo.i });
-    if (pet) v.shots.push({ n: (v.shots[v.shots.length - 1]?.n ?? 0) + 1, at: at + 0.15, from: "pet", slot: 0, dmg: Math.max(1, Math.round(pet)), q: sv.q, kill, monster: mo.i });
+    v.shots.push({ n: (v.shots[v.shots.length - 1]?.n ?? 0) + 1, at, from, slot, dmg: Math.max(1, Math.round(dmg)), q, kill, monster: mo.i });
     if (v.shots.length > 60) v.shots = v.shots.slice(-40);
     if (!kill) return;
+    v.mines = [];
     const xp = killXp(mo.i, mo.boss);
     v.xp += xp;
     let item: ItemKind | undefined;
@@ -448,8 +575,9 @@ export function createPve({ t0, m0 = 0, seed, own = TARGET, boat = NO_UPGRADES, 
     }
     v.stage = stageOf(v.at);
     v.best = Math.max(v.best, mo.floor + 1);
+    v.left = 1;
     /* The rest, after the KO's beat. */
-    const rest = restOf(mo.room, scale, mo.boss) * (v.event.kind === "run" ? 2 : 1);
+    const rest = restOf(mo.room, 1, mo.boss) * (v.event.kind === "run" ? 2 : 1);
     v.restFrom = m;
     v.restTo = m + rest;
     readyAt = at + KO_S;
@@ -467,10 +595,12 @@ export function createPve({ t0, m0 = 0, seed, own = TARGET, boat = NO_UPGRADES, 
     v.overtime = false;
     v.event = { kind: "wreck", at, stage: v.stage, floor: floorOf(v.at, v.run) };
     v.monster = null;
+    v.mines = [];
     v.at = 0;
     v.stage = 0;
+    v.left = 1;
     v.hull = v.hullMax;
-    const rest = restOf(mo ? Math.max(mo.room, roomOf(PER_STAGE - 1, course, v.run) * scale) : REST_MOST * scale, scale, true);
+    const rest = restOf(mo ? Math.max(mo.room, roomOf(PER_STAGE - 1, course, v.run)) : REST_MOST, 1, true);
     v.restFrom = v.out ? 0 : m;
     v.restTo = v.out ? 0 : m + rest;
     readyAt = at + KO_S;
@@ -489,13 +619,32 @@ export function createPve({ t0, m0 = 0, seed, own = TARGET, boat = NO_UPGRADES, 
     kickOut(t) {
       v = { ...v, out: true };
       if (v.monster?.boss && !v.lost) v = { ...v, overtime: true };
-      else if (v.monster) v = { ...v, monster: null };
+      else if (v.monster) {
+        keptLeft = v.monster.hp / Math.max(1, v.monster.max);
+        v = { ...v, monster: null, mines: [], left: keptLeft };
+      }
       v.restFrom = 0;
       v.restTo = 0;
       last = Math.max(last, t);
     },
-    step(t, pace, m) {
-      v = { ...v, monster: v.monster ? { ...v.monster } : null, shots: [...v.shots], hits: [...v.hits], skills: v.skills.map((s) => ({ ...s })) };
+    step(t, pace, m, strokes) {
+      v = { ...v, monster: v.monster ? { ...v.monster } : null, shots: [...v.shots], hits: [...v.hits], skills: v.skills.map((s) => ({ ...s })), mines: [...v.mines] };
+      /* THE CATCHES since the last tick: the monitor's new strokes, or, with
+       * none coming while the boat moves, one every STROKE_GUESS_S. -1: no
+       * count at all, a full skill goes off at once. */
+      let catches = 0;
+      if (strokes === undefined) catches = -1;
+      else {
+        if (strokes0 < 0 || strokes < strokes0) strokes0 = strokes;
+        if (strokes > strokes0) {
+          catches = Math.min(3, strokes - strokes0);
+          strokes0 = strokes;
+          strokeT = t;
+        } else if (t - strokeT > STROKELESS_S && m > lastM + 0.01 && t - guessT >= STROKE_GUESS_S) {
+          catches = 1;
+          guessT = t;
+        }
+      }
       let dt = Math.max(0, Math.min(8, t - last));
       const dm = Math.max(0, m - lastM);
       last = Math.max(last, t);
@@ -503,7 +652,7 @@ export function createPve({ t0, m0 = 0, seed, own = TARGET, boat = NO_UPGRADES, 
       v.pace = pace;
       v.t = t;
       const qs = () => {
-        for (const s of v.skills) s.q = v.monster ? fillOf(pace, s.target) : 0;
+        for (const s of v.skills) s.q = v.monster && t >= v.monster.born + ENTER_S ? fillOf(pace, s.target) : 0;
         v.near = Math.max(...v.skills.map((s) => Math.min(1, s.q)));
       };
       /* The rest over: the next floor. */
@@ -513,7 +662,12 @@ export function createPve({ t0, m0 = 0, seed, own = TARGET, boat = NO_UPGRADES, 
         v.restTo = 0;
       }
       qs();
-      if (!v.monster || dt <= 0) return v;
+      const settle = () => {
+        if (v.monster) v.left = v.monster.hp / Math.max(1, v.monster.max);
+        else if (v.out && keptLeft >= 0) v.left = keptLeft;
+        return v;
+      };
+      if (!v.monster || dt <= 0) return settle();
       /* The meters of this tick, spread over its seconds. */
       const mps = dt > 0 ? dm / dt : 0;
       let now = t - dt;
@@ -522,18 +676,28 @@ export function createPve({ t0, m0 = 0, seed, own = TARGET, boat = NO_UPGRADES, 
         let step = dt;
         for (const s of v.skills) {
           const rate = (s.q * mps * fillQuick()) / (s.def.fillM * fillMul);
-          if (rate > 0) step = Math.min(step, (1 - s.charge) / rate);
+          /* With no stroke count, a skill goes off the moment it is full. */
+          if (rate > 0 && catches < 0 && s.charge < 1) step = Math.min(step, (1 - s.charge) / rate);
         }
+        /* The bombs: the monster gets to one CHASE_M after it went in. */
+        if (mps > 0) for (const bm of v.mines) step = Math.min(step, Math.max(0, (bm.m + CHASE_M - (m - dt * mps)) / mps));
         if (!v.overtime) step = Math.min(step, Math.max(0, mo.atkAt - now));
         step = Math.max(step, 1e-6);
         now += step;
         dt -= step;
         const mNow = m - dt * mps;
         for (const s of v.skills) {
-          s.charge = Math.min(1, s.charge + ((s.q * mps * fillQuick()) / (s.def.fillM * fillMul)) * step);
-          if (s.charge >= 1 - 1e-9 && v.monster) {
-            shoot(now, mNow, s);
-            s.charge = 0;
+          s.charge = Math.min(CHARGE_CAP, s.charge + ((s.q * mps * fillQuick()) / (s.def.fillM * fillMul)) * step);
+          if (catches < 0 && s.charge >= 1 - 1e-9 && v.monster) {
+            release(now, mNow, s);
+            s.charge -= 1;
+          }
+        }
+        for (const bm of [...v.mines]) {
+          if (!v.monster) break;
+          if (mNow - CHASE_M >= bm.m - 1e-6) {
+            v.mines = v.mines.filter((x) => x.n !== bm.n);
+            deal(now, mNow, bm.dmg, "bomb", 2, 1);
           }
         }
         const mm = v.monster;
@@ -547,7 +711,15 @@ export function createPve({ t0, m0 = 0, seed, own = TARGET, boat = NO_UPGRADES, 
             if (v.hits.length > 30) v.hits = v.hits.slice(-20);
             mm.atkAt += ATK_S;
           }
-          if (v.hull <= 1e-6) wreck(now, mNow);
+          /* OUT OF TIME, NOT WRECKED (2026-11-28, the dungeon): the row is over;
+           * the boss keeps the HP it has for the next row. */
+          if (v.hull <= 1e-6) {
+            keptLeft = mm.hp / Math.max(1, mm.max);
+            v.monster = null;
+            v.mines = [];
+            v.overtime = false;
+            v.left = keptLeft;
+          }
         } else if (now >= mm.atkAt - 1e-9) {
           const hit = mm.atk * hurtOf();
           v.hull = Math.max(0, v.hull - hit);
@@ -557,8 +729,15 @@ export function createPve({ t0, m0 = 0, seed, own = TARGET, boat = NO_UPGRADES, 
           if (v.hull <= 1e-6) wreck(now, mNow);
         }
       }
+      /* THE CATCH: one skill off a stroke, the heavy one first. */
+      for (let c = 0; c < catches && v.monster; c++) {
+        const full = v.skills.filter((s) => s.charge >= 1 - 1e-9).sort((a, z) => z.def.slot - a.def.slot)[0];
+        if (!full) break;
+        release(t, m, full);
+        full.charge -= 1;
+      }
       qs();
-      return v;
+      return settle();
     },
   };
 }

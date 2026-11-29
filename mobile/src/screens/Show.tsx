@@ -3,20 +3,22 @@ import { Pressable, Text, View } from "react-native";
 import Svg, { Circle, Ellipse, G, Line, Path, Rect } from "react-native-svg";
 import { DOT_ON, FlipDots, dotClock } from "../arcade/Art159";
 import { useWallClock } from "../arcade/BoatArt";
-import { Board, ZONES, boardOf, pieceAt, sOf, zoneOf, type Piece } from "../arcade/Board";
+import { Board, Label, ZONES, boardOf, pieceAt, sOf, type Piece } from "../arcade/Board";
 import { ChestOpen } from "../arcade/Chest";
 import { MonsterG } from "../arcade/Monster";
 import { useBoat } from "../arcade/boat";
 import { useLocker } from "../arcade/locker";
 import { FILL_S, type MShot } from "../arcade/match";
-import { ITEMS, ITEM_SLOTS, KIT, RUN_FLOORS, SKILL_COLOR, TARGET, artOf, easeOf, floorOf, isBoss, nameOf, skillAt, type ItemKind, type SkillView } from "../arcade/pve";
+import { CHASE_M, ENTER_S, ITEMS, ITEM_SLOTS, KIT, RUN_FLOORS, SKILL_COLOR, TARGET, artOf, artSetOf, dungeonDone, easeOf, floorOf, isBoss, skillAt, type ItemKind, type SkillView } from "../arcade/pve";
+import { routeFor, type RouteSource } from "../arcade/route";
+import { Waterway, toScreen, type Cam } from "../arcade/Waterway";
 import { useRun } from "../arcade/run";
 import { useProgress } from "../arcade/progress";
 import { useRating } from "../arcade/rating";
 import { levelOf } from "../arcade/score";
 import { INTRO_M, READY_S, type ShowView } from "../arcade/show";
 import { SKIN_BY_ID, STOCK, wear } from "../arcade/skins";
-import { TOKEN_U, TokenArt, ShotArt, star, type Paint } from "../arcade/Token";
+import { TOKEN_CX, TOKEN_CY, TOKEN_U, TokenArt, TokenDefs, TokenG, TrailG, ShotArt, headOf, lwOf, star, type Paint } from "../arcade/Token";
 import type { Showed } from "../arcade/useShow";
 import { milestone } from "../erg/milestone";
 import type { Erg } from "../erg/useErg";
@@ -333,7 +335,7 @@ function Intro({ v, width, height, wall, paint, hop, showed }: P) {
         <TokenArt paint={paint} size={tokenSize} t={wall} trail hop={hop} look={0.4} uid="intro" />
       </View>
       <View style={{ paddingBottom: 12 }}>
-        <Text style={{ fontFamily: F.black, fontSize: 20, color: C.ink }}>{ctx.solo ? `TO FLOOR 1${dots}` : `LOOKING FOR A MATCH${dots}`}</Text>
+        <Text style={{ fontFamily: F.black, fontSize: 20, color: C.ink }}>{ctx.solo ? `INTO THE DUNGEON${dots}` : `LOOKING FOR A MATCH${dots}`}</Text>
         <View style={{ height: 8, backgroundColor: C.line, marginTop: 6 }}>
           <View style={{ width: `${Math.round(k * 100)}%`, height: 8, backgroundColor: C.ink }} />
         </View>
@@ -1045,13 +1047,19 @@ function SkillRing({ s, k, size, on }: { s: SkillView; k: number; size: number; 
   );
 }
 
-/* THE FLOOR, big, up top (owner, 2026-11-28: "the floor number here needs to
- * be up top"; "we can remove the stars. We can just have the number"). */
-function FloorBadge({ floor, boss, size }: { floor: number; boss: boolean; size: number }) {
+/* THE ROOM, big, up top (owner, 2026-11-28: "the floor number here needs to
+ * be up top"; later the same day: "instead of floor it could be like a room
+ * number"): the room of the dungeon, the dungeon over it, and a thin bar of
+ * how far through its 5K the rower is. */
+function RoomBadge({ room, dungeon, boss, size, done }: { room: number; dungeon: number; boss: boolean; size: number; done: number }) {
+  const col = boss ? BEST : C.ink;
   return (
-    <View pointerEvents="none" style={{ marginLeft: 10, marginTop: 8, alignItems: "center", minWidth: size * 1.3, paddingHorizontal: 8, paddingBottom: 4, backgroundColor: C.paper, borderWidth: 2.5, borderColor: boss ? BEST : C.ink, borderCurve: "continuous", borderRadius: 6 }}>
-      <Text style={{ fontFamily: F.monoBold, fontSize: Math.max(10, Math.round(size * 0.2)), letterSpacing: 1.5, color: boss ? BEST : C.soft, marginTop: 3 }}>{boss ? "BOSS" : "FLOOR"}</Text>
-      <Text style={{ fontFamily: F.black, fontSize: size, lineHeight: Math.round(size * 1.08), color: boss ? BEST : C.ink, fontVariant: ["tabular-nums"] }}>{`${floor}`}</Text>
+    <View pointerEvents="none" style={{ marginLeft: 10, marginTop: 8, alignItems: "center", minWidth: size * 1.6, paddingHorizontal: 8, paddingBottom: 6, backgroundColor: C.paper, borderWidth: 2.5, borderColor: col, borderCurve: "continuous", borderRadius: 6 }}>
+      <Text style={{ fontFamily: F.monoBold, fontSize: Math.max(10, Math.round(size * 0.2)), letterSpacing: 1.5, color: boss ? BEST : C.soft, marginTop: 3 }}>{boss ? "BOSS" : `DUNGEON ${dungeon}`}</Text>
+      <Text style={{ fontFamily: F.black, fontSize: size, lineHeight: Math.round(size * 1.08), color: col, fontVariant: ["tabular-nums"] }}>{`${room}`}</Text>
+      <View style={{ alignSelf: "stretch", height: 6, borderRadius: 3, backgroundColor: C.line, overflow: "hidden" }}>
+        <View style={{ width: `${(100 * clamp(done)).toFixed(1)}%`, height: "100%", backgroundColor: col }} />
+      </View>
     </View>
   );
 }
@@ -1062,15 +1070,21 @@ function FloorBadge({ floor, boss, size }: { floor: number; boss: boolean; size:
  * faded while it does not. The ON or OFF over it and the seconds to spare or
  * to find under it went on 2026-11-28 ("We can remove those"; "remove the on
  * and off things there. I like that ... the coloring of the bar is good"). */
-function SkillBar({ s, k, width, live }: { s: SkillView; k: number; width: number; /* A fight is on. */ live: boolean }) {
+/* UPRIGHT, THE PACE CENTRED OVER ITS BAR (owner, 2026-11-28: "the vertical
+ * screen looks really good too ... let's center the numbers above the red
+ * and the blue bar"). FULL, IT WAITS FOR THE CATCH: its edge flashes in its
+ * colour until a stroke sets it off (pve.ts), no word. */
+function SkillBar({ s, k, width, live, center = false, wall = 0 }: { s: SkillView; k: number; width: number; /* A fight is on. */ live: boolean; center?: boolean; wall?: number }) {
   const on = live && s.q > 0;
   const d = skillDims(width);
+  const full = live && s.charge >= 1;
+  const edge = full && Math.sin(wall * 12) > -0.2 ? s.def.color : undefined;
   return (
     <View style={{ width }}>
-      <View style={{ alignSelf: "flex-start", paddingHorizontal: 6, marginBottom: 3, backgroundColor: C.paper, borderRadius: 5 }}>
+      <View style={{ alignSelf: center ? "center" : "flex-start", paddingHorizontal: 6, marginBottom: 3, backgroundColor: C.paper, borderRadius: 5 }}>
         <Text style={{ fontFamily: F.black, fontSize: d.head, lineHeight: Math.round(d.head * 1.15), color: on ? C.ink : C.gray, fontVariant: ["tabular-nums"] }}>{whole(Math.round(s.target))}</Text>
       </View>
-      <Meter k={k} text={`${Math.floor(100 * clamp(k))}%`} color={s.def.color} width={width} height={d.bar} faded={!on} />
+      <Meter k={k} text={`${Math.floor(100 * clamp(k))}%`} color={s.def.color} width={width} height={d.bar} faded={!on && !full} edge={edge} />
     </View>
   );
 }
@@ -1091,7 +1105,13 @@ function Fig({ k, v, size, align = "left" }: { k: string; v: string; size: numbe
   );
 }
 
-/* ---- THE COURSE, round five (owner, 2026-11-26, after a row: "Let's make
+/* ---- THE COURSE, round six (2026-11-28): the boat rows a river that
+ * goes on (arcade/route.ts, Waterway.tsx), the monster chasing it, the
+ * planned line ahead, the next room's gate in a rest; the skills go off on
+ * the catch (pve.ts). The bands below are as round five had them, the
+ * monster's bar fixed in one of its own under the top. ----
+ *
+ * ---- THE COURSE, round five (owner, 2026-11-26, after a row: "Let's make
  * the map fill the whole screen"; "The UI for those skills is covering the
  * path and the player a little bit, so that shouldn't happen"). The board is
  * the whole stage, edge to edge (the app's bar and the strip of figures over
@@ -1111,44 +1131,75 @@ function Battle(p: P) {
   const { v, width, height, wall, rt, myM, paint, hop } = p;
   const tag = useTag(v);
   const shown = useShown(v.battle?.skills ?? [], wall);
+  const routeRef = useRef<{ seed: number; r: RouteSource } | null>(null);
   const b = v.battle;
   if (!b) return null;
+  /* The river of this row (route.ts): made up, the same all row. */
+  const rseed = Math.round(v.sinceWall * 1000) % 1_000_000 || 1;
+  if (!routeRef.current || routeRef.current.seed !== rseed) routeRef.current = { seed: rseed, r: routeFor(rseed) };
+  const route = routeRef.current.r;
   const wide = width > height * 1.1;
   const g = { W: width, H: height };
-  const unit0 = Math.max(46, Math.min(76, Math.min(g.W, g.H) * 0.18));
-  const k0 = unit0 / 64;
-  /* Room the piece takes round its point on the path: its box and tag over
-   * it, its trail under it, half its width to each side. */
-  const CLR = { t: Math.round(48 * k0 + 22), b: Math.round(16 * k0 + 4), s: Math.round(34 * k0 + 4) };
+  const unit = Math.max(46, Math.min(70, Math.min(g.W, g.H) * 0.16));
+  const k = unit / 64;
   const PAD = 10;
   const SIDE_L = wide ? Math.round(Math.min(240, width * 0.24)) : 0;
   const SIDE_R = wide ? Math.round(Math.min(250, width * 0.26)) : 0;
   const skillW = wide ? SIDE_R - PAD * 2 : Math.floor((width - PAD * 3) / 2);
   const skillH = skillDims(skillW).h;
-  /* The floor and the items over the course: their sizes. */
+  /* The room and the items over the course: their sizes. */
   const badgeSize = wide ? Math.round(Math.min(46, height * 0.11)) : 36;
-  const badgeH = Math.round(badgeSize * 1.08) + Math.max(10, Math.round(badgeSize * 0.2)) + 16;
+  const badgeH = Math.round(badgeSize * 1.08) + Math.max(10, Math.round(badgeSize * 0.2)) + 24;
   const slotW = wide ? Math.floor((SIDE_L - PAD * 2 - 8) / 2) : Math.min(88, Math.floor((width - PAD * 2 - 100) / 2));
   const slotH = Math.round(Math.min(52, slotW * 0.6)) + 26;
-  const TOP = wide ? 0 : Math.max(badgeH, slotH) + PAD + 8;
+  const TOP = wide ? 0 : Math.max(badgeH, slotH) + PAD + 4;
   const HULL_H = 40;
   const FOOT = wide ? 0 : skillH + HULL_H + PAD * 2 + 8;
-  const inset = { t: TOP + CLR.t, b: FOOT + CLR.b, l: SIDE_L + CLR.s, r: SIDE_R + CLR.s };
-  const geo = boardOf(g.W, g.H, inset);
-  const k = geo.unit / 64;
+  /* THE MONSTER'S BAR, fixed over the map (it moves; its bar does not). */
+  const nameSize = Math.round(Math.min(28, Math.max(18, (g.W - SIDE_L - SIDE_R) / 18)));
+  const MOB_H = 32;
+  const BAND = Math.round(nameSize * 1.3) + MOB_H + 14;
+  const bandW = Math.min(g.W - SIDE_L - SIDE_R - PAD * 2, 460);
+  const bandTop = TOP + (wide ? PAD : 0);
+  /* The map's own room: what is left between the bands. Its middle is the
+   * camera's. */
+  const area = { l: SIDE_L, r: g.W - SIDE_R, t: bandTop + BAND, b: g.H - FOOT };
+  const aw = Math.max(80, area.r - area.l);
+  const ah = Math.max(80, area.b - area.t);
+  const ppm = Math.min(aw, ah) / VIEW_M;
   const rate = Math.max(0.2, v.rate);
   const wallAt = (at: number) => wall - (rt - at) / rate;
+  /* THE CAMERA rides a little ahead of the boat, between it and the plan. */
+  const ca = route.at(myM - 6);
+  const cb = route.at(myM + 14);
+  const cam: Cam = { x: (ca.x + cb.x) / 2, y: (ca.y + cb.y) / 2, cx: area.l + aw / 2, cy: area.t + ah / 2, ppm };
   const FLY = 0.38;
   const FLY_HIT = 0.65;
-  const meS = sOf(geo, myM);
-  const at = pieceAt(geo, meS);
-  const mx = geo.cx;
-  const my = geo.cy + geo.unit * 0.05;
-  const mr = geo.unit * 0.56;
+  /* THE BOAT on the river. */
+  const bq = route.at(myM);
+  const bs = toScreen(cam, bq);
+  const at = { x: bs.x, y: bs.y - (TOKEN_CY - 44) * k };
   const thrown = b.hits.filter((h) => !h.dot);
   const lastHit = thrown[thrown.length - 1];
   const hitE = lastHit ? wall - wallAt(lastHit.at) : 99;
-  const pieces: Piece[] = [{ id: "me", paint, s: meS, hop, wobble: hitE >= 0 && hitE < 0.3 ? 0.5 * (1 - hitE / 0.3) : 0, label: tag, mine: true, firing: b.shots.some((s) => wall - wallAt(s.at) < FLY) }];
+  const m = b.monster;
+  const ko = b.kos[b.kos.length - 1];
+  const koE = ko ? wall - wallAt(ko.at) - FLY : 99;
+  const KO_W = 1.1;
+  const koOn = !!ko && koE < KO_W && (!m || wallAt(m.born) > wall - 0.05);
+  /* THE MONSTER CHASES (owner: "the enemy chasing after our boat and our
+   * boat rowing away from it as it's shooting"): CHASE_M behind on the same
+   * water. It comes up from far behind as it enters (ENTER_S, nothing fills
+   * till it is there) and drops back as it falls. */
+  const enter = m ? ease(Math.min((rt - m.born) / ENTER_S, (wall - wallAt(m.born)) / 1.2)) : 1;
+  const koK = koOn ? clamp(koE / KO_W) : 0;
+  const gap = CHASE_M + (m && !koOn ? 34 * (1 - enter) : 0) + 20 * ease(koK);
+  const mq = route.at(myM - gap);
+  const sway = Math.sin(wall * 0.8) * route.half(myM - gap) * 0.3;
+  const ms = toScreen(cam, { x: mq.x - mq.dy * sway, y: mq.y + mq.dx * sway });
+  const mr = unit * 0.5;
+  const mx = ms.x;
+  const my = ms.y - mr * 0.3;
   const shots: ReactElement[] = [];
   const pops: ReactNode[] = [];
   const mine: { n: number; kb: number; slot: number; dmg: number }[] = [];
@@ -1157,35 +1208,55 @@ function Battle(p: P) {
   /* THE PET, while it is held: it flies round the boat. */
   const petOn = b.items.includes("pet");
   const petA = wall * 2.1;
-  const petR = geo.unit * 0.78;
-  const petAt = { x: at.x + Math.cos(petA) * petR, y: at.y - geo.unit * 0.25 + Math.sin(petA) * petR * 0.45 };
+  const petR = unit * 0.78;
+  const petAt = { x: at.x + Math.cos(petA) * petR, y: at.y - unit * 0.25 + Math.sin(petA) * petR * 0.45 };
+  /* THE BOMBS in the water, bobbing, their fuses lit; the boat rows on and
+   * the monster comes over them. */
+  for (const bm of b.mines) {
+    const q = toScreen(cam, route.at(bm.m));
+    const e = wall - wallAt(bm.at);
+    const bob = Math.sin(wall * 5 + bm.n) * 1.5;
+    const R = 8 * k + 2;
+    if (e < 0.5) shots.push(<Circle key={`bs${bm.n}`} cx={q.x} cy={q.y} r={R * (1 + e * 4)} fill="none" stroke={C.paper} strokeOpacity={1 - e * 2} strokeWidth={2.5} />);
+    shots.push(
+      <G key={`b${bm.n}`}>
+        <Ellipse cx={q.x} cy={q.y + R * 0.7} rx={R * 1.2} ry={R * 0.4} fill={C.ink} fillOpacity={0.2} />
+        <Circle cx={q.x} cy={q.y + bob} r={R} fill={POP_INK} stroke={SLOT_COLOR[2]} strokeWidth={2.4} />
+        <Path d={`M${(q.x + R * 0.5).toFixed(1)} ${(q.y + bob - R * 0.8).toFixed(1)} q${(R * 0.3).toFixed(1)} ${(-R * 0.6).toFixed(1)} ${(R * 0.7).toFixed(1)} ${(-R * 0.5).toFixed(1)}`} stroke={C.ink} strokeWidth={2} fill="none" />
+        {Math.sin(wall * 22 + bm.n) > -0.3 ? <Path d={star(q.x + R * 1.2, q.y + bob - R * 1.3, 3 + 2 * Math.abs(Math.sin(wall * 13)))} fill={DOT_ON} /> : null}
+      </G>,
+    );
+  }
   for (const s of b.shots) {
-    const e = (wall - wallAt(s.at)) / FLY;
+    const bomb = s.from === "bomb";
+    const e = (wall - wallAt(s.at)) / FLY + (bomb ? 1 : 0);
     if (e < 0) {
-      if (b.monster && s.monster === b.monster.i) inAir += s.dmg;
+      if (m && s.monster === m.i) inAir += s.dmg;
       continue;
     }
     if (e > 4) continue;
-    if (e < 1 && b.monster && s.monster === b.monster.i) inAir += s.dmg;
+    if (e < 1 && m && s.monster === m.i) inAir += s.dmg;
     const R0 = SLOT_R[s.slot] * k + 1.5;
     const col = SLOT_COLOR[s.slot];
     if (e < 1) {
+      /* A THROW, back over the stern at the monster. */
       const o = s.from === "pet" ? petAt : at;
       const x = o.x + (mx - o.x) * e;
-      const y = o.y + (my - o.y) * e - Math.sin(e * Math.PI) * (18 + 10 * s.slot) * k;
+      const y = o.y + (my - o.y) * e - Math.sin(e * Math.PI) * (22 + 10 * s.slot) * k;
       shots.push(<Ellipse key={`w${s.n}`} cx={x} cy={o.y + (my - o.y) * e + 9 * k} rx={R0 * 0.8} ry={R0 * 0.28} fill={C.ink} fillOpacity={0.15} />);
       shots.push(<Circle key={`s${s.n}`} cx={x} cy={y} r={R0} fill={col} stroke={C.ink} strokeWidth={1.6} />);
     } else {
       const kb = (e - 1) * FLY;
-      if (kb < 0.3) {
+      if (kb < (bomb ? 0.5 : 0.3)) {
         hurt = Math.max(hurt, 0.6 * (1 - kb / 0.3));
         const big = s.slot === 2;
-        shots.push(<Path key={`h${s.n}`} d={burst(mx + ((s.n * 37) % 21) - 10, my + ((s.n * 53) % 17) - 8, (big ? 26 : 12 + 4 * s.slot) * k * (0.6 + kb * 2), (big ? 13 : 6 + 2 * s.slot) * k, 8, s.n)} fill={big ? DOT_ON : C.paper} stroke={col} strokeWidth={2} strokeLinejoin="round" opacity={1 - kb / 0.3} />);
+        const life = bomb ? 0.5 : 0.3;
+        shots.push(<Path key={`h${s.n}`} d={burst(mx + ((s.n * 37) % 21) - 10, my + ((s.n * 53) % 17) - 8, (bomb ? 40 : big ? 26 : 12 + 4 * s.slot) * k * (0.6 + kb * 2), (bomb ? 18 : big ? 13 : 6 + 2 * s.slot) * k, bomb ? 11 : 8, s.n)} fill={big ? DOT_ON : C.paper} stroke={col} strokeWidth={bomb ? 3 : 2} strokeLinejoin="round" opacity={1 - kb / life} />);
       }
       if (kb < POP_LIFE) mine.push({ n: s.n, kb, slot: s.slot, dmg: s.dmg });
     }
   }
-  /* The monster's throws: a rock at the piece. In overtime the hull drains
+  /* The monster's throws: a rock at the boat. In overtime the hull drains
    * by itself, and no rock flies. */
   for (const h of b.hits) {
     if (h.dot) continue;
@@ -1193,154 +1264,150 @@ function Battle(p: P) {
     if (e < 0 || e > 3) continue;
     const R = (h.boss ? 15 : 10) * k + 3;
     if (e < 1) {
-      for (let j = 3; j >= 1; j--) {
-        const u = e - j * 0.07;
-        if (u <= 0) continue;
-        shots.push(<Circle key={`mt${h.n}-${j}`} cx={mx + (at.x - mx) * u} cy={my + (at.y - my) * u - Math.sin(u * Math.PI) * 40 * k} r={R * (1 - j * 0.2)} fill={h.boss ? BEST : C.ink} fillOpacity={0.25 - j * 0.06} />);
-      }
       const x = mx + (at.x - mx) * e;
       const y = my + (at.y - my) * e - Math.sin(e * Math.PI) * 40 * k;
-      shots.push(<Ellipse key={`ms${h.n}`} cx={mx + (at.x - mx) * e} cy={my + (at.y - my) * e + 10 * k} rx={R * 0.9} ry={R * 0.3} fill={C.ink} fillOpacity={0.15} />);
+      shots.push(<Ellipse key={`ms${h.n}`} cx={x} cy={my + (at.y - my) * e + 10 * k} rx={R * 0.9} ry={R * 0.3} fill={C.ink} fillOpacity={0.15} />);
       shots.push(<Path key={`m${h.n}`} d={burst(x, y, R, R * 0.72, 5, e * 9)} fill={h.boss ? BEST : C.gray} stroke={C.ink} strokeWidth={2} strokeLinejoin="round" />);
     } else {
       const kb = (e - 1) * FLY_HIT;
       if (kb < 0.3) shots.push(<Path key={`mh${h.n}`} d={burst(at.x, at.y, 22 * k * (0.6 + kb * 2), 10 * k, 8, h.n)} fill={BEST} fillOpacity={0.85} stroke={C.ink} strokeWidth={1.8} opacity={1 - kb / 0.3} />);
-      if (kb < POP_LIFE) pops.push(<DmgPop key={`mp${h.n}`} x={at.x + (h.n % 2 ? 22 : -22)} y={Math.max(30, at.y - geo.unit * 0.95)} text={`−${Math.max(1, Math.round(h.dmg))}`} size={26} color={BEST} e={kb} />);
+      if (kb < POP_LIFE) pops.push(<DmgPop key={`mp${h.n}`} x={at.x + (h.n % 2 ? 22 : -22)} y={Math.max(30, at.y - unit * 0.95)} text={`−${Math.max(1, Math.round(h.dmg))}`} size={24} color={BEST} e={kb} />);
     }
   }
-  const m = b.monster;
-  const barW = Math.round(Math.min(g.W * 0.5, geo.rx * 1.4, Math.max(150, mr * 3.2)));
-  const nameSize = Math.round(Math.min(30, Math.max(18, g.W / 22)));
-  const MOB_H = 34;
-  const barTop = my - mr * 1.3 - 6 - MOB_H - nameSize * 1.3;
-  /* Your hits: the newest five, one to a column, over the monster's bar. */
-  const colW = Math.min(70, (geo.rx * 1.6) / 5);
+  /* Your hits: the newest five, one to a column, over the monster. */
+  const colW = Math.min(64, aw / 6);
   for (const d of mine.sort((a, z) => a.kb - z.kb).slice(0, 5)) {
     const c = (d.n % 5) - 2;
-    pops.push(<DmgPop key={`p${d.n}`} x={mx + c * colW} y={Math.max(24, barTop - 6 - (d.n % 2) * 16)} text={`−${d.dmg}`} size={[24, 30, 40][d.slot]} color={SLOT_COLOR[d.slot]} e={d.kb} />);
+    pops.push(<DmgPop key={`p${d.n}`} x={clamp(mx + c * colW, area.l + 40, area.r - 40)} y={Math.max(area.t + 16, my - mr * 1.5 - (d.n % 2) * 16)} text={`−${d.dmg}`} size={[24, 30, 40][d.slot]} color={SLOT_COLOR[d.slot]} e={d.kb} />);
   }
-  const ko = b.kos[b.kos.length - 1];
-  const koE = ko ? wall - wallAt(ko.at) - FLY : 99;
-  const KO_W = 0.7;
   let monster: ReactNode = null;
-  if (ko && koE < KO_W && (!m || wallAt(m.born) > wall - 0.05)) {
-    monster = <MonsterG x={mx} y={my} r={mr} n={ko.n} boss={ko.boss} seed={ko.seed} t={wall} hurt={koE < 0.2 ? 1 : 0} ko={clamp(koE / KO_W)} />;
-  } else if (m) {
-    const born = clamp((wall - wallAt(m.born)) / 0.5);
-    monster = <MonsterG x={mx} y={my} r={mr} n={m.n} boss={m.boss} seed={m.seed} t={wall} hurt={hurt} born={born} lookX={(at.x - mx) / (geo.W * 0.4)} />;
-  }
-  /* The word in the middle, inside the path. */
+  if (koOn && ko) monster = <MonsterG x={mx} y={my} r={mr} n={ko.n} boss={ko.boss} seed={ko.seed} t={wall} hurt={koE < 0.2 ? 1 : 0} ko={koK} />;
+  else if (m) monster = <MonsterG x={mx} y={my} r={mr} n={m.n} boss={m.boss} seed={m.seed} t={wall} hurt={hurt} born={enter} lookX={(at.x - mx) / Math.max(40, aw * 0.4)} />;
+  /* The word in the band. */
   const ev = b.event;
   const evE = ev ? wall - wallAt(ev.at) - FLY : 99;
   const evOn = !!ev && ev.kind !== "floor" && evE >= 0 && evE < 3.4;
   const word = evOn
     ? ev.kind === "clear"
-      ? { big: "BOSS DOWN", small: `ON TO ${ZONES[zoneOf(ev.floor + 1)].name}`, c: C.good }
+      ? { big: "BOSS DOWN", small: "", c: C.good }
       : ev.kind === "run"
-        ? { big: "RUN COMPLETE", small: "MORE DAMAGE FOR GOOD", c: C.accent }
-        : { big: "RUN LOST", small: b.out ? "THE ROW IS NEARLY DONE" : `BACK TO FLOOR ${floorOf(0, b.run)} · HULL FULL`, c: BEST }
+        ? { big: "DUNGEON CLEARED", small: `DUNGEON ${b.run + 1} NEXT`, c: C.accent }
+        : { big: "RUN LOST", small: b.out ? "" : "BACK TO ROOM 1", c: BEST }
     : ko && koE >= 0 && koE < (ko.item ? 2.4 : 1.6)
-      ? { big: `${ko.name} DOWN`, small: ko.item ? `GOT THE ${ITEMS[ko.item].name}: ${ITEMS[ko.item].word}${ko.out ? ` · THE ${ITEMS[ko.out].name} GOES` : ""}` : `+${ko.xp} XP`, c: C.good }
+      ? { big: `${ko.name} DOWN`, small: ko.item ? `${ITEMS[ko.item].name} · ${ITEMS[ko.item].short}` : `+${ko.xp} XP`, c: C.good }
       : null;
   const hp = m ? Math.min(m.max, m.hp + inAir) : 0;
-  const resting = !m && !b.out && !(ko && koE < KO_W);
-  const floorNow = m ? m.floor : floorOf(b.at, b.run);
-  const zone = zoneOf(floorNow);
-  /* Inside the path: the room for words. */
-  const innerW = Math.max(120, geo.rx * 1.6 - 16);
-  /* The mob's name may run wider, over the water inside the bands. */
-  const nameW = Math.max(innerW, Math.min(g.W - SIDE_L - SIDE_R - 16, geo.rx * 2.2));
-  /* WHAT IS COMING (owner, 2026-11-26: "a little timeline of small circles
-   * ... or maybe even the icons of the mobs that we're going to be fighting
-   * over the next however many floors"), on the rest only: the next five
-   * floors, the boss bigger and in the red, each with its floor under it. */
+  const resting = !m && !b.out && !koOn;
+  const room = (b.at % RUN_FLOORS) + 1;
+  /* A NEW LOOK EVERY THIRD DUNGEON. */
+  const zone = artSetOf(b.run) % ZONES.length;
+  /* WHAT IS COMING, on the rest: the next five rooms, the boss bigger. */
   const nextUp = Array.from({ length: 5 }, (_, j) => {
     const i = b.at + j;
     const run2 = b.run + Math.floor(i / RUN_FLOORS);
     const ii = i % RUN_FLOORS;
-    return { ii, run2, floor: floorOf(ii, run2), boss: isBoss(ii), n: artOf(ii, run2), name: nameOf(ii, run2) };
+    return { ii, run2, room: ii + 1, key: floorOf(ii, run2), boss: isBoss(ii), n: artOf(ii, run2) };
   });
-  /* The item just picked up swells in its slot for a second and a half. */
   const fresh = ko && ko.item && koE >= 0 && koE < 1.5 ? ko.item : undefined;
   const freshK = fresh ? 1 - clamp(koE / 1.5) : 0;
-  /* THE REST'S COUNTDOWN (owner, 2026-11-26: "The rest felt a little long";
-   * a timer on it). The rest is in meters (pve.ts); its seconds are the
-   * meters left at the rower's own pace, so it only ever counts down. */
+  /* THE REST IS THE WAY TO THE NEXT ROOM (owner, 2026-11-28: "during that
+   * section of rest ... that's you going to the next area"): the boat rows
+   * on to the next room's gate, across the river where the rest ends, and
+   * the monster comes up behind as it goes through. The countdown is the
+   * meters left at the rower's own pace. */
   const restLeftM = resting && b.restTo > 0 ? Math.max(0, b.restTo - myM) : 0;
   const restAll = Math.max(1, b.restTo - b.restFrom);
   const restS = restLeftM / (500 / Math.max(60, b.own || TARGET));
-  /* EASED IN after the intro: the board rises and the bars come after. */
+  const gateAt = resting && b.restTo > 0 ? b.restTo : null;
+  /* How far through the dungeon, for the badge's bar. */
+  const done = dungeonDone(b.at % RUN_FLOORS, b.left, b.course, b.run);
   const inE = ease((wall - v.sinceWall) / 1.1);
   const inBars = ease((wall - v.sinceWall - 0.7) / 0.6);
   const skillsUi = (
     <View style={{ flexDirection: wide ? "column" : "row", columnGap: PAD, rowGap: 14 }}>
       {b.skills.map((s) => (
-        <SkillBar key={s.def.id} s={s} k={shown(s)} width={skillW} live={!!m} />
+        <SkillBar key={s.def.id} s={s} k={shown(s)} width={skillW} live={!!m} center={!wide} wall={wall} />
       ))}
     </View>
   );
   const hullW = wide ? SIDE_L - PAD * 2 : width - PAD * 2;
   const hullBar = <LifeBar h={b.hull} max={b.hullMax} color={b.hull / Math.max(1, b.hullMax) < 0.3 ? BEST : C.accent} width={hullW} height={HULL_H} />;
-  const badge = <FloorBadge floor={floorNow} boss={!!m?.boss || (resting && isBossFloor(b.at))} size={badgeSize} />;
+  const badge = <RoomBadge room={room} dungeon={b.run + 1} boss={!!m?.boss || (resting && isBossFloor(b.at))} size={badgeSize} done={done} />;
   const slots = <ItemSlots items={b.items} w={slotW} fresh={fresh} freshK={freshK} />;
-  /* THE MAP UNDER ALL OF IT (owner, 2026-11-28: "there's no reason why we
-   * should have the white background on the left and the right ... it should
-   * fill the entire space"): the bands are clear, and what is read in them
-   * stands on the water as cards of its own. His pace and the finish are off
-   * the course ("let's experiment with removing my pace and finish from the
-   * screen and just having it be the UI elements of the game"). */
+  const icon = Math.floor(Math.min(44, (bandW - 120) / 5));
+  /* The boat's trail, along the water behind it. */
+  const trail = Array.from({ length: 11 }, (_, i) => {
+    const q = toScreen(cam, route.at(myM - i * 1.4));
+    return { x: q.x, y: q.y + 12 * k };
+  });
+  const tx = bs.x - TOKEN_CX * k;
+  const ty = bs.y - (TOKEN_CY + 4) * k;
+  const wobble = hitE >= 0 && hitE < 0.3 ? 0.5 * (1 - hitE / 0.3) : 0;
+  const firing = b.shots.some((s) => s.from === "me" && wall - wallAt(s.at) < FLY);
+  const boat = (
+    <G>
+      <TokenDefs uid="rivme" />
+      <G>{TrailG({ a: paint.aura, pts: trail, t: wall, w: k })}</G>
+      <G transform={`translate(${tx.toFixed(1)} ${ty.toFixed(1)}) scale(${k.toFixed(3)})`}>
+        <TokenG paint={paint} uid="rivme" t={wall} look={clamp(bq.dx * 1.4, -1, 1)} hop={hop} wobble={wobble} orb={!firing} lw={lwOf(unit)} />
+      </G>
+      <Label x={bs.x} y={ty + (2 - headOf(paint)) * k - 4} text={tag} mine />
+    </G>
+  );
+  /* Who is drawn over whom: the lower on the screen, the nearer. */
+  const front = my > bs.y;
   return (
     <View style={{ width, height, overflow: "hidden" }}>
-      <View style={{ width: g.W, height: g.H, opacity: inE, transform: [{ translateY: (1 - inE) * 40 }, { scale: 0.94 + 0.06 * inE }] }}>
-        <Board W={g.W} H={g.H} pieces={pieces} t={wall} uid="isle" palm={false} zone={zone} inset={inset}>
+      <View style={{ width: g.W, height: g.H, opacity: inE, transform: [{ scale: 0.96 + 0.04 * inE }] }}>
+        <Waterway W={g.W} H={g.H} route={route} cam={cam} zone={zone} t={wall} s={myM} gate={gateAt} seed={rseed}>
+          {front ? boat : null}
           {monster}
+          {front ? null : boat}
           {petOn ? <PetG x={petAt.x} y={petAt.y} s={k} t={wall} flip={Math.sin(petA) < 0} /> : null}
           {shots}
-        </Board>
-        {m && !(ko && koE < KO_W && wallAt(m.born) > wall - 0.05) ? (
-          <View pointerEvents="none" style={{ position: "absolute", left: mx - nameW / 2, top: barTop, width: nameW, alignItems: "center", opacity: inBars }}>
-            <LifeBar name={m.name} nameColor={m.boss ? BEST : C.ink} size={nameSize} nameW={nameW} h={Math.ceil(hp)} max={m.max} color={m.boss ? BEST : C.gray} width={barW} height={MOB_H} />
-            {b.overtime ? <Text style={{ fontFamily: F.black, fontSize: Math.round(nameSize * 0.8), color: BEST, marginTop: 2 }}>OVERTIME</Text> : null}
+        </Waterway>
+      </View>
+      {pops}
+      <View pointerEvents="none" style={{ position: "absolute", left: SIDE_L + (g.W - SIDE_L - SIDE_R - bandW) / 2, top: bandTop, width: bandW, height: BAND, alignItems: "center", justifyContent: "center", opacity: inBars }}>
+        {m && !koOn ? (
+          <View style={{ alignItems: "center", opacity: enter }}>
+            <LifeBar name={m.name} nameColor={m.boss ? BEST : C.ink} size={nameSize} nameW={bandW} h={Math.ceil(hp)} max={m.max} color={m.boss ? BEST : C.gray} width={Math.min(bandW, 320)} height={MOB_H} />
+            {b.overtime ? <Text style={{ fontFamily: F.black, fontSize: Math.round(nameSize * 0.7), color: BEST }}>OVERTIME</Text> : null}
           </View>
-        ) : null}
-        {!m && (word || resting) ? (
-          <View pointerEvents="none" style={{ position: "absolute", left: mx - innerW / 2, width: innerW, top: geo.cy - geo.ry * 0.78, height: geo.ry * 1.56, alignItems: "center", justifyContent: "center" }}>
-            {word ? (
-              <View style={{ alignItems: "center", marginBottom: 8 }}>
-                <Big text={word.big} width={innerW} max={30} color={word.c} />
-                <Text numberOfLines={2} style={{ fontFamily: F.monoBold, fontSize: 14, letterSpacing: 1, color: C.ink, textAlign: "center" }}>
-                  {word.small}
-                </Text>
-              </View>
+        ) : word ? (
+          <View style={{ alignItems: "center", paddingHorizontal: 10, paddingVertical: 4, backgroundColor: C.paper, borderRadius: 8, borderWidth: 2.5, borderColor: word.c }}>
+            <Big text={word.big} width={bandW - 24} max={28} color={word.c} />
+            {word.small ? (
+              <Text numberOfLines={1} style={{ fontFamily: F.monoBold, fontSize: 14, letterSpacing: 1, color: C.ink, textAlign: "center" }}>
+                {word.small}
+              </Text>
             ) : null}
-            {resting ? (
-              <View style={{ alignItems: "center" }}>
-                <Text style={{ fontFamily: F.black, fontSize: Math.round(nameSize * 1.1), color: C.ink }}>REST</Text>
-                <Num size={Math.round(Math.min(64, innerW * 0.3))}>{clockS(Math.ceil(restS))}</Num>
-                <View style={{ width: Math.min(innerW * 0.8, 200), height: 12, borderWidth: 2, borderColor: C.ink, borderRadius: 4, overflow: "hidden", backgroundColor: C.paper, marginTop: 4 }}>
-                  <View style={{ width: `${(100 * clamp(restLeftM / restAll)).toFixed(1)}%`, height: "100%", backgroundColor: C.ink }} />
-                </View>
-                <Text style={{ fontFamily: F.black, fontSize: Math.round(nameSize * 0.75), color: C.soft, marginTop: 6 }}>{isBossFloor(b.at) ? `THE BOSS IS NEXT` : `FLOOR ${floorOf(b.at, b.run)} NEXT`}</Text>
-                <View style={{ flexDirection: "row", columnGap: 4, marginTop: 8, alignItems: "flex-end" }}>
-                  {nextUp.map((f, j) => {
-                    const S = Math.floor(Math.min(56, (innerW - 16) / 5)) * (f.boss ? 1.15 : 0.9);
-                    return (
-                      <View key={f.floor} style={{ alignItems: "center", width: Math.floor(Math.min(56, (innerW - 16) / 5)) * (f.boss ? 1.15 : 0.9) }}>
-                        <Svg width={S} height={S}>
-                          <Circle cx={S / 2} cy={S / 2} r={S / 2 - 2} fill={C.paper} stroke={f.boss ? BEST : j === 0 ? C.ink : C.line} strokeWidth={f.boss || j === 0 ? 3 : 2} />
-                          <MonsterG x={S / 2} y={S / 2 + S * 0.04} r={S * 0.3} n={f.n} boss={f.boss} seed={f.floor * 13} t={wall} />
-                        </Svg>
-                        <Text style={{ fontFamily: F.black, fontSize: 14, color: f.boss ? BEST : C.ink, fontVariant: ["tabular-nums"] }}>{`${f.floor}`}</Text>
-                      </View>
-                    );
-                  })}
-                </View>
+          </View>
+        ) : resting ? (
+          <View style={{ flexDirection: "row", alignItems: "center", columnGap: 10, paddingHorizontal: 10, paddingVertical: 4, backgroundColor: C.paper, borderRadius: 8, borderWidth: 2.5, borderColor: C.ink }}>
+            <View style={{ alignItems: "center" }}>
+              <Num size={Math.round(Math.min(40, nameSize * 1.5))}>{clockS(Math.ceil(restS))}</Num>
+              <View style={{ width: 84, height: 8, borderWidth: 2, borderColor: C.ink, borderRadius: 3, overflow: "hidden", backgroundColor: C.paper }}>
+                <View style={{ width: `${(100 * clamp(restLeftM / restAll)).toFixed(1)}%`, height: "100%", backgroundColor: C.ink }} />
               </View>
-            ) : null}
+            </View>
+            <View style={{ flexDirection: "row", columnGap: 3, alignItems: "flex-end" }}>
+              {nextUp.map((f, j) => {
+                const S = Math.round(icon * (f.boss ? 1.15 : 0.9));
+                return (
+                  <View key={f.key} style={{ alignItems: "center", width: S }}>
+                    <Svg width={S} height={S}>
+                      <Circle cx={S / 2} cy={S / 2} r={S / 2 - 2} fill={C.paper} stroke={f.boss ? BEST : j === 0 ? C.ink : C.line} strokeWidth={f.boss || j === 0 ? 3 : 2} />
+                      <MonsterG x={S / 2} y={S / 2 + S * 0.04} r={S * 0.3} n={f.n} boss={f.boss} seed={f.key * 13} t={wall} />
+                    </Svg>
+                    <Text style={{ fontFamily: F.black, fontSize: 13, color: f.boss ? BEST : C.ink, fontVariant: ["tabular-nums"] }}>{`${f.room}`}</Text>
+                  </View>
+                );
+              })}
+            </View>
           </View>
         ) : null}
       </View>
-      {pops}
       {wide ? (
         <>
           <View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: SIDE_L, padding: PAD, justifyContent: "space-between", opacity: inBars }}>
@@ -1367,6 +1434,9 @@ function Battle(p: P) {
     </View>
   );
 }
+/* The map's short side, in meters of river: the boat, the monster behind it
+ * and the plan ahead all inside it. */
+const VIEW_M = 74;
 const isBossFloor = (i: number) => i % 5 === 4;
 
 /* ---- the intro: 125 m (owner, 2026-11-24: "Don't show coins"; show "your
@@ -1456,8 +1526,8 @@ function SoloIntro({ v, width, height, wall, myM, paint, hop, showed }: P) {
           <Num size={wide ? 40 : 34}>{`${prog.level}`}</Num>
         </View>
         <View>
-          <Eyebrow>{run.at || run.run ? "Floor" : "Run"}</Eyebrow>
-          <Num size={wide ? 40 : 34}>{run.at || run.run ? `${floorOf(run.at, run.run)}` : "1"}</Num>
+          <Eyebrow>{`Dungeon ${run.run + 1} · Room`}</Eyebrow>
+          <Num size={wide ? 40 : 34}>{`${(run.at % RUN_FLOORS) + 1}`}</Num>
         </View>
       </View>
       <View style={[{ flexDirection: "row", columnGap: 14, flexWrap: "wrap" }, fade(1)]}>
@@ -1798,7 +1868,7 @@ function EndScreen({ v, width, height, wall, paint, showed, logIt }: P) {
   const life = ctx.lifetime + v.m * ease((e - 1) / 2.5);
   const fade = (i: number) => ({ opacity: clamp((e - 0.2 - i * 0.3) / 0.4) });
   const b = v.battle;
-  const line = b ? (b.lost ? `RUN LOST ON FLOOR ${floorOf(b.at, b.run)}` : b.runsDone ? `RUN COMPLETE · ★ ${b.runsDone}` : `ON TO FLOOR ${floorOf(b.at, b.run)} NEXT ROW`) : "";
+  const line = b ? (b.runsDone ? `DUNGEON CLEARED · ★ ${b.runsDone}` : `DUNGEON ${b.run + 1} · ROOM ${(b.at % RUN_FLOORS) + 1} NEXT ROW`) : "";
   return (
     <View style={{ width, height, paddingHorizontal: 18, paddingTop: 10, overflow: "hidden" }}>
       <View style={[{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, fade(0)]}>

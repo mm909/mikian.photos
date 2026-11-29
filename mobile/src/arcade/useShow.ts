@@ -1,4 +1,6 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
+import { parseSplit } from "../planner";
 import { api } from "../api";
 import type { Ghost, Ghosts } from "../erg/ghosts";
 import type { Erg } from "../erg/useErg";
@@ -86,7 +88,7 @@ export function useShow(erg: Erg, on: boolean): Showed {
       if (!alive) return;
       c.boat = { dmg: boat.dmg, hull: boat.hull, quick: boat.quick, ease: boat.ease };
       /* The run goes on where the last row left it (run.ts). */
-      c.run = { at: run.at, run: run.run, stars: run.stars };
+      c.run = { at: run.at, run: run.run, stars: run.stars, hp: run.hp };
       /* PVE FIRST (owner, 2026-11-24: "I really want to focus on PvE first
        * and then do PvP"): every row plays the course; the match is kept in
        * the code, and the switch is off the profile. */
@@ -102,6 +104,26 @@ export function useShow(erg: Erg, on: boolean): Showed {
         c.lifetime = d.profile.lifetime?.meters ?? 0;
         c.assigned = median5k(d.profile.logRows ?? []) ?? c.assigned;
         c.sigma = spread5k(d.profile.logRows ?? []) ?? c.sigma ?? null;
+      })
+      .catch(() => null);
+    /* THE PLANNER'S SPLIT (screens/Planner.tsx keeps one plan a rower on
+     * the phone): the dungeon's expected pace when there are no 5Ks. */
+    AsyncStorage.getAllKeys()
+      .then((keys) => keys.filter((k) => k.startsWith("row.planner.")))
+      .then((keys) => (keys.length ? AsyncStorage.multiGet(keys) : []))
+      .then((rows) => {
+        if (!alive) return;
+        for (const [, raw] of rows) {
+          try {
+            const p = parseSplit(String(JSON.parse(raw ?? "null")?.pace ?? ""));
+            if (p && p > 60 && p < 300) {
+              c.planned = Math.round(p);
+              break;
+            }
+          } catch {
+            /* Not a plan. */
+          }
+        }
       })
       .catch(() => null);
     return () => {
@@ -140,7 +162,7 @@ export function useShow(erg: Erg, on: boolean): Showed {
       return;
     }
     banked.current = 0;
-    let lastTick: { wall: number; t: number; m: number; pace: number; target: number } | null = null;
+    let lastTick: { wall: number; t: number; m: number; pace: number; target: number; strokes?: number } | null = null;
     /* What a view leaves the rower, once each: a match's XP and rating as
      * its celebration starts; the last chest, the XP, the coins and the
      * game's record the moment the chest is rolled. */
@@ -170,7 +192,7 @@ export function useShow(erg: Erg, on: boolean): Showed {
         const sw = v.swarmTot;
         if (b) addCoins(v.coins).catch(() => null);
         /* The floor reached, the stars won, a box for every monster down. */
-        if (b) endRow({ at: b.at, run: b.run, lost: b.lost, stars: b.runsDone, box: b.loot.filter((l) => l.kind === "box").length, boss: b.loot.filter((l) => l.kind === "boss").length }).catch(() => null);
+        if (b) endRow({ at: b.at, run: b.run, lost: b.lost, stars: b.runsDone, box: b.loot.filter((l) => l.kind === "box").length, boss: b.loot.filter((l) => l.kind === "boss").length, hp: b.left }).catch(() => null);
         saveGame({ id: `${Date.now()}`, at: Date.now(), demo, mode: b ? "solo" : "match", xp: v.xpRow, xpBefore: Math.max(0, v.xpStart), kills: b?.kills ?? 0, matches: v.matches, items: b ? [] : v.final.chest.items, coins: b ? v.coins : 0, fish: sw.kills, bosses: b?.bosses ?? 0, best: b?.best ?? 0, wrecks: b?.wrecks ?? 0, meters: Math.round(v.m), dealt: b ? Math.round(b.dealt) : 0, floor: b ? floorOf(b.at, b.run) : 0, boxes: b ? b.loot.length : 0, perks: b ? b.got : 0, stars: b?.runsDone ?? 0, lost: !!b?.lost }).catch(() => null);
       }
     };
@@ -181,7 +203,7 @@ export function useShow(erg: Erg, on: boolean): Showed {
       const demo = now.current.demo;
       const s = show.current;
       if (!s) return;
-      lastTick = { wall: Date.now() / 1000, t: l.elapsedS, m: l.meters, pace: l.pace, target: l.targetM };
+      lastTick = { wall: Date.now() / 1000, t: l.elapsedS, m: l.meters, pace: l.pace, target: l.targetM, strokes: l.strokes };
       const v = s.step({ ...lastTick, ended: l.ended }, ctx.current);
       view.current = v;
       bank(v, demo);

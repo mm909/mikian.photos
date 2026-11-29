@@ -1,6 +1,6 @@
 import type { Ghost } from "../erg/ghosts";
 import { botOf, pickBot, type Bot } from "./bots";
-import { NO_UPGRADES, TARGET, createPve, type BoatLv, type Pve, type PveView } from "./pve";
+import { EXPECTED_DEFAULT, NO_UPGRADES, TARGET, createPve, type BoatLv, type Pve, type PveView } from "./pve";
 import { HEALTH, createMatch, holds, paceOf, tenths, type Match, type MatchView } from "./match";
 import { prng, seedOf } from "./rng";
 import { ROUND_S, createSwarm, type Swarm, type SwarmView } from "./swarm";
@@ -53,7 +53,8 @@ import { rollChest, type Chest } from "./skins";
 
 export type ShowPhase = "intro" | "battle" | "swarm" | "home" | "lobby" | "match" | "celebrate" | "levelup" | "finish" | "chest" | "summary" | "done";
 
-export type STick = { wall: number; t: number; m: number; pace: number; target: number; ended?: boolean };
+/* `strokes`: the monitor's stroke count (the skills go off on the catch). */
+export type STick = { wall: number; t: number; m: number; pace: number; target: number; ended?: boolean; strokes?: number };
 
 /* What the phone knows of the rower, which the hook fills in as it loads:
  * the pace given (their median 5K, whole seconds; null to use the pace of
@@ -64,7 +65,9 @@ export type STick = { wall: number; t: number; m: number; pace: number; target: 
 /* `boat`: the upgrades bought with coins (boat.ts), for the island. */
 /* `run`: where the rower's last row left the course (run.ts): the floor,
  * the run, and the stars (runs finished) they have. */
-export type ShowCtx = { solo: boolean; boat: BoatLv; sigma?: number | null; assigned: number | null; elo: number; xp: number; lifetime: number; ghosts: Ghost[] | null; ghostM: number; loaded: boolean; run?: { at: number; run: number; stars: number } };
+/* `planned`: the planner's target split (Settings, Utilities), whole
+ * seconds, the dungeon's expected pace when there are no 5Ks to go by. */
+export type ShowCtx = { solo: boolean; boat: BoatLv; sigma?: number | null; assigned: number | null; planned?: number | null; elo: number; xp: number; lifetime: number; ghosts: Ghost[] | null; ghostM: number; loaded: boolean; run?: { at: number; run: number; stars: number; hp?: number } };
 
 /* THE DRAG RACE to the line (owner, 2026-11-24: the crawl to the finish was
  * "the worst part"; "a drag race against a ghost", a real rower's pace that
@@ -393,11 +396,13 @@ export function createShow(seed = 1): Show {
           else if (ctx.solo && tick.m >= INTRO_M * v.scale && ctx.loaded) {
             /* The skills' paces off the rower's own: their median 5K. The run
              * goes on from the floor the last row reached. */
-            const r = ctx.run ?? { at: 0, run: 0, stars: 0 };
-            pve = createPve({ t0: t, m0: tick.m, seed: seedOf(`${seed}/${T}/island`), own: ctx.assigned ?? TARGET, boat: ctx.boat ?? NO_UPGRADES, scale: v.scale, from: { at: r.at, run: r.run }, stars: r.stars });
+            const r = ctx.run ?? { at: 0, run: 0, stars: 0, hp: 1 };
+            /* THE EXPECTED PACE: their median 5K, else the planner's split,
+             * else 2:00. It sets the skills' paces and the rooms' HP. */
+            pve = createPve({ t0: t, m0: tick.m, seed: seedOf(`${seed}/${T}/island`), own: ctx.assigned ?? ctx.planned ?? EXPECTED_DEFAULT, boat: ctx.boat ?? NO_UPGRADES, scale: v.scale, from: { at: r.at, run: r.run, hp: r.hp ?? 1 }, stars: r.stars });
             gameM0 = tick.m;
             v.search = "closed";
-            v.battle = pve.step(t, tick.pace, tick.m);
+            v.battle = pve.step(t, tick.pace, tick.m, tick.strokes);
             go("battle", tick);
           } else if (!ctx.solo && t >= scaled(INTRO_S)) home(tick);
           break;
@@ -414,7 +419,7 @@ export function createShow(seed = 1): Show {
             /* THE KICK-OUT, 250 m to go: no more monsters; a boss still
              * standing is fought on in overtime. */
             if (T > 0 && tick.m >= T - KICK_M * v.scale && !pve.view().out) pve.kickOut(t);
-            v.battle = pve.step(t, p4, tick.m);
+            v.battle = pve.step(t, p4, tick.m, tick.strokes);
             v.xpRow = soloXp();
             /* NO FISH GAME (owner, 2026-11-24: "Fish game, poopy"): the swarm
              * is kept in the code and never started. The course goes on to

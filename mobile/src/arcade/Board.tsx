@@ -357,7 +357,7 @@ function Lighthouse({ x, y, s, t }: { x: number; y: number; s: number; t: number
 }
 
 /* A name over a piece, haloed so it reads on the water. */
-function Label({ x, y, text, mine }: { x: number; y: number; text: string; mine: boolean }) {
+export function Label({ x, y, text, mine }: { x: number; y: number; text: string; mine: boolean }) {
   return (
     <G>
       <SvgText x={x} y={y} fontFamily={F.monoBold} fontSize={12} letterSpacing={1} textAnchor="middle" stroke={C.paper} strokeWidth={4} strokeLinejoin="round" fill={C.paper}>
