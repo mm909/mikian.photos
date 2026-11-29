@@ -85,6 +85,41 @@ export const PAGES: Page[] = [
       { p: "The pages run in the order the work should happen. The first is what today is for; the second is the whole order with the reason for it; the rest are the plans, one page each." },
       { link: "today", label: "Today" },
       { link: "order", label: "The order of work" },
+      { link: "story", label: "The story" },
+    ],
+  },
+  {
+    /* THE STORY (owner, 2026-11-29: "That is a core fundamental of the
+     * business strategy ... Put that in the wiki"). */
+    id: "story",
+    title: "The story",
+    sub: "What ROW is for, and who it is for (Nov 29)",
+    blocks: [
+      { quote: "The value proposition is we have data, you're giving us data, and we're using that to make you a better rower." },
+      { p: "Nov 29. ROW in one line: we have your data, so we make you a better rower. Every row a rower logs or records is data, and the app turns that data back into coaching: what to row, how you are getting faster, where you stand." },
+      { h: "Around it" },
+      { p: "\"And a bunch of auxiliary things\": they support the story, they are not the story." },
+      { list: [
+        "A beautiful record of your progress: the profile, the bests, the milestones, the telemetry log.",
+        "Charts you can show your peers.",
+        "The social side: the feed, follows, likes, comments.",
+        "Leaderboards and the months (Rowtember, Rowvember).",
+      ] },
+      { h: "Who it is for" },
+      { quote: "Someone who rows multiple times a week ... at least once a week ... we're trying to get weekly active users." },
+      { list: [
+        "Weekly rowers first: the measure is weekly active users.",
+        "\"Probably male and probably young\", with some older rowers who row every week or every month.",
+        "CrossFitters.",
+      ] },
+      { h: "What follows from it" },
+      { list: [
+        "Every marketing surface leads with data, then coaching, then a better rower; social and stickers come after.",
+        "The landing page is judged on downloads: \"I need the most amount of conversions as possible.\" The download buttons sit above the fold on every phone, measured to the screen.",
+        "Shareables are \"our free marketing ... we spend $0 on that\": order them by what rowers actually copy and download, and aim for a share after every row.",
+        "Telemetry analysis is where the paid tier lives (the Nov 22 plan: subscriber-first, about $5 a month).",
+      ] },
+      { link: "business", label: "The business" },
     ],
   },
   {

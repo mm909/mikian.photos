@@ -234,7 +234,15 @@ export type KdeYou = { rug: number[]; median: number; best: number; tag: string;
 export type FieldModel = { sessions: number; rowers: number; lengthKde: Kde; paceKde: Kde };
 export type DistanceKde = { meters: number; label: string; field: Kde; you: KdeYou | null; fieldN: number; fieldRowers: number; youN: number; take: string };
 
-export type Best = { key: string; label: string; value: string; sub: string; place: number | null; shape?: string; digits?: number };
+/* `tenths` and `day`: the race day line only (2026-11-29), the exact time
+ * and the race's day; missing from a server before it. */
+export type Best = { key: string; label: string; value: string; sub: string; place: number | null; shape?: string; digits?: number; tenths?: number; day?: string };
+/* One piece of THE TELEMETRY LOG (GET /api/row100k/app/telemetry-log,
+ * 2026-11-29): the columns as numbers, and the pace in SPARK slices,
+ * seconds a 500 m, oldest first. */
+export type TelemetryPiece = { id: string; entryId: string | null; device: string; simulated: boolean; startedAt: string; meters: number; tenths: number; strokes: number; paceTenths: number | null; spm: number | null; watts: number | null; hr: number | null; title: string; spark: number[] };
+/* One MILESTONE (GET /api/row100k/app/badges, 2026-11-29; lib/rowBadges.ts). */
+export type Badge = { key: string; name: string; line: string; group: "firsts" | "distance" | "count" | "meters" | "habit" | "speed"; earned: string | null; progress?: { have: number; need: number; unit: "rows" | "m" | "days" | "months" } };
 export type LogRow = { id: string; day: string; dayStr: string; title: string; meters?: number; seconds?: number; metersStr: string; durationStr: string; splitStr: string; photos: Photo[]; masked: boolean; digits?: number; timeShape?: string };
 export type ErgRow = { id: string; when: string; device: string; simulated: boolean; meters: string; time: string; split: string; title: string; entryId?: string | null };
 

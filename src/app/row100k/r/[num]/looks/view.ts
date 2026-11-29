@@ -37,6 +37,11 @@ export type ProfileBest = {
   /* No best card exists for this line (the race day time, 2026-09-28), so
    * the table shows no SHARE on it. */
   noShare?: boolean;
+  /* The race day line only (raceBest.ts; read by the phone app, 2026-11-29):
+   * the time as the console gave it, in tenths, and the race's Pacific day
+   * ("YYYY-MM-DD"), so the app prints the exact time and the date. */
+  tenths?: number;
+  day?: string;
 };
 
 export type ProfilePhase = "before" | "open" | "closed";

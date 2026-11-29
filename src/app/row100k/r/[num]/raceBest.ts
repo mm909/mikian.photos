@@ -54,6 +54,8 @@ export async function raceDayBest(participantId: string, period: Period): Promis
       place: place >= 1 && place <= 10 ? place : null,
       href: "/raceday/results",
       noShare: true,
+      tenths: me.tenths,
+      day: pacificDayKey(race.firstWaveAt),
     };
   } catch (err) {
     console.error("row100k: race day line failed — no line", err);

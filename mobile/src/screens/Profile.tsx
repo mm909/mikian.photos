@@ -30,6 +30,7 @@ import { StoryRing } from "./Recap";
 import { pacificToday } from "../pacific";
 import type { SettingsPage } from "./Settings";
 import { FollowButton, RowerDetailsView, RowerMenu, type PeopleList } from "./Social";
+import { BestsBlock, MedalIcon, Milestones, TelemetryLog } from "./profileCards";
 
 /* A ROWER'S PROFILE, the site's /r/[num] on a phone (looks/Profile.tsx and
  * its pieces), in the site's order:
@@ -143,7 +144,10 @@ import { FollowButton, RowerDetailsView, RowerMenu, type PeopleList } from "./So
  * 5K page anyways, so make that the info section and have that just be
  * visible from me"): what the site keeps about them (Social.tsx
  * RowerDetailsView), where their Ratings stood. His own page keeps Ratings. */
-const ALL_SUBS = ["rows", "stats", "m2d", "ratings", "info"] as const;
+/* MILESTONES IS THE THIRD (owner, 2026-11-29: "we need a badge system ...
+ * another tab on their profile"): the badges, earned and to come, for
+ * everybody whose rows are open to the viewer (profileCards.tsx). */
+const ALL_SUBS = ["rows", "stats", "badges", "m2d", "ratings", "info"] as const;
 type Sub = (typeof ALL_SUBS)[number];
 const subsFor = (game: boolean, info: boolean): readonly Sub[] => ALL_SUBS.filter((t) => (t === "info" ? info : t === "ratings" ? game && !info : true));
 
@@ -173,7 +177,7 @@ export function ProfileScreen({
    * "need to bring over the poster utility into the app"). */
   onPosters?: () => void;
   /* The column to open on (PICK MY CHARITY opens the M2D one). */
-  startSub?: "rows" | "stats" | "m2d" | "ratings";
+  startSub?: "rows" | "stats" | "badges" | "m2d" | "ratings";
   num?: number;
   /* The arcade tab's CHANGE THE LOOK: the locker. */
   onLocker?: () => void;
@@ -382,6 +386,8 @@ export function ProfileScreen({
   const panel = (sub: Sub): ReactNode =>
     sub === "rows" ? (
       <RowGrid num={p.rower.rowerNumber} mine={p.isMe} onRow={(id) => onRow?.(id)} more={near} />
+    ) : sub === "badges" ? (
+      <Milestones num={p.rower.rowerNumber} />
     ) : sub === "info" ? (
       <RowerDetailsView num={p.rower.rowerNumber} />
     ) : sub === "ratings" ? (
@@ -458,34 +464,13 @@ export function ProfileScreen({
           {/* THE BESTS, after the field, and only the ones there are (owner,
               2026-11-21: "if I haven't rowed a 10K yet or a 5K, then on the
               best, let's hide it ... let's move the best down after the
-              field"). */}
-          {rowed.length ? (
-            <>
-              <Eye left="The bests" right={p.period.label} />
-              {rowed.map((b) => (
-                <BestRow key={b.key} b={b} onPress={onBest ? () => onBest(p.rower.rowerNumber, b.key) : undefined} />
-              ))}
-            </>
-          ) : null}
+              field"); graph first since 2026-11-29 (profileCards.tsx). */}
+          <BestsBlock p={p} bests={rowed} onBest={onBest ? (key) => onBest(p.rower.rowerNumber, key) : undefined} />
 
-          {/* TELEMETRY (owner, 2026-11-21: "instead of the erg, let's label
-              that telemetry"): each piece opens the page of its row. */}
-          {p.ergRows.length ? (
-            <>
-              <Eye left="Telemetry" right={`${p.ergRows.length} ${p.ergRows.length === 1 ? "piece" : "pieces"}`} />
-              {p.ergRows.map((r) => (
-                <Pressable key={r.id} accessibilityRole="link" accessibilityLabel={`Open the row of ${r.when}`} disabled={r.entryId ? !onRow : !onErg} onPress={() => (r.entryId ? onRow?.(r.entryId) : onErg?.(r.id))} style={({ pressed }) => ({ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", paddingVertical: 12, borderBottomWidth: 1, borderColor: C.line, opacity: pressed ? 0.6 : 1 })}>
-                  <Text style={{ fontFamily: F.mono, fontSize: 12, color: C.gray }}>
-                    {r.when}
-                    {r.simulated ? " · demo" : ""}
-                  </Text>
-                  <Text style={{ fontFamily: F.mono, fontSize: 13, color: C.ink, fontVariant: ["tabular-nums"] }}>
-                    <Text style={{ fontFamily: F.monoBold }}>{r.meters}</Text> {r.time} {r.split}
-                  </Text>
-                </Pressable>
-              ))}
-            </>
-          ) : null}
+          {/* THE TELEMETRY LOG (owner, 2026-11-21: "instead of the erg, let's
+              label that telemetry"; cards, sorted, 2026-11-29): each piece
+              opens the page of its row. */}
+          {p.ergRows.length ? <TelemetryLog p={p} onRow={onRow} onErg={onErg} /> : null}
           {p.isMe ? <MonitorsRowed /> : null}
           {p.paceCurve.length < 2 && !p.field && !rowed.length && !p.ergRows.length ? <Text style={[mono(11, false, C.gray), { paddingVertical: 20 }]}>The stats fill in with the first timed rows.</Text> : null}
           {/* THE CALENDAR, BACK IN THE STATS (owner, 2026-11-24: "move that
@@ -726,6 +711,7 @@ function Tabs({ value, onPick, pos, width, subs }: { value: Sub; onPick: (t: Sub
   const tabs: { id: Sub; label: string }[] = ([
     { id: "rows" as Sub, label: "Photos of every row" },
     { id: "stats", label: "Stats" },
+    { id: "badges", label: "Milestones" },
     { id: "m2d", label: "M2D, the Concept2 Holiday Challenge" },
     { id: "ratings", label: "Ratings" },
     { id: "info", label: "Info" },
@@ -737,7 +723,7 @@ function Tabs({ value, onPick, pos, width, subs }: { value: Sub; onPick: (t: Sub
         const tone = on ? C.ink : C.gray;
         return (
           <Pressable key={t.id} accessibilityRole="tab" accessibilityLabel={t.label} accessibilityState={{ selected: on }} onPress={() => onPick(t.id)} style={{ flex: 1, alignItems: "center", paddingTop: 10 }}>
-            <View style={{ height: 26, justifyContent: "center" }}>{t.id === "rows" ? <GridIcon color={tone} size={24} /> : t.id === "stats" ? <StatsIcon color={tone} size={24} /> : t.id === "m2d" ? <M2dIcon color={tone} size={24} /> : t.id === "info" ? <InfoIcon color={tone} size={24} /> : <CurveIcon color={tone} size={24} />}</View>
+            <View style={{ height: 26, justifyContent: "center" }}>{t.id === "rows" ? <GridIcon color={tone} size={24} /> : t.id === "stats" ? <StatsIcon color={tone} size={24} /> : t.id === "badges" ? <MedalIcon color={tone} size={24} /> : t.id === "m2d" ? <M2dIcon color={tone} size={24} /> : t.id === "info" ? <InfoIcon color={tone} size={24} /> : <CurveIcon color={tone} size={24} />}</View>
             <View style={{ height: 2, marginTop: 10 }} />
           </Pressable>
         );
@@ -1131,25 +1117,6 @@ function ChartHead({ children, note }: { children: ReactNode; note?: string }) {
       <Text style={mono(12, true)}>{children}</Text>
       {note ? <Text style={mono(10, false, C.gray, 0.12)}>{note}</Text> : null}
     </View>
-  );
-}
-
-/* One best: the name and its place, the day under it, the figure right. */
-function BestRow({ b, onPress }: { b: Best; onPress?: () => void }) {
-  return (
-    <Pressable accessibilityRole={onPress ? "link" : undefined} accessibilityLabel={`${b.label}: every row, ranked`} disabled={!onPress} onPress={onPress} style={({ pressed }) => ({ backgroundColor: C.tint, opacity: pressed ? 0.6 : 1 })}>
-      <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 8, paddingVertical: 12, gap: 10 }}>
-        <View style={{ flex: 1 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <Text style={{ fontFamily: F.bold, fontSize: 15, color: C.ink }}>{b.label}</Text>
-            {b.place ? <Text style={{ fontFamily: F.mono, fontSize: 11, color: C.soft, borderWidth: 1, borderColor: C.gray, paddingHorizontal: 5 }}>#{b.place}</Text> : null}
-          </View>
-          {b.sub ? <Text style={[mono(11, false, C.gray, 0.1), { marginTop: 4 }]}>{b.sub}</Text> : null}
-        </View>
-        {b.value ? <Text style={{ fontFamily: F.monoBold, fontSize: 14, color: C.ink, fontVariant: ["tabular-nums"] }}>{b.value}</Text> : <Blocks n={b.digits ?? b.shape?.replace(/[^#]/g, "").length ?? 4} size={14} />}
-      </View>
-      <Dash />
-    </Pressable>
   );
 }
 
