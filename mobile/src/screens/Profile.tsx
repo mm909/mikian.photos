@@ -14,7 +14,7 @@ import { C, F, MONTHS, fmtClock, fmtInt, isDark } from "../theme";
 import { Avatar, Bar, Blocks, Btn, PhotoViewer, Waiting, modals, scrub, setSideDrag, Thumb, useLoad, useScrollDir } from "../ui";
 import { RowGrid } from "./Feed";
 import { Join, SignIn } from "./Account";
-import { StickerViewer } from "./RowPage";
+import { ShareModal } from "./ShareMenu";
 import { FieldCards } from "./Stats";
 import { Lab } from "./reviewBits";
 import { useWallClock } from "../arcade/BoatArt";
@@ -542,7 +542,7 @@ export function ProfileScreen({
               ) : null}
             </View>
           ) : null}
-          {sharing ? <StickerViewer onClose={() => setSharing(false)} /> : null}
+          {sharing ? <ShareModal onClose={() => setSharing(false)} /> : null}
 
           {locked ? (
             <View style={{ borderWidth: 2, borderColor: C.ink, padding: 18, marginTop: 30 }}>

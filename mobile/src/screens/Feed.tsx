@@ -13,7 +13,7 @@ import { Avatar, Blocks, Btn, HOLD_MS, PhotoSwap, TelemetryMark, Thumb, Waiting,
 import { CommentsSheet, PostActions } from "./Comments";
 import { RecapStrip } from "./Recap";
 import { deck } from "../stickers";
-import { StickerViewer } from "./RowPage";
+import { ShareModal } from "./ShareMenu";
 import { RowMenu } from "./Social";
 
 /* THE FEED (owner, 2026-11-20: "a chronological list of all rows so far. No
@@ -220,7 +220,7 @@ function useCards(rows: ReturnType<typeof useRows>, onRower: (n: number) => void
           ]}
         />
       ) : null}
-      {sharing ? <StickerViewer rowId={sharing} onClose={() => setSharing(null)} /> : null}
+      {sharing ? <ShareModal rowId={sharing} onClose={() => setSharing(null)} /> : null}
       {talk ? <CommentsSheet entryId={talk} onClose={() => setTalk(null)} onRower={onRower} onCount={(n) => touch(talk, { comments: n })} /> : null}
     </>
   );

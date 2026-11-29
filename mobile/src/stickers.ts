@@ -91,16 +91,75 @@ export const stickerUri = (id: string, rowId?: string) => sticker(id, rowId).the
  * of what gets shared. */
 export async function shareSticker(id: string, rowId: string | undefined, rowerNumber: number | undefined): Promise<"share" | "download" | "none"> {
   const did = await shareFile(await sticker(id, rowId), cardName(id, rowId), "image/png", "public.png");
-  if (did !== "none") api("/api/row100k/share-event", { body: { cardId: id, action: did, ...(rowerNumber ? { rowerNumber } : {}) } }).catch(() => null);
+  if (did !== "none") {
+    api("/api/row100k/share-event", { body: { cardId: id, action: did, ...(rowerNumber ? { rowerNumber } : {}) } }).catch(() => null);
+    forgetRanks();
+  }
   return did;
 }
-
-/* ---- reel overlays ----------------------------------------------------- */
 
 export async function copySticker(id: string, rowId: string | undefined, rowerNumber: number | undefined): Promise<void> {
   await copyImage(await sticker(id, rowId));
   api("/api/row100k/share-event", { body: { cardId: id, action: "copy", ...(rowerNumber ? { rowerNumber } : {}) } }).catch(() => null);
+  forgetRanks();
 }
+
+/* ---- the recommender --------------------------------------------------- */
+
+/* WHICH STICKERS, IN WHAT ORDER (owner, 2026-11-29: "the order of these
+ * lists should be based off of how popular these things are ... it's a
+ * recommendation engine"). The site ranks a deck's ids (/api/row100k/app/
+ * stickers: the rower's own past uses first, then everyone's smoothed
+ * copy/save rate, one least-seen sticker third to explore) and leaves out
+ * the near-duplicates it hides. Kept five minutes for the same set, and let
+ * go when anything is shared, so the next look follows. A failed ask keeps
+ * the deck's own order. */
+const ranks = new Map<string, { at: number; p: Promise<string[]> }>();
+export function rankStickers(ids: string[]): Promise<string[]> {
+  if (!ids.length) return Promise.resolve([]);
+  const key = ids.join(",");
+  const had = ranks.get(key);
+  if (had && Date.now() - had.at < 300_000) return had.p;
+  const p = api<{ order?: string[] }>(`/api/row100k/app/stickers?ids=${encodeURIComponent(key)}`)
+    .then((r) => {
+      const known = new Set(ids);
+      const order = (r.order ?? []).filter((id) => known.has(id));
+      return order.length ? order : ids;
+    })
+    .catch(() => ids);
+  ranks.set(key, { at: Date.now(), p });
+  return p;
+}
+export function forgetRanks(): void {
+  ranks.clear();
+}
+
+/* AN IMPRESSION: a sticker put in front of the rower. Once a visit for the
+ * same sticker of the same deck, gathered for a second and sent together. */
+const shownOnce = new Set<string>();
+let queue: string[] = [];
+let queueWho: number | undefined;
+let flush: ReturnType<typeof setTimeout> | null = null;
+export function sawStickers(ids: string[], deckKey: string | undefined, rowerNumber: number | undefined): void {
+  for (const id of ids) {
+    const k = `${id}|${deckKey ?? ""}`;
+    if (shownOnce.has(k)) continue;
+    shownOnce.add(k);
+    queue.push(id);
+  }
+  if (rowerNumber !== undefined) queueWho = rowerNumber;
+  if (!queue.length || flush) return;
+  flush = setTimeout(() => {
+    const seen = [...new Set(queue)].slice(0, 24);
+    const who = queueWho;
+    queue = [];
+    queueWho = undefined;
+    flush = null;
+    api("/api/row100k/app/stickers", { body: { seen, ...(who !== undefined ? { rowerNumber: who } : {}) } }).catch(() => null);
+  }, 1200);
+}
+
+/* ---- reel overlays ----------------------------------------------------- */
 
 export const CLIPS = [
   { id: "meters", label: "Meters" },

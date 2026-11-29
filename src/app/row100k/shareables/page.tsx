@@ -125,7 +125,7 @@ export default async function ShareablesPage() {
   try {
     const rows = await db.shareEvent.groupBy({
       by: ["cardId"],
-      where: { challenge: CHALLENGE },
+      where: { challenge: CHALLENGE, action: { not: "view" } },
       _count: { _all: true },
     });
     for (const r of rows) counts[r.cardId] = r._count._all;
@@ -139,7 +139,7 @@ export default async function ShareablesPage() {
   let sharerOk = true;
   try {
     recent = await db.shareEvent.findMany({
-      where: { challenge: CHALLENGE },
+      where: { challenge: CHALLENGE, action: { not: "view" } },
       select: { cardId: true, action: true, rowerNumber: true, sharerRowerNumber: true, createdAt: true },
       orderBy: { createdAt: "desc" },
       take: RECENT,
@@ -149,7 +149,7 @@ export default async function ShareablesPage() {
     console.error("row100k shareables: recent read failed with the sharer column — retrying without", err);
     try {
       const rows = await db.shareEvent.findMany({
-        where: { challenge: CHALLENGE },
+        where: { challenge: CHALLENGE, action: { not: "view" } },
         select: { cardId: true, action: true, rowerNumber: true, createdAt: true },
         orderBy: { createdAt: "desc" },
         take: RECENT,

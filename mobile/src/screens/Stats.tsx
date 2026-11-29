@@ -206,8 +206,8 @@ export function StatsScreen({ onRower, onRow, onRankings, onScrollDir, onShareab
           month."): the board's link, to the same page (Board.tsx
           MonthSharePage), for the month shown; signed in, a month only. */}
       {month && !m2d && me.signedIn && onShareables ? (
-        <Pressable accessibilityRole="link" accessibilityLabel={`Shareables for ${s.month.label}`} hitSlop={10} onPress={() => onShareables({ month: s.month.key, label: s.month.label, hidden: !!s.blackout?.active })} style={({ pressed }) => ({ alignSelf: "center", marginTop: 12, opacity: pressed ? 0.5 : 1 })}>
-          <Text style={[mono(10, true, C.accent, 0.12), { textDecorationLine: "underline" }]}>Shareables ↗</Text>
+        <Pressable accessibilityRole="link" accessibilityLabel={`Stickers for ${s.month.label}`} hitSlop={10} onPress={() => onShareables({ month: s.month.key, label: s.month.label, hidden: !!s.blackout?.active })} style={({ pressed }) => ({ alignSelf: "center", marginTop: 12, opacity: pressed ? 0.5 : 1 })}>
+          <Text style={[mono(10, true, C.accent, 0.12), { textDecorationLine: "underline" }]}>Stickers ↗</Text>
         </Pressable>
       ) : null}
 

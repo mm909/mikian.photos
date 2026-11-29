@@ -620,8 +620,8 @@ export function M2dScreen({ onRower, onScrollDir, onShareables, onFaqPage, onCon
             shareable, could prob condense"): the board's head opens the
             Shareables page. */}
         {v.me && onShareables ? (
-          <Pressable accessibilityRole="link" accessibilityLabel="Shareables" hitSlop={10} onPress={onShareables} style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}>
-            <Text style={[mono(10, true, C.accent, 0.12), { textDecorationLine: "underline" }]}>Shareables ↗</Text>
+          <Pressable accessibilityRole="link" accessibilityLabel="Stickers" hitSlop={10} onPress={onShareables} style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}>
+            <Text style={[mono(10, true, C.accent, 0.12), { textDecorationLine: "underline" }]}>Stickers ↗</Text>
           </Pressable>
         ) : <Text style={mono(10, false, C.gray, 0.1)}>Meters · $</Text>}
       </View>

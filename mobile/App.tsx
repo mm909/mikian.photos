@@ -14,8 +14,9 @@ import { useErg } from "./src/erg/useErg";
 import { BackIcon, BellIcon, DotsIcon, FeedIcon, M2dIcon, MenuIcon, PlusIcon, ProfileIcon, QuestionIcon, SearchIcon, StatsIcon, VerifiedIcon } from "./src/icons";
 import { BadgeSlot, Mark, type MarkKind } from "./src/mark";
 import { LookCtx, loadLook, saveLook } from "./src/look";
-import { BoardScreen, MonthSharePage, MonthSheet, loadBoardMonths, monthMark, useBoardMonth } from "./src/screens/Board";
-import { M2dFaqPage, M2dScreen, M2dSharePage } from "./src/screens/M2D";
+import { BoardScreen, MonthSheet, loadBoardMonths, monthMark, useBoardMonth } from "./src/screens/Board";
+import { M2dFaqPage, M2dScreen } from "./src/screens/M2D";
+import { ShareMenu } from "./src/screens/ShareMenu";
 import { FeedScreen } from "./src/screens/Feed";
 import { BestsScreen, ProfileScreen } from "./src/screens/Profile";
 import { PostersScreen, type PosterSubject } from "./src/screens/Posters";
@@ -580,7 +581,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   /* Every screen's name is set in the mark's own face with one letter in
    * the blue (owner, 2026-11-22: "let's try and have that always have one
    * item blue in it ... and we should also retain that same font"). */
-  if (top && !mark) mark = (top.kind === "news" ? "Notifications" : top.kind === "settings" ? (top.page === "planner" ? "Exposure" : top.page === "return" ? "M2D return" : top.page === "m2d" ? "M2D" : top.page === "usage" ? "App usage" : top.page === "analytics" ? "Analytics" : top.page === "costs" ? "Costs" : top.page === "churn" ? "Churn" : top.page === "concept2" ? "Concept2" : top.page === "plan" ? "Planner" : (top.page ?? "Settings")) : top.kind === "stories" || top.kind === "story" || top.kind === "metric" ? "FAQs" : top.kind === "people" ? PEOPLE[top.list] : top.kind === "rankings" ? "Rankings" : top.kind === "erg" || top.kind === "demo" ? "Telemetry" : top.kind === "bests" ? "Bests" : top.kind === "club" ? "Row Club" : top.kind === "wiki" ? "Wiki" : top.kind === "locker" ? "Locker" : top.kind === "m2dfaq" ? "M2D" : top.kind === "m2dshare" || top.kind === "monthshare" ? "Shareables" : top.kind === "posters" ? "Posters" : "Row").toUpperCase();
+  if (top && !mark) mark = (top.kind === "news" ? "Notifications" : top.kind === "settings" ? (top.page === "planner" ? "Exposure" : top.page === "return" ? "M2D return" : top.page === "m2d" ? "M2D" : top.page === "usage" ? "App usage" : top.page === "analytics" ? "Analytics" : top.page === "costs" ? "Costs" : top.page === "churn" ? "Churn" : top.page === "concept2" ? "Concept2" : top.page === "plan" ? "Planner" : (top.page ?? "Settings")) : top.kind === "stories" || top.kind === "story" || top.kind === "metric" ? "FAQs" : top.kind === "people" ? PEOPLE[top.list] : top.kind === "rankings" ? "Rankings" : top.kind === "erg" || top.kind === "demo" ? "Telemetry" : top.kind === "bests" ? "Bests" : top.kind === "club" ? "Row Club" : top.kind === "wiki" ? "Wiki" : top.kind === "locker" ? "Locker" : top.kind === "m2dfaq" ? "M2D" : top.kind === "m2dshare" || top.kind === "monthshare" ? "Stickers" : top.kind === "posters" ? "Posters" : "Row").toUpperCase();
   const searchBar = !over && tab === "search";
   const wide = win.width > win.height;
   const side = { width: 64, height: 54, justifyContent: "center" as const };
@@ -607,9 +608,9 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
     ) : o.kind === "m2dfaq" ? (
       <M2dFaqPage focus={o.focus} onScrollDir={setAway} onCharity={mine != null ? () => push({ kind: "rower", num: mine, sub: "m2d" }) : undefined} />
     ) : o.kind === "m2dshare" ? (
-      <M2dSharePage onScrollDir={setAway} onPosters={() => push({ kind: "posters", subject: "m2d" })} />
+      <ShareMenu cat="m2d" />
     ) : o.kind === "monthshare" ? (
-      <MonthSharePage month={o.month} label={o.label} hidden={o.hidden} onScrollDir={setAway} />
+      <ShareMenu cat="month" month={o.month} monthLabel={o.label} hidden={o.hidden} />
     ) : o.kind === "posters" ? (
       <PostersScreen start={o.subject} onScrollDir={setAway} />
     ) : o.kind === "wiki" ? (

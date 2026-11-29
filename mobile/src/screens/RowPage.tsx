@@ -12,7 +12,7 @@ import type { Fetched } from "../files";
 import { GROUNDS, M2D_REELS, REEL_MAX_S, REEL_MIN_S, STRIP, deck, filmFps, keepReelLength, reelLengthNow, savedReelLength, filmReel, gifReel, rowReels, shareGif, reelStillUri, reelStripUri, copySticker, shareFilm, shareSticker, stickerUri, type ClipId, type GroundId, type ReelSource, type Sticker } from "../stickers";
 import type { Row } from "../store";
 import type { HistRow } from "../erg/highlights";
-import { C, F, LADDER, fmtClock, fmtInt, fmtPace, lifetimeTag } from "../theme";
+import { C, F, LADDER, fmtClock, fmtInt, fmtPace, isDark, lifetimeTag } from "../theme";
 import type { Faked } from "./RowScreen";
 import { pacificToday } from "../pacific";
 import { Avatar, Blocks, Btn, PhotoPair, Pop, TelemetryMark, Waiting, useCount, useLoad, useModalHold, sideways } from "../ui";
@@ -28,6 +28,7 @@ import { equip, useLocker } from "../arcade/locker";
 import { levelOf } from "../arcade/score";
 import { RARITY_COLOR, SKIN_BY_ID, STOCK, LAYER_WORD, wear } from "../arcade/skins";
 import { TokenArt } from "../arcade/Token";
+import { ShareModal, StickerStrip, type ShareCat } from "./ShareMenu";
 
 /* Nobody's phone pieces, kept the one array so the read is not redone. */
 const NO_ROWS: Row[] = [];
@@ -47,11 +48,10 @@ const NO_ROWS: Row[] = [];
  *     rung, any tag just earned, and the month as a slice of its board, the
  *     rower's line rising past the rowers just passed;
  *   the row: who, when, the meters, the time and the split, the two photos;
- *   STICKERS, for the rower's own row: the site's transparent share cards,
- *     drawn by the site, a tap to share;
- *   REEL OVERLAYS, when the erg was connected: the row's numbers as short
- *     videos on a ground to key out, filmed by the site, to stitch into an
- *     edit in another app;
+ *   STICKERS, for the rower's own row: one row of the recommended normal
+ *     stickers and SHARE, which opens the stickers menu (ShareMenu.tsx:
+ *     the row's, the month's, M2D's, the reels and the posters; since
+ *     2026-11-29 the reels and M2D's live there, not on this page);
  *   THE READ, when the erg was connected: the recording read back; the
  *     monitor's averages alone when the recording is somebody else's.
  * Opened later from the feed or a profile it is the same page with no
@@ -144,7 +144,7 @@ export function RowPage({
   const pretend = useMemo(() => (fake && fresh ? fakeRow(fake, fresh, localDoc ?? null, me) : null), [fake, fresh, localDoc, me]);
   const data = pretend ? { row: pretend } : loaded.data;
   const { error, reload } = loaded;
-  const [sharing, setSharing] = useState<false | true | { start: string; only: string }>(false);
+  const [sharing, setSharing] = useState<false | true | { start: string; cat: ShareCat }>(false);
   const [talking, setTalking] = useState(!!talk);
   /* THE ARCADE'S AFTER-ROW, over a row just logged that had a run on it
    * (AfterRow.tsx): performance, progress, the boxes. Once. */
@@ -303,21 +303,12 @@ export function RowPage({
           row's performance compared to how you normally perform"). */}
       {r.usual && r.meters && r.seconds ? <Usual u={r.usual} meters={r.meters} seconds={r.seconds} mine={r.mine} name={r.name} /> : null}
 
-      {/* THE STICKERS, then the reels (owner, 2026-11-21: "before I see
-          the reel overlays, I want to see the sticker overlays above
-          them"). */}
-      {/* THE ROW'S OWN, THEN M2D'S IN ROWS OF THEIR OWN (owner, 2026-11-26:
-          "We can prob separate the M2d's stickers and reels from the normal
-          ones. Have them in their own row?"). */}
-      {mayShare ? <Stickers rowId={r.id} part="row" onOpen={(id) => setSharing({ start: id, only: ROW_ONLY })} /> : null}
-      {/* THE ROW'S REELS on every row the viewer may share (owner,
-          2026-11-28): a recorded row's clips, then its own numbers counting
-          up, which need no recording, so a typed row has those alone. */}
-      {mayShare && !fake && rowSrc ? <Reels src={rowSrc} /> : null}
-      {mayShare && !fake ? <Stickers rowId={r.id} part="m2d" onOpen={(id) => setSharing({ start: id, only: "m2d-" })} /> : null}
-      {/* THE M2D COUNT-UPS: the rower's M2D total and everyone's, not this
-          row, so they need no recording. */}
-      {mayShare && !fake ? <Reels src={M2D_REELS} title="M2D reels" aside="Counting up" /> : null}
+      {/* ONE ROW OF THE NORMAL STICKERS AND A SHARE BUTTON (owner,
+          2026-11-29: "there's like 3 whole scrolls of my finger to get
+          through the stickers ... we only show just our normal stickers. So
+          not the reels and not the M2D ones"). The reels, M2D's and the
+          rest are a press of SHARE away, in the menu (ShareMenu.tsx). */}
+      {mayShare ? <StickerStrip rowId={r.id} onOpen={(id) => setSharing({ start: id, cat: "row" })} onShare={() => setSharing(true)} /> : null}
 
       {/* THE ROW'S GAME (owner, 2026-11-24: "after the stickers/reels and
           before the analytics. It shows the XP he got, the items he just
@@ -363,7 +354,7 @@ export function RowPage({
           onChange={(what) => (what === "row-gone" || what === "blocked" ? onDone() : reload())}
         />
       ) : null}
-      {sharing ? <StickerViewer rowId={r.id} only={sharing === true ? undefined : sharing.only} start={sharing === true ? undefined : sharing.start} onClose={() => setSharing(false)} /> : null}
+      {sharing ? <ShareModal rowId={r.id} rowReel={fake ? null : rowSrc} month={r.day.slice(0, 7)} cat={sharing === true ? "row" : sharing.cat} start={sharing === true ? undefined : sharing.start} onClose={() => setSharing(false)} /> : null}
       {writing && r.mine && r.meters && r.seconds ? (
         <EditRow
           row={{ id: r.id, day: r.day, meters: r.meters, seconds: r.seconds, title: r.title, caption: r.caption ?? "", photos: r.photos, photoKeys: r.photoKeys ?? [], telemetry: !!r.erg }}
@@ -972,6 +963,10 @@ function Stickers({ rowId, onOpen, part }: { rowId: string; onOpen: (id: string)
 /* The art is white on nothing, so it is shown on ink, the way the site's
  * dialog shows it. */
 const GROUND = "#1f2226";
+/* WHAT A STICKER TILE SITS ON (owner, 2026-11-29: truly transparent, not
+ * the grey box dark mode showed): on the dark look, nothing at all, the
+ * page itself; on the white look, black, as the white art needs. */
+export const stickerGround = (): string => (isDark() ? "transparent" : "#000");
 
 /* THE STICKERS (owner, 2026-11-21: "whenever I open them up, I want to be
  * able to swipe through them ... I need a share button and a copy button
@@ -1042,7 +1037,7 @@ export function StickerViewer({ rowId, onClose, only, empty, start }: { rowId?: 
               <CloseIcon color="#fff" size={26} />
             </Pressable>
             <Text numberOfLines={1} style={[mono(12, true, "#fff"), { flex: 1, textAlign: "center" }]}>
-              {card?.label ?? ""}
+              Stickers
             </Text>
             <View style={{ width: 44 }} />
           </View>
@@ -1084,9 +1079,6 @@ export function StickerViewer({ rowId, onClose, only, empty, start }: { rowId?: 
                         </View>
                       ) : null}
                     </View>
-                    <Text numberOfLines={1} style={[mono(9.5, true, on ? "#fff" : "rgba(255,255,255,0.55)", 0.1), { marginTop: 6 }]}>
-                      {c.label}
-                    </Text>
                   </Pressable>
                 );
               })}
@@ -1109,7 +1101,7 @@ export function StickerViewer({ rowId, onClose, only, empty, start }: { rowId?: 
  * stickers like we do for the reels"): the deck's stickers (`only`, as the
  * viewer takes it) in a sideways row of dark tiles, each drawn as it will
  * be shared; a tap opens the viewer at that one to share or copy. */
-export function StickerTiles({ only, title = "Stickers", aside = "Tap to share", empty, deckKey }: { only?: string; title?: string; aside?: string; empty?: string; /* Another deck than the viewer's own: the month's (stickers.ts monthDeck). */ deckKey?: string }) {
+export function StickerTiles({ only, title = "Stickers", aside, empty, deckKey }: { only?: string; title?: string; aside?: string; empty?: string; /* Another deck than the viewer's own: the month's (stickers.ts monthDeck). */ deckKey?: string }) {
   const { data, error } = useLoad(() => deck(deckKey), [deckKey]);
   const [open, setOpen] = useState<string | null>(null);
   const cards = (data?.cards ?? []).filter((c) => !only || only.split(",").some((o) => c.id.startsWith(o)));
@@ -1127,9 +1119,6 @@ export function StickerTiles({ only, title = "Stickers", aside = "Tap to share",
               <View style={{ height: 164, backgroundColor: GROUND, alignItems: "center", justifyContent: "center", padding: 10 }}>
                 <StickerImage id={c.id} rowId={deckKey} ratio={c.width / c.height} />
               </View>
-              <Text numberOfLines={1} style={[mono(10, true, C.ink, 0.12), { marginTop: 6 }]}>
-                {c.label}
-              </Text>
             </Pressable>
           ))}
         </ScrollView>
@@ -1140,7 +1129,10 @@ export function StickerTiles({ only, title = "Stickers", aside = "Tap to share",
   );
 }
 
-function StickerImage({ id, rowId, ratio }: { id: string; rowId?: string; ratio: number }) {
+/* `fill`: the sticker as large as its tile lets it be, whole (the share
+ * menu and the row page's strip, 2026-11-29: bigger previews filling their
+ * tiles). */
+export function StickerImage({ id, rowId, ratio, fill }: { id: string; rowId?: string; ratio: number; fill?: boolean }) {
   const [uri, setUri] = useState("");
   const [bad, setBad] = useState(false);
   useEffect(() => {
@@ -1154,7 +1146,7 @@ function StickerImage({ id, rowId, ratio }: { id: string; rowId?: string; ratio:
   }, [id, rowId]);
   if (bad) return <Text style={mono(10, false, C.gray)}>Could not be drawn</Text>;
   if (!uri) return <ActivityIndicator color="#fff" />;
-  return <Image source={{ uri }} resizeMode="contain" accessibilityIgnoresInvertColors style={{ width: "100%", aspectRatio: ratio }} />;
+  return <Image source={{ uri }} resizeMode="contain" accessibilityIgnoresInvertColors style={fill ? { width: "100%", height: "100%" } : { width: "100%", aspectRatio: ratio }} />;
 }
 
 /* ---- REEL OVERLAYS ----------------------------------------------------- */
@@ -1164,7 +1156,7 @@ function StickerImage({ id, rowId, ratio }: { id: string; rowId?: string; ratio:
  * films it: the server paints every frame and sends back an MP4. Video
  * cannot be see-through, so the overlay comes on a colour to key out
  * (green, blue) or to blend away (black). */
-export function Reels({ src, title = "Reel overlays", aside = "For your edit" }: { src: ReelSource; title?: string; aside?: string }) {
+export function Reels({ src, title = "Reels", aside }: { src: ReelSource; title?: string; aside?: string }) {
   const CLIPS = src.clips;
   const win = useWindowDimensions();
   const w = Math.min(win.width, 560);
@@ -1290,13 +1282,12 @@ export function Reels({ src, title = "Reel overlays", aside = "For your edit" }:
       <Eye left={title} right={aside} />
       <ScrollView horizontal {...sideways} showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 10 }}>
         {CLIPS.map((c, i) => (
-          <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={`Reel overlay: ${c.label}`} onPress={() => show(i)} style={{ width: 124 }}>
-            <View style={{ height: 220, backgroundColor: GROUND, alignItems: "center", justifyContent: "center" }}>
+          /* No title under a tile (owner, 2026-11-29: "The titles are for
+             us"); the label is the screen reader's. */
+          <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={`Reel: ${c.label}`} onPress={() => show(i)} style={{ width: 124 }}>
+            <View style={{ height: 220, backgroundColor: stickerGround(), borderRadius: 12, borderCurve: "continuous", overflow: "hidden", alignItems: "center", justifyContent: "center" }}>
               <Still src={src} clip={c.id} />
             </View>
-            <Text numberOfLines={1} style={[mono(10, true, C.ink, 0.12), { marginTop: 6 }]}>
-              {c.label}
-            </Text>
           </Pressable>
         ))}
       </ScrollView>

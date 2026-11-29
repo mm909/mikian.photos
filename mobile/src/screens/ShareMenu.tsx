@@ -1,0 +1,326 @@
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
+import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { CloseIcon } from "../icons";
+import { pacificToday } from "../pacific";
+import { useSession } from "../session";
+import { Chip, Dash, Eye, mono } from "../site";
+import { M2D_REELS, copySticker, deck, monthDeck, monthReels, rankStickers, sawStickers, shareSticker, type ReelSource, type Sticker } from "../stickers";
+import { C, F } from "../theme";
+import { Btn, sideways, useLoad, useModalHold } from "../ui";
+import { PostersScreen, type PosterSubject } from "./Posters";
+import { Reels, StickerImage, stickerGround } from "./RowPage";
+
+/* THE STICKERS MENU (owner, 2026-11-29: "whenever we hit share, we can go
+ * to a new menu ... the most efficient way to build the sticker we're
+ * making ... still preset things ... navigate through ... all the possible
+ * stickers"; "I need a kind of like a sticker poster menu"). One place for
+ * everything that is shared: a chip a kind, as the posters page picks
+ * whose poster, and under it the kind's stickers one big preview to a
+ * page, swiped through, a strip of small ones to jump with, and COPY and
+ * SHARE under them (the share sheet is where a sticker is saved).
+ *
+ *   ROW (or YOU, opened off no row): the row's own deck, the rower's;
+ *   MONTH: everyone's month (/api/row100k/app/month-cards);
+ *   M2D: the dollar stickers;
+ *   REELS: the count-ups and the recording's clips, with the length wheel;
+ *   POSTERS: the posters page itself.
+ *
+ * Every list is in the recommender's order (stickers.ts rankStickers),
+ * near-duplicates left out, and each sticker put on the screen is counted
+ * as seen (sawStickers), so the order learns what gets used.
+ *
+ * Named one way (owner: "do we call it stickers? Do we call it shareables?
+ * I don't think I like saying for your story or for your edit"): SHARE on
+ * the button, STICKERS on the menu, no asides, and no titles on the art
+ * ("The titles are for us"); a label is for the screen reader. */
+
+export type ShareCat = "row" | "month" | "m2d" | "reels" | "posters";
+export type ShareMenuProps = {
+  /* The row it was opened from; none is the viewer's own deck. */
+  rowId?: string;
+  /* The row's reels (RowPage rowReels), when it has them. */
+  rowReel?: ReelSource | null;
+  /* The month shown, "2026-11"; this month when none. */
+  month?: string;
+  monthLabel?: string;
+  /* The blackout hides the month's meters: no month count-ups. */
+  hidden?: boolean;
+  cat?: ShareCat;
+  /* The sticker to open on, in `cat`. */
+  start?: string;
+  onClose?: () => void;
+};
+
+const notM2d = (id: string) => !id.startsWith("m2d-");
+const isM2d = (id: string) => id.startsWith("m2d-");
+const anyId = () => true;
+
+/* A deck, cut to a kind and put in the recommender's order. */
+type Ranked = { cards: Sticker[]; rowerNumber?: number };
+function useRanked(deckKey: string | undefined, keep: (id: string) => boolean, tag: string) {
+  return useLoad<Ranked>(
+    () =>
+      deck(deckKey).then(async (d) => {
+        const pool = d.cards.filter((c) => keep(c.id));
+        const by = new Map(pool.map((c) => [c.id, c]));
+        const order = await rankStickers(pool.map((c) => c.id));
+        return { rowerNumber: d.rowerNumber, cards: order.map((id) => by.get(id)).filter((c): c is Sticker => !!c) };
+      }),
+    [deckKey, tag],
+  );
+}
+
+/* THE ROW PAGE'S STICKERS (owner, 2026-11-29: "there's like 3 whole
+ * scrolls of my finger to get through the stickers. And if I'm not gonna
+ * post anything, then I don't want that ... we only show just our normal
+ * stickers. So not the reels and not the M2D ones"). One row of the
+ * recommender's first few, big, on no box, with no titles; a tap opens the
+ * menu on that one, SHARE opens it on the first. */
+const STRIP_N = 4;
+export function StickerStrip({ rowId, onOpen, onShare }: { rowId: string; onOpen: (id: string) => void; onShare: () => void }) {
+  const win = useWindowDimensions();
+  const { data, error, reload } = useRanked(rowId, notM2d, "row");
+  const top = data?.cards.slice(0, STRIP_N) ?? null;
+  useEffect(() => {
+    if (top?.length) sawStickers(top.map((c) => c.id), rowId, data?.rowerNumber);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
+  if (top && !top.length) return null;
+  /* Two and a bit across, so the row says it goes on. */
+  const tile = Math.round(Math.min(220, (Math.min(win.width, 560) - 40 - 10) / 2.25));
+  const box = { width: tile, height: tile, borderRadius: 12, borderCurve: "continuous" as const, overflow: "hidden" as const, backgroundColor: stickerGround(), alignItems: "center" as const, justifyContent: "center" as const, padding: 4 };
+  return (
+    <>
+      <Eye left="Stickers" />
+      <ScrollView horizontal {...sideways} showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 10 }}>
+        {top
+          ? top.map((c) => (
+              <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={`Sticker: ${c.label}`} onPress={() => onOpen(c.id)} style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
+                <View style={box}>
+                  <StickerImage id={c.id} rowId={rowId} ratio={c.width / c.height} fill />
+                </View>
+              </Pressable>
+            ))
+          : [0, 1, 2].map((k) =>
+              error && k === 0 ? (
+                <Pressable key={k} accessibilityRole="button" accessibilityLabel="The stickers did not load. Try again" onPress={() => reload()}>
+                  <View style={box}>
+                    <Text style={[mono(10, true, C.gray, 0.12), { textAlign: "center", lineHeight: 15 }]}>{"Did not load\nTap to try again"}</Text>
+                  </View>
+                </Pressable>
+              ) : (
+                <View key={k} style={[box, { opacity: error ? 0.4 : 1 }]}>
+                  {error ? null : <ActivityIndicator color={C.gray} />}
+                </View>
+              ),
+            )}
+      </ScrollView>
+      <Btn label="Share" onPress={onShare} style={{ marginTop: 14 }} />
+      <Dash style={{ marginTop: 18 }} />
+    </>
+  );
+}
+
+/* The menu over whatever opened it, with a way out. */
+export function ShareModal(props: ShareMenuProps & { onClose: () => void }) {
+  useModalHold();
+  return (
+    <Modal visible animationType="slide" onRequestClose={props.onClose}>
+      <View style={{ flex: 1, backgroundColor: C.paper, paddingTop: 44 }}>
+        <ShareMenu {...props} />
+      </View>
+    </Modal>
+  );
+}
+
+export function ShareMenu({ rowId, rowReel, month, monthLabel, hidden, cat: first, start, onClose }: ShareMenuProps) {
+  const { me } = useSession();
+  const m = month || pacificToday().slice(0, 7);
+  const cats: [ShareCat, string][] = [
+    ["row", rowId ? "Row" : "You"],
+    ["month", "Month"],
+    ["m2d", "M2D"],
+    ["reels", "Reels"],
+    ["posters", "Posters"],
+  ];
+  const opened = first ?? (rowId || me.signedIn ? "row" : "month");
+  const [cat, setCat] = useState<ShareCat>(opened);
+  const monthSrc = useMemo(() => monthReels(m), [m]);
+  const posterStart: PosterSubject | undefined = opened === "m2d" ? "m2d" : opened === "month" ? "rowtember" : undefined;
+  /* As a page over the tabs (App.tsx "monthshare", "m2dshare") the tab
+   * bar floats over its foot; as a sheet nothing does. */
+  return (
+    <View style={{ flex: 1, paddingBottom: onClose ? 0 : 96 }}>
+      {onClose ? (
+        <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 8 }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} hitSlop={8} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+            <CloseIcon color={C.ink} size={26} />
+          </Pressable>
+          <Text style={{ flex: 1, textAlign: "center", fontFamily: F.black, fontSize: 17, color: C.ink, textTransform: "uppercase" }}>Stickers</Text>
+          <View style={{ width: 44 }} />
+        </View>
+      ) : null}
+      <View>
+        <ScrollView horizontal {...sideways} showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingVertical: 10, gap: 8 }}>
+          {cats.map(([k, label]) => (
+            <Chip key={k} label={label} on={cat === k} onPress={() => setCat(k)} />
+          ))}
+        </ScrollView>
+      </View>
+      {cat === "row" ? (
+        <Pager key="row" deckKey={rowId} keep={notM2d} tag="row" start={opened === "row" ? start : undefined} empty={rowId ? "No stickers for this row." : "Log a row for your stickers."} />
+      ) : cat === "month" ? (
+        <Pager key={`month${m}`} deckKey={monthDeck(m)} keep={anyId} tag="month" start={opened === "month" ? start : undefined} empty={`Nothing to share for ${monthLabel ?? "this month"} yet.`} />
+      ) : cat === "m2d" ? (
+        <Pager key="m2d" deckKey={rowId} keep={isM2d} tag="m2d" start={opened === "m2d" ? start : undefined} empty="The M2D stickers come with your first M2D meters." />
+      ) : cat === "reels" ? (
+        <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 60 }}>
+          {rowReel ? <Reels src={rowReel} title="This row" /> : null}
+          {hidden ? null : <Reels src={monthSrc} title={monthLabel ?? "The month"} />}
+          {me.signedIn ? <Reels src={M2D_REELS} title="M2D" /> : null}
+        </ScrollView>
+      ) : (
+        <View style={{ flex: 1 }}>
+          <PostersScreen start={posterStart} />
+        </View>
+      )}
+    </View>
+  );
+}
+
+/* ONE KIND'S STICKERS: a big preview to a page, swiped; the small ones
+ * under it to jump; COPY (the one filled, owner 2026-11-22: "copy should
+ * be the primary") and SHARE. */
+function Pager({ deckKey, keep, tag, start, empty }: { deckKey?: string; keep: (id: string) => boolean; tag: string; start?: string; empty: string }) {
+  const win = useWindowDimensions();
+  const w = Math.min(win.width, 560);
+  const { data, error, reload } = useRanked(deckKey, keep, tag);
+  const cards = data?.cards ?? null;
+  const [at, setAt] = useState(0);
+  const [tall, setTall] = useState(0);
+  const [busy, setBusy] = useState<"" | "share" | "copy">("");
+  const [note, setNote] = useState("");
+  const pager = useRef<ComponentRef<typeof ScrollView>>(null);
+  const placed = useRef(false);
+  /* A jump from the small ones scrolls past the pages between: those are not seen. */
+  const jumping = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const first = cards && start ? Math.max(0, cards.findIndex((c) => c.id === start)) : 0;
+  useEffect(() => {
+    if (cards) setAt(first);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cards]);
+  const place = () => {
+    if (placed.current || !cards?.length) return;
+    placed.current = true;
+    if (first) pager.current?.scrollTo({ x: first * w, animated: false });
+  };
+  const card = cards?.[at];
+  useEffect(() => {
+    if (card) sawStickers([card.id], deckKey, data?.rowerNumber);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [card?.id]);
+  const go = (i: number) => {
+    setAt(i);
+    setNote("");
+    if (jumping.current) clearTimeout(jumping.current);
+    jumping.current = setTimeout(() => {
+      jumping.current = null;
+    }, 450);
+    pager.current?.scrollTo({ x: i * w, animated: true });
+  };
+  const run = async (what: "share" | "copy") => {
+    if (!card) return;
+    setBusy(what);
+    setNote("");
+    try {
+      if (what === "copy") {
+        await copySticker(card.id, deckKey, data?.rowerNumber);
+        setNote("Copied.");
+      } else if ((await shareSticker(card.id, deckKey, data?.rowerNumber)) === "download") setNote("Saved to your downloads.");
+    } catch (err) {
+      setNote(err instanceof Error ? err.message : "That did not work.");
+    }
+    setBusy("");
+  };
+  const pill = (label: string, what: "share" | "copy", fill: boolean) => (
+    <Pressable accessibilityRole="button" disabled={busy !== "" || !card} onPress={() => run(what)} style={({ pressed }) => ({ flex: 1, height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center", backgroundColor: fill ? C.accent : "transparent", borderWidth: fill ? 0 : 2, borderColor: C.ink, opacity: busy !== "" || !card ? 0.5 : pressed ? 0.7 : 1 })}>
+      <Text style={mono(12, true, fill ? "#fff" : C.ink, 0.14)}>{busy === what ? "Working" : label}</Text>
+    </Pressable>
+  );
+
+  if (!cards) {
+    return (
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 20 }}>
+        {error ? (
+          <Pressable accessibilityRole="button" onPress={() => reload()}>
+            <Text style={[mono(11, false, C.gray, 0.12), { textAlign: "center", lineHeight: 18 }]}>{`${error}\nTap to try again`}</Text>
+          </Pressable>
+        ) : (
+          <ActivityIndicator color={C.ink} />
+        )}
+      </View>
+    );
+  }
+  if (!cards.length) {
+    return (
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 20 }}>
+        <Text style={[mono(11, false, C.gray, 0.12), { textAlign: "center", lineHeight: 18 }]}>{empty}</Text>
+      </View>
+    );
+  }
+  const thumb = 58;
+  return (
+    <View style={{ flex: 1, paddingBottom: 30 }}>
+      <ScrollView
+        ref={pager}
+        horizontal
+        {...sideways}
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        contentOffset={{ x: first * w, y: 0 }}
+        onContentSizeChange={place}
+        onLayout={(e) => {
+          setTall(Math.floor(e.nativeEvent.layout.height));
+          place();
+        }}
+        /* Read as it scrolls (a browser sends no momentum end); only a
+         * change of page is kept. Before the pager is placed on the one it
+         * opened on, its first offset is not the rower's. */
+        onScroll={(e) => {
+          if (!placed.current || jumping.current) return;
+          const i = Math.max(0, Math.min(cards.length - 1, Math.round(e.nativeEvent.contentOffset.x / Math.max(1, w))));
+          if (i !== at) {
+            setAt(i);
+            setNote("");
+          }
+        }}
+        scrollEventThrottle={32}
+        style={{ flex: 1 }}
+      >
+        {cards.map((c) => (
+          <View key={c.id} style={{ width: w, height: tall || undefined, paddingHorizontal: 20, paddingVertical: 8 }}>
+            <View accessible accessibilityLabel={c.label} style={{ flex: 1, borderRadius: 16, borderCurve: "continuous", overflow: "hidden", backgroundColor: stickerGround(), alignItems: "center", justifyContent: "center", padding: 10 }}>
+              <StickerImage id={c.id} rowId={deckKey} ratio={c.width / c.height} fill />
+            </View>
+          </View>
+        ))}
+      </ScrollView>
+      {cards.length > 1 ? (
+        <ScrollView horizontal {...sideways} showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 6, gap: 8 }}>
+          {cards.map((c, i) => (
+            <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={c.label} accessibilityState={{ selected: i === at }} onPress={() => go(i)}>
+              <View style={{ width: thumb, height: thumb, borderRadius: 8, borderCurve: "continuous", overflow: "hidden", borderWidth: 2, borderColor: i === at ? C.accent : "transparent", backgroundColor: stickerGround(), alignItems: "center", justifyContent: "center", padding: 3 }}>
+                <StickerImage id={c.id} rowId={deckKey} ratio={c.width / c.height} fill />
+              </View>
+            </Pressable>
+          ))}
+        </ScrollView>
+      ) : null}
+      <Text style={[mono(11, false, C.gray, 0.12), { textAlign: "center", marginTop: 8, minHeight: 16 }]}>{note}</Text>
+      <View style={{ flexDirection: "row", gap: 12, paddingHorizontal: 20, marginTop: 8 }}>
+        {pill("Share", "share", false)}
+        {pill("Copy", "copy", true)}
+      </View>
+    </View>
+  );
+}

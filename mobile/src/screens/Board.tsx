@@ -217,8 +217,8 @@ export function BoardScreen({ onRower, onScrollDir, onShareables, look = "bars" 
   const firstTier = data.tiers.find((t) => placed.some((x) => tierOf(x.r).key === t.key))?.key;
   const share = (key: string) =>
     key === firstTier && me.signedIn && onShareables ? (
-      <Pressable accessibilityRole="link" accessibilityLabel={`Shareables for ${data.month.label}`} hitSlop={10} onPress={() => onShareables({ month: data.month.key, label: data.month.label, hidden: data.meters === null })} style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}>
-        <Text style={[mono(10, true, C.accent, 0.12), { textDecorationLine: "underline" }]}>Shareables ↗</Text>
+      <Pressable accessibilityRole="link" accessibilityLabel={`Stickers for ${data.month.label}`} hitSlop={10} onPress={() => onShareables({ month: data.month.key, label: data.month.label, hidden: data.meters === null })} style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}>
+        <Text style={[mono(10, true, C.accent, 0.12), { textDecorationLine: "underline" }]}>Stickers ↗</Text>
       </Pressable>
     ) : null;
 
