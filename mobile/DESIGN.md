@@ -1268,3 +1268,16 @@ Owner, of a row's analytics. Branch `read-v2`, not pushed, no OTA. The stickers 
 - EVERY RECORDED ROW ("a graph that's all my telemetry data ... the highest, the lowest, intra row"). On the read, not Stats (another session's today), the viewer's own row only: the latest twenty recordings on the phone, each a band from its fastest stretch to its slowest (the moving average, the first and last strokes left off), the average a tick across it, faster up, this row in the blue, the rower's middle average dashed.
 - CHECKED: `npx tsc --noEmit -p .` clean; `npm run check:coach` all ok, with new checks for the facts' chart data, the grades, the corner and the rate copy ("bites" gone; "the same speed for more effort"). The web build bundles and boots.
 - NOT SEEN: none of the new pictures was looked at on a phone or with data (the web build had no sandbox behind it here). On a phone: the highlight tiles at 360 points, the quadrant's corner names against dots, whether a tap on an underlined word inside a card that turns on a tap also turns the card, the dotted underline (Android draws it solid), and the range chart's load time with twenty recordings.
+
+## Round 74 (2026-11-29): achievements on every row
+
+His voice note: "Let's lean into the achievements ... collecting X number of sub 25Ks ... Fastest, obviously ... I like how on Strava, like you get those achievements whenever you go on a run"; then "start building achievements on every row".
+
+- **On the row page,** under the description: ACHIEVEMENTS and a count, one line each with a round plate. A row that earned none shows nothing.
+- **What a row can earn,** always against the rower's own rows before it, never anyone else's (`src/lib/rowAchievements.ts`):
+  - **Best:** fastest, 2nd or 3rd fastest at 1K, 2K, 5K, 6K, 10K, half or marathon. The plate is gold, silver or bronze, as on Strava.
+  - **Collections:** one more 5K under 25:00 (or 2K under 8:00, 10K under 50:00 ...). Only the fastest band is shown, with the count in a chip ("your 7th 5K under 25:00"). The 10th, 25th, 50th and 100th get an ink chip.
+  - **Longest row:** the longest yet, by more than 50 m.
+  - **Milestones:** a profile milestone this row made true.
+- **Nothing is stored.** It is reckoned from the rows as they stand (GET `/api/row100k/app/achievements?num&entry`, the profile's own privacy rules), so an edit can move it.
+- **Open:** a count on the feed card (Strava's trophy number); collections on the profile's Milestones tab; which time bands he wants.

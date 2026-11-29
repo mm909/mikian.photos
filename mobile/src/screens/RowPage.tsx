@@ -17,6 +17,7 @@ import type { Faked } from "./RowScreen";
 import { pacificToday } from "../pacific";
 import { Avatar, Blocks, Btn, PhotoPair, Pop, TelemetryMark, Waiting, useCount, useLoad, useModalHold, sideways } from "../ui";
 import { CommentsSheet, PostActions } from "./Comments";
+import { RowAchievements } from "./Achievements";
 import { EditRow } from "./EditRow";
 import { Review } from "./Review";
 import type { MetricId } from "./Field";
@@ -297,6 +298,12 @@ export function RowPage({
           <Text style={{ fontFamily: F.bold }}>{r.name}</Text> {r.caption}
         </Text>
       ) : null}
+
+      {/* THE ROW'S ACHIEVEMENTS (owner, 2026-11-29: "I like how on Strava,
+          like you get those achievements whenever you go on a run"): under
+          the description, as Strava puts them on an activity. Nothing shows
+          when the row earned none. */}
+      {!fake && !r.masked ? <RowAchievements num={r.rowerNumber} entry={r.id} /> : null}
 
       {/* AGAINST THE USUAL (owner, 2026-11-22: "there's got to be some more
           details here, even when it didn't come from the erg ... like this
