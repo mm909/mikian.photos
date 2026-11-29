@@ -1349,3 +1349,14 @@ Owner, Nov 29: "Let's take inspiration from how we did the bests and add that in
 - Telemetry log cards chart the split with a band one spread either side; no stroke rate or watts.
 - Stats: lifetime meters only on All time; All time gets "Every day", a compact heat map with no figures, then hours by weekday and hour.
 - Monitors count only the rower's own recordings (checked: 32 of the 57 under the owner's account are his).
+
+## Round 79 (2026-11-29): badges
+
+Owner, Nov 29: "all those buttons look the exact same ... it doesn't feel very incentivizing"; "like a poster of Pokemon ... with all those badges"; "every month should have its own like icon"; "I don't like these spikes ... I don't like the shield look"; "when you click it, this thing like flips around and it shows you the date".
+
+- Milestones are BADGES. Six families, each its own plate: firsts a circle, rows a hexagon, meters a drop, 100K months a rounded square, streaks an octagon, performance a diamond. Clean edges, no rays or laurels.
+- A rung climbs by metal (bronze, silver, gold, platinum, deep gold, black and gold at the top), inner rings, and one to three gold stars under the plate.
+- Each month's 100K has its season: January Frost, February Heart, March Clover, April Rain, May Bloom, June Sun, July Fireworks, August Wave, September Harvest, October Lantern, November Maple, December Snow. Missed months stay, faint.
+- Tap a badge and it turns over to the day earned, or to what it takes.
+- The tab: up to three close cards (≥85%, or within 5 rows / 2 days of a live streak / 2,500 m), one line each; the earned strip, top rung of each ladder only, sideways; "X of Y"; the full collection by family, bottom rung first.
+- Ladders: firsts 5K/10K/half/marathon; rows 10–500; meters 50K–1M; day streaks 3–30, week streaks 2–52; 5K, half and marathon time ladders on whole minutes; 10K day, the hour, sub-2:00 10K.
