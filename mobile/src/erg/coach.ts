@@ -30,6 +30,7 @@
 import { fmtGap, fmtHold, fmtSplit, type ErgAnalysis } from "../pm5/analysis";
 import { meanOf, type Craft } from "../pm5/craft";
 import { fmtPace } from "../pm5/pm5";
+import { addDays, layOut, parseSplit, shortDate, type MPlan, type Rowed } from "../planner";
 import { fmtInt } from "../theme";
 import type { XY } from "./reviewGeom";
 
@@ -88,9 +89,61 @@ export function monthCue(a: ErgAnalysis, m: MonthNow | null, now: Date = new Dat
   };
 }
 
-export function coachOf(a: ErgAnalysis, c: Craft, work: XY[], metersAt: Map<number, number>, field: CoachField | null, month: MonthNow | null = null, now?: Date): Cue[] {
+/* THE ROWER'S OWN PLAN (owner, 2026-11-28: "Coaching should also take into
+ * account what their plan is. If they made a plan, it should say things
+ * like, you've planned this ... Or to say, hey, you have 20,000 meters
+ * tomorrow scheduled. Or ... in order to hit your goal, you need to be
+ * doing this many meters a day"). The plan saved on the site (the Planner,
+ * ../planner.ts), the rower's rows in its range by day, and the day it is
+ * (Pacific, the site's). Today counts as rowed: what is left is spread from
+ * tomorrow, by the Planner's own math. A plan that does not cover today
+ * says nothing, and the month's cue stands. */
+export type PlanNow = { plan: MPlan; today: string; days: Record<string, Rowed> };
+const PLAN = "Your plan";
+const wholeSplit = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+
+export function planCues(a: ErgAnalysis, p: PlanNow | null): Cue[] {
+  if (!p || !(p.plan.goal > 0) || p.today < p.plan.from || p.today > p.plan.to) return [];
+  const { plan, today, days } = p;
   const out: Cue[] = [];
-  const mc = monthCue(a, month, now);
+  const by = `${fmtInt(plan.goal)} m by ${shortDate(plan.to)}`;
+  const next = addDays(today, 1);
+  const laid = layOut(plan, next, days);
+  if (laid.left <= 0) out.push({ goal: PLAN, act: `you've hit ${fmtInt(plan.goal)} m.`, why: `${fmtInt(laid.rowed)} m rowed since ${shortDate(plan.from)}.` });
+  else if (next > plan.to) out.push({ goal: PLAN, act: `${fmtInt(laid.left)} m more today.`, why: `Today is the last day of ${by}.` });
+  else {
+    const on = laid.days.filter((d) => d.when !== "past" && d.plan > 0);
+    if (!on.length) out.push({ goal: PLAN, act: `${fmtInt(laid.left)} m still to go.`, why: `No day is left on for it before ${shortDate(plan.to)}.` });
+    else {
+      const first = on[0];
+      const perDay = Math.ceil(laid.planned / on.length / 100) * 100;
+      out.push({
+        goal: PLAN,
+        act: `${fmtInt(first.plan)} m ${first.day === next ? "tomorrow" : `on ${shortDate(first.day)}`}.`,
+        why: `To hit ${by}: ${fmtInt(perDay)} m a day, ${on.length} ${on.length === 1 ? "day" : "days"} of rowing left.`,
+      });
+    }
+  }
+  /* The plan's split against this row's, in whole seconds: the plan's is
+   * its own second (the quicker side of a typed tenth), the row's keeps
+   * its tenths. */
+  const goalS = parseSplit(plan.pace);
+  const avg = num(a.avgPaceTenths) && a.avgPaceTenths > 0 ? a.avgPaceTenths : null;
+  if (goalS && avg) {
+    const target = Math.floor(goalS);
+    const why = `Your plan's split is ${wholeSplit(target)}; this one was ${split(avg)}.`;
+    const d = avg - goalS * 10;
+    if (d >= 10) out.push({ goal: PLAN, act: `hold ${wholeSplit(target)} to keep to it.`, why });
+    else if (d <= -10) out.push({ goal: PLAN, act: "this one beat its split.", why });
+    else out.push({ goal: PLAN, act: "this one was on its split.", why });
+  }
+  return out;
+}
+
+export function coachOf(a: ErgAnalysis, c: Craft, work: XY[], metersAt: Map<number, number>, field: CoachField | null, month: MonthNow | null = null, plan: PlanNow | null = null, now?: Date): Cue[] {
+  /* A plan that covers today speaks in place of the month. */
+  const out: Cue[] = planCues(a, plan);
+  const mc = out.length ? null : monthCue(a, month, now);
   if (mc) out.push(mc);
   const more = moreCue(a);
   if (more) out.push(more);

@@ -682,8 +682,10 @@ const onDay = (v: string | null | undefined) => (v ? new Date(v.length === 10 ? 
  * info section and have that just be visible from me ... And put that info
  * screen there"): drawn inline on somebody else's profile, for an admin, in
  * place of the 5K tab (Profile.tsx). Months opted in are off it; the
- * Instagram handle opens Instagram, the email is copied with a press, and
- * Push names the platforms holding a token or says there is none. */
+ * Instagram handle opens Instagram and the email is copied with a press.
+ * NO PUSH LINE (owner, 2026-11-28: "I don't need to know if they have
+ * notifications on or not ... I care about it in aggregate"): the answer
+ * still carries `push`; nothing here prints it. */
 export function RowerDetailsView({ num }: { num: number }) {
   const [d, setD] = useState<RowerDetails | null>(null);
   const [copied, setCopied] = useState(false);
@@ -763,7 +765,6 @@ export function RowerDetailsView({ num }: { num: number }) {
             {line("Last seen", d.app.lastSeen ? `${stamp(d.app.lastSeen)} · ${d.app.lastPlatform}` : "Never")}
             {line("Version", d.app.lastVersion)}
             {d.app.platforms.map((p) => line(p.platform, `${fmtInt(p.days)} days · ${fmtInt(p.opens)} opens`))}
-            {line("Push", d.push.filter((p) => p.tokens > 0).length ? d.push.filter((p) => p.tokens > 0).map((p) => p.platform).join(", ") : "No push token")}
             {head("Concept2")}
             {line("Logbook linked", d.concept2.linked ? "Yes" : "No")}
             {d.concept2.linked ? line("Concept2 name", d.concept2.name ?? "") : null}

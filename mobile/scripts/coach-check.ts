@@ -5,7 +5,8 @@
  * Owner, 2026-11-28: a split we tell them to hold is a whole second and is
  * never the one they held; a strong measure is said so plainly. */
 import { createLive } from "../src/erg/model";
-import { coachOf, moreCue, rateWords, steadyWords, type Cue } from "../src/erg/coach";
+import { coachOf, moreCue, planCues, rateWords, steadyWords, type Cue, type PlanNow } from "../src/erg/coach";
+import type { MPlan, Rowed } from "../src/planner";
 import { analyseSession, holdSplitS, nextSentences, type ErgAnalysis } from "../src/pm5/analysis";
 import { craftOf, type Craft } from "../src/pm5/craft";
 import { createPm5Sim } from "../src/pm5/simulate";
@@ -119,6 +120,47 @@ for (const [name, a] of [["steady", steadyA], ["faded", fadeA], ["negative", neg
   }
   if (name === "steady") ok("the site tells a level row it holds one pace", lines.some((l) => /really good at holding one pace/.test(l)), lines);
 }
+
+/* 7. The rower's saved plan (owner, 2026-11-28: "you have 20,000 meters
+ * tomorrow scheduled ... in order to hit your goal, you need to be doing
+ * this many meters a day"). 200,000 m Thanksgiving to Christmas Eve, 24,000
+ * m rowed by today, the 28th, today's row counted. */
+const holiday: MPlan = { v: 1, goal: 200_000, from: "2026-11-26", to: "2026-12-24", pace: "2:00", step: 0, set: {}, off: [] };
+const rowedSoFar: Record<string, Rowed> = { "2026-11-26": { m: 10_000, s: 2400, tm: 10_000 }, "2026-11-27": { m: 8000, s: 1900, tm: 8000 }, "2026-11-28": { m: 6000, s: 1420, tm: 6000 } };
+const at = (plan: MPlan, today = "2026-11-28", days = rowedSoFar): PlanNow => ({ plan, today, days });
+const month = { meters: 24_000, goal: 100_000, key: "2026-11", label: "November" };
+const nov28 = new Date(2026, 10, 28, 12);
+
+const planned = coachOf(steadyA, steadyC, [], new Map(), null, month, at(holiday), nov28);
+show("A steady row, with a holiday plan saved", planned);
+checkCues("plan", steadyA, planned);
+ok("the plan names tomorrow's meters", planned[0]?.goal === "Your plan" && planned[0].act === "6,770 m tomorrow.", planned[0]);
+ok("the plan says the meters a day to the goal, today counted", planned[0]?.why === "To hit 200,000 m by Dec 24: 6,800 m a day, 26 days of rowing left.", planned[0]?.why);
+ok("a row quicker than the plan's split is said so", planned.some((q) => q.act === "this one beat its split." && q.why === "Your plan's split is 2:00; this one was 1:57.1."), planned);
+ok("the plan speaks in place of the month", planned.every((q) => q.goal !== "To hit your month"), planned);
+ok("five cues at most", planned.length <= 5, planned.length);
+
+const slowA: ErgAnalysis = { ...steadyA, avgPaceTenths: 1223 };
+const slowCues = planCues(slowA, at(holiday));
+checkCues("plan slow", slowA, slowCues);
+ok("a row slower than the plan's split is told the plan's whole second", slowCues.some((q) => q.act === "hold 2:00 to keep to it." && /this one was 2:02\.3/.test(q.why)), slowCues);
+ok("a typed tenth on the plan holds the quicker second", planCues({ ...steadyA, avgPaceTenths: 1205 }, at({ ...holiday, pace: "1:59.5" })).some((q) => q.act === "hold 1:59 to keep to it."), planCues({ ...steadyA, avgPaceTenths: 1205 }, at({ ...holiday, pace: "1:59.5" })));
+ok("a row within a second of it is on its split", planCues({ ...steadyA, avgPaceTenths: 1204 }, at(holiday)).some((q) => q.act === "this one was on its split."));
+ok("no split on the plan, no split cue", planCues(steadyA, at({ ...holiday, pace: "" })).length === 1);
+
+const fives = planCues(steadyA, at({ ...holiday, step: 5000, off: ["2026-11-29"] }));
+console.log(`\nIn 5Ks, tomorrow off: ${fives[0]?.act}  ${fives[0]?.why}`);
+ok("a day off tomorrow names the next day on", /^\d[\d,]* m on Nov 30\.$/.test(fives[0]?.act ?? ""), fives[0]);
+ok("in 5Ks the day's meters are a whole number of 5Ks", Number((/^([\d,]+) m/.exec(fives[0]?.act ?? "")?.[1] ?? "1").replace(/,/g, "")) % 5000 === 0, fives[0]);
+
+const lastDay = planCues(steadyA, at(holiday, "2026-12-24"));
+ok("on the last day it is what is left today", lastDay[0]?.act === "176,000 m more today.", lastDay[0]);
+const done = planCues(steadyA, at({ ...holiday, goal: 20_000 }));
+ok("a goal already rowed is said so", done[0]?.act === "you've hit 20,000 m.", done[0]);
+
+const later = coachOf(steadyA, steadyC, [], new Map(), null, month, at({ ...holiday, from: "2026-12-01" }), nov28);
+ok("a plan that does not cover today leaves the month's cue", later.some((q) => q.goal === "To hit your month") && later.every((q) => q.goal !== "Your plan"), later);
+ok("no plan is the coaching as before", JSON.stringify(coachOf(steadyA, steadyC, [], new Map(), null, month, null, nov28)) === JSON.stringify(coachOf(steadyA, steadyC, [], new Map(), null, month, undefined, nov28)) && JSON.stringify(later) === JSON.stringify(coachOf(steadyA, steadyC, [], new Map(), null, month, null, nov28)));
 
 console.log(failed ? `\n${failed} failed` : "\nall ok");
 process.exit(failed ? 1 : 0);

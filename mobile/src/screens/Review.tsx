@@ -10,8 +10,9 @@ import { fmtTenthsClock, type TelemetryDoc } from "../pm5/session";
 import { Chip, Ctl, Dash, Eye, mono } from "../site";
 import { asSaved, loadDoc, type Row } from "../store";
 import { C, F, fmtInt } from "../theme";
-import { Skel, sideways } from "../ui";
-import { coachOf, rateWords, steadyWords } from "../erg/coach";
+import { Skel, sideways, useLoad } from "../ui";
+import { coachOf, rateWords, steadyWords, type PlanNow } from "../erg/coach";
+import { phoneToday, revive, type Rowed } from "../planner";
 import { useSession } from "../session";
 import { Ask, FIELD_PATH, fieldHas, Flip, PaceField, ratePages, smallField, steadyPages, workPages, type FieldAnswer, type FieldForce, type MetricId } from "./Field";
 import { Pages } from "./Pages";
@@ -54,6 +55,7 @@ import { Axes, Box, BOX_PAD, Key, Lab, PAD, pathOf } from "./reviewBits";
  * reads it. */
 
 const num = (v: number | null | undefined): v is number => typeof v === "number" && Number.isFinite(v);
+const PLAN_SAVED = "/api/row100k/app/plan?saved=1";
 
 /* The analysis is the site's file, copied: its sentences use a long dash
  * and its empty figure is one. The app prints neither, so a sentence gets a
@@ -95,6 +97,18 @@ export function Review({ row, rows, doc: given, onMetric, own = false }: { row: 
       live = false;
     };
   }, []);
+
+  /* THE ROWER'S SAVED PLAN, on their own row (owner, 2026-11-28: "Coaching
+   * should also take into account what their plan is"): the plan kept on
+   * the site, then their rows in its range by day, read once and kept like
+   * the other loads. No plan, or an error, and the coaching is as before
+   * (erg/coach.ts planCues). */
+  const savedPath = own ? PLAN_SAVED : null;
+  const { data: saved } = useLoad(() => (savedPath ? api<{ plan: unknown }>(savedPath) : Promise.resolve(null)), [savedPath], savedPath);
+  const plan = useMemo(() => (saved?.plan && typeof saved.plan === "object" ? revive(JSON.stringify(saved.plan), phoneToday()) : null), [saved]);
+  const daysPath = plan ? `/api/row100k/app/plan?from=${plan.from}&to=${plan.to}` : null;
+  const { data: rowedIn } = useLoad(() => (daysPath ? api<{ today: string; days: Record<string, Rowed> }>(daysPath) : Promise.resolve(null)), [daysPath], daysPath);
+  const planNow = useMemo<PlanNow | null>(() => (plan && rowedIn ? { plan, today: rowedIn.today, days: rowedIn.days } : null), [plan, rowedIn]);
 
   useEffect(() => {
     let live = true;
@@ -249,7 +263,7 @@ export function Review({ row, rows, doc: given, onMetric, own = false }: { row: 
 
   /* COACHING is about the whole piece, whichever split is showing. */
   const allWork = range ? smooth(trimEnds(counted.filter((s) => num(s.workJ)).map((s) => ({ x: s.n, y: s.workJ as number }))), windowOf(counted.length)) : smooth(workRaw, win);
-  const cues = coachOf(a, craft, allWork, new Map(counted.map((s) => [s.n, s.distanceM])), field, own && who.totals && who.month ? { meters: who.totals.monthMeters, goal: who.month.goal, key: who.month.key, label: who.month.label } : null);
+  const cues = coachOf(a, craft, allWork, new Map(counted.map((s) => [s.n, s.distanceM])), field, own && who.totals && who.month ? { meters: who.totals.monthMeters, goal: who.month.goal, key: who.month.key, label: who.month.label } : null, own ? planNow : null);
 
   return (
     <View key="read" onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))}>
