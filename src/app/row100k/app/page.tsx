@@ -188,6 +188,9 @@ export default async function AppLandingPage() {
           <h1 className="al-h">Watch every stroke.</h1>
           <p className="al-lede">Connect your rower, and {APP_NAME} draws each stroke as you pull it.</p>
           <LiveMeters snapshot={snapshot} />
+          {/* THE DOWNLOAD BUTTONS ABOVE THE FOLD on every screen (owner,
+              2026-11-29: "above the fold, download buttons ... if we need to
+              resize my previews, that's fine ... Our CTA needs to be there"). */}
           <Stores />
         </div>
         <Deck kind="phone" start={1} label={`${APP_NAME} during a row: the show, the race and pace`}>

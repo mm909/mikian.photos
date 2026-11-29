@@ -16,7 +16,7 @@ export function LiveMeters({ snapshot }: { snapshot: MeterSnapshot }) {
   return (
     <div className="al-count">
       <div className="al-od">
-        <Odometer meters={m.meters} tempo={m.tempoMs} digits={7} />
+        <Odometer meters={m.meters} tempo={m.tempoMs} digits={8} />
       </div>
       <p className="al-unit mono">Meters rowed</p>
     </div>

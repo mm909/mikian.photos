@@ -60,8 +60,7 @@ export const appCss = `
 .row100k .al-store b{margin-top:2px;font-family:var(--row-archivo-black),sans-serif;font-weight:400;font-size:20px;line-height:1.05;letter-spacing:-.01em}
 .row100k a.al-store:hover,.row100k a.al-store:focus-visible{background:var(--water)}
 .row100k .al-store-off{opacity:.38;cursor:default}
-.row100k .al-fold .al-fold-words .al-stores{display:none}
-.row100k .al-fold-stores{margin-top:4px}
+.row100k .al-fold-stores{display:none}
 @media(min-width:900px){
   .row100k .al-fold .al-fold-words .al-stores{display:flex}
   .row100k .al-fold-stores{display:none}
@@ -74,7 +73,7 @@ export const appCss = `
 .row100k .al-phone img,.row100k .al-phone video{display:block;width:100%;height:auto;aspect-ratio:390/844;border-radius:33px;background:#fff;object-fit:cover}
 .row100k .al-clip{position:relative;width:100%;aspect-ratio:390/844;border-radius:33px;overflow:hidden;background:#fff}
 .row100k .al-clip img,.row100k .al-clip video{position:absolute;inset:0;width:100%;height:100%;border-radius:0;transition:opacity 200ms ease}
-.row100k .al-fold .al-deck-phone{--ph-w:min(290px,64vw,calc((100svh - 330px) * .4621 + 14px));margin-top:14px}
+.row100k .al-fold .al-deck-phone{--ph-w:min(290px,64vw,calc((100svh - 400px) * .4621 + 14px));margin-top:14px}
 @media(min-width:900px){.row100k .al-fold .al-deck-phone{--ph-w:min(300px,calc((100svh - 160px) * .4621 + 14px));margin-top:20px}}
 
 /* ------------------------------------------------------------ THE DECK
