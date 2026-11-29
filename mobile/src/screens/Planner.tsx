@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, Text, TextInput, View } from "react-native";
 import { api } from "../api";
 import { DEFAULT_STEP, dow, fmtK, freshPlan, hms, holidayOf, inRange, layOut, longDate, monthOf, parseDate, parseMeters, parseSplit, phoneToday, restSplit, revive, setDay, shortDate, showDate, splitClock, type MPlan, type PlanDay, type Rowed } from "../planner";
@@ -30,9 +30,10 @@ import { Sheet, Small } from "./Social";
  * first (api/row100k/app/plan, the rower's own rows by day). The math is
  * ../planner.ts.
  *
- * KEPT ON THIS PHONE (AsyncStorage, one plan per rower number): the site's
- * plan keeps its own in the browser too (row100k/plan/PlanTool.tsx), and
- * nothing on the site stores a plan, so there is none to share yet.
+ * KEPT ON THE SITE (owner, 2026-11-28: "Let's save it on the site"):
+ * api/row100k/app/plan, ?saved=1 to read, POST to keep, a moment after the
+ * last change. A plan this phone kept before is read once, when the site
+ * has none, and kept there.
  *
  * IN DEVELOPMENT (CLAUDE.md, new pages start in development): an admin's
  * only, in Settings and on the route, until the owner says it goes live. */
@@ -53,18 +54,38 @@ export function PlannerPage({ rower }: { rower: number }) {
 
   /* The saved plan, as the page opens; every change after is kept as it
    * happens. */
+  const [saveErr, setSaveErr] = useState("");
+  const loaded = useRef(false);
   useEffect(() => {
     let live = true;
-    AsyncStorage.getItem(store)
-      .catch(() => null)
-      .then((raw) => live && setPlan(revive(raw, phoneToday())));
+    loaded.current = false;
+    (async () => {
+      let raw: string | null = null;
+      try {
+        const a = await api<{ plan: unknown }>("/api/row100k/app/plan?saved=1");
+        if (a.plan) raw = JSON.stringify(a.plan);
+      } catch {
+        raw = null;
+      }
+      if (!raw) raw = await AsyncStorage.getItem(store).catch(() => null);
+      if (!live) return;
+      setPlan(revive(raw, phoneToday()));
+      loaded.current = true;
+    })();
     return () => {
       live = false;
     };
   }, [store]);
   useEffect(() => {
-    if (plan) AsyncStorage.setItem(store, JSON.stringify(plan)).catch(() => null);
-  }, [plan, store]);
+    if (!plan || !loaded.current) return;
+    const t = setTimeout(() => {
+      api("/api/row100k/app/plan", { body: { plan } }).then(
+        () => setSaveErr(""),
+        (err: unknown) => setSaveErr(err instanceof Error ? err.message : "The plan could not be kept."),
+      );
+    }, 800);
+    return () => clearTimeout(t);
+  }, [plan]);
 
   /* The rower's own rows in the range. */
   const from = plan?.from;
@@ -103,6 +124,7 @@ export function PlannerPage({ rower }: { rower: number }) {
       <View style={{ marginTop: 18 }}>
         <Ledger cells={[[fmtK(plan.goal), "Goal"], [fmtK(laid.rowed), "Rowed"], [split ? hms((laid.planned / 500) * split) : String(ahead.length), split ? "Time to go" : "Days left"]]} />
       </View>
+      {saveErr ? <Text style={[mono(11, false, C.accent, 0.1), { marginTop: 10 }]}>{saveErr}</Text> : null}
       {readErr ? <Text style={[mono(11, false, C.accent, 0.1), { marginTop: 10 }]}>{readErr} The plan counts nothing rowed until they are.</Text> : null}
 
       {/* THE GOAL AND THE RANGE. */}

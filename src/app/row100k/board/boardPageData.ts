@@ -36,6 +36,7 @@ export type BoardPageData = {
 /* The first month with an opt-in (owner, 2026-10-01, the board redesign).
  * September had none: everybody who rowed it was on its board. */
 const OPT_IN_FROM = "2026-10";
+const ROW_IS_OPT_IN = true;
 
 /* `month`: this month unless asked otherwise (owner, 2026-11-23, of the
  * app's 100K tab: "I want to see September's and October's results as
@@ -56,8 +57,13 @@ export async function buildBoardPage(viewer: Viewer, month: Month = MONTH): Prom
     unreadable = true;
   }
 
-  /* Before the opt-in there was none to read: everyone with meters. */
-  const everyone = month.key < OPT_IN_FROM;
+  /* Before the opt-in there was none to read: everyone with meters. And
+   * from Nov 28 on, a row IS the opt-in, in every month (owner, 2026-11-28:
+   * "if you submit a row, you've opted in. So we won't show anyone who
+   * hasn't submitted a row on the board, even if they've opted in"): the
+   * board lists everyone with meters, and nobody without. The opt-in table
+   * is left as it is, unread here. */
+  const everyone = month.key < OPT_IN_FROM || ROW_IS_OPT_IN;
   let optIns = new Set<string>();
   if (everyone) optIns = new Set(total.filter((r) => r.meters > 0).map((r) => r.participantId));
   else

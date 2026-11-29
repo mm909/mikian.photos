@@ -66,6 +66,7 @@ const PLAY_URL: string | null = null;
  * it $4.99 sounds about right"). Nothing is on sale yet: there is no
  * checkout behind this figure. */
 const PRICE = "$4.99";
+void PRICE;
 
 /* WHAT EVERY ROWER GETS. THE RACE and M2D have sections of their own. */
 const GETS: { label: string; text: string }[] = [
@@ -244,7 +245,7 @@ export default async function AppLandingPage() {
         <div className="wrap">
           <div className="sec-head">
             <h2>Telemetry</h2>
-            <span className="mono">THE SUBSCRIPTION</span>
+            <span className="mono">EVERY ROWER</span>
           </div>
           <p className="al-lead">
             Connected to the monitor, ROW records every stroke of the piece. Telemetry is the read of that recording: where the row went well, where it came apart, and how your stroke compares with
@@ -296,11 +297,11 @@ export default async function AppLandingPage() {
             Figures: a sample row · {SAMPLE.meters.toLocaleString("en-US")} m · {SAMPLE.time} · {SAMPLE.avg}
           </p>
 
-          <div className="al-price">
-            <b>{PRICE}</b>
-            <span className="mono">a month</span>
-          </div>
-          <p className="al-keep">The live screen, the race, logging, the read, the feed, the board, the stickers, the reels and the posters are not part of the subscription. Every rower has them.</p>
+          {/* NOTHING FOR SALE AT LAUNCH (owner, 2026-11-28: "Telemetry is
+              gonna be free on launch for sure. We're not gonna try to sell
+              anything until we have 100 weekly active users ... So we just
+              want them to download it"). The price and the line about the
+              subscription are gone; PRICE stays above, unused, for later. */}
         </div>
       </section>
 

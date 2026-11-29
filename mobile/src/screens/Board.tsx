@@ -220,11 +220,9 @@ export function BoardScreen({ onRower, onScrollDir, look = "bars" }: { onRower: 
             </Text>
           </View>
         ) : null}
-        {live && data.me && !data.me.in ? (
-          <View style={{ marginTop: 18 }}>
-            <Ctl label={busy ? "Opting in" : `Opt in to ${data.month.word}`} disabled={busy} onPress={optIn} />
-          </View>
-        ) : null}
+        {/* No OPT IN: a row is the opt-in (owner, 2026-11-28: "let's
+         * remove the opt-in button on the month ... if you submit a row,
+         * you've opted in"). */}
         {note ? <Text style={[mono(11, true, C.ink, 0.14), { marginTop: 10, lineHeight: 18 }]}>{note}</Text> : null}
       </View>
 

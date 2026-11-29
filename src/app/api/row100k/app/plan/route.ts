@@ -21,11 +21,56 @@ export const dynamic = "force-dynamic";
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_DAYS = 400;
 
+/* THE PLAN ITSELF, KEPT ON THE SITE (owner, 2026-11-28: "Let's save it on
+ * the site ... Is there a reason why we saved it on our phone and on the
+ * site?" There was none: the site's planner kept its plan in the browser,
+ * so the phone did the same). One plan a rower, a RowSetting row under its
+ * own space, the JSON as the phone sends it. ?saved=1 reads it; POST
+ * {plan} writes it. */
+const PLAN_SPACE = "row-plan";
+const MAX_PLAN = 20_000;
+
+export async function POST(req: Request) {
+  const who = await asRower();
+  if ("denied" in who) return who.denied;
+  if (process.env.NODE_ENV === "production" && !who.viewer.isAdmin) return no("Not open yet.", 404);
+  const body = (await req.json().catch(() => null)) as { plan?: unknown } | null;
+  const value = body && body.plan && typeof body.plan === "object" ? JSON.stringify(body.plan) : "";
+  if (!value) return no("No plan to keep.", 400);
+  if (value.length > MAX_PLAN) return no("That plan is too long to keep.", 413);
+  try {
+    await db.rowSetting.upsert({
+      where: { challenge_key: { challenge: PLAN_SPACE, key: who.me.id } },
+      create: { challenge: PLAN_SPACE, key: who.me.id, value, updatedBy: who.me.id },
+      update: { value, updatedBy: who.me.id },
+    });
+    return yes();
+  } catch (err) {
+    console.error("row app: the plan could not be kept", err);
+    return no("The plan could not be kept just now.", 500);
+  }
+}
+
 export async function GET(req: Request) {
   const who = await asRower();
   if ("denied" in who) return who.denied;
   if (process.env.NODE_ENV === "production" && !who.viewer.isAdmin) return no("Not open yet.", 404);
   const url = new URL(req.url);
+  if (url.searchParams.get("saved")) {
+    try {
+      const row = await db.rowSetting.findUnique({ where: { challenge_key: { challenge: PLAN_SPACE, key: who.me.id } }, select: { value: true } });
+      let plan: unknown = null;
+      try {
+        plan = row?.value ? JSON.parse(row.value) : null;
+      } catch {
+        plan = null;
+      }
+      return yes({ plan });
+    } catch (err) {
+      console.error("row app: the kept plan could not be read", err);
+      return no("Your plan could not be read just now.", 500);
+    }
+  }
   const from = url.searchParams.get("from") ?? "";
   const to = url.searchParams.get("to") ?? "";
   if (!DAY.test(from) || !DAY.test(to) || to < from) return no("A range of days, from and to.", 400);
