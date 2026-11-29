@@ -9,7 +9,8 @@
  * masks it for a stranger: blocks for the meters and the dollars. */
 
 import { db } from "@/lib/db";
-import { CHALLENGE } from "@/lib/row100k";
+import { CHALLENGE, nowMs } from "@/lib/row100k";
+import { dayEndMs, windowsOpen } from "./data";
 import { fmtInt } from "../analysis/fmt";
 import { CHARITIES, M2D_DAYS, M2D_FIRST, M2D_LAST, both, m2dMaskedOnBoard, m2dTotals, m2dWindow } from "../m2d";
 import { shapeOf } from "@/lib/blackoutRules";
@@ -20,14 +21,32 @@ const SHORT = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "O
 const tag = (day: string) => `${SHORT[Number(day.slice(5, 7)) - 1]} ${Number(day.slice(8, 10))}`;
 
 /* `rowerNumber`: the rower whose own line goes on (their poster), or null
- * for everyone's. `force`: an admin's test blackout. */
-export async function m2dPosterData(rowerNumber: number | null, force = false): Promise<M2dPoster> {
-  const w = m2dWindow();
+ * for everyone's. `force`: an admin's test blackout. `opts.asOf`: AS OF A
+ * DAY (owner, 2026-11-28: "On the posters, let me do a generate as of
+ * date. By default, we have it as of today."), a day inside the window
+ * before today (data.ts resolveAsOf): the rows rowed through it, the
+ * window's clock at its end, and the rower's line masked if a blackout
+ * was open that day or is open now. Absent: today, as before. */
+export async function m2dPosterData(rowerNumber: number | null, force = false, opts?: { asOf?: string }): Promise<M2dPoster> {
+  const asOf = opts?.asOf && opts.asOf < M2D_LAST ? opts.asOf : undefined;
+  const endMs = asOf ? Math.min(nowMs(), dayEndMs(asOf)) : null;
+  const w = endMs != null ? m2dWindow(endMs) : m2dWindow();
+  const lte = asOf ?? M2D_LAST;
   const [{ totals, by, perKm }, days, logged] = await Promise.all([
-    m2dTotals(),
-    db.rowEntry.groupBy({ by: ["day"], where: { challenge: CHALLENGE, day: { gte: M2D_FIRST, lte: M2D_LAST } }, _sum: { meters: true } }),
-    db.rowEntry.findMany({ where: { challenge: CHALLENGE, day: { gte: M2D_FIRST, lte: M2D_LAST } }, select: { createdAt: true } }),
+    m2dTotals(asOf && endMs != null ? { day: asOf, endMs } : undefined),
+    db.rowEntry.groupBy({ by: ["day"], where: { challenge: CHALLENGE, day: { gte: M2D_FIRST, lte } }, _sum: { meters: true } }),
+    db.rowEntry.findMany({ where: { challenge: CHALLENGE, day: { gte: M2D_FIRST, lte } }, select: { createdAt: true } }),
   ]);
+  if (asOf && !force) {
+    // A poster leaves the app: as of a day, the windows are read uncached
+    // and fail CLOSED (data.ts publicBoard does the same).
+    try {
+      if (await windowsOpen(asOf)) force = true;
+    } catch (err) {
+      console.error("M2D poster: could not read the blackout windows — masking", err);
+      force = true;
+    }
+  }
   /* WHEN M2D ROWS (owner, 2026-11-26: "What else do we show here"): the
    * rows by the Pacific hour they were logged. */
   const hourOf = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", hour: "numeric", hourCycle: "h23" });
@@ -51,7 +70,7 @@ export async function m2dPosterData(rowerNumber: number | null, force = false): 
     if (p) {
       const meters = by.get(p.id) ?? 0;
       const dollars = both(meters, perKm);
-      const hid = await m2dMaskedOnBoard(p.id, force);
+      const hid = await m2dMaskedOnBoard(p.id, force, asOf);
       me = {
         rowerNumber: p.rowerNumber,
         name: p.displayName,

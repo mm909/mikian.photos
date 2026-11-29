@@ -25,14 +25,27 @@ type Options = {
   me: number | null;
   community: string;
   subjects: Opt[];
-  periods: Opt[];
+  /* `first`/`last`: the days an as-of may fall on (a server from before
+   * 2026-11-28 sends neither, and the As of row stays hidden). */
+  periods: (Opt & { first?: string; last?: string })[];
   current: string;
+  /* The challenge's day, Pacific, and the M2D window. */
+  today?: string;
+  m2d?: { first: string; last: string };
   colors: (Opt & { swatch: string; ground: string })[];
   formats: (Opt & { kind: "print" | "instagram"; w: number; h: number })[];
 };
 
-const ask = (o: { subject: string; m: string; color: string; format: string; mine: boolean; full: boolean }) =>
-  `subject=${o.subject}${o.subject === "m2d" ? (o.mine ? "" : "&mine=0") : `&m=${o.m}`}&color=${o.color}&format=${o.format}${o.full ? "&full=1" : ""}`;
+const ask = (o: { subject: string; m: string; color: string; format: string; mine: boolean; full: boolean; asOf: string | null }) =>
+  `subject=${o.subject}${o.subject === "m2d" ? (o.mine ? "" : "&mine=0") : `&m=${o.m}`}${o.asOf ? `&asOf=${o.asOf}` : ""}&color=${o.color}&format=${o.format}${o.full ? "&full=1" : ""}`;
+
+/* Days as "YYYY-MM-DD", stepped on the UTC calendar (no clock involved). */
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const dayPlus = (day: string, n: number) => {
+  const [y, mo, d] = day.split("-").map(Number);
+  return new Date(Date.UTC(y, mo - 1, d + n)).toISOString().slice(0, 10);
+};
+const dayLabel = (day: string) => `${MON[Number(day.slice(5, 7)) - 1]} ${Number(day.slice(8, 10))}, ${day.slice(0, 4)}`;
 const nameOf = (q: string) => `row-poster-${q.replace(/[^a-z0-9]+/gi, "-")}.png`;
 
 /* One file per ask, kept for the visit. */
@@ -55,6 +68,10 @@ export function PostersScreen({ start, onScrollDir }: { start?: PosterSubject; o
   const [color, setColor] = useState("cream");
   const [format, setFormat] = useState("story");
   const [mine, setMine] = useState(true);
+  /* AS OF (owner, 2026-11-28: "On the posters, let me do a generate as of
+   * date. By default, we have it as of today."): null is today — or, for a
+   * time frame that is over, its last day, the FINAL sheet. */
+  const [asOf, setAsOf] = useState<string | null>(null);
   const [uri, setUri] = useState("");
   const [bad, setBad] = useState("");
   const [busy, setBusy] = useState<"" | "share" | "save">("");
@@ -64,7 +81,19 @@ export function PostersScreen({ start, onScrollDir }: { start?: PosterSubject; o
   const subj: PosterSubject = subject ?? (o?.me ? "rower" : "rowtember");
   const period = m ?? o?.current ?? "";
   const fmt = o?.formats.find((f) => f.key === format) ?? o?.formats[0];
-  const q = o ? ask({ subject: subj, m: period, color, format, mine, full: false }) : "";
+
+  /* The days this sheet may be dated: the time frame's first through the
+   * earlier of its last and today. `top` is what null means. A pick that
+   * falls outside after a change of time frame reads as null. */
+  const span = subj === "m2d" ? o?.m2d : o?.periods.find((p) => p.key === period);
+  const today = o?.today;
+  const first = span?.first;
+  const top = today && span?.last ? (span.last < today ? span.last : today) : undefined;
+  const canAsOf = !!(first && top && first < top);
+  const day = canAsOf && asOf && asOf >= first! && asOf < top! ? asOf : null;
+  const over = !!(today && top && top < today);
+
+  const q = o ? ask({ subject: subj, m: period, color, format, mine, full: false, asOf: day }) : "";
 
   useEffect(() => {
     if (!q) return;
@@ -86,7 +115,7 @@ export function PostersScreen({ start, onScrollDir }: { start?: PosterSubject; o
     setNote("");
     try {
       const full = what === "save" && fmt?.kind === "print";
-      const fq = full ? ask({ subject: subj, m: period, color, format, mine, full: true }) : q;
+      const fq = full ? ask({ subject: subj, m: period, color, format, mine, full: true, asOf: day }) : q;
       const did = await shareFile(await poster(fq), nameOf(fq), "image/png", "public.png");
       if (did === "download") setNote("Saved to your downloads.");
     } catch (err) {
@@ -152,6 +181,46 @@ export function PostersScreen({ start, onScrollDir }: { start?: PosterSubject; o
           {row(o.periods, period, setM)}
         </>
       )}
+
+      {/* AS OF: today by default (a finished time frame's last day), the
+          day before, or any day back to the time frame's first with the
+          arrows. The server draws the sheet with that day's rows only. */}
+      {canAsOf ? (
+        <>
+          <Eye left="As of" right={day ? dayLabel(day) : over ? "Final" : "Today"} />
+          {row(
+            [
+              { key: "top", label: over ? `Last day · ${dayLabel(top!).replace(/, \d{4}$/, "")}` : "Today" },
+              ...(!over && dayPlus(today!, -1) >= first! ? [{ key: dayPlus(today!, -1), label: "Yesterday" }] : []),
+            ],
+            day ?? "top",
+            (k) => setAsOf(k === "top" ? null : k),
+          )}
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 12, borderWidth: 1, borderColor: C.line, borderRadius: 25, height: 50 }}>
+            {(() => {
+              const shown = day ?? top!;
+              const back = shown > first!;
+              const fwd = !!day;
+              const step = (n: number) => {
+                const next = dayPlus(shown, n);
+                setAsOf(next >= top! ? null : next < first! ? first! : next);
+              };
+              const arrow = (label: string, on: boolean, n: number, hint: string) => (
+                <Pressable accessibilityRole="button" accessibilityLabel={hint} disabled={!on} onPress={() => step(n)} hitSlop={8} style={({ pressed }) => ({ width: 64, height: 50, alignItems: "center", justifyContent: "center", opacity: !on ? 0.25 : pressed ? 0.6 : 1 })}>
+                  <Text style={mono(16, true, C.ink)}>{label}</Text>
+                </Pressable>
+              );
+              return (
+                <>
+                  {arrow("◀", back, -1, "A day earlier")}
+                  <Text style={mono(12, true, C.ink, 0.12)}>{dayLabel(shown).toUpperCase()}</Text>
+                  {arrow("▶", fwd, 1, "A day later")}
+                </>
+              );
+            })()}
+          </View>
+        </>
+      ) : null}
 
       <Eye left="Color" />
       <ScrollView horizontal {...sideways} showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 10 }}>

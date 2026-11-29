@@ -52,13 +52,20 @@ const getRows = unstable_cache(loadRows, ["row100k-rows"], {
 
 /* THE BOARD FOR A PERIOD: this month unless asked otherwise. A past month
  * is read as of its last day, so its "today" figures are its final day;
- * all time is read as of today. */
-const loadBoardData = async (period?: Period): Promise<BoardData> => {
+ * all time is read as of today.
+ *
+ * AS OF A DAY (owner, 2026-11-28: "On the posters, let me do a generate as
+ * of date. By default, we have it as of today."): `asOf` ("YYYY-MM-DD")
+ * keeps only the rows rowed on or before that day and reads the board's
+ * "today" as that day when it is earlier. Absent, the board is exactly what
+ * it was. */
+const loadBoardData = async (period?: Period, asOf?: string): Promise<BoardData> => {
   const rows = CHALLENGE === CHALLENGE_DEMO ? await loadRows() : await getRows();
   const p: Period = period ?? MONTH;
-  const entries = p.kind === "all" ? rows.entries : rows.entries.filter((e) => inPeriod(e.day, p));
+  const inP = p.kind === "all" ? rows.entries : rows.entries.filter((e) => inPeriod(e.day, p));
+  const entries = asOf ? inP.filter((e) => e.day <= asOf) : inP;
   const today = p.kind === "month" && p.key !== MONTH.key ? p.lastDay : pacificDay(nowMs());
-  return computeBoards(rows.participants, entries, today);
+  return computeBoards(rows.participants, entries, asOf && asOf < today ? asOf : today);
 };
 
 /* The board with every real number — the cached truth. Only boardView and
@@ -67,7 +74,7 @@ const loadBoardData = async (period?: Period): Promise<BoardData> => {
  * reseeding happens outside the app, so nothing revalidates the tag and a
  * stale board survives even a dev-server restart (unstable_cache persists
  * to .next/cache). */
-export const boardDataRaw = (period?: Period) => loadBoardData(period);
+export const boardDataRaw = (period?: Period, asOf?: string) => loadBoardData(period, asOf);
 
 /* The board as the PUBLIC sees it: during a blackout the elite are
  * already masked (blackoutRules.ts). This is the default on purpose — a
@@ -106,6 +113,10 @@ export async function boardView(opts: {
   forceBlackout?: boolean;
   /* Which month, or all time (rowPeriod.ts). This month when absent. */
   period?: Period;
+  /* Only the rows rowed on or before this "YYYY-MM-DD" (loadBoardData).
+   * The mask is still today's window; a caller that needs the window as it
+   * stood on that day forces it (poster/data.ts windowsOpen). */
+  asOf?: string;
 }): Promise<{
   boards: BoardData;
   blackout: BlackoutState;
@@ -114,7 +125,7 @@ export async function boardView(opts: {
   policy: BlackoutPolicy;
 }> {
   const [boards, real, settings] = await Promise.all([
-    boardDataRaw(opts.period),
+    boardDataRaw(opts.period, opts.asOf),
     activeBlackout(),
     siteSettings(),
   ]);

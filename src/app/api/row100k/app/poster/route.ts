@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { forcedBlackout } from "@/lib/blackoutRules";
-import { nowMs } from "@/lib/row100k";
-import { monthOf, monthsThrough, parsePeriod } from "@/lib/rowPeriod";
+import { nowMs, pacificDay } from "@/lib/row100k";
+import { allTime, monthOf, monthsThrough, parsePeriod } from "@/lib/rowPeriod";
 import { rateLimit } from "@/lib/rateLimit";
 import { resolveViewer } from "@/lib/row100kViewer";
-import { communityPosterData, rowerPosterData } from "@/app/row100k/poster/data";
+import { M2D_FIRST, M2D_LAST } from "@/app/row100k/m2d";
+import { communityPosterData, resolveAsOf, rowerPosterData } from "@/app/row100k/poster/data";
 import { isFormatKey, FORMATS } from "@/app/row100k/poster/formats";
 import { m2dPosterData } from "@/app/row100k/poster/m2dData";
 import { APP_FORMAT_KEYS, posterColors, renderPosterPng, sheetOf } from "@/app/row100k/poster/serverPoster";
@@ -29,6 +30,15 @@ import { APP_FORMAT_KEYS, posterColors, renderPosterPng, sheetOf } from "@/app/r
  *                       phone frame is 1080 px wide either way
  *   &num=               an admin's pick of rower; anyone else gets their own
  *   &mine=0             the M2D sheet without the rower's own line
+ *   &asOf=YYYY-MM-DD    AS OF A DAY (owner, 2026-11-28: "On the posters,
+ *                       let me do a generate as of date. By default, we
+ *                       have it as of today."): only the rows rowed on or
+ *                       before it, the sheet dated that day. Today when
+ *                       absent; a day before the time frame's first (the
+ *                       M2D window's for M2D) or after today is a 400; a
+ *                       finished month's last day or later is its FINAL
+ *                       sheet. The blackout masks as it did that day, or
+ *                       as it does now, whichever hides more.
  *
  * Signed in only, rate limited like the stickers. Every board on a sheet is
  * the PUBLIC one (poster/data.ts), so a rower the blackout hides gets
@@ -64,7 +74,14 @@ export async function GET(req: Request) {
        * the September, November notation for Rowvember, Rowtember"). */
       const now = monthOf(at);
       const plain = (key: string) => new Date(`${key}-15T12:00:00Z`).toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
-      const periods = [{ key: "all", label: "All time" }, ...monthsThrough(at).map((m) => ({ key: m.key, label: `${plain(m.key)} ${m.year}` })).reverse()];
+      /* `first`/`last` (2026-11-28, the as-of row): the days an asOf may
+       * fall on for each time frame; `today` is the challenge's day. An app
+       * build without the row ignores them. */
+      const all = allTime(at);
+      const periods = [
+        { key: "all", label: "All time", first: all.firstDay, last: all.lastDay },
+        ...monthsThrough(at).map((m) => ({ key: m.key, label: `${plain(m.key)} ${m.year}`, first: m.firstDay, last: m.lastDay })).reverse(),
+      ];
       return NextResponse.json(
         {
           ok: true,
@@ -77,6 +94,8 @@ export async function GET(req: Request) {
           ],
           periods,
           current: "all",
+          today: pacificDay(at),
+          m2d: { first: M2D_FIRST, last: M2D_LAST },
           colors: colors.map((c) => ({ key: c.key, label: c.label, swatch: c.swatch, ground: c.ground })),
           formats: APP_FORMAT_KEYS.map((k) => ({ key: k, label: FORMATS[k].label, kind: FORMATS[k].kind, w: FORMATS[k].w, h: FORMATS[k].h })),
         },
@@ -94,24 +113,28 @@ export async function GET(req: Request) {
     const color = colors.find((c) => c.key === (q.get("color") ?? "cream")) ?? colors[0];
     const force = forcedBlackout(viewer.preview);
     const period = parsePeriod(q.get("m") ?? undefined, at);
+    const asOfRes = subject === "m2d" ? resolveAsOf(q.get("asOf"), M2D_FIRST, M2D_LAST, at) : resolveAsOf(q.get("asOf"), period.firstDay, period.lastDay, at);
+    if (!asOfRes.ok) return no(asOfRes.error, 400);
+    const asOf = asOfRes.asOf;
+    const asOfTail = asOf ? `-asof-${asOf}` : "";
 
     let sheet;
     let stem: string;
     if (subject === "rowtember") {
-      sheet = sheetOf(await communityPosterData({ forceBlackout: force, period }));
-      stem = `rowtember-${period.key}`;
+      sheet = sheetOf(await communityPosterData({ forceBlackout: force, period, asOf }));
+      stem = `rowtember-${period.key}${asOfTail}`;
     } else if (subject === "m2d") {
       const num = q.get("mine") === "0" ? null : viewer.isAdmin ? (parseNum(q.get("num")) ?? mineNum) : mineNum;
-      sheet = sheetOf(await m2dPosterData(num, force));
-      stem = num ? `m2d-${String(num).padStart(3, "0")}` : "m2d";
+      sheet = sheetOf(await m2dPosterData(num, force, { asOf }));
+      stem = `${num ? `m2d-${String(num).padStart(3, "0")}` : "m2d"}${asOfTail}`;
     } else if (subject === "rower") {
       const asked = parseNum(q.get("num"));
       const num = viewer.isAdmin && asked ? asked : mineNum;
       if (!num) return no("Join first, and your poster is here.", 404);
-      const data = await rowerPosterData(num, { forceBlackout: force, period });
+      const data = await rowerPosterData(num, { forceBlackout: force, period, asOf });
       if (!data) return no("That poster could not be read just now.", 404);
       sheet = sheetOf(data);
-      stem = `rower-${String(num).padStart(3, "0")}-${period.key}`;
+      stem = `rower-${String(num).padStart(3, "0")}-${period.key}${asOfTail}`;
     } else return no("No such poster.", 400);
 
     const { png } = await renderPosterPng(sheet, formatRaw, color, full);

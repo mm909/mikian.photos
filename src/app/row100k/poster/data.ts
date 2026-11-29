@@ -37,7 +37,71 @@ export type PosterDataOpts = {
    * the board, the rows and the grid are all this period's (rowPeriod.ts
    * parsePeriod off ?m=). This month when absent. */
   period?: Period;
+  /* AS OF A DAY (owner, 2026-11-28: "On the posters, let me do a generate
+   * as of date. By default, we have it as of today."): "YYYY-MM-DD", a day
+   * before today inside the period (resolveAsOf below). Only the rows
+   * rowed on or before it count, and the sheet's clock is the end of that
+   * day. Absent: today, exactly as before. */
+  asOf?: string;
 };
+
+/* THE END OF A DAY, as the sheet's clock: the last millisecond both day
+ * clocks still call it that day — rowPeriod.ts's fixed UTC-7 (the spans,
+ * the calendars) and row100k.ts pacificDay's America/Los_Angeles (the
+ * board's "today"). Midnight UTC-7 comes first, so it is 06:59:59.999 UTC
+ * the next morning: 11:59 PM in September, 10:59 PM once Pacific is UTC-8. */
+export function dayEndMs(day: string): number {
+  const [y, m, d] = day.split("-").map(Number);
+  return Date.UTC(y, m - 1, d + 1, 7, 0, 0) - 1;
+}
+
+/* THE ?asOf= A POSTER ROUTE TAKES, checked against the time frame:
+ *   absent or empty       today (undefined: the sheet as it always was)
+ *   not a real day        an error
+ *   in the future         an error
+ *   before the period's   an error
+ *   first day
+ *   today or later than   undefined: a finished month's last day is its
+ *   the period's last day FINAL sheet, today is today's
+ * `first`/`last` are the period's days (the M2D window's for M2D). */
+export function resolveAsOf(
+  raw: string | null | undefined,
+  first: string,
+  last: string,
+  atMs = nowMs(),
+): { ok: true; asOf?: string } | { ok: false; error: string } {
+  const s = (raw ?? "").trim();
+  if (!s) return { ok: true };
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  const real = m && new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))).toISOString().slice(0, 10) === s;
+  if (!real) return { ok: false, error: "That is not a day." };
+  const today = pacificDay(atMs);
+  if (s > today) return { ok: false, error: "That day has not happened yet." };
+  if (s < first) return { ok: false, error: "That day is before this poster's first day." };
+  if (s >= today || s >= last) return { ok: true };
+  return { ok: true, asOf: s };
+}
+
+/* Whether a blackout window was open at any moment of `asOf`'s day, or is
+ * open now. A sheet drawn as of a day masks the way that day's board did,
+ * or stricter — never looser than today's. Throws when the windows cannot
+ * be read; the callers mask then. */
+export async function windowsOpen(asOf?: string): Promise<boolean> {
+  const at = nowMs();
+  const end = asOf ? dayEndMs(asOf) : null;
+  const start = end != null ? end + 1 - 86_400_000 : null;
+  return (await listBlackouts()).some((w) => {
+    const a = Date.parse(w.startsAt);
+    const b = Date.parse(w.endsAt);
+    if (a <= at && at < b) return true;
+    return end != null && start != null && a <= end && b > start;
+  });
+}
+
+function asOfOf(opts: PosterDataOpts | Viewer | undefined): string | undefined {
+  if (opts && !("preview" in opts) && opts.asOf) return opts.asOf;
+  return undefined;
+}
 
 /* The page may hand the resolved Viewer straight through instead of the
  * options (the brief's `rowerPosterData(num, viewer)` form): the only
@@ -59,18 +123,15 @@ async function publicBoard(
   force: boolean,
   what: string,
   period: Period,
+  asOf?: string,
 ): Promise<{ boards: Boards | null; blackout: BlackoutState; policy?: BlackoutPolicy }> {
   // A poster leaves the site, so the window is decided here UNCACHED and
   // fail-CLOSED (review, 2026-09-10): activeBlackout() answers "no window"
   // on a db error and for a quiet minute after, which is the right call
   // for a page and the wrong one for a print. If the windows cannot be
-  // read, the sheet masks.
+  // read, the sheet masks. As of a day, a window open then masks too.
   try {
-    const at = nowMs();
-    const open = (await listBlackouts()).some(
-      (w) => Date.parse(w.startsAt) <= at && at < Date.parse(w.endsAt),
-    );
-    if (open) force = true;
+    if (await windowsOpen(asOf)) force = true;
   } catch (err) {
     console.error(`row100k/poster: could not read the blackout windows (${what}) — masking`, err);
     force = true;
@@ -81,6 +142,7 @@ async function publicBoard(
       admin: false,
       forceBlackout: force,
       period,
+      ...(asOf ? { asOf } : {}),
     });
     return { boards: v.boards, blackout: v.blackout, policy: v.policy };
   } catch (err) {
@@ -95,10 +157,15 @@ async function publicBoard(
 /* The community summary — ROWTEMBER itself. */
 export async function communityPosterData(opts?: PosterDataOpts | Viewer): Promise<CommunityPoster> {
   const force = forceOf(opts);
-  const atMs = nowMs();
-  const period = periodOf(opts, atMs);
+  const asOf = asOfOf(opts);
+  const now = nowMs();
+  const period = periodOf(opts, now);
+  // As of a day, the sheet's clock is that day's end (the span, the
+  // dateline, the "today" figures); the period itself is unchanged.
+  const atMs = asOf ? Math.min(now, dayEndMs(asOf)) : now;
+  const upTo = (day: string) => !asOf || day <= asOf;
   const [{ boards, blackout, policy }, rows, claim] = await Promise.all([
-    publicBoard(force, "community", period),
+    publicBoard(force, "community", period, asOf),
     // Who / day / logged-at for the hour bars and the big-day row count,
     // and the meters and seconds the split density is built from — one
     // read, THE PERIOD'S rows only, so a September sheet drawn in October
@@ -112,7 +179,7 @@ export async function communityPosterData(opts?: PosterDataOpts | Viewer): Promi
       })
       .then((list) =>
         list
-          .filter((e) => inPeriod(e.day, period))
+          .filter((e) => inPeriod(e.day, period) && upTo(e.day))
           .map((e) => ({
             participantId: e.participantId,
             day: e.day,
@@ -128,7 +195,8 @@ export async function communityPosterData(opts?: PosterDataOpts | Viewer): Promi
     // The claim's running total (GoalClaim.total) is the rower's real
     // number and stops here: only the name, number and day go on.
     firstToGoal()
-      .then((c) => (c ? { name: c.name, rowerNumber: c.rowerNumber, day: c.day } : null))
+      // As of a day before the claim, nobody had claimed it yet.
+      .then((c) => (c && upTo(c.day) ? { name: c.name, rowerNumber: c.rowerNumber, day: c.day } : null))
       .catch((err: unknown) => {
         console.error("row100k/poster: failed to resolve the 100k claim", err);
         return null;
@@ -147,8 +215,10 @@ export async function rowerPosterData(
 ): Promise<RowerPoster | null> {
   if (!Number.isInteger(rowerNumber) || rowerNumber < 1) return null;
   const force = forceOf(opts);
-  const atMs = nowMs();
-  const period = periodOf(opts, atMs);
+  const asOf = asOfOf(opts);
+  const now = nowMs();
+  const period = periodOf(opts, now);
+  const atMs = asOf ? Math.min(now, dayEndMs(asOf)) : now;
   try {
     const participant = await db.rowParticipant.findUnique({
       where: { challenge_rowerNumber: { challenge: CHALLENGE, rowerNumber } },
@@ -170,8 +240,8 @@ export async function rowerPosterData(
         })
         // The period's rows only: the log, the bests and the calendar are
         // all that month's, or every month's for all time.
-        .then((list) => list.filter((e) => inPeriod(e.day, period))),
-      publicBoard(force, `rower ${rowerNumber}`, period),
+        .then((list) => list.filter((e) => inPeriod(e.day, period) && (!asOf || e.day <= asOf))),
+      publicBoard(force, `rower ${rowerNumber}`, period, asOf),
     ]);
     return assembleRower({ participant, entries, pub: boards, blackout, atMs, period });
   } catch (err) {

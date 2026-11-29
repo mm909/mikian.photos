@@ -145,11 +145,18 @@ export async function approvedPledges(): Promise<PledgeRow[]> {
 
 type Entry = { participantId: string; meters: number; createdAt: Date };
 /* The registered rows that can fill a pledge approved at `since`, oldest
- * logged first. */
-export async function pledgeEntries(since: Date | null): Promise<Entry[]> {
+ * logged first. `until` (a poster as of a day, poster/m2dData.ts): only
+ * the rows rowed on or before `day` and logged by `endMs`. */
+export type PledgeUntil = { day: string; endMs: number };
+export async function pledgeEntries(since: Date | null, until?: PledgeUntil): Promise<Entry[]> {
   if (!since) return [];
   return db.rowEntry.findMany({
-    where: { challenge: CHALLENGE, day: { gte: M2D_FIRST, lte: M2D_LAST }, createdAt: { gte: since }, meters: { gt: 0 } },
+    where: {
+      challenge: CHALLENGE,
+      day: { gte: M2D_FIRST, lte: until && until.day < M2D_LAST ? until.day : M2D_LAST },
+      createdAt: until ? { gte: since, lte: new Date(until.endMs) } : { gte: since },
+      meters: { gt: 0 },
+    },
     select: { participantId: true, meters: true, createdAt: true },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   });
@@ -192,11 +199,13 @@ export function fillPledge(p: Pick<PledgeRow, "centsPerKm" | "capDollars" | "dec
 }
 
 /* Every approved pledge with its fill. One read of the rows, from the
- * oldest approval. */
-export async function filledPledges(ins: Map<string, Shares | null>, list?: PledgeRow[]): Promise<(PledgeRow & { fill: PledgeFill })[]> {
-  const pledges = list ?? (await approvedPledges());
+ * oldest approval. `until`: as of a day, a pledge approved after it was
+ * not there yet. */
+export async function filledPledges(ins: Map<string, Shares | null>, list?: PledgeRow[], until?: PledgeUntil): Promise<(PledgeRow & { fill: PledgeFill })[]> {
+  const all = list ?? (await approvedPledges());
+  const pledges = until ? all.filter((p) => p.decidedAt && p.decidedAt.getTime() <= until.endMs) : all;
   if (pledges.length === 0) return [];
   const since = pledges.reduce<Date | null>((a, p) => (p.decidedAt && (!a || p.decidedAt < a) ? p.decidedAt : a), null);
-  const entries = await pledgeEntries(since);
+  const entries = await pledgeEntries(since, until);
   return pledges.map((p) => ({ ...p, fill: fillPledge(p, entries, ins) }));
 }

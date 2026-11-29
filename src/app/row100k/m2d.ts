@@ -5,7 +5,7 @@ import { CHALLENGE, CHALLENGE_LIVE, MONTH, nowMs, pacificDay } from "@/lib/row10
 import { previewViewOpts, type Viewer } from "@/lib/row100kViewer";
 import type { Month } from "@/lib/rowPeriod";
 import { boardView } from "./boardData";
-import { filledPledges, pledgeLine, publicName } from "./m2dPledges";
+import { filledPledges, pledgeLine, publicName, type PledgeUntil } from "./m2dPledges";
 
 /* M2D, METERS TO DOLLARS (owner, 2026-11-25, of the Concept2 Holiday
  * Challenge, Nov 26 - Dec 24: "we really need a place where we can show
@@ -283,9 +283,11 @@ export async function m2dOptIns(meters?: Map<string, number>): Promise<Map<strin
   return ins;
 }
 
-/* Each rower's meters in the window. */
-async function windowMeters(): Promise<Map<string, number>> {
-  const sums = await db.rowEntry.groupBy({ by: ["participantId"], where: { challenge: CHALLENGE, day: { gte: M2D_FIRST, lte: M2D_LAST } }, _sum: { meters: true } });
+/* Each rower's meters in the window — through `lastDay` when a poster is
+ * drawn as of a day (poster/m2dData.ts). */
+async function windowMeters(lastDay?: string): Promise<Map<string, number>> {
+  const lte = lastDay && lastDay < M2D_LAST ? lastDay : M2D_LAST;
+  const sums = await db.rowEntry.groupBy({ by: ["participantId"], where: { challenge: CHALLENGE, day: { gte: M2D_FIRST, lte } }, _sum: { meters: true } });
   return new Map(sums.map((s) => [s.participantId, s._sum.meters ?? 0]));
 }
 
@@ -324,9 +326,12 @@ export type M2dTotals = {
   givers: (Giver & { cap: number; dollars: number; line?: string; km?: number; capKm?: number; pledge?: true })[];
 };
 /* `perKm`: what a registered kilometer is paid past Concept2's part:
- * ROWTEMBER's rate and every pledge, each under its cap. */
-export async function m2dTotals(): Promise<{ totals: M2dTotals; by: Map<string, number>; ins: Map<string, Shares | null>; rate: number; perKm: number; givers: Giver[] }> {
-  const by = await windowMeters();
+ * ROWTEMBER's rate and every pledge, each under its cap.
+ * `until`: AS OF A DAY (owner, 2026-11-28: "On the posters, let me do a
+ * generate as of date"), the rows rowed through `until.day` and the
+ * pledges approved and filled by `until.endMs`. Absent: today. */
+export async function m2dTotals(until?: PledgeUntil): Promise<{ totals: M2dTotals; by: Map<string, number>; ins: Map<string, Shares | null>; rate: number; perKm: number; givers: Giver[] }> {
+  const by = await windowMeters(until?.day);
   const [ins, nominal, givers] = await Promise.all([m2dOptIns(by), m2dRate(), m2dGivers()]);
   /* UNDER THE CAPS: what the registered meters would cost at each rate; a
    * part that would pass its cap is paid at the rate that meets it. The
@@ -364,7 +369,7 @@ export async function m2dTotals(): Promise<{ totals: M2dTotals; by: Map<string, 
   /* THE PLEDGES (m2dPledges.ts): approved only, each on the kilometers
    * logged after its approval, under its own cap, split where those rowers
    * picked. They join the receipts after the old list. */
-  const pledged = await filledPledges(ins).catch((err) => {
+  const pledged = await filledPledges(ins, undefined, until).catch((err) => {
     console.error("M2D pledges: not counted", err);
     return [];
   });
@@ -500,9 +505,9 @@ export async function m2dView(viewer: Viewer): Promise<M2dView> {
  * question is put to the board a stranger reads (no viewer, no admin), as
  * the poster studio's boards are (poster/data.ts); `force` is an admin's
  * test blackout. A board that cannot be read hides them: fail closed. */
-export async function m2dMaskedOnBoard(participantId: string, force: boolean): Promise<{ masked: boolean; digits: number | null }> {
+export async function m2dMaskedOnBoard(participantId: string, force: boolean, asOf?: string): Promise<{ masked: boolean; digits: number | null }> {
   try {
-    const v = await boardView({ viewerParticipantId: null, admin: false, forceBlackout: force, period: PERIOD });
+    const v = await boardView({ viewerParticipantId: null, admin: false, forceBlackout: force, period: PERIOD, ...(asOf ? { asOf } : {}) });
     const r = v.boards.total.find((x) => x.participantId === participantId);
     return { masked: !!r?.masked, digits: r?.masked ? (r.digits ?? null) : null };
   } catch (err) {
