@@ -9,6 +9,7 @@
 export const ROW_SEGMENTS: ReadonlySet<string> = new Set([
   "analysis",
   "android",
+  "app",
   "app-privacy",
   "app-terms",
   "blackout",
