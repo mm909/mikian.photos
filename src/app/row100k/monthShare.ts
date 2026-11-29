@@ -4,6 +4,7 @@ import { loadFaces } from "./share/faces";
 import { LOOKS, fitSize, line, mFig, rolled } from "./m2dReel";
 import { calendarSize, filledCells, monthCalendarPainter, paintCalendar, type CalData, type CalLook } from "./monthCalendar";
 import type { MonthClip, MonthStats } from "./monthStats";
+import type { ShareData } from "./share/cards";
 
 /* THE MONTH SHAREABLES, DRAWN (owner, 2026-11-28: "I need stickers and
  * shareables for total meters rowed in a given month, like for November ...
@@ -28,7 +29,33 @@ export type MonthSticker = {
   line?: string;
   /* The calendar stickers (monthCalendar.ts): its numbers and its look. */
   cal?: { data: CalData; look: CalLook };
+  /* The month grids: an existing share card (share/cards.ts) drawn with
+   * everyone's days. The route paints these (share/serverCard.ts
+   * renderCardPng), so this file stays free of the profile code. */
+  share?: { card: "rowtember-month" | "rowtember-community-month"; data: ShareData };
 };
+
+/* Everyone's month as the share cards read it: the board's own per-day
+ * meters keyed "YYYY-MM-DD" for the days so far. Null under the blackout. */
+export function monthShareData(s: MonthStats): ShareData | null {
+  if (s.meters === null || !s.dayMeters) return null;
+  const byDay: Record<string, number> = {};
+  s.dayMeters.forEach((m, i) => {
+    if (i < s.day) byDay[`${s.key}-${String(i + 1).padStart(2, "0")}`] = m;
+  });
+  return {
+    displayName: "Everyone",
+    rowerNumber: 0,
+    instagram: "",
+    meters: s.meters,
+    sessions: 0,
+    byDay,
+    month: { key: s.key, firstDow: s.firstDow, days: s.days },
+    days: s.day,
+    masked: false,
+    community: { meters: s.meters, rowers: s.rowers, sessions: 0, byDay, daily: [], days: s.day },
+  };
+}
 
 /* The calendar's numbers, or null while the blackout hides the total. */
 export function calendarOf(s: MonthStats): CalData | null {
@@ -55,6 +82,17 @@ export function monthStickers(s: MonthStats): MonthSticker[] {
   if (cal) {
     out.push({ id: "month-calendar", label: "Calendar", ...calendarSize(cal, "clear"), big: "", cal: { data: cal, look: "clear" } });
     out.push({ id: "month-calendar-card", label: "Calendar card", ...calendarSize(cal, "card"), big: "", cal: { data: cal, look: "card" } });
+  }
+  /* THE MONTH, AS THE ROWER'S OWN CARD (owner, 2026-11-28, sending his
+   * "The month" sticker: "Give me this image, but for all of November ...
+   * and give me the ability to make that in the app"): the ROW mark, the
+   * week, a tile a day with its k, the total and METERS, with everyone's
+   * days; and the community card, ROWERS TOGETHER under it. Hidden with
+   * the total while the blackout masks anyone. */
+  const data = monthShareData(s);
+  if (data) {
+    out.push({ id: "month-grid", label: "The month", width: 1080, height: 1080, big: "", share: { card: "rowtember-month", data } });
+    out.push({ id: "month-grid-rowers", label: "The month, rowers", width: 1080, height: 1080, big: "", share: { card: "rowtember-community-month", data } });
   }
   return out;
 }

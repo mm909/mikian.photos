@@ -2,7 +2,9 @@ import { NextResponse } from "next/server";
 import { rateLimit } from "@/lib/rateLimit";
 import { resolveViewer } from "@/lib/row100kViewer";
 import { monthStatsKept, shareMonth } from "@/app/row100k/monthStats";
-import { monthStickers, renderMonthSticker } from "@/app/row100k/monthShare";
+import { monthStickers, renderMonthSticker, type MonthSticker } from "@/app/row100k/monthShare";
+import { availableCards } from "@/app/row100k/share/cards";
+import { renderCardPng } from "@/app/row100k/share/serverCard";
 
 /* THE MONTH'S STICKERS for the phone app (owner, 2026-11-28: "the month
  * November 2026 with everyone's meters ... on a shareable sticker ... some
@@ -21,6 +23,16 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
 const NO_STORE = { "Cache-Control": "no-store, max-age=0" };
+/* A month sticker's PNG: the month's own drawing, or, for the month grids,
+ * the share card it names (never another card in its place). */
+async function stickerPng(c: MonthSticker): Promise<Buffer> {
+  if (!c.share) return renderMonthSticker(c);
+  const { card: id, data } = c.share;
+  const card = availableCards(data).find((x) => x.id === id);
+  if (!card) throw new Error(`The share card ${id} cannot draw this month.`);
+  return renderCardPng(card, data);
+}
+
 const no = (error: string, status: number) => NextResponse.json({ ok: false, error }, { status, headers: NO_STORE });
 
 export async function GET(req: Request) {
@@ -39,7 +51,7 @@ export async function GET(req: Request) {
     if (id) {
       const card = cards.find((c) => c.id === id);
       if (!card) return no("No such sticker.", 404);
-      return new NextResponse(new Uint8Array(renderMonthSticker(card)), {
+      return new NextResponse(new Uint8Array(await stickerPng(card)), {
         headers: { "Content-Type": "image/png", "Content-Disposition": `inline; filename="${month.key}-${card.id}.png"`, "Cache-Control": "private, max-age=60" },
       });
     }
@@ -48,16 +60,18 @@ export async function GET(req: Request) {
       {
         ok: true,
         month: { key: stats.key, label: stats.label, title: stats.title, live: stats.live, meters: stats.meters, rowers: stats.rowers },
-        cards: cards.map((c) => {
-          let png: string | undefined;
-          if (art)
-            try {
-              png = renderMonthSticker(c).toString("base64");
-            } catch (err) {
-              console.error(`row app: failed to draw the month sticker ${c.id}`, err);
-            }
-          return { id: c.id, label: c.label, width: c.width, height: c.height, ...(png ? { png } : {}) };
-        }),
+        cards: await Promise.all(
+          cards.map(async (c) => {
+            let png: string | undefined;
+            if (art)
+              try {
+                png = (await stickerPng(c)).toString("base64");
+              } catch (err) {
+                console.error(`row app: failed to draw the month sticker ${c.id}`, err);
+              }
+            return { id: c.id, label: c.label, width: c.width, height: c.height, ...(png ? { png } : {}) };
+          }),
+        ),
       },
       { headers: NO_STORE },
     );
