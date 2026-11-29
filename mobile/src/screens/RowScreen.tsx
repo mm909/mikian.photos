@@ -23,6 +23,7 @@ import { bindRow } from "../arcade/games";
 import { useCrawler } from "../crawler/useCrawler";
 import { CrawlerPage } from "../crawler/Crawler";
 import { monitorMounted } from "../orient";
+import { MAX_W, SHEET_W, monitorScale, sheetLook, useWide } from "../layout";
 
 /* LOG A ROW. Two ways in: connect a Concept2 PM5 and row, or by hand.
  * Both end at the same form: two photos, the day, LOG.
@@ -184,6 +185,7 @@ export function RowScreen({ erg, opened, onLogged, onLeave, onDemoRead }: { erg:
      * piece: the monitor is let go of only when it is still on this row. */
     const stillIt = !snap.logged || (erg.auto?.state === "saved" && erg.auto.rowId === snap.logged.rowId);
     return (
+      <Col>
       <LogForm
         fixed={{ meters: snap.meters, seconds: snap.seconds }}
         doc={snap.doc}
@@ -205,11 +207,13 @@ export function RowScreen({ erg, opened, onLogged, onLeave, onDemoRead }: { erg:
           onLogged(out);
         }}
       />
+      </Col>
     );
   }
   if (form === "old" && old) {
     const { p, doc } = old;
     return (
+      <Col>
       <LogForm
         fixed={{ meters: p.meters, seconds: p.seconds }}
         doc={doc}
@@ -228,6 +232,7 @@ export function RowScreen({ erg, opened, onLogged, onLeave, onDemoRead }: { erg:
           onLogged({ id, meters, seconds, day, doc: d, demo: false, device: p.device || "PM5", strokes: p.strokes, avgWatts: p.avgWatts });
         }}
       />
+      </Col>
     );
   }
   if (form === "manual") {
@@ -243,7 +248,8 @@ export function RowScreen({ erg, opened, onLogged, onLeave, onDemoRead }: { erg:
   }
   if (erg.phase === "live" && arcadeFor(me) && mode === null) {
     return (
-      <View style={{ flex: 1, padding: 20, justifyContent: "center" }}>
+      /* A phone's width of column on an iPad (src/layout.ts): the monitor takes the whole screen, its picker does not. */
+      <View style={{ flex: 1, padding: 20, justifyContent: "center", width: "100%", maxWidth: MAX_W, alignSelf: "center" }}>
         <Eyebrow>{erg.demo ? "Demo" : `Connected · ${erg.name || "PM5"}`}</Eyebrow>
         <Text style={{ fontFamily: F.black, fontSize: 34, lineHeight: 38, color: C.ink, marginTop: 6, marginBottom: 24 }}>
           What are you <Text style={{ color: C.accent }}>rowing</Text>?
@@ -491,6 +497,10 @@ function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone
   useEffect(() => monitorMounted(), []);
   const win = useWindowDimensions();
   const wide = win.width > win.height;
+  /* ON AN IPAD THE MONITOR READS BIGGER (src/layout.ts monitorScale; owner,
+   * 2026-11-29: "someone could put their iPad there"): every word and figure
+   * on these pages is a phone's times `k`, which is 1 on a phone. */
+  const k = monitorScale(win.width, win.height);
   const [w, setW] = useState(0);
   const [h, setH] = useState(0);
   /* THE PAGE IT OPENS ON IS THE SECOND (owner, 2026-11-28: "the page this
@@ -600,10 +610,10 @@ function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone
    * there and then. */
   const said = (big: string, small: string, color: string) => (
     <View style={{ marginBottom: 10 }}>
-      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ fontFamily: F.black, fontSize: 24, lineHeight: 28, color, fontVariant: ["tabular-nums"] }}>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ fontFamily: F.black, fontSize: 24 * k, lineHeight: 28 * k, color, fontVariant: ["tabular-nums"] }}>
         {big}
       </Text>
-      {small ? <Text style={{ fontFamily: F.mono, fontSize: 12, lineHeight: 17, color: C.soft, marginTop: 2 }}>{small}</Text> : null}
+      {small ? <Text style={{ fontFamily: F.mono, fontSize: 12 * k, lineHeight: 17 * k, color: C.soft, marginTop: 2 }}>{small}</Text> : null}
     </View>
   );
   const analytics = demo ? <Btn label="Just its analytics" quiet onPress={onRead} disabled={!canRead} style={{ marginTop: 10 }} /> : null;
@@ -786,17 +796,17 @@ function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone
   );
   /* The show has no race on it, so the race page keeps the race going while
    * the show is the page in view. */
-  const race = leaf(<GhostRace erg={erg} width={w} height={h} race={shared} upright={!wide} drive={page !== prodPage || showOn} active={page === racePage} />);
+  const race = leaf(<GhostRace erg={erg} width={w} height={h} race={shared} upright={!wide} drive={page !== prodPage || showOn} active={page === racePage} k={k} />);
   const produced = showOn ? leaf(<CrawlerPage crawled={crawled} width={w} height={h} active={page === prodPage} />) : prodPage > 0 ? leaf(<Produced erg={erg} race={shared} directed={directed} width={w} height={h} active={page === prodPage} />) : null;
   /* At the right of the bar, what is rowing: the demo, or the monitor by
    * its name; a monitor that has gone says so there, in the red. */
   const who = error ? "Disconnected" : demo ? "Demo" : live.awake ? name || "PM5" : "Waiting";
-  const padX = wide ? 28 : 20;
+  const padX = Math.round((wide ? 28 : 20) * k);
   const node: Record<PageKey, ReactNode> = {
     club: clubPage >= 0 ? leaf(<ClubField erg={erg} width={w} height={h} active={page === clubPage} />) : null,
     race,
     show: produced,
-    pace: leaf(<Main erg={erg} wide={wide} width={w - padX * 2} />, { paddingHorizontal: padX }),
+    pace: leaf(<Main erg={erg} wide={wide} width={w - padX * 2} k={k} />, { paddingHorizontal: padX }),
     /* THE PAUSE PAGE, the first: the row so far, big, and big buttons under
      * it, few words. LOG (or, once it is logged, ADD PHOTOS and DONE);
      * RESUME LATER, which is what ← APP does: the row stays on the phone,
@@ -806,32 +816,32 @@ function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone
      * a tap turns: its presses are its buttons. */
     pause: (
       <ScrollView style={{ width: w, height: h }} contentContainerStyle={{ flexGrow: 1, paddingHorizontal: padX, paddingVertical: 12, justifyContent: "center" }} showsVerticalScrollIndicator={false}>
-        <View style={wide ? { flexDirection: "row", alignItems: "center", gap: 28 } : undefined}>
+        <View style={wide ? { flexDirection: "row", alignItems: "center", gap: 28 * k } : k > 1 ? { width: "100%", maxWidth: 520 * k, alignSelf: "center" } : undefined}>
           <View style={wide ? { flex: 1 } : { marginBottom: 18 }}>
-            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ fontFamily: F.black, fontSize: wide ? 56 : 64, lineHeight: wide ? 62 : 70, color: C.ink, fontVariant: ["tabular-nums"], letterSpacing: -1 }}>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ fontFamily: F.black, fontSize: (wide ? 56 : 64) * k, lineHeight: (wide ? 62 : 70) * k, color: C.ink, fontVariant: ["tabular-nums"], letterSpacing: -1 }}>
               {fmtInt(meters)} m
             </Text>
-            <Text style={{ fontFamily: F.black, fontSize: 28, lineHeight: 34, color: C.soft, fontVariant: ["tabular-nums"] }}>{fmtClock(live.elapsedS, false)}</Text>
-            {demo ? <Text style={[styles.body, { fontSize: 13, marginTop: 4 }]}>A demo: nothing is saved.</Text> : null}
+            <Text style={{ fontFamily: F.black, fontSize: 28 * k, lineHeight: 34 * k, color: C.soft, fontVariant: ["tabular-nums"] }}>{fmtClock(live.elapsedS, false)}</Text>
+            {demo ? <Text style={[styles.body, { fontSize: 13 * k, lineHeight: 19 * k, marginTop: 4 }]}>A demo: nothing is saved.</Text> : null}
           </View>
           <View style={wide ? { flex: 1.2 } : undefined}>
             {auto?.state === "saved" ? (
               <>
                 {said("Logged", "", C.good)}
-                <Big label="Add photos" onPress={onAdd} />
-                <Big label="Done" quiet onPress={onDone} />
+                <Big label="Add photos" onPress={onAdd} k={k} />
+                <Big label="Done" quiet onPress={onDone} k={k} />
               </>
             ) : auto?.state === "saving" || asking ? (
               said(`Logging ${fmtInt(meters)} m`, "", C.ink)
             ) : (
               <>
                 {auto?.state === "waiting" ? said("Not sent yet", "Kept on this phone. It sends itself.", C.accent) : auto?.state === "refused" ? said("Not logged", auto.error, C.accent) : null}
-                <Big label={auto ? "Try again" : canLog ? `Log ${fmtInt(meters)} m` : "Nothing to log"} onPress={log} disabled={!canLog} />
-                {error && !demo ? <Big label="Reconnect" quiet onPress={erg.connect} /> : null}
+                <Big label={auto ? "Try again" : canLog ? `Log ${fmtInt(meters)} m` : "Nothing to log"} onPress={log} disabled={!canLog} k={k} />
+                {error && !demo ? <Big label="Reconnect" quiet onPress={erg.connect} k={k} /> : null}
               </>
             )}
-            <Big label="Resume later" quiet onPress={onLeave} />
-            {auto?.state === "saved" || auto?.state === "saving" || asking ? null : <Big label={sureDrop ? "Sure? Discard" : "Discard"} quiet warn={sureDrop} disabled={!canLog} onPress={() => (sureDrop ? (setSureDrop(false), erg.discard()) : setSureDrop(true))} />}
+            <Big label="Resume later" quiet onPress={onLeave} k={k} />
+            {auto?.state === "saved" || auto?.state === "saving" || asking ? null : <Big label={sureDrop ? "Sure? Discard" : "Discard"} quiet warn={sureDrop} disabled={!canLog} onPress={() => (sureDrop ? (setSureDrop(false), erg.discard()) : setSureDrop(true))} k={k} />}
             {analytics}
           </View>
         </View>
@@ -843,9 +853,9 @@ function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone
    * page dots while rowing"): they come back as the row stops. */
   const dotsOff = showOn && order[Math.min(page, last)] === "show" && !over;
   const dots = (
-    <View accessibilityLabel={`Page ${page + 1} of ${last + 1}`} style={{ flexDirection: "row", justifyContent: "center", gap: 8, opacity: dotsOff ? 0 : 1 }}>
+    <View accessibilityLabel={`Page ${page + 1} of ${last + 1}`} style={{ flexDirection: "row", justifyContent: "center", gap: 8 * k, opacity: dotsOff ? 0 : 1 }}>
       {Array.from({ length: last + 1 }, (_, i) => i).map((i) => (
-        <View key={i} style={{ width: i === page ? 18 : 6, height: 6, backgroundColor: i === page ? C.accent : C.line }} />
+        <View key={i} style={{ width: (i === page ? 18 : 6) * k, height: 6 * k, backgroundColor: i === page ? C.accent : C.line }} />
       ))}
     </View>
   );
@@ -860,15 +870,15 @@ function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone
       {dotsOff ? null : (
       <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: padX, paddingTop: wide ? 2 : 12 }}>
         <Animated.View pointerEvents={backShown ? "auto" : "none"} style={{ flex: 1, alignItems: "flex-start", opacity: page === 0 ? 1 : backFade }}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Back to the app. The row keeps recording." onPress={onLeave} hitSlop={10} style={{ minHeight: wide ? 34 : 40, justifyContent: "center" }}>
-            <Text style={{ fontFamily: F.monoBold, fontSize: 12, letterSpacing: 2.2, color: C.ink }}>← APP</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Back to the app. The row keeps recording." onPress={onLeave} hitSlop={10} style={{ minHeight: (wide ? 34 : 40) * k, justifyContent: "center" }}>
+            <Text style={{ fontFamily: F.monoBold, fontSize: 12 * k, letterSpacing: 2.2, color: C.ink }}>← APP</Text>
           </Pressable>
         </Animated.View>
-        <Text accessibilityRole="header" numberOfLines={1} style={{ fontFamily: F.monoBold, fontSize: 13, letterSpacing: 2.4, color: C.ink }}>
+        <Text accessibilityRole="header" numberOfLines={1} style={{ fontFamily: F.monoBold, fontSize: 13 * k, letterSpacing: 2.4, color: C.ink }}>
           {(order[Math.min(page, last)] === "show" && !showOn ? "Show" : TITLE[order[Math.min(page, last)]]).toUpperCase()}
         </Text>
         <View style={{ flex: 1, alignItems: "flex-end" }}>
-          <Eyebrow style={{ color: error ? C.accent : undefined }}>{who}</Eyebrow>
+          <Eyebrow style={[{ color: error ? C.accent : undefined }, k > 1 ? { fontSize: 11 * k } : null]}>{who}</Eyebrow>
         </View>
       </View>
       )}
@@ -918,9 +928,16 @@ function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone
           its buttons come up as before. */}
       {over && showOn && wide && page !== 0 ? (
         <View style={{ height: 8 }} />
-      ) : over && page !== 0 ? <View style={{ paddingHorizontal: padX, paddingBottom: wide ? 6 : 16 }}>{wide ? <View style={{ width: Math.min(520, w - padX * 2), alignSelf: "center" }}>{ends}</View> : ends}</View> : dotsOff ? null : <View style={{ height: wide ? 4 : 8 }} />}
+      ) : over && page !== 0 ? <View style={{ paddingHorizontal: padX, paddingBottom: wide ? 6 : 16 }}>{wide || k > 1 ? <View style={{ width: Math.min(520 * k, w - padX * 2), alignSelf: "center" }}>{ends}</View> : ends}</View> : dotsOff ? null : <View style={{ height: wide ? 4 : 8 }} />}
     </View>
   );
+}
+
+/* THE FORM WHILE THE MONITOR HOLDS THE SCREEN. The app's column is let go
+ * for the live row (App.tsx), and the form that follows a piece is still
+ * under it: on an iPad it keeps to the column (src/layout.ts), centred. */
+function Col({ children }: { children: ReactNode }) {
+  return <View style={{ flex: 1, width: "100%", maxWidth: MAX_W, alignSelf: "center" }}>{children}</View>;
 }
 
 /* What each page is called in the bar. */
@@ -939,16 +956,16 @@ const TITLE: Record<PageKey, string> = {
  * pause page: big, readable). The blue one acts, the outline is quiet;
  * `warn` is DISCARD asked the second time, outlined in the colour the app
  * says a warning in. */
-function Big({ label, onPress, quiet, warn, disabled }: { label: string; onPress: () => void; quiet?: boolean; warn?: boolean; disabled?: boolean }) {
+function Big({ label, onPress, quiet, warn, disabled, k = 1 }: { label: string; onPress: () => void; quiet?: boolean; warn?: boolean; disabled?: boolean; /* An iPad's scale (src/layout.ts monitorScale). */ k?: number }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => ({ minHeight: 64, marginBottom: 10, alignItems: "center", justifyContent: "center", paddingHorizontal: 18, borderWidth: 2, borderColor: warn ? C.accent : quiet ? C.ink : C.accent, backgroundColor: quiet ? "transparent" : C.accent, opacity: disabled ? 0.35 : pressed ? 0.7 : 1 })}
+      style={({ pressed }) => ({ minHeight: 64 * k, marginBottom: 10 * k, alignItems: "center", justifyContent: "center", paddingHorizontal: 18, borderWidth: 2, borderColor: warn ? C.accent : quiet ? C.ink : C.accent, backgroundColor: quiet ? "transparent" : C.accent, opacity: disabled ? 0.35 : pressed ? 0.7 : 1 })}
     >
-      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={1.3} style={{ fontFamily: F.black, fontSize: 22, letterSpacing: 0.5, textTransform: "uppercase", color: warn ? C.accent : quiet ? C.ink : C.onAccent, fontVariant: ["tabular-nums"] }}>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={1.3} style={{ fontFamily: F.black, fontSize: 22 * k, letterSpacing: 0.5, textTransform: "uppercase", color: warn ? C.accent : quiet ? C.ink : C.onAccent, fontVariant: ["tabular-nums"] }}>
         {label}
       </Text>
     </Pressable>
@@ -1081,7 +1098,7 @@ function DemoBar({ ctl, meters, wide, padX, lead }: { ctl: DemoCtl; meters: numb
 
 /* PAGE ONE: the average split, big, in the blue; under it what it takes to
  * hit the next mark; then the split right now, the meters and the time. */
-function Main({ erg, wide, width }: { erg: Erg; wide: boolean; width: number }) {
+function Main({ erg, wide, width, k = 1 }: { erg: Erg; wide: boolean; width: number; /* An iPad's scale (src/layout.ts monitorScale). */ k?: number }) {
   const { live } = erg;
   const ms = milestone(live);
   const pm = projectedMeters(live);
@@ -1094,17 +1111,19 @@ function Main({ erg, wide, width }: { erg: Erg; wide: boolean; width: number }) 
    * size is cut for that, and the phone is told to shrink the line, never
    * to break it, should a face come out wider still. */
   const avgBox = wide ? (width * 1.35) / 2.35 - 8 : width;
-  const avgSize = Math.min(wide ? 150 : 132, Math.floor(avgBox / 4.05));
+  const avgSize = Math.min((wide ? 150 : 132) * k, Math.floor(avgBox / 4.05));
+  /* The small words over the figures, at an iPad's scale. */
+  const eye = k > 1 ? { fontSize: 11 * k } : null;
   const avg = (
     <View style={{ flex: wide ? 1.35 : undefined, justifyContent: "center" }}>
-      <Eyebrow style={{ color: C.ink }}>Average pace</Eyebrow>
+      <Eyebrow style={[{ color: C.ink }, eye]}>Average pace</Eyebrow>
       <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ fontFamily: F.black, fontSize: avgSize, lineHeight: Math.round(avgSize * 1.08), color: C.accent, fontVariant: ["tabular-nums"], letterSpacing: -2 }}>
         {fmtPace(live.avgPace)}
       </Text>
       {live.ended && live.targetM > 0 ? (
-        <Eyebrow style={{ marginTop: 4 }}>Finished · {fmtInt(live.targetM)} m</Eyebrow>
+        <Eyebrow style={[{ marginTop: 4 }, eye]}>Finished · {fmtInt(live.targetM)} m</Eyebrow>
       ) : (
-        <Eyebrow style={{ marginTop: 4 }}>{live.targetM > 0 ? `${fmtInt(Math.max(0, live.targetM - live.meters))} m to go` : " "}</Eyebrow>
+        <Eyebrow style={[{ marginTop: 4 }, eye]}>{live.targetM > 0 ? `${fmtInt(Math.max(0, live.targetM - live.meters))} m to go` : " "}</Eyebrow>
       )}
     </View>
   );
@@ -1118,16 +1137,16 @@ function Main({ erg, wide, width }: { erg: Erg; wide: boolean; width: number }) 
   const finish = ms ? fmtClock(ms.projected, false) : pm ? `${fmtInt(pm)} m` : null;
   /* One figure to a line, the word on the left and the number on the right,
    * so each can be as big as the line is tall. */
-  const cell = (k: string, v: string, lead = false) => (
-    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderTopWidth: lead ? 2 : 1, borderColor: lead ? C.ink : C.line, paddingVertical: wide ? (finish ? 2 : 4) : 10 }}>
-      <Eyebrow style={lead ? { color: C.ink } : undefined}>{k}</Eyebrow>
-      <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: wide ? (finish ? 40 : 44) : 52, lineHeight: wide ? (finish ? 45 : 50) : 58, color: C.ink, fontVariant: ["tabular-nums"], letterSpacing: -1 }}>
+  const cell = (key: string, v: string, lead = false) => (
+    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderTopWidth: lead ? 2 : 1, borderColor: lead ? C.ink : C.line, paddingVertical: (wide ? (finish ? 2 : 4) : 10) * k }}>
+      <Eyebrow style={[lead ? { color: C.ink } : undefined, eye]}>{key}</Eyebrow>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ fontFamily: F.black, fontSize: (wide ? (finish ? 40 : 44) : 52) * k, lineHeight: (wide ? (finish ? 45 : 50) : 58) * k, color: C.ink, fontVariant: ["tabular-nums"], letterSpacing: -1 }}>
         {v}
       </Text>
     </View>
   );
   const three = (
-    <View style={wide ? { flex: 1, justifyContent: "center", paddingLeft: 28 } : { marginTop: 26 }}>
+    <View style={wide ? { flex: 1, justifyContent: "center", paddingLeft: 28 * k } : { marginTop: 26 * k }}>
       {finish ? cell("On pace for", finish, true) : null}
       {/* The split right now, to the second: its tenths only flicker. */}
       {cell("Current pace", live.pace > 0 && live.pace < 600 ? fmtClock(live.pace, false) : "-:--")}
@@ -1533,6 +1552,8 @@ function dateWord(day: string): string {
  * and not with the phone's own date wheel: that is a piece of the phone the
  * app would have to be built again to carry. */
 function DaySheet({ day, today, onPick, onClose }: { day: string; today: string; onPick: (d: string) => void; onClose: () => void }) {
+  const calWide = useWide();
+  const cal = { wide: calWide, look: sheetLook(calWide) };
   const [ym, setYm] = useState(day.slice(0, 7));
   const [y, m] = ym.split("-").map(Number);
   const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
@@ -1550,9 +1571,11 @@ function DaySheet({ day, today, onPick, onClose }: { day: string; today: string;
     </Pressable>
   );
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <Pressable accessibilityLabel="Close the calendar" onPress={onClose} style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.35)" }} />
-      <View style={{ backgroundColor: C.paper, borderTopWidth: 2, borderColor: C.ink, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 34 }}>
+    <Modal visible transparent animationType={cal.wide ? "fade" : "slide"} onRequestClose={onClose} statusBarTranslucent>
+      <View style={cal.look.frame}>
+      <Pressable accessibilityLabel="Close the calendar" onPress={onClose} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.35)" }} />
+      {/* On an iPad a card in the middle (src/layout.ts), its corners square as the sheet's are. */}
+      <View style={[{ width: "100%", backgroundColor: C.paper, borderTopWidth: 2, borderColor: C.ink, paddingHorizontal: 16, paddingTop: 8, paddingBottom: cal.wide ? 16 : 34 }, cal.wide ? { maxWidth: SHEET_W, borderWidth: 2 } : null]}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
           {arrow("The month before", "←", -1, false)}
           <Text style={{ fontFamily: F.black, fontSize: 20, color: C.ink }}>
@@ -1606,6 +1629,7 @@ function DaySheet({ day, today, onPick, onClose }: { day: string; today: string;
             style={{ flex: 1 }}
           />
         </View>
+      </View>
       </View>
     </Modal>
   );

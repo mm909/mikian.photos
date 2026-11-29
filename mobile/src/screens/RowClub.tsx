@@ -9,6 +9,7 @@ import { C, F, fmtInt } from "../theme";
 import { Btn, Eyebrow } from "../ui";
 import { ClubField, hullFor } from "./ClubField";
 import { ClubWater, GO_MS, type SceneBoat, type SceneMode } from "./ClubWater";
+import { colW } from "../layout";
 
 /* ROW CLUB'S LOBBY (owner, 2026-11-28: "I should have an option to make a
  * row club lobby and then be able to start row club ... whenever I click
@@ -223,14 +224,14 @@ export function RowClubScreen({ erg, onRow }: { erg: Erg; onRow: () => void }) {
         <View style={{ gap: 14 }}>
           {fieldOn ? (
             l.joined ? (
-              <ClubField erg={erg} width={win.width} height={fieldH} />
+              <ClubField erg={erg} width={colW(win.width)} height={fieldH} />
             ) : (
               <View style={{ height: 120, alignItems: "center", justifyContent: "center", backgroundColor: C.line }}>
                 <Text style={[big1, { fontSize: 22, color: C.good }]}>THE ROW IS ON · {clock(since ?? 0)}</Text>
               </View>
             )
           ) : (
-            <ClubWater boats={boats} width={win.width} height={sceneH} mode={mode} modeAt={moved.current.at} meters={l.meters} big={big} />
+            <ClubWater boats={boats} width={colW(win.width)} height={sceneH} mode={mode} modeAt={moved.current.at} meters={l.meters} big={big} />
           )}
 
           <View style={{ paddingHorizontal: 18, gap: 14 }}>

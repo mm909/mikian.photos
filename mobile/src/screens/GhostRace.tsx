@@ -287,7 +287,7 @@ export function raceWater(width: number, height: number): { top: number; h: numb
  * still racing, and come back as the lanes do. The change is eased, never
  * cut. `bare` leaves the three figures under the water off: the produced
  * page has its own, always up. */
-export function GhostRace({ erg, width, height, active, race, upright = false, drive = true, lanes = 5, bare = false }: { erg: Erg; width: number; height: number; active: boolean; race?: Race; upright?: boolean; drive?: boolean; lanes?: 1 | 3 | 5; bare?: boolean }) {
+export function GhostRace({ erg, width, height, active, race, upright = false, drive = true, lanes = 5, bare = false, k = 1 }: { erg: Erg; width: number; height: number; active: boolean; race?: Race; upright?: boolean; drive?: boolean; lanes?: 1 | 3 | 5; bare?: boolean; /* An iPad's scale (src/layout.ts monitorScale): the boats, the course and every word and figure, a phone's times this. */ k?: number }) {
   const { live } = erg;
   const { me } = useSession();
   const myName = (me.me?.displayName || "You").toUpperCase();
@@ -416,13 +416,15 @@ export function GhostRace({ erg, width, height, active, race, upright = false, d
    * With the course up the page the meters are in a margin down the left
    * of the water and there is no strip over it. */
   const wide = width >= 520;
-  const up = upright && !wide;
+  /* An iPad upright is wider than 520 and still taller than it is wide: its
+   * course runs up the page, as a phone's does. */
+  const up = upright && (!wide || height > width);
   const PAD = 20;
   const W = width;
   const TOP = wide ? 2 : 6;
-  const RULE = up ? 0 : wide ? 20 : 22;
-  const GUT = up ? 50 : 0;
-  const FOOT = bare ? 0 : wide ? 62 : 64;
+  const RULE = up ? 0 : Math.round((wide ? 20 : 22) * k);
+  const GUT = up ? Math.round(50 * k) : 0;
+  const FOOT = bare ? 0 : Math.round((wide ? 62 : 64) * k);
   const waterH = Math.max(150, height - TOP - RULE - FOOT - 8);
   const pitch = up ? (W - GUT) / LANES : waterH / visN;
   /* Where lane 0 starts across the water: at its edge with five in view,
@@ -433,7 +435,7 @@ export function GhostRace({ erg, width, height, active, race, upright = false, d
    * words are across the middle and the boats row over them, as over
    * paint. */
   const drop = wide || up ? 0 : pitch * 0.12;
-  const u = PX_PER_M;
+  const u = PX_PER_M * k;
   /* ALONG AND ACROSS. `xOf` is how far along the course a place is from
    * the edge of the water behind the rower, and `yOf` how far across the
    * water a lane's middle is; `pt` puts the two on the page. Across the
@@ -447,7 +449,7 @@ export function GhostRace({ erg, width, height, active, race, upright = false, d
   /* The seconds at the end of a lane: on its side they are across the
    * middle of it, and up the page across its top, where a boat would row
    * over them, so there the water a boat can be on stops short of them. */
-  const gapSize = up ? 20 : Math.round(wide ? clamp(pitch * 0.72, 18, 30) : clamp(pitch * 0.3, 22, 32));
+  const gapSize = up ? Math.round(20 * k) : Math.round(wide ? clamp(pitch * 0.72, 18, 30 * k) : clamp(pitch * 0.3, 22, 32 * k));
   const gapLine = Math.round(gapSize * 1.12);
   const gapW = gapSize * 3.6;
   const back = xMe / u + BOAT_M / 2;
@@ -751,7 +753,7 @@ export function GhostRace({ erg, width, height, active, race, upright = false, d
   const finish = live.ended ? clock(live.elapsedS) : ms ? clock(ms.projected) : "--:--";
   /* Three figures across: six characters of the black face run about four
    * times the type size wide, and each has a third of the width. */
-  const fig = Math.min(40, Math.floor((width - PAD * 2) / 3 / 4.15));
+  const fig = Math.min(40 * k, Math.floor((width - PAD * 2) / 3 / 4.15));
 
   /* WHAT A LANE SAYS. Whose: a pace boat by its finish, a past row of the
    * rower's own by the rower's name, anybody else by theirs. And under
@@ -763,11 +765,11 @@ export function GhostRace({ erg, width, height, active, race, upright = false, d
    * two, which upright is always ("the name in bold, and then on the second
    * line ... telemetry"). */
   const stacked = !wide || pitch >= 46;
-  const nameSize = Math.round(wide ? (stacked ? clamp(pitch * 0.4, 16, 24) : clamp(pitch * 0.6, 15, 24)) : clamp(pitch * 0.25, 16, 22));
+  const nameSize = Math.round(wide ? (stacked ? clamp(pitch * 0.4, 16, 24 * k) : clamp(pitch * 0.6, 15, 24 * k)) : clamp(pitch * 0.25, 16, 22 * k));
   const nameLine = Math.round(nameSize * 1.14);
-  const tagSize = wide && !stacked ? 9 : 10;
+  const tagSize = Math.round((wide && !stacked ? 9 : 10) * k);
   const tagLine = tagSize + 4;
-  const paceSize = Math.round(wide ? clamp(pitch * 0.5, 13, 20) : clamp(pitch * 0.2, 14, 20));
+  const paceSize = Math.round(wide ? clamp(pitch * 0.5, 13, 20 * k) : clamp(pitch * 0.2, 14, 20 * k));
   const paceLine = Math.round(paceSize * 1.14);
   const paceW = paceSize * 3.9;
   const bow = (BOAT_M * u) / 2 + 12;
@@ -806,18 +808,19 @@ export function GhostRace({ erg, width, height, active, race, upright = false, d
       <Path d={myBoat.blades} stroke={C.accent} strokeWidth={myBoat.wet ? 3.4 : 1.8} fill="none" strokeLinecap="round" />
     </>
   );
+  const eye = k > 1 ? { fontSize: 11 * k } : undefined;
   const foot: ReactNode = bare ? null : (
     <View style={{ height: FOOT + 4, flexDirection: "row", alignItems: "flex-end", paddingHorizontal: PAD }}>
       <View style={{ flex: 1 }}>
-        <Eyebrow>Meters to go</Eyebrow>
+        <Eyebrow style={eye}>Meters to go</Eyebrow>
         <Num size={fig}>{fmtInt(Math.max(0, Math.ceil(target - live.meters)))}</Num>
       </View>
       <View style={{ flex: 1, alignItems: "center" }}>
-        <Eyebrow>Time</Eyebrow>
+        <Eyebrow style={eye}>Time</Eyebrow>
         <Num size={fig}>{fmtClock(live.elapsedS, false)}</Num>
       </View>
       <View style={{ flex: 1, alignItems: "flex-end" }}>
-        <Eyebrow>Finish</Eyebrow>
+        <Eyebrow style={eye}>Finish</Eyebrow>
         <Num size={fig}>{finish}</Num>
       </View>
     </View>
@@ -827,10 +830,10 @@ export function GhostRace({ erg, width, height, active, race, upright = false, d
   if (up) {
     const laneX = (lane: number) => GUT + lane * pitch;
     const sy = (a: number) => waterH - a;
-    const upName = 17;
-    const upNameLine = 20;
-    const upPace = 14;
-    const upPaceLine = 17;
+    const upName = Math.round(17 * k);
+    const upNameLine = Math.round(20 * k);
+    const upPace = Math.round(14 * k);
+    const upPaceLine = Math.round(17 * k);
     /* How far up a lane its name may run: to a little past the rower. */
     const run = Math.min(waterH - gapLine - 40, xMe + 60);
     /* A line of paint up a lane, read from the bottom of the water toward
@@ -841,7 +844,7 @@ export function GhostRace({ erg, width, height, active, race, upright = false, d
         {children}
       </View>
     );
-    const small = { fontFamily: F.monoBold, fontSize: 10, letterSpacing: 0 } as const;
+    const small = { fontFamily: F.monoBold, fontSize: Math.round(10 * k), letterSpacing: 0 } as const;
     /* The split over a bow, when it is clear of what is across the top of
      * its lane. */
     const paceTop = (x: number) => sy(x) - bow - upPaceLine + 6;
@@ -851,7 +854,7 @@ export function GhostRace({ erg, width, height, active, race, upright = false, d
         <View style={{ width: W, height: waterH, overflow: "hidden", borderTopWidth: heat > 0.4 ? 2 : 1, borderBottomWidth: heat > 0.4 ? 2 : 1, borderColor: heat > 0.4 ? BEST : C.ink }}>
           {/* The meters, in the margin down the left. */}
           {hundreds.map((m) => (
-            <Text key={m} numberOfLines={1} style={{ position: "absolute", left: 0, width: GUT - 4, textAlign: "right", top: sy(xOf(m)) - 19, fontFamily: F.monoBold, fontSize: 14, lineHeight: 18, color: C.ink, fontVariant: ["tabular-nums"] }}>
+            <Text key={m} numberOfLines={1} style={{ position: "absolute", left: 0, width: GUT - 4, textAlign: "right", top: sy(xOf(m)) - Math.round(19 * k), fontFamily: F.monoBold, fontSize: 14 * k, lineHeight: 18 * k, color: C.ink, fontVariant: ["tabular-nums"] }}>
               {fmtInt(m)}
             </Text>
           ))}
@@ -953,11 +956,11 @@ export function GhostRace({ erg, width, height, active, race, upright = false, d
       {/* The meters along the course, over the water. */}
       <View style={{ height: RULE, overflow: "hidden" }}>
         {hundreds.map((m) => (
-          <Text key={m} style={{ position: "absolute", left: xOf(m) + 5, bottom: 0, fontFamily: F.monoBold, fontSize: wide ? 15 : 16, lineHeight: 20, color: C.ink, fontVariant: ["tabular-nums"] }}>
+          <Text key={m} style={{ position: "absolute", left: xOf(m) + 5, bottom: 0, fontFamily: F.monoBold, fontSize: (wide ? 15 : 16) * k, lineHeight: 20 * k, color: C.ink, fontVariant: ["tabular-nums"] }}>
             {fmtInt(m)}
           </Text>
         ))}
-        {xOf(target) > 0 && xOf(target) < W + 70 ? <Text style={{ position: "absolute", left: xOf(target) - 72, bottom: 0, fontFamily: F.monoBold, fontSize: wide ? 15 : 16, lineHeight: 20, letterSpacing: 0.6, color: C.ink }}>FINISH</Text> : null}
+        {xOf(target) > 0 && xOf(target) < W + 70 ? <Text style={{ position: "absolute", left: xOf(target) - 72 * k, bottom: 0, fontFamily: F.monoBold, fontSize: (wide ? 15 : 16) * k, lineHeight: 20 * k, letterSpacing: 0.6, color: C.ink }}>FINISH</Text> : null}
       </View>
 
       <View style={{ width: W, height: waterH, overflow: "hidden", borderTopWidth: heat > 0.4 ? 2 : 1, borderBottomWidth: heat > 0.4 ? 2 : 1, borderColor: heat > 0.4 ? BEST : C.ink }}>

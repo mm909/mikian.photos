@@ -5,6 +5,7 @@ import { fetchFile, shareFile, type Fetched } from "../files";
 import { Chip, Eye, mono } from "../site";
 import { C, F } from "../theme";
 import { Waiting, sideways, useLoad, useModalHold, useScrollDir } from "../ui";
+import { sheetLook, useWide } from "../layout";
 
 /* THE POSTERS (owner, 2026-11-26: "need to bring over the poster utility
  * into the app. ... We want to bring the poster for the individual rower.
@@ -287,10 +288,14 @@ function DaySheet({ first, last, value, onPick, onClose }: { first: string; last
       <Text style={mono(16, true, C.ink)}>{label}</Text>
     </Pressable>
   );
+  /* On an iPad, a card in the middle (src/layout.ts). */
+  const wide = useWide();
+  const look = sheetLook(wide, 512);
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable accessibilityLabel="Close" onPress={onClose} style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.35)" }} />
-      <View style={{ backgroundColor: C.paper, borderTopLeftRadius: 18, borderTopRightRadius: 18, paddingHorizontal: 16, paddingTop: 10, paddingBottom: Platform.OS === "ios" ? 40 : 24 }}>
+    <Modal visible transparent animationType={wide ? "fade" : "slide"} onRequestClose={onClose}>
+      <View style={look.frame}>
+      <Pressable accessibilityLabel="Close" onPress={onClose} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.35)" }} />
+      <View style={[{ width: "100%", backgroundColor: C.paper, borderTopLeftRadius: 18, borderTopRightRadius: 18, paddingHorizontal: 16, paddingTop: 10, paddingBottom: wide ? 16 : Platform.OS === "ios" ? 40 : 24 }, look.card]}>
         <View style={{ width: "100%", maxWidth: 480, alignSelf: "center" }}>
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
             {nav("◀", canBack, -1, "The month before")}
@@ -321,6 +326,7 @@ function DaySheet({ first, last, value, onPick, onClose }: { first: string; last
             })}
           </View>
         </View>
+      </View>
       </View>
     </Modal>
   );

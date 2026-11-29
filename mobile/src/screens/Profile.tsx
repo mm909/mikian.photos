@@ -12,6 +12,7 @@ import { useSession } from "../session";
 import { Chip, Ctl, Dash, Eye, Ledger, WordMenu, mono } from "../site";
 import { C, F, MONTHS, fmtClock, fmtInt, isDark } from "../theme";
 import { Avatar, Bar, Blocks, Btn, PhotoViewer, Waiting, modals, scrub, setSideDrag, Thumb, useLoad, useScrollDir } from "../ui";
+import { colW } from "../layout";
 import { RowGrid } from "./Feed";
 import { Join, SignIn } from "./Account";
 import { ShareModal } from "./ShareMenu";
@@ -241,7 +242,7 @@ export function ProfileScreen({
   /* The three tabs as one row, dragged: `pos` is which is in view, counted
    * in tabs. Only the one in view and the one dragged toward are mounted. */
   const win = useWindowDimensions();
-  const paneW = Math.min(win.width, 560);
+  const paneW = colW(win.width);
   const paneRef = useRef(paneW);
   paneRef.current = paneW;
   const tabRef = useRef<Sub>(tab);

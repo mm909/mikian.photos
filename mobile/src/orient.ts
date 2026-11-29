@@ -1,4 +1,5 @@
 import { Platform } from "react-native";
+import { TABLET } from "./layout";
 
 /* UPRIGHT, EXCEPT THE LIVE ROW (owner, 2026-11-24, of the feed and the
  * profile drawn on their side: "The profile view is trying to be rendered
@@ -36,7 +37,15 @@ function apply() {
   queued = true;
   setTimeout(() => {
     queued = false;
-    const free = mounted > 0 && shown;
+    /* AN IPAD TURNS EVERYWHERE (2026-11-29, the iPad pass). An iPad app is
+     * expected to work whichever way the iPad stands (it sits in a keyboard
+     * case on its side, or on the rower either way), and iPadOS only lets an
+     * app hold one way up when the app gives up Split View and Slide Over
+     * (UIRequiresFullScreen). The rest of the app is a centred column on an
+     * iPad (src/layout.ts), which reads the same either way up, so nothing
+     * is held: what the phone's lock is for (a profile drawn on its side,
+     * 2026-11-24) does not happen on a screen this big. */
+    const free = TABLET || (mounted > 0 && shown);
     if (free === last || !mod) return;
     last = free;
     (free ? mod.unlockAsync() : mod.lockAsync(mod.OrientationLock.PORTRAIT_UP)).catch(() => null);

@@ -39,6 +39,7 @@ import { forgetStickers } from "./src/stickers";
 import { Avatar, modals, scrub, setSideDrag } from "./src/ui";
 import { buzz } from "./src/buzz";
 import { monitorShown } from "./src/orient";
+import { colW } from "./src/layout";
 import { Splash } from "./src/splash";
 
 /* Android pads the app clear of its own bars (src/insets.tsx); required here
@@ -370,7 +371,8 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   const pos = useRef(new Animated.Value(at)).current;
   const [peek, setPeek] = useState<Tab | null>(null);
   const peekRef = useRef<Tab | null>(null);
-  const paneW = Math.min(win.width, 560);
+  /* The column (src/layout.ts): the screen on a phone, centred on an iPad. */
+  const paneW = colW(win.width);
   const paneRef = useRef(paneW);
   paneRef.current = paneW;
   useEffect(() => {
@@ -642,7 +644,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
       <StatusBar style={dark ? "light" : "dark"} hidden={monitor && wide} />
       <Padded>
       <View
-        style={{ flex: 1, width: "100%", maxWidth: monitor ? 1100 : 560, alignSelf: "center", paddingTop: 0 }}
+        style={{ flex: 1, width: "100%", maxWidth: monitor ? undefined : paneW, alignSelf: "center", paddingTop: 0 }}
         /* EVERY TOUCH STARTS CLEAN; a chart under it then says if it is the
            chart's (ui.tsx scrub). Here, over the whole app, and not on the
            tabs alone (owner, 2026-11-23: "if I'm on the stats part of the
@@ -789,7 +791,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
               key={o.k}
               top={i === stack.length - 1 && !logOn}
               still={settled.has(o.k)}
-              width={Math.min(win.width, 560)}
+              width={paneW}
               onGone={drop}
               hand={(f) => {
                 if (i === stack.length - 1) leave.current = f;
@@ -929,6 +931,8 @@ const BAR = 62;
 const TAB_PAD = 10;
 const TAB_EDGE = 6;
 const TAB_AIR = 7;
+/* The bar's widest, on an iPad; a phone's is narrower and is as it was. */
+const TAB_MAX = 460;
 function TabBar({ tab, onTab, small, above }: { tab: Tab; onTab: (t: Tab) => void; small: Animated.Value; /* Rides on the bar, over it: the row in progress. */ above?: ReactNode }) {
   const [w, setW] = useState(0);
   const at = TABS.findIndex((t) => t.id === tab);
@@ -952,6 +956,10 @@ function TabBar({ tab, onTab, small, above }: { tab: Tab; onTab: (t: Tab) => voi
        of its slot under the open tab, and the rower's own face where the
        profile is. */
     <Animated.View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 18, paddingBottom: 10, transform: [{ scale: small.interpolate({ inputRange: [0, 1], outputRange: [1, 0.8] }) }, { translateY: small.interpolate({ inputRange: [0, 1], outputRange: [0, 6] }) }] }}>
+      {/* ON AN IPAD THE BAR KEEPS A PHONE'S SIZE (src/layout.ts), in the
+          middle of the column: five glyphs spread across an iPad's column
+          sit too far apart to read as one bar. */}
+      <View style={{ width: "100%", maxWidth: TAB_MAX, alignSelf: "center" }}>
       {above}
       <View accessibilityRole="tablist" onLayout={(e) => setW(e.nativeEvent.layout.width)} style={[{ flexDirection: "row", height: BAR, borderRadius: BAR / 2, paddingHorizontal: TAB_PAD, backgroundColor: isDark() ? "rgba(56,56,56,0.9)" : "rgba(21,23,26,0.9)", overflow: "hidden" }, Platform.OS === "web" ? ({ backdropFilter: "blur(14px)" } as object) : null]}>
         {w ? (
@@ -1000,6 +1008,7 @@ function TabBar({ tab, onTab, small, above }: { tab: Tab; onTab: (t: Tab) => voi
             )}
           </Pressable>
         ))}
+      </View>
       </View>
     </Animated.View>
   );

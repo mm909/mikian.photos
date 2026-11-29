@@ -16,6 +16,7 @@ import { C, F, LADDER, fmtClock, fmtInt, fmtPace, isDark, lifetimeTag } from "..
 import type { Faked } from "./RowScreen";
 import { pacificToday } from "../pacific";
 import { Avatar, Blocks, Btn, PhotoPair, Pop, TelemetryMark, Waiting, useCount, useLoad, useModalHold, sideways } from "../ui";
+import { colW } from "../layout";
 import { CommentsSheet, PostActions } from "./Comments";
 import { RowAchievements } from "./Achievements";
 import { EditRow } from "./EditRow";
@@ -988,7 +989,7 @@ export function StickerViewer({ rowId, onClose, only, empty, start }: { rowId?: 
    * COPY act on the one picked. */
   useModalHold();
   const win = useWindowDimensions();
-  const w = Math.min(win.width, 560);
+  const w = colW(win.width);
   const { data, error } = useLoad(() => deck(rowId), [rowId]);
   const [pick, setPick] = useState<string | null>(start ?? null);
   const [busy, setBusy] = useState<"" | "share" | "copy">("");
@@ -1166,7 +1167,7 @@ export function StickerImage({ id, rowId, ratio, fill }: { id: string; rowId?: s
 export function Reels({ src, title = "Reels", aside }: { src: ReelSource; title?: string; aside?: string }) {
   const CLIPS = src.clips;
   const win = useWindowDimensions();
-  const w = Math.min(win.width, 560);
+  const w = colW(win.width);
   const n = CLIPS.length;
   /* Which clip is showing in the viewer; null while it is shut. */
   const [at, setAt] = useState<number | null>(null);

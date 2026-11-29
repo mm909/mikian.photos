@@ -69,7 +69,7 @@ Works with the Concept2 PM5 monitor. Concept2 and PM5 are trademarks of Concept2
 - Support URL: **YOURS**. Apple wants a page where a person can reach you. The terms page names `row@rowtember.com`; a short support page of its own would be better, and is a new site page.
 - Marketing URL (optional): `https://www.rowtember.com`
 
-**Screenshots**: iPhone only (the app is not set up for iPad), at the 6.9 inch size: 1320 by 2868, or 1290 by 2796. Six that tell the app in order:
+**Screenshots**: iPhone only until the iPad build ships. With the iPad (the `ipad` branch), a 13-inch iPad set is required too; see IPAD.md. iPhone: at the 6.9 inch size: 1320 by 2868, or 1290 by 2796. Six that tell the app in order:
 1. The board, mid-month.
 2. The feed, a row with its photo.
 3. The monitor's race page, mid-row.

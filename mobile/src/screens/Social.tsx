@@ -9,6 +9,7 @@ import { mono } from "../site";
 import { C, F, MONTHS, fmtClock, fmtInt } from "../theme";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Avatar, Waiting, useKeyboardHeight, useLoad, useModalHold, useScrollDir } from "../ui";
+import { sheetLook, useWide } from "../layout";
 import { ExploreView } from "./Explore";
 
 /* FOLLOWING, SEARCH, THE NOTIFICATION CENTRE, PRIVACY, BLOCK AND REPORT
@@ -138,14 +139,19 @@ export function Sheet({ title, right, onClose, children }: { title: string; righ
   useEffect(() => {
     Animated.timing(a, { toValue: 1, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: Platform.OS !== "web" }).start();
   }, [a]);
+  /* ON AN IPAD, A CARD IN THE MIDDLE (src/layout.ts sheetLook): a slab
+   * across the foot of a big screen is a long way from the thumb and from
+   * what opened it. The keyboard, when up, still lifts it. */
+  const wide = useWide();
+  const look = sheetLook(wide);
   return (
     <Modal visible transparent animationType="none" onRequestClose={onClose}>
-      <View style={{ flex: 1, justifyContent: "flex-end", paddingBottom: kb }}>
+      <View style={[look.frame, { paddingBottom: kb }]}>
         <Animated.View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.5)", opacity: a }}>
           <Pressable accessibilityLabel="Close" onPress={onClose} style={{ flex: 1 }} />
         </Animated.View>
-        {kb > 0 ? <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: kb + 40, backgroundColor: C.paper }} /> : null}
-        <Animated.View style={{ backgroundColor: C.paper, borderTopLeftRadius: 18, borderTopRightRadius: 18, paddingHorizontal: 20, paddingTop: 18, paddingBottom: kb > 0 ? 14 : 34, width: "100%", maxWidth: 560, alignSelf: "center", transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [420, 0] }) }] }}>
+        {kb > 0 && !wide ? <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: kb + 40, backgroundColor: C.paper }} /> : null}
+        <Animated.View style={[{ backgroundColor: C.paper, borderTopLeftRadius: 18, borderTopRightRadius: 18, paddingHorizontal: 20, paddingTop: 18, paddingBottom: kb > 0 || wide ? 14 : 34, width: "100%", maxWidth: 560, alignSelf: "center", opacity: wide ? a : 1, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [look.rise, 0] }) }] }, look.card]}>
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", borderBottomWidth: 1, borderColor: C.ink, paddingBottom: 8, marginBottom: 6 }}>
             <Text style={mono(11, true)}>{title}</Text>
             {right ? (

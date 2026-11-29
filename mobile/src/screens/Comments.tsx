@@ -6,6 +6,7 @@ import { useSession } from "../session";
 import { mono } from "../site";
 import { C, F, fmtInt } from "../theme";
 import { Avatar, useModalHold } from "../ui";
+import { SHEET_W, sheetLook, useWide } from "../layout";
 import { buzz } from "../buzz";
 import { ReportSheet } from "./Social";
 
@@ -205,7 +206,11 @@ export function CommentsSheet({ entryId, onClose, onRower, onCount }: { entryId:
       down.remove();
     };
   }, []);
-  const tall = Math.round(Math.min(win.height * 0.72, win.height - kb - 110));
+  /* On an iPad a card in the middle (src/layout.ts), no taller than a
+   * phone's sheet is. */
+  const wide = useWide();
+  const look = sheetLook(wide, SHEET_W + 40);
+  const tall = Math.round(Math.min(win.height * 0.72, win.height - kb - 110, wide ? 760 : Infinity));
 
   /* Up from the foot, like every other sheet here. */
   const a = useRef(new Animated.Value(0)).current;
@@ -354,17 +359,20 @@ export function CommentsSheet({ entryId, onClose, onRower, onCount }: { entryId:
 
   return (
     <Modal visible transparent animationType="none" onRequestClose={() => shut()}>
-      <View style={{ flex: 1, justifyContent: "flex-end", paddingBottom: kb }}>
+      <View style={[look.frame, { paddingBottom: kb }]}>
         <Animated.View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.5)", opacity: a }}>
           <Pressable accessibilityLabel="Close the comments" onPress={() => shut()} style={{ flex: 1 }} />
         </Animated.View>
         {/* Paper under the sheet, so nothing darker shows round the
             corners of the keyboard when it is up (owner, 2026-11-22: "some
-            edges around there that aren't the same color"). */}
-        <Animated.View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: kb + 60, alignItems: "center", opacity: a }}>
-          <View style={{ flex: 1, width: "100%", maxWidth: 560, backgroundColor: C.paper }} />
-        </Animated.View>
-        <Animated.View style={{ backgroundColor: C.paper, borderTopLeftRadius: 18, borderTopRightRadius: 18, width: "100%", maxWidth: 560, alignSelf: "center", height: tall, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [win.height * 0.72, 0] }) }] }}>
+            edges around there that aren't the same color"). Not under the
+            iPad's card, which stands clear of the foot. */}
+        {wide ? null : (
+          <Animated.View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: kb + 60, alignItems: "center", opacity: a }}>
+            <View style={{ flex: 1, width: "100%", maxWidth: 560, backgroundColor: C.paper }} />
+          </Animated.View>
+        )}
+        <Animated.View style={[{ backgroundColor: C.paper, borderTopLeftRadius: 18, borderTopRightRadius: 18, width: "100%", maxWidth: 560, alignSelf: "center", height: tall, opacity: wide ? a : 1, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [wide ? look.rise : win.height * 0.72, 0] }) }] }, look.card]}>
           {/* The grip and the name of the sheet. */}
           <View style={{ alignItems: "center", paddingTop: 10, paddingBottom: 12, borderBottomWidth: 1, borderColor: C.line }}>
             <View style={{ width: 38, height: 4, borderRadius: 2, backgroundColor: C.line, marginBottom: 12 }} />

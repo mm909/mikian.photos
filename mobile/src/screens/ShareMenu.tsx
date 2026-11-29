@@ -7,6 +7,7 @@ import { Chip, Dash, Eye, mono } from "../site";
 import { M2D_REELS, copySticker, deck, monthDeck, monthReels, rankStickers, sawStickers, shareSticker, type ReelSource, type Sticker } from "../stickers";
 import { C, F } from "../theme";
 import { Btn, sideways, useLoad, useModalHold } from "../ui";
+import { MAX_W, colW } from "../layout";
 import { PostersScreen, type PosterSubject } from "./Posters";
 import { Reels, StickerImage, stickerGround } from "./RowPage";
 
@@ -87,7 +88,7 @@ export function StickerStrip({ rowId, onOpen, onShare }: { rowId: string; onOpen
   }, [data]);
   if (top && !top.length) return null;
   /* Two and a bit across, so the row says it goes on. */
-  const tile = Math.round(Math.min(220, (Math.min(win.width, 560) - 40 - 10) / 2.25));
+  const tile = Math.round(Math.min(220, (colW(win.width) - 40 - 10) / 2.25));
   const box = { width: tile, height: tile, borderRadius: 12, borderCurve: "continuous" as const, overflow: "hidden" as const, backgroundColor: stickerGround(), alignItems: "center" as const, justifyContent: "center" as const, padding: 4 };
   return (
     <>
@@ -126,8 +127,11 @@ export function ShareModal(props: ShareMenuProps & { onClose: () => void }) {
   useModalHold();
   return (
     <Modal visible animationType="slide" onRequestClose={props.onClose}>
-      <View style={{ flex: 1, backgroundColor: C.paper, paddingTop: 44 }}>
-        <ShareMenu {...props} />
+      <View style={{ flex: 1, backgroundColor: C.paper, paddingTop: 44, alignItems: "center" }}>
+        {/* The app's column on an iPad (src/layout.ts), as its pages are. */}
+        <View style={{ flex: 1, width: "100%", maxWidth: MAX_W }}>
+          <ShareMenu {...props} />
+        </View>
       </View>
     </Modal>
   );
@@ -193,7 +197,7 @@ export function ShareMenu({ rowId, rowReel, month, monthLabel, hidden, cat: firs
  * be the primary") and SHARE. */
 function Pager({ deckKey, keep, tag, start, empty }: { deckKey?: string; keep: (id: string) => boolean; tag: string; start?: string; empty: string }) {
   const win = useWindowDimensions();
-  const w = Math.min(win.width, 560);
+  const w = colW(win.width);
   const { data, error, reload } = useRanked(deckKey, keep, tag);
   const cards = data?.cards ?? null;
   const [at, setAt] = useState(0);

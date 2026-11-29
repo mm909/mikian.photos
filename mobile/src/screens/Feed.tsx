@@ -15,6 +15,7 @@ import { RecapStrip } from "./Recap";
 import { deck } from "../stickers";
 import { ShareModal } from "./ShareMenu";
 import { RowMenu } from "./Social";
+import { useWide } from "../layout";
 
 /* THE FEED (owner, 2026-11-20: "a chronological list of all rows so far. No
  * month cutoff. It should include the photos as well as the other info like
@@ -580,7 +581,13 @@ function NoPhoto({ it }: { it: FeedItem }) {
 export function RowGrid({ num, mine, onRow, more = 0 }: { num: number; mine: boolean; onRow: (id: string) => void; more?: number }) {
   const rows = useRows(`${PATH}?rower=${num}`, []);
   const { items, older, error, first, next, touch } = rows;
-  const [shown, setShown] = useState(30);
+  /* THREE ACROSS ON A PHONE, FOUR ON AN IPAD (src/layout.ts): the grid
+   * gains a column on the wider column rather than stretching its squares,
+   * and shows rows a whole line of four at a time. */
+  const cols = useWide() ? 4 : 3;
+  const step = cols === 4 ? 32 : 30;
+  const cell = `${100 / cols}%` as const;
+  const [shown, setShown] = useState(step);
   const reading = useRef(false);
   /* A tile that is held: the row forward and a short list, as on the feed.
    * SHARE LINK is the feed's, and so is SWAP PHOTO, on the rower's own. */
@@ -601,13 +608,13 @@ export function RowGrid({ num, mine, onRow, more = 0 }: { num: number; mine: boo
   useEffect(() => {
     if (!more || reading.current) return;
     if (have > shown) {
-      setShown((n) => n + 30);
+      setShown((n) => n + step);
       return;
     }
     if (!older) return;
     reading.current = true;
     next().then(() => {
-      setShown((n) => n + 30);
+      setShown((n) => n + step);
       reading.current = false;
     });
     // Each count of `more` is one step; the rest is read as it stands.
@@ -623,8 +630,8 @@ export function RowGrid({ num, mine, onRow, more = 0 }: { num: number; mine: boo
       <Waiting error={error} onRetry={() => first()} />
     ) : (
       <View accessibilityLabel="Loading" style={{ flexDirection: "row", flexWrap: "wrap", marginRight: -GAP }}>
-        {Array.from({ length: 12 }, (_, i) => (
-          <View key={i} style={{ width: "33.3333%", paddingRight: GAP, paddingBottom: GAP }}>
+        {Array.from({ length: cols * 4 }, (_, i) => (
+          <View key={i} style={{ width: cell, paddingRight: GAP, paddingBottom: GAP }}>
             <View style={{ width: "100%", aspectRatio: 3 / 4 }}>
               <Skel r={0} style={{ height: "100%" }} />
             </View>
@@ -639,7 +646,7 @@ export function RowGrid({ num, mine, onRow, more = 0 }: { num: number; mine: boo
         {items.slice(0, shown).map((it) => {
           const photo = face(it);
           return (
-            <Pressable key={it.id} accessibilityRole="link" accessibilityLabel={`Open the row of ${it.dayStr}`} onPress={() => onRow(it.id)} delayLongPress={HOLD_MS} onLongPress={photo ? () => lift(it) : undefined} style={{ width: "33.3333%", paddingRight: GAP, paddingBottom: GAP }}>
+            <Pressable key={it.id} accessibilityRole="link" accessibilityLabel={`Open the row of ${it.dayStr}`} onPress={() => onRow(it.id)} delayLongPress={HOLD_MS} onLongPress={photo ? () => lift(it) : undefined} style={{ width: cell, paddingRight: GAP, paddingBottom: GAP }}>
               <View
                 ref={(v) => {
                   squares.current.set(it.id, v);

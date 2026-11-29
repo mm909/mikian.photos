@@ -5,6 +5,7 @@ import { useSession } from "../session";
 import { api, type Person, type Photo } from "../api";
 import { C, F, fmtInt, wholeSplit } from "../theme";
 import { Avatar, Thumb, Waiting, useLoad, useScrollDir } from "../ui";
+import { gridCols } from "../layout";
 
 /* THE EXPLORE PAGE, under the search field when nothing is typed (owner,
  * 2026-11-29: "What would it look like if we copied Instagram's search
@@ -164,7 +165,10 @@ export function ExploreView({ recent, onRecent, onForget, onRower, onRow, onScro
   }, [data]);
 
   if (!data) return <Waiting error={error} onRetry={reload} />;
-  const side = width > 0 ? (width - GAP * 2) / 3 : 0;
+  /* Three across on a phone, four or five on an iPad (src/layout.ts): the grid gains
+   * columns, its squares stay about a phone's. */
+  const cols = gridCols(width);
+  const side = width > 0 ? (width - GAP * (cols - 1)) / cols : 0;
   const press = (t: Tile, i: number) => {
     tell({ tapped: t.key, at: i });
     if (t.kind === "row" && t.entryId) onRow(t.entryId);
@@ -177,7 +181,8 @@ export function ExploreView({ recent, onRecent, onForget, onRower, onRow, onScro
         <FlatList
           data={data.tiles}
           keyExtractor={(t) => t.key}
-          numColumns={3}
+          key={cols}
+          numColumns={cols}
           {...dir}
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"

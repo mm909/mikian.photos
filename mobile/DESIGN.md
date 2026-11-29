@@ -1281,3 +1281,17 @@ His voice note: "Let's lean into the achievements ... collecting X number of sub
   - **Milestones:** a profile milestone this row made true.
 - **Nothing is stored.** It is reckoned from the rows as they stand (GET `/api/row100k/app/achievements?num&entry`, the profile's own privacy rules), so an edit can move it.
 - **Open:** a count on the feed card (Strava's trophy number); collections on the profile's Milestones tab; which time bands he wants.
+
+## Round 74 (2026-11-29): the iPad
+
+- HIS WORDS: "We could also look for iPad support ... make sure it just looks good ... it needs to be iPad friendly too, because ... someone could put their iPad there [on the rower], especially if they like the game."
+- BUILT (on the `ipad` branch, not pushed):
+  - `supportsTablet: true` in app.json, which needs a new build.
+  - `src/layout.ts`: the app's column is 680 on a big screen, centred, and the tab bar keeps a phone's size.
+  - Explore and a profile's grid are four across on an iPad.
+  - Sheets and calendars are cards in the middle of an iPad's screen.
+  - The monitor's pages and the crawler's HUD read up to about 1.9 and 1.7 times bigger.
+  - On an upright iPad the race runs up the page.
+  - An iPad turns everywhere; a phone is held upright as before.
+  - A phone draws exactly what it drew.
+- How to ship it, and the App Store's iPad screenshots: `IPAD.md`.

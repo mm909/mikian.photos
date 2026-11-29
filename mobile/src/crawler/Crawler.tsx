@@ -9,6 +9,7 @@ import { HUD, LOOKS, LOOK_IDS, LOOK_NAME, isPaper, lookFor, objPal, partCol, rgb
 import { clamp, lerp } from "./rng";
 import { PATTERN_OF, SKILL_NAME, T, ZONES, skillFor, type Skill } from "./tune";
 import type { Crawled } from "./useCrawler";
+import { hudScale } from "../layout";
 
 /* THE ROW CRAWLER ON THE ARCADE PAGE (owner, 2026-11-28: "we can replace [the current game] with
  * this guy"). The world is the prototype's pixel world drawn with plain views: each floor a few
@@ -639,6 +640,10 @@ function HudLayer({ c, crawled, look, width, height, cam }: { c: Crawler; crawle
   const u = HUD[look];
   const land = width > height;
   const narrow = width < 380;
+  /* ON AN IPAD THE HUD READS BIGGER (src/layout.ts hudScale; 1 on a phone):
+   * every word, bar and pip a phone's times `z`. The world under it is
+   * already drawn at the screen's own whole-number scale (World, S). */
+  const z = hudScale(width, height);
   const tg = c.target();
   const now = Date.now() / 1000;
   const rdt = Math.min(0.1, Math.max(0, now - (cam.hudLast || now)));
@@ -648,13 +653,13 @@ function HudLayer({ c, crawled, look, width, height, cam }: { c: Crawler; crawle
   /* the halo every HUD word wears: the look's backdrop, so it reads on the floor and in the dark */
   const halo = { textShadowColor: paper ? "rgba(244,239,228,0.95)" : "rgba(0,0,0,0.9)", textShadowRadius: 6, textShadowOffset: { width: 0, height: 0 } };
   /* the bars' width: set by the screen, never by the rooms */
-  const barW = land ? clamp(width * 0.2, 140, 230) : Math.floor((Math.min(width, 560) - 24 - 14 - 2 * 27) / 2);
+  const barW = land ? clamp(width * 0.2, 140, 230 * z) : Math.floor((Math.min(width, 560 * z) - 24 - 14 - 2 * 27 * z) / 2);
   /* health */
   const low = G.hp > 0 && G.hp <= 25;
   const hitShake = G.hero.hurtT > 0.15 ? (Math.floor(G.t * 40) % 2 ? 3 : -3) : 0;
   const hpBox = (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
-      <Heart color={u.hp} size={20} />
+      <Heart color={u.hp} size={20 * z} />
       <Bar u={u} width={barW} fill={G.hp / T.hpMax} trail={G.hpTrail / T.hpMax} trailColor={u.hptrail} color={u.hp} shakeX={hitShake} glow={low && Math.floor(G.t * 2) % 2 ? u.hp : undefined} />
     </View>
   );
@@ -671,7 +676,7 @@ function HudLayer({ c, crawled, look, width, height, cam }: { c: Crawler; crawle
   const roomBox = (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 7, opacity: inFight ? 1 : 0.3 }}>
       <Bar u={u} width={barW} fill={inFight ? rpd / G.roomMax : 0} trail={inFight ? rhp / G.roomMax : 0} trailColor={rgba(rgb(u.hudk.length === 7 ? u.hudk : "#ffffff"), 0.35)} color={u.room} />
-      <Skull color={u.room} size={20} />
+      <Skull color={u.room} size={20 * z} />
     </View>
   );
   /* the floor's rooms, 3 to 5, and the boss last (square), in the middle */
@@ -686,9 +691,9 @@ function HudLayer({ c, crawled, look, width, height, cam }: { c: Crawler; crawle
           <View
             key={i}
             style={{
-              width: boss ? 20 : 15,
-              height: boss ? 20 : 15,
-              borderRadius: boss ? 4 : 8,
+              width: (boss ? 20 : 15) * z,
+              height: (boss ? 20 : 15) * z,
+              borderRadius: (boss ? 4 : 8) * z,
               borderWidth: 3,
               marginLeft: boss ? 4 : 0,
               borderColor: i < kRoom ? u.ok : i === kRoom ? (boss ? u.bad : u.hudk) : boss ? u.bad : u.huddim,
@@ -723,11 +728,11 @@ function HudLayer({ c, crawled, look, width, height, cam }: { c: Crawler; crawle
   const castNow = G.castFx && G.castFx.t < 0.8 && !G.combo.length && !G.queue.length ? G.castFx.skill : null;
   const slot: Skill = castNow ?? building(G);
   const lit = c.fighting() && !red && (G.combo.length > 0 || full || !!castNow);
-  const cp = land ? 26 : narrow ? 28 : 34;
+  const cp = (land ? 26 : narrow ? 28 : 34) * z;
   const strokes = (
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: land ? 10 : narrow ? 10 : 16 }}>
-      <View style={{ minWidth: land ? 70 : narrow ? 76 : 92, alignItems: "center" }}>
-        <Text style={{ fontFamily: F.black, fontSize: land ? 26 : narrow ? 26 : 30, color: pst, fontVariant: ["tabular-nums"], transform: [{ scale: ping }], ...halo }}>{fmtPaceW(ls ? ls.p : tg)}</Text>
+      <View style={{ minWidth: (land ? 70 : narrow ? 76 : 92) * z, alignItems: "center" }}>
+        <Text style={{ fontFamily: F.black, fontSize: (land ? 26 : narrow ? 26 : 30) * z, color: pst, fontVariant: ["tabular-nums"], transform: [{ scale: ping }], ...halo }}>{fmtPaceW(ls ? ls.p : tg)}</Text>
       </View>
       <View style={{ flexDirection: "row", gap: land ? 8 : narrow ? 9 : 12, alignItems: "center", transform: [{ translateX: shake }] }}>
         {[0, 1, 2].map((i) => {
@@ -738,7 +743,7 @@ function HudLayer({ c, crawled, look, width, height, cam }: { c: Crawler; crawle
           return <View key={i} style={{ width: cp, height: cp, borderRadius: cp / 2, borderWidth: 3, borderColor: go > 1.01 ? "#ffffff" : bc, backgroundColor: go > 1.01 ? u.good : bg, transform: [{ scale: on ? 1.08 : go }] }} />;
         })}
       </View>
-      <View style={{ width: land ? 38 : narrow ? 36 : 44, height: land ? 38 : narrow ? 36 : 44, opacity: lit ? 1 : 0.3, transform: [{ scale: lit ? 1.12 : 1 }] }}>
+      <View style={{ width: (land ? 38 : narrow ? 36 : 44) * z, height: (land ? 38 : narrow ? 36 : 44) * z, opacity: lit ? 1 : 0.3, transform: [{ scale: lit ? 1.12 : 1 }] }}>
         <SkillIcon kind={slot} u={u} col={skillCol(slot, look)} />
       </View>
     </View>
@@ -765,8 +770,8 @@ function HudLayer({ c, crawled, look, width, height, cam }: { c: Crawler; crawle
   const sh = paper ? 0 : 1;
   const stat = (big: string, small: string, right: boolean, size = 1) => (
     <View style={{ alignItems: right ? "flex-end" : "flex-start" }}>
-      <Text style={{ fontFamily: F.black, fontSize: (land ? 34 : narrow ? 26 : 30) * size, color: u.title, fontVariant: ["tabular-nums"], textShadowColor: u.glow, textShadowRadius: 12 * sh, textShadowOffset: { width: 0, height: 2 * sh } }}>{big}</Text>
-      <Text style={{ fontFamily: F.black, fontSize: 15, letterSpacing: 2, color: u.title, opacity: 0.75, marginTop: 6, textShadowColor: u.glow, textShadowRadius: 10 * sh }}>{small.toUpperCase()}</Text>
+      <Text style={{ fontFamily: F.black, fontSize: ((land ? 34 : narrow ? 26 : 30) * size) * z, color: u.title, fontVariant: ["tabular-nums"], textShadowColor: u.glow, textShadowRadius: 12 * sh, textShadowOffset: { width: 0, height: 2 * sh } }}>{big}</Text>
+      <Text style={{ fontFamily: F.black, fontSize: (15) * z, letterSpacing: 2, color: u.title, opacity: 0.75, marginTop: 6, textShadowColor: u.glow, textShadowRadius: 10 * sh }}>{small.toUpperCase()}</Text>
     </View>
   );
   /* THE HALLWAY REPORT (owner, 2026-11-28): the meters to go, the projected finish, the average
@@ -799,26 +804,26 @@ function HudLayer({ c, crawled, look, width, height, cam }: { c: Crawler; crawle
   const title =
     tt && tOn > 0 ? (
       <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: height * (land ? 0.27 : 0.31), alignItems: "center", paddingHorizontal: 16, opacity: tOn, transform: [{ translateY: (1 - tOn) * 12 }] }}>
-        <Text style={{ fontFamily: F.black, fontSize: 18, letterSpacing: 5, color: tCol, textShadowColor: u.glow, textShadowRadius: 14 * sh }}>{tt.k}</Text>
+        <Text style={{ fontFamily: F.black, fontSize: (18) * z, letterSpacing: 5, color: tCol, textShadowColor: u.glow, textShadowRadius: 14 * sh }}>{tt.k}</Text>
         {tt.sk ? (
           <View style={{ flexDirection: "row", gap: land ? 40 : 26, marginTop: 12 }}>
             {tt.sk.map((s2) => (
               <View key={s2} style={{ alignItems: "center", gap: 6 }}>
-                <View style={{ width: 56, height: 56 }}>
+                <View style={{ width: 56 * z, height: 56 * z }}>
                   <SkillIcon kind={s2} u={u} col={skillCol(s2, look)} />
                 </View>
-                <Text style={{ fontFamily: F.black, fontSize: land ? 26 : 24, color: u.title, ...halo }}>{SKILL_NAME[s2]}</Text>
-                <Text style={{ fontFamily: F.black, fontSize: 20, letterSpacing: 3, color: u.title, opacity: 0.9, ...halo }}>{PATTERN_OF[s2].split("").join(" ")}</Text>
+                <Text style={{ fontFamily: F.black, fontSize: (land ? 26 : 24) * z, color: u.title, ...halo }}>{SKILL_NAME[s2]}</Text>
+                <Text style={{ fontFamily: F.black, fontSize: (20) * z, letterSpacing: 3, color: u.title, opacity: 0.9, ...halo }}>{PATTERN_OF[s2].split("").join(" ")}</Text>
               </View>
             ))}
           </View>
         ) : (
           <>
-            {tt.n ? <Text style={{ fontFamily: F.black, fontSize: land ? 34 : narrow ? 30 : 38, color: u.title, textAlign: "center", marginTop: 8, marginBottom: 6, textShadowColor: u.glow, textShadowRadius: 14 * sh }}>{tt.n}</Text> : null}
-            {tt.s ? <Text style={{ fontFamily: F.black, fontSize: 21, color: u.title, opacity: 0.95, textShadowColor: u.glow, textShadowRadius: 14 * sh }}>{tt.s}</Text> : null}
+            {tt.n ? <Text style={{ fontFamily: F.black, fontSize: (land ? 34 : narrow ? 30 : 38) * z, color: u.title, textAlign: "center", marginTop: 8, marginBottom: 6, textShadowColor: u.glow, textShadowRadius: 14 * sh }}>{tt.n}</Text> : null}
+            {tt.s ? <Text style={{ fontFamily: F.black, fontSize: (21) * z, color: u.title, opacity: 0.95, textShadowColor: u.glow, textShadowRadius: 14 * sh }}>{tt.s}</Text> : null}
           </>
         )}
-        {tt.sk ? <Text style={{ fontFamily: F.bold, fontSize: 15, color: u.title, opacity: 0.8, marginTop: 10, ...halo }}>N at target · F at bomb pace</Text> : null}
+        {tt.sk ? <Text style={{ fontFamily: F.bold, fontSize: (15) * z, color: u.title, opacity: 0.8, marginTop: 10, ...halo }}>N at target · F at bomb pace</Text> : null}
       </View>
     ) : null;
   /* the letterbox */
@@ -860,7 +865,7 @@ function HudLayer({ c, crawled, look, width, height, cam }: { c: Crawler; crawle
   const pick = crawled.look;
   const chips = (
     <Pressable accessibilityRole="button" accessibilityLabel={`Look: ${LOOK_NAME[pick]}. Press for the next.`} onPress={() => crawled.setLook(picks[(picks.indexOf(pick) + 1) % picks.length])} hitSlop={8} style={{ paddingVertical: 8, paddingHorizontal: 14, borderWidth: 2, borderColor: u.hudk, backgroundColor: u.hud, borderRadius: 6 }}>
-      <Text style={{ fontFamily: F.bold, fontSize: 14, color: u.hudk }}>{`Look: ${LOOK_NAME[pick]}  ›`}</Text>
+      <Text style={{ fontFamily: F.bold, fontSize: (14) * z, color: u.hudk }}>{`Look: ${LOOK_NAME[pick]}  ›`}</Text>
     </Pressable>
   );
   let card: ReactNode = null;
@@ -872,13 +877,13 @@ function HudLayer({ c, crawled, look, width, height, cam }: { c: Crawler; crawle
     card = (
       <View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, alignItems: "center", justifyContent: "center", backgroundColor: paper ? "rgba(244,239,228,0.6)" : "rgba(0,0,0,0.5)" }}>
         <View style={{ backgroundColor: u.hud, borderColor: u.line, borderWidth: 2, borderRadius: 12, paddingVertical: 20, paddingHorizontal: 26, maxWidth: "86%", alignItems: "center" }}>
-          <Text style={{ fontFamily: F.black, fontSize: 34, color: u.hudk, marginBottom: 10 }}>{won ? "Dive clear" : "Row over"}</Text>
-          <Text style={{ fontFamily: F.bold, fontSize: 19, color: u.hudk, marginVertical: 4, fontVariant: ["tabular-nums"] }}>{won ? `${fmtM(G.meters)} m · ${fmtPaceW(av)} /500` : `Floor ${at.floor + 1} · room ${Math.min(G.idx + 1, G.rooms.length)} of ${G.rooms.length}`}</Text>
-          <Text style={{ fontFamily: F.bold, fontSize: 19, color: u.hudk, marginVertical: 4 }}>{G.koN ? `Knocked out ${G.koN} time${G.koN > 1 ? "s" : ""}` : "Never knocked out"}</Text>
-          <Text style={{ fontFamily: F.bold, fontSize: 17, color: u.huddim, marginVertical: 4 }}>{(Object.entries(G.casts) as [Skill, number][]).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k2, n]) => `${n} ${SKILL_NAME[k2].toLowerCase()}`).join(" · ") || "No skills cast"}</Text>
+          <Text style={{ fontFamily: F.black, fontSize: (34) * z, color: u.hudk, marginBottom: 10 }}>{won ? "Dive clear" : "Row over"}</Text>
+          <Text style={{ fontFamily: F.bold, fontSize: (19) * z, color: u.hudk, marginVertical: 4, fontVariant: ["tabular-nums"] }}>{won ? `${fmtM(G.meters)} m · ${fmtPaceW(av)} /500` : `Floor ${at.floor + 1} · room ${Math.min(G.idx + 1, G.rooms.length)} of ${G.rooms.length}`}</Text>
+          <Text style={{ fontFamily: F.bold, fontSize: (19) * z, color: u.hudk, marginVertical: 4 }}>{G.koN ? `Knocked out ${G.koN} time${G.koN > 1 ? "s" : ""}` : "Never knocked out"}</Text>
+          <Text style={{ fontFamily: F.bold, fontSize: (17) * z, color: u.huddim, marginVertical: 4 }}>{(Object.entries(G.casts) as [Skill, number][]).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k2, n]) => `${n} ${SKILL_NAME[k2].toLowerCase()}`).join(" · ") || "No skills cast"}</Text>
           {won && leftM >= 1000 ? (
             <Pressable accessibilityRole="button" accessibilityLabel="Dive again" onPress={crawled.again} style={{ marginTop: 14, paddingVertical: 10, paddingHorizontal: 18, borderWidth: 2, borderColor: u.hudk, borderRadius: 8 }}>
-              <Text style={{ fontFamily: F.black, fontSize: 18, color: u.hudk }}>Dive again · {fmtM(leftM)} m</Text>
+              <Text style={{ fontFamily: F.black, fontSize: (18) * z, color: u.hudk }}>Dive again · {fmtM(leftM)} m</Text>
             </Pressable>
           ) : null}
           <View style={{ marginTop: 14 }}>{chips}</View>
@@ -895,7 +900,7 @@ function HudLayer({ c, crawled, look, width, height, cam }: { c: Crawler; crawle
       {foot}
       {fresh && !end ? (
         <View style={{ position: "absolute", left: 12, right: 12, bottom: lb + 12, alignItems: "center", gap: 8 }}>
-          <Text style={{ fontFamily: F.bold, fontSize: 14, color: u.title, textAlign: "center", textShadowColor: u.glow, textShadowRadius: 8 * sh }}>
+          <Text style={{ fontFamily: F.bold, fontSize: (14) * z, color: u.title, textAlign: "center", textShadowColor: u.glow, textShadowRadius: 8 * sh }}>
             {`Target ${fmtPace(tg)} · bomb ${fmtPace(tg - T.bombBy)} · ${c.cfg.spmT} spm`}
           </Text>
           {chips}
