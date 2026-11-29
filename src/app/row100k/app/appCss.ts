@@ -1,98 +1,82 @@
-/* THE APP LANDING (page.tsx), one sheet, prefix .al-. The bar, the footer,
- * the section rhythm and .sec-head ride on theme.ts. Every colour is one
- * of the theme variables, so the page follows the look and the palette.
+/* THE APP LANDING (page.tsx), one sheet, prefix .al-. The bar, the footer
+ * and the section rhythm ride on theme.ts. Every colour is one of the
+ * theme variables, so the page follows the look and the palette.
  *
  * Rendered as the text child of a style tag, so no double quotes, no
  * apostrophes, no angle brackets and no ampersands anywhere in this
  * string, comments included (see the note in theme.ts). Child combinators
  * are out for the same reason; every selector is a descendant one. */
 export const appCss = `
-/* ------------------------------------------------------------ THE FOLD
- * A dateline over a 2px rule, the headline, one sentence, the slab. */
-.row100k .al-fold{padding-top:26px;padding-bottom:8px}
-.row100k .al-date{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding-bottom:8px;border-bottom:2px solid var(--ink);font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--ink);white-space:nowrap}
-.row100k .al-h{margin-top:22px;font-family:var(--row-archivo-black),sans-serif;font-weight:400;font-size:clamp(46px,14vw,92px);line-height:.9;letter-spacing:-.02em;text-transform:uppercase;text-wrap:balance;color:var(--ink)}
+/* A wider column than the site pages: a phone beside its words. */
+.row100k .al-wrap{max-width:1040px;margin:0 auto;padding:0 20px}
+.row100k .al-split{display:grid;grid-template-columns:minmax(0,1fr);gap:28px;align-items:center}
+@media(min-width:820px){
+  .row100k .al-split{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:56px}
+  .row100k .al-flip .al-phone{order:-1}
+}
+
+/* ------------------------------------------------------------ THE FOLD */
+.row100k section.al-fold{padding:28px 0 12px}
+.row100k .al-h{font-family:var(--row-archivo-black),sans-serif;font-weight:400;font-size:clamp(40px,10.5vw,78px);line-height:.92;letter-spacing:-.02em;text-transform:uppercase;text-wrap:balance;color:var(--ink)}
 .row100k .al-h em{font-style:normal;color:var(--water)}
-.row100k .al-lede{margin-top:20px;max-width:34em;font-size:18px;line-height:1.5;color:var(--ink-soft)}
-.row100k .al-cta{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-top:24px;background:var(--water);color:var(--on-water);font-family:var(--row-mono),monospace;font-size:clamp(16px,4.6vw,20px);font-weight:700;line-height:1;letter-spacing:.16em;text-transform:uppercase;padding:22px 20px 21px;text-decoration:none;transition:background 160ms ease}
-.row100k .al-cta .arr{font-weight:400;letter-spacing:0}
-.row100k .al-cta:hover,.row100k .al-cta:focus-visible{background:var(--water-hover)}
-.row100k .al-cta:focus-visible{outline-offset:4px}
-.row100k .al-note{margin-top:12px;max-width:46em;font-size:11px;line-height:1.7;letter-spacing:.12em;text-transform:uppercase;color:var(--gray)}
-@media(min-width:640px){
-  .row100k .al-fold{padding-top:40px}
-  .row100k .al-cta{display:inline-flex;min-width:360px}
-}
+.row100k .al-unit{margin-top:8px;font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--gray)}
 
-/* ------------------------------------------------- THE LIVE SCREEN STRIP
- * Three readouts side by side: a mono cap label over a tabular figure. */
-.row100k .al-live{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:2px solid var(--ink);border-bottom:1px solid var(--line)}
-.row100k .al-live div{min-width:0;padding:12px 12px 13px 0;border-right:1px dashed var(--line)}
-.row100k .al-live div + div{padding-left:12px}
-.row100k .al-live div:last-child{border-right:none;padding-right:0}
-.row100k .al-live dt{font-size:11px;font-weight:700;line-height:16px;letter-spacing:.16em;text-transform:uppercase;color:var(--gray)}
-.row100k .al-live dd{margin-top:6px;font-family:var(--row-archivo-black),sans-serif;font-size:clamp(30px,9vw,56px);line-height:1;letter-spacing:-.01em;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--ink)}
-.row100k .al-live div:first-child dd{color:var(--water)}
-.row100k .al-cap{margin-top:8px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--gray)}
+/* The count: the wheels of the mikianmusser.com counter (Home.tsx), sized
+ * for this column, the rowers beside them. Digit cells .68em, commas .34em:
+ * eight digits and two commas are 6.12em, so 13.4vw fits a 375px phone. */
+.row100k .al-count{display:flex;flex-wrap:wrap;align-items:flex-end;gap:14px 28px;margin-top:28px;padding-top:14px;border-top:2px solid var(--ink)}
+.row100k .al-od .od{--od-cw:.68em;--od-sw:.34em;display:flex;align-items:flex-start;font-family:var(--row-archivo-black),sans-serif;font-size:clamp(34px,13.4vw,72px);line-height:1;color:var(--water);font-variant-numeric:tabular-nums}
+.row100k .al-od .od .cell{position:relative;flex:none;width:var(--od-cw);height:1em;overflow:hidden}
+.row100k .al-od .od .strip{display:block;width:100%}
+.row100k .al-od .od .g{display:block;height:1em;line-height:1;text-align:center}
+.row100k .al-od .od .sep{flex:none;width:var(--od-sw);height:1em;line-height:1;text-align:center}
+.row100k .al-od .od .lead{opacity:.25}
+.row100k .al-rowers b{display:block;font-family:var(--row-archivo-black),sans-serif;font-weight:400;font-size:clamp(26px,7vw,36px);line-height:1;color:var(--ink);font-variant-numeric:tabular-nums}
 
-/* ------------------------------------------------ WHAT EVERY ROWER GETS
- * A list of label and sentence, one column on a phone and two from 640px,
- * a dashed hairline under each. */
-.row100k .al-gets{display:grid;grid-template-columns:minmax(0,1fr);margin-top:14px}
-.row100k .al-gets div{padding:15px 0 16px;border-bottom:1px dashed var(--line)}
-.row100k .al-gets dt{font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--water)}
-.row100k .al-gets dd{margin-top:6px;font-size:16px;line-height:1.5;color:var(--ink)}
-@media(min-width:640px){
-  .row100k .al-gets{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:36px}
-}
+/* THE STORES: two dark slabs in the site type, the small line over the
+ * store name. Without an address each is dimmed and does nothing. */
+.row100k .al-stores{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px}
+.row100k .al-store{display:inline-flex;flex-direction:column;justify-content:center;min-width:170px;padding:9px 18px 10px;border-radius:10px;background:var(--ink);color:var(--paper);text-decoration:none;transition:background 160ms ease}
+.row100k .al-store small{font-family:var(--row-mono),monospace;font-size:10px;letter-spacing:.12em;text-transform:uppercase;opacity:.8}
+.row100k .al-store b{margin-top:2px;font-family:var(--row-archivo-black),sans-serif;font-weight:400;font-size:21px;line-height:1.05;letter-spacing:-.01em}
+.row100k a.al-store:hover,.row100k a.al-store:focus-visible{background:var(--water)}
+.row100k .al-store-off{opacity:.38;cursor:default}
 
-/* ------------------------------------------------------------ TELEMETRY
- * The lead, then each figure beside its words: stacked on a phone, the
- * figure at the left from 640px. */
-.row100k .al-lead{max-width:36em;font-size:18px;line-height:1.5;color:var(--ink-soft)}
-.row100k .al-fig{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;padding:24px 0;border-bottom:1px dashed var(--line)}
-.row100k .al-plot{border:1px solid var(--line);padding:10px 8px 6px}
-.row100k .al-svg{display:block;width:100%;height:auto}
-.row100k .al-fig h3{font-family:var(--row-archivo-black),sans-serif;font-weight:400;font-size:24px;line-height:1.05;letter-spacing:-.01em;text-transform:uppercase;color:var(--ink)}
-.row100k .al-fig p{margin-top:8px;font-size:16px;line-height:1.5;color:var(--ink-soft)}
-.row100k .al-fig .al-find{margin-top:12px;font-size:11px;line-height:1.7;letter-spacing:.12em;text-transform:uppercase;color:var(--ink)}
-@media(min-width:640px){
-  .row100k .al-fig{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:30px;align-items:center}
-}
-.row100k .al-ax{stroke:var(--ink);stroke-width:1;fill:none}
-.row100k .al-grid{stroke:var(--line);stroke-width:1;fill:none}
-.row100k .al-tk{font-family:var(--row-mono),monospace;font-size:8.5px;letter-spacing:.08em;fill:var(--gray)}
-.row100k .al-lab{font-family:var(--row-mono),monospace;font-size:8.5px;font-weight:700;letter-spacing:.08em;fill:var(--ink)}
-.row100k .al-lab-you{fill:var(--water)}
-.row100k .al-lab-all{fill:var(--gray)}
-.row100k .al-you{stroke:var(--water);stroke-width:2.5;fill:none;stroke-linejoin:round;stroke-linecap:round}
-.row100k .al-all{stroke:var(--gray);stroke-width:1.5;fill:none;stroke-dasharray:4 3}
-.row100k .al-avg{stroke:var(--ink);stroke-width:1;fill:none;stroke-dasharray:2 3}
-.row100k .al-pin{stroke:var(--water);stroke-width:1;fill:none;stroke-dasharray:2 3}
-.row100k .al-band{fill:var(--water);opacity:.26;stroke:none}
-.row100k .al-lane{stroke:var(--line);stroke-width:1;fill:none}
-.row100k .al-boat{fill:var(--ink);stroke:none}
-.row100k .al-boat-you{fill:var(--water)}
+/* ------------------------------------------------------------ THE PHONE
+ * A plain outline around a screen of the app. */
+.row100k .al-phone{justify-self:center;width:min(300px,78vw);padding:9px;border:2px solid var(--ink);border-radius:46px;background:var(--ink)}
+.row100k .al-phone img,.row100k .al-phone video{display:block;width:100%;height:auto;aspect-ratio:390/844;border-radius:37px;background:#fff;object-fit:cover}
 
-/* ------------------------------------------------------------ THE RACE
- * The race figure beside its words, as a telemetry figure is; under it a
- * row of short lines. M2D below it is the same list. */
-.row100k .al-race .al-fig{border-bottom:none;padding-bottom:8px}
-.row100k .al-charity{margin-top:14px;font-size:11px;line-height:1.7;letter-spacing:.12em;text-transform:uppercase;color:var(--ink)}
-.row100k .al-note a,.row100k .al-foot a{color:inherit;text-decoration:underline;text-underline-offset:3px}
-.row100k .al-ctas{display:flex;flex-wrap:wrap;gap:0 12px}
-.row100k .al-ctas .al-cta{flex:1 1 100%}
-@media(min-width:640px){
-  .row100k .al-ctas .al-cta{flex:0 0 auto}
-}
+/* ------------------------------------------------- A SECTION HEAD
+ * A few words in the display face, one line under them. */
+.row100k .al-head{max-width:34em;margin-bottom:22px}
+.row100k .al-head h2{font-family:var(--row-archivo-black),sans-serif;font-weight:400;font-size:clamp(32px,7.6vw,54px);line-height:.95;letter-spacing:-.02em;text-transform:uppercase;text-wrap:balance;color:var(--ink)}
+.row100k .al-head p{margin-top:12px;font-size:18px;line-height:1.45;color:var(--ink-soft)}
+.row100k .al-split .al-head{margin-bottom:0}
 
-/* THE PRICE: the figure in the display face, the term in mono beside it. */
-.row100k .al-price{display:flex;align-items:baseline;gap:12px;margin-top:28px;padding-top:16px;border-top:2px solid var(--ink)}
-.row100k .al-price b{font-family:var(--row-archivo-black),sans-serif;font-weight:400;font-size:clamp(46px,13vw,76px);line-height:1;letter-spacing:-.02em;color:var(--ink)}
-.row100k .al-price span{font-size:12px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--gray)}
-.row100k .al-keep{margin-top:10px;max-width:36em;font-size:16px;line-height:1.5;color:var(--ink-soft)}
+/* THE CARDS: the app's own chart cards in a row that scrolls sideways,
+ * snapping a card at a time. */
+.row100k .al-strip{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 20px 14px;margin:0 -20px;scrollbar-width:thin;align-items:flex-start}
+.row100k .al-strip img{flex:none;width:min(320px,78vw);height:auto;scroll-snap-align:start;border-radius:14px;box-shadow:0 1px 0 var(--line),0 8px 24px rgba(0,0,0,.08);background:#fff}
+.row100k .al-card{display:block;width:100%;max-width:460px;height:auto;justify-self:center;border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.08);background:#fff}
+.row100k .al-cal{margin-top:24px;max-width:420px}
 
-/* The explaining copy sits at the foot, under a quiet rule. */
-.row100k .al-foot{margin-top:30px;padding-top:14px;border-top:1px solid var(--line);max-width:44em;font-size:13px;line-height:1.65;color:var(--gray)}
-.row100k .al-end{padding-bottom:36px}
+/* ------------------------------------------------------------ THE BOARD
+ * Seven bars running to 100K (BoardClimb.tsx). */
+.row100k .al-board{border-top:2px solid var(--ink);max-width:760px}
+.row100k .al-bd-row{display:grid;grid-template-columns:28px minmax(0,1fr) auto;column-gap:10px;align-items:baseline;padding:12px 0 10px;border-bottom:1px dashed var(--line)}
+.row100k .al-bd-place{font-size:12px;color:var(--gray)}
+.row100k .al-bd-name{font-weight:700;font-size:16px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row100k .al-bd-m{font-size:14px;font-variant-numeric:tabular-nums;color:var(--ink)}
+.row100k .al-bd-track{grid-column:2 / 4;margin-top:8px;height:8px;background:var(--water-pale)}
+.row100k .al-bd-bar{display:block;height:100%;background:var(--water)}
+.row100k .al-bd-done .al-bd-m{color:var(--water);font-weight:700}
+.row100k .al-bd-goal{display:flex;justify-content:space-between;margin-left:38px;padding-top:6px;font-size:11px;letter-spacing:.14em;color:var(--gray)}
+
+/* ------------------------------------------------------------ M2D */
+.row100k .al-charity{font-size:12px;line-height:1.8;letter-spacing:.12em;text-transform:uppercase;color:var(--ink)}
+
+/* ------------------------------------------------------------ THE END */
+.row100k section.al-end{padding:64px 0 48px}
+.row100k .al-h-end{font-size:clamp(32px,8vw,60px)}
 `;
