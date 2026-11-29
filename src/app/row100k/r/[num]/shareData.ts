@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { m2dSiteShare } from "../../m2d";
 import { db } from "@/lib/db";
 import { activeBlackout } from "@/lib/blackout";
 import { clockShape, digitCount, forcedBlackout } from "@/lib/blackoutRules";
@@ -256,6 +257,14 @@ export async function rowerShareView(num: number, m: string | string[] | undefin
     // only ever the rower's own or an admin's, so it always rides along.
     race: await myWaveShare(p.id),
   });
+  /* M2D stickers on the site too (owner, 2026-11-29), every row's figures
+   * along for the dialog to pick from (m2d.ts m2dSiteShare). A miss costs
+   * the M2D stickers only. */
+  try {
+    shareData.m2d = await m2dSiteShare(p.id, allEntries.map((e) => ({ day: e.day, meters: e.meters })));
+  } catch (err) {
+    console.error("row100k: M2D figures unreadable for the site's stickers", err);
+  }
   const bests = buildBests({ p, boards, records, masked }).filter((b) => b.value !== "—");
   const rows: ShareRow[] = entries
     .map((e) => ({ id: e.id, day: e.day, meters: e.meters, seconds: e.seconds, title: e.title || undefined }))

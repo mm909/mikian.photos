@@ -523,7 +523,7 @@ export async function m2dMaskedOnBoard(participantId: string, force: boolean, as
 /* `day`: the challenge day the DAY X sticker prints (owner, 2026-11-26: "I
  * need a day X sticker for meters to dollars"): the row's own day when the
  * deck is a row's, otherwise today's. 0 before the window opens. */
-export type M2dShare = { meters: number; dollars: number; in: boolean; allMeters: number; allRaised: number; row: { meters: number; dollars: number } | null; day: number; days: number };
+export type M2dShare = { meters: number; dollars: number; in: boolean; allMeters: number; allRaised: number; row: { meters: number; dollars: number } | null; day: number; days: number; rows?: Record<string, { meters: number; dollars: number; day: number }> };
 export async function m2dShare(participantId: string | null, row: { day: string; meters: number } | null): Promise<M2dShare | null> {
   /* Open before Nov 26 too, at $0 (owner, 2026-11-25: "let me share the
    * M2D stickers, even if it says 0 ... like now"). */
@@ -536,6 +536,28 @@ export async function m2dShare(participantId: string | null, row: { day: string;
   const w = m2dWindow();
   const day = row && inWindow(row.day) ? Math.round((Date.parse(`${row.day}T00:00:00Z`) - Date.parse(`${M2D_FIRST}T00:00:00Z`)) / 86_400_000) + 1 : w.day;
   return { meters: m, dollars: both(m, rate), in: !!participantId && ins.has(participantId), allMeters: totals.meters, allRaised: totals.total, row: r, day, days: M2D_DAYS };
+}
+
+/* THE SITE'S M2D STICKERS (owner, 2026-11-29: "people are asking for M2D
+ * stickers and they're only in the app. So can we get them in the website
+ * as well"). The site's share dialog picks its row in the browser, so every
+ * in-window row's figures ride along, keyed by m2dRowKey; the cards read the
+ * picked row's from there (cards.ts m2dRowOf). Same sums as m2dShare's row. */
+export function m2dRowKey(row: { day: string; meters: number }): string {
+  return `${row.day}|${row.meters}`;
+}
+export async function m2dSiteShare(participantId: string, rows: { day: string; meters: number }[]): Promise<M2dShare | null> {
+  const base = await m2dShare(participantId, null);
+  if (!base) return null;
+  const { perKm: rate } = await m2dTotals();
+  const m = base.meters;
+  const out: NonNullable<M2dShare["rows"]> = {};
+  for (const row of rows) {
+    if (!inWindow(row.day) || row.meters <= 0) continue;
+    const day = Math.round((Date.parse(`${row.day}T00:00:00Z`) - Date.parse(`${M2D_FIRST}T00:00:00Z`)) / 86_400_000) + 1;
+    out[m2dRowKey(row)] = { meters: row.meters, dollars: cents(both(m, rate) - both(Math.max(0, m - row.meters), rate)), day };
+  }
+  return { ...base, rows: out };
 }
 
 /* The body both routes take, { in, choice? , shares? }, read once: the

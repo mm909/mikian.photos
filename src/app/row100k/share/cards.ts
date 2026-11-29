@@ -123,6 +123,9 @@ export type ShareData = {
     /* The challenge day for DAY X (0 before Nov 26), and how many there are. */
     day?: number;
     days?: number;
+    /* The site's dialog: every in-window row's figures, keyed day|meters
+     * (m2d.ts m2dSiteShare); m2dRowOf picks the shown row's. */
+    rows?: Record<string, { meters: number; dollars: number; day: number }>;
   } | null;
   community?: {
     meters: number;
@@ -3502,16 +3505,24 @@ const rowtemberReceipt: ShareCard = {
  * Offered with the row's M2D stickers (the m2d- prefix the app's M2D strip
  * matches on), so only for a row inside the M2D window, and never for a
  * hidden rower. The plain receipt is unchanged. No address, no cap. */
+/* The row's M2D figures: the app's deck sets m2d.row for its one row; the
+ * site's dialog carries every row's (m2d.rows) and picks by the shown row. */
+function m2dRowOf(d: ShareData): { meters: number; dollars: number } | null {
+  if (d.m2d?.row) return d.m2d.row;
+  if (!d.row || !d.m2d?.rows) return null;
+  return d.m2d.rows[`${d.row.day}|${d.row.meters}`] ?? null;
+}
+
 const m2dReceipt: ShareCard = {
   id: "m2d-receipt",
   label: "The receipt, M2D",
   width: 1080,
   height: 1020,
   light: true,
-  available: (d) => !!d.row && !d.masked && !!d.m2d?.row && d.m2d.row.meters > 0,
+  available: (d) => !!d.row && !d.masked && (m2dRowOf(d)?.meters ?? 0) > 0,
   draw(ctx, data, fonts) {
     const row = data.row;
-    const m = data.m2d?.row;
+    const m = m2dRowOf(data);
     if (!row || !m) return;
     drawMark(ctx, [{ text: MARK }], { cx: this.width / 2, cy: 120, size: 96, fontFamily: fonts.black });
     /* No watts and no strokes a minute on this one (owner, 2026-11-29: "I
@@ -3794,7 +3805,7 @@ function m2dFour(f: M2dFigure): ShareCard[] {
 const m2dRowCards = m2dFour({
   id: "m2d-row",
   label: "M2D: this row",
-  pick: (d) => (!d.masked && d.m2d?.row && d.m2d.row.meters > 0 ? d.m2d.row : null),
+  pick: (d) => { const r = m2dRowOf(d); return !d.masked && r && r.meters > 0 ? r : null; },
   line: (m, dl) => [`${mFig(m)} ROWED`, `${usd(dl)} RAISED`],
 });
 /* MY M2D METERS (owner, 2026-11-26: "the total number of meters that I've
@@ -3867,19 +3878,25 @@ const m2dMarkRowCard: ShareCard = {
  * there. I just want the M2D day 1"): the M2D mark over the day, nothing
  * else. The row's own day on a row's deck, otherwise today. Only once the
  * window is open: there is no DAY 0. No address. */
+/* The site's dialog: the shown row's challenge day, else today's. */
+function m2dDayOf(d: ShareData): number {
+  const r = d.row && d.m2d?.rows ? d.m2d.rows[`${d.row.day}|${d.row.meters}`] : undefined;
+  return r?.day ?? d.m2d?.day ?? 0;
+}
+
 const m2dDayCard: ShareCard = {
   id: "m2d-day",
   label: "M2D: day",
   width: 1080,
   height: 600,
   light: true,
-  available: (d) => !!d.m2d?.day,
+  available: (d) => !!m2dDayOf(d),
   draw(ctx, data, fonts) {
-    const m = data.m2d;
-    if (!m?.day) return;
+    const day = m2dDayOf(data);
+    if (!day) return;
     const cx = this.width / 2;
     drawM2d(ctx, fonts, cx, 230, 190);
-    drawCenteredText(ctx, `DAY ${m.day}`, { cx, baseline: 520, font: `250px ${fonts.black}`, color: "#ffffff", maxWidth: this.width - 90 });
+    drawCenteredText(ctx, `DAY ${day}`, { cx, baseline: 520, font: `250px ${fonts.black}`, color: "#ffffff", maxWidth: this.width - 90 });
   },
 };
 
@@ -3930,8 +3947,8 @@ export const rowBibCard: ShareCard = {
 
 export const CARDS: ShareCard[] = [
   // M2D (2026-11-25): the dollar stickers first while the Holiday Challenge
-  // runs. Only the app's deck sets data.m2d (serverCard.ts), so the site's
-  // share dialog never offers them.
+  // runs. The app's deck (serverCard.ts) and the rower's own site page
+  // (r/[num]/shareData.ts) set data.m2d.
   ...m2dRowCards,
   m2dReceipt,
   m2dDayCard,
