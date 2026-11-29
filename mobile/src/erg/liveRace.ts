@@ -1,4 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
+import { AppState } from "react-native";
 import { api } from "../api";
 import { clubRowing, useClub } from "../club";
 import type { Ghost } from "./ghosts";
@@ -50,7 +51,26 @@ import type { Erg } from "./useErg";
  * so the lane, the LIVE mark, the seconds and the color of its water are
  * what a real rower's would be. It is named SAMPLE ROWER. */
 
-type Said = { on: boolean; rowers?: { id: string; name: string; numStr: string; t: number; m: number; spm: number; marks: number[]; ended: boolean; /* How many seconds old that word is. */ age?: number }[] };
+type Said = {
+  on: boolean;
+  /* Row Club: the lobby's one distance, 0 when everyone rows their own piece. */
+  meters?: number;
+  rowers?: {
+    id: string;
+    name: string;
+    numStr: string;
+    t: number;
+    m: number;
+    spm: number;
+    marks: number[];
+    ended: boolean;
+    /* How many seconds old that word is. */ age?: number;
+    pretend?: boolean;
+    /* Row Club: their own piece, a distance or a time; neither is a just row. */
+    pieceM?: number;
+    pieceS?: number;
+  }[];
+};
 
 const EVERY_MS = 3000;
 /* ROW CLUB (club.ts): while the club row is on and this phone is in it,
@@ -76,6 +96,84 @@ const read = () => rowers;
 
 /* For the race page: who is on the water now, as boats. */
 export const useLiveRowers = (): Ghost[] => useSyncExternalStore(listen, read, read);
+
+/* ROW CLUB'S FIELD: EVERYONE THEIR OWN PIECE (owner, 2026-11-28: "either
+ * they're going to be on the just row setting or they're going to set
+ * their own distance ... Everyone's going to be doing their own thing, and
+ * that's okay. They'll just, their boat will stop rowing whenever they're
+ * done"). Each other member of the club as the site last said, for the
+ * club's own view (screens/ClubField.tsx): their meters and seconds, how
+ * fast they are going now, and whether they are done. DONE is the monitor
+ * saying the piece ended, or their meters sitting still for STALL_S (a
+ * just row has no end on the monitor: the rower stops, or puts the phone
+ * down). Meters that move again take the boat back out. */
+export const STALL_S = 20;
+export type FieldRower = {
+  id: string;
+  name: string;
+  numStr: string;
+  pretend: boolean;
+  pieceM: number;
+  pieceS: number;
+  t: number;
+  m: number;
+  spm: number;
+  /* Meters a second now, from word to word; 0 until two words. */
+  speed: number;
+  ended: boolean;
+  done: boolean;
+  /* This phone's clock when the word was true: when it arrived, less its age. */
+  at: number;
+};
+let field: FieldRower[] = [];
+const fieldSubs = new Set<() => void>();
+function putField(next: FieldRower[]): void {
+  if (!next.length && !field.length) return;
+  field = next;
+  fieldSubs.forEach((f) => f());
+}
+const listenField = (f: () => void) => {
+  fieldSubs.add(f);
+  return () => {
+    fieldSubs.delete(f);
+  };
+};
+const readField = () => field;
+export const useClubField = (): FieldRower[] => useSyncExternalStore(listenField, readField, readField);
+
+/* Each rower's last meters and seconds, and when on this phone's clock
+ * their meters last moved. */
+const seen = new Map<string, { m: number; t: number; speed: number; movedAt: number; movedT: number }>();
+function fieldOf(list: NonNullable<Said["rowers"]>, meters: number): FieldRower[] {
+  const now = Date.now();
+  return list.map((r) => {
+    const at = now - (r.age ?? 0) * 1000;
+    const k = seen.get(r.id);
+    let speed = k?.speed ?? 0;
+    let movedAt = k?.movedAt ?? at;
+    /* The monitor's seconds as the meters last moved: a just row's clock
+     * may run on after the rower stops, and the time they rowed is this. */
+    let movedT = k?.movedT ?? r.t;
+    if (!k || r.m < k.m - 5 || r.t < k.t - 5) {
+      /* First word, or a new piece. */
+      speed = r.t > 0 ? r.m / r.t : 0;
+      movedAt = at;
+      movedT = r.t;
+    } else if (r.m > k.m + 0.05) {
+      const dt = r.t - k.t;
+      if (dt > 0.3) speed = speed > 0 ? speed + ((r.m - k.m) / dt - speed) * 0.5 : (r.m - k.m) / dt;
+      movedAt = at;
+      movedT = r.t;
+    } else if (r.t !== k.t) {
+      /* The monitor's clock moved and its meters did not: not carried on.
+       * (The same word read twice moves neither.) */
+      speed = 0;
+    }
+    seen.set(r.id, { m: r.m, t: r.t, speed, movedAt, movedT });
+    const done = r.ended || now - movedAt > STALL_S * 1000;
+    return { id: r.id, name: r.name, numStr: r.numStr, pretend: !!r.pretend, pieceM: r.pieceM ?? meters, pieceS: r.pieceS ?? 0, t: done && !r.ended ? movedT : r.t, m: r.m, spm: done ? 0 : r.spm, speed: done ? 0 : speed, ended: r.ended, done, at };
+  });
+}
 
 /* How far ahead each rower's clock is, kept from word to word: the same
  * figure every time but for the network, so it is eased, and taken afresh
@@ -135,8 +233,61 @@ export function useLiveRaceFeed(erg: Erg): void {
 
   const target = erg.phase === "live" ? l.targetM : 0;
   const inClub = clubRowing(useClub());
+
+  /* ROW CLUB: once a second from a little before the start, whatever the
+   * monitor is set to (a distance, a time, a just row) or with no monitor at
+   * all. A phone whose PM5 is rowing says where it is, and its piece; one
+   * that is not, or whose piece has ended and been told, only watches. The
+   * answer is the club's field (useClubField); and the race page's lanes
+   * take the ones rowing the same distance as this phone, as they did when
+   * the lobby had one distance for everybody. */
   useEffect(() => {
-    if (!(target > 0)) return;
+    if (!inClub) return;
+    let alive = true;
+    let busy = false;
+    let toldEnd = false;
+    const say = async () => {
+      if (!alive || busy || AppState.currentState !== "active") return;
+      const e = now.current;
+      const v = e.live;
+      if (!v.ended) toldEnd = false;
+      const rowing = e.phase === "live" && v.awake && !(v.ended && toldEnd);
+      const tgt = e.phase === "live" ? v.targetM : 0;
+      const marks = tgt > 0 ? (v.ended && lines.current.marks.length < Math.ceil(tgt / STEP) ? [...lines.current.marks, v.elapsedS] : lines.current.marks) : [];
+      busy = true;
+      try {
+        const r = await api<Said>("/api/row100k/app/club/position", { body: rowing ? { t: v.elapsedS, m: v.meters, spm: v.spm, marks, ended: v.ended, demo: e.demo, targetM: v.targetM, targetS: v.targetS } : { watch: true } });
+        if (!alive) return;
+        if (rowing && v.ended) toldEnd = true;
+        if (!r.on) {
+          putField([]);
+          put([]);
+          return;
+        }
+        const list = r.rowers ?? [];
+        putField(fieldOf(list, r.meters ?? 0));
+        const mine = now.current.live.elapsedS;
+        put(tgt > 0 ? list.filter((x) => (x.pieceM ?? r.meters ?? 0) === tgt).map((x) => boatOf(x, tgt, mine)).filter((g): g is Ghost => g !== null) : []);
+      } catch {
+        /* The next word tries again. */
+      } finally {
+        busy = false;
+      }
+    };
+    say();
+    const timer = setInterval(say, CLUB_MS);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      aheads.clear();
+      seen.clear();
+      put([]);
+      putField([]);
+    };
+  }, [inClub]);
+
+  useEffect(() => {
+    if (!(target > 0) || inClub) return;
     let alive = true;
     let off = false;
     let busy = false;
@@ -152,16 +303,8 @@ export function useLiveRaceFeed(erg: Erg): void {
       const marks = v.ended && lines.current.marks.length < Math.ceil(target / STEP) ? [...lines.current.marks, v.elapsedS] : lines.current.marks;
       busy = true;
       try {
-        const r = inClub
-          ? await api<Said>("/api/row100k/app/club/position", { body: { t: v.elapsedS, m: v.meters, spm: v.spm, marks, ended: v.ended, demo: e.demo } })
-          : await api<Said>("/api/row100k/app/live", { body: { meters: target, t: v.elapsedS, m: v.meters, spm: v.spm, marks, ended: v.ended, demo: e.demo } });
+        const r = await api<Said>("/api/row100k/app/live", { body: { meters: target, t: v.elapsedS, m: v.meters, spm: v.spm, marks, ended: v.ended, demo: e.demo } });
         if (!alive) return;
-        /* The club row not started yet, or over: nobody, and ask again. */
-        if (!r.on && inClub) {
-          told = [];
-          tell();
-          return;
-        }
         if (!r.on) {
           off = true;
           told = [];
@@ -202,7 +345,7 @@ export function useLiveRaceFeed(erg: Erg): void {
       put([...told, ...(sample.boat ? [sample.boat] : [])]);
     };
     say();
-    const timer = setInterval(say, inClub ? CLUB_MS : EVERY_MS);
+    const timer = setInterval(say, EVERY_MS);
     const sampler = setInterval(row, SAMPLE_MS);
     return () => {
       alive = false;

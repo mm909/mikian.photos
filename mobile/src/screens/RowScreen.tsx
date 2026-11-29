@@ -16,6 +16,8 @@ import { Btn, Eyebrow, styles, sideways } from "../ui";
 import { FRAME, finishRow, logRow, pacificToday, pickPhoto, pickPhotos, shiftDay, type Picked, type Progress } from "../upload";
 import { SignIn } from "./Account";
 import { GhostRace, useRace } from "./GhostRace";
+import { ClubField } from "./ClubField";
+import { clubRowing, useClub } from "../club";
 import { Produced, useDirector } from "./Produced";
 import { bindRow } from "../arcade/games";
 import { useShow } from "../arcade/useShow";
@@ -584,7 +586,20 @@ function Monitor({ erg, arcade, startPage, onPage, onLog, onAdd, onDone, onRead,
    * nobody to race, and the race page says so. */
   const raceFirst = live.targetM > 0;
   const shared = useRace(live.targetM);
+  /* ROW CLUB'S FIELD IS THE FIRST PAGE while the club row is on and this
+   * phone is in it (owner, 2026-11-28: "Everyone's going to be doing their
+   * own thing ... their boat will stop rowing whenever they're done";
+   * ClubField.tsx); the pace and the race follow. */
+  const inClub = clubRowing(useClub());
   const pages = useRef<ComponentRef<typeof ScrollView>>(null);
+  /* The club row starting brings the pages back to its field. */
+  const clubWas = useRef(inClub);
+  useEffect(() => {
+    if (clubWas.current === inClub) return;
+    clubWas.current = inClub;
+    pages.current?.scrollTo({ x: 0, animated: false });
+    setPage(0);
+  }, [inClub]);
   /* Edge to edge: the lanes are the width of the page ("let's extend the
    * lanes to be the full width"), and the race page keeps its own margins
    * for its figures. */
@@ -627,7 +642,8 @@ function Monitor({ erg, arcade, startPage, onPage, onLog, onAdd, onDone, onRead,
    * owner's arcade; for anybody else the produced row of a set distance,
    * as it was), and the way out. */
   const prodOn = raceFirst || showOn;
-  const order: PageKey[] = ["pace", "race", ...(prodOn ? (["show"] as const) : []), "end"];
+  const order: PageKey[] = [...(inClub ? (["club"] as const) : []), "pace", "race", ...(prodOn ? (["show"] as const) : []), "end"];
+  const clubPage = order.indexOf("club");
   /* THE PANEL LOOKED AT (owner, 2026-11-26: "which panel users are
    * spending their time on"), while a monitor is up (panelTime.ts). */
   const panelKey = erg.phase === "live" ? (order[page] ?? null) : null;
@@ -721,6 +737,7 @@ function Monitor({ erg, arcade, startPage, onPage, onLog, onAdd, onDone, onRead,
   const who = error ? "Disconnected" : demo ? "Demo" : live.awake ? name || "PM5" : "Waiting";
   const padX = wide ? 28 : 20;
   const node: Record<PageKey, ReactNode> = {
+    club: clubPage >= 0 ? leaf(<ClubField erg={erg} width={w} height={h} active={page === clubPage} />) : null,
     race,
     show: produced,
     pace: leaf(<Main erg={erg} wide={wide} width={w - padX * 2} />, { paddingHorizontal: padX }),
@@ -811,8 +828,9 @@ function Monitor({ erg, arcade, startPage, onPage, onLog, onAdd, onDone, onRead,
 }
 
 /* What each page is called in the bar. */
-type PageKey = "race" | "show" | "pace" | "end";
+type PageKey = "club" | "race" | "show" | "pace" | "end";
 const TITLE: Record<PageKey, string> = {
+  club: "Row Club",
   race: "Race",
   /* The owner's arcade; for a free row, or anybody else, the produced row (Produced.tsx), called SHOW in the bar. */
   show: "Arcade",

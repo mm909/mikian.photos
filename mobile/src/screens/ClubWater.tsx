@@ -235,7 +235,7 @@ export function ClubWater({ boats, width, height, mode, modeAt, meters, big }: {
 
       {rope > 0 ? (
         <Text style={{ position: "absolute", right: 10, bottom: 6, fontFamily: F.monoBold, fontSize: 11, letterSpacing: 1.4, color: C.gray, opacity: rope }}>
-          {meters >= 1000 ? `${meters / 1000}K` : `${meters} M`} · START
+          {meters >= 1000 ? `${meters / 1000}K · START` : meters > 0 ? `${meters} M · START` : "START · YOUR OWN PIECE"}
         </Text>
       ) : null}
       {big ? (

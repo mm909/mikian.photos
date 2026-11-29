@@ -32,6 +32,12 @@ const STALE_S = 3 * 3600;
 export type Lobby = {
   id: string;
   title: string;
+  /* The one distance everybody rows; 0 for EVERYONE THEIR OWN PIECE (owner,
+   * 2026-11-28: "either they're going to be on the just row setting or
+   * they're going to set their own distance ... Everyone's going to be doing
+   * their own thing, and that's okay. They'll just, their boat will stop
+   * rowing whenever they're done"). Lobbies the app opens now are all 0; a
+   * distance is still kept for a lobby an older app opened. */
   meters: number;
   openedAt: number;
   /* When the row starts, ms; null while the lobby waits. */
@@ -124,7 +130,29 @@ export const newId = () => `${Date.now().toString(36)}${Math.random().toString(3
 /* A rower on the water as the app's live race takes one (mobile
  * erg/liveRace.ts): seconds rowed, meters, the second each 100 m line was
  * crossed, and how old that word is. */
-export type Line = { id: string; name: string; numStr: string; t: number; m: number; spm: number; marks: number[]; ended: boolean; age: number; pretend?: boolean };
+export type Line = {
+  id: string;
+  name: string;
+  numStr: string;
+  t: number;
+  m: number;
+  spm: number;
+  marks: number[];
+  ended: boolean;
+  age: number;
+  pretend?: boolean;
+  /* The rower's own piece, as their monitor is set: a distance in meters,
+   * or a time in seconds; neither is a just row. */
+  pieceM?: number;
+  pieceS?: number;
+};
+
+/* THE PIECE IN ROWLIVE'S meters, for an own-pace lobby: the distance the
+ * monitor is set to, or a set time as minus its seconds, or 0 for a just
+ * row. The live race (api/row100k/app/live) only ever asks for a positive
+ * distance, so a time or a just row is never taken for one of its races. */
+export const pieceCode = (m: number, s: number): number => (m > 0 ? Math.round(m) : s > 0 ? -Math.round(s) : 0);
+export const pieceOf = (code: number): { pieceM: number; pieceS: number } => (code > 0 ? { pieceM: code, pieceS: 0 } : code < 0 ? { pieceM: 0, pieceS: -code } : { pieceM: 0, pieceS: 0 });
 
 const PRETEND = [
   { id: "p1", name: "Pretend Rower A", pace: 112 },
@@ -132,10 +160,31 @@ const PRETEND = [
   { id: "p3", name: "Pretend Rower C", pace: 125 },
 ];
 
+/* AN OWN-PACE LOBBY'S PRETEND ROWERS each row a piece of their own, so the
+ * mixed field can be seen alone: A a 2K at 1:52 (done in 7:28), B a just
+ * row at 2:05 whose meters stop at twelve minutes without the monitor
+ * saying it ended (the app calls that finished once the meters have sat
+ * still a while), C a 5K at 1:58 (19:40). */
+const PRETEND_OWN = [
+  { id: "p1", name: "Pretend Rower A", pace: 112, pieceM: 2000, stopS: 0 },
+  { id: "p2", name: "Pretend Rower B", pace: 125, pieceM: 0, stopS: 12 * 60 },
+  { id: "p3", name: "Pretend Rower C", pace: 118, pieceM: 5000, stopS: 0 },
+];
+
 /* The pretend rowers this second: an even split per 500 m from the start. */
 export function pretendLines(l: Lobby, now = Date.now()): Line[] {
   if (!l.pretend || !l.startsAt || now < l.startsAt) return [];
   const t = (now - l.startsAt) / 1000;
+  if (!(l.meters > 0)) {
+    return PRETEND_OWN.map((p) => {
+      const per = p.pace / 500;
+      const full = p.pieceM > 0 ? p.pieceM * per : p.stopS;
+      const done = t >= full;
+      /* A just row's clock runs on after its meters stop; a set piece's stops at the end. */
+      const tt = done && p.pieceM > 0 ? full : t;
+      return { id: `pretend-${p.id}`, name: p.name, numStr: "", t: Math.round(tt * 10) / 10, m: Math.round((Math.min(t, full) / per) * 10) / 10, spm: done ? 0 : 24, marks: [], ended: done && p.pieceM > 0, age: 0, pretend: true, pieceM: p.pieceM, pieceS: 0 };
+    });
+  }
   return PRETEND.map((p) => {
     const per = p.pace / 500;
     const full = l.meters * per;
@@ -145,7 +194,7 @@ export function pretendLines(l: Lobby, now = Date.now()): Line[] {
     const marks: number[] = [];
     for (let line = 100; line <= m; line += 100) marks.push(Math.round(line * per * 10) / 10);
     if (ended && l.meters % 100) marks.push(Math.round(full * 10) / 10);
-    return { id: `pretend-${p.id}`, name: p.name, numStr: "", t: Math.round(tt * 10) / 10, m: Math.round(m * 10) / 10, spm: 24, marks, ended, age: 0, pretend: true };
+    return { id: `pretend-${p.id}`, name: p.name, numStr: "", t: Math.round(tt * 10) / 10, m: Math.round(m * 10) / 10, spm: 24, marks, ended, age: 0, pretend: true, pieceM: l.meters, pieceS: 0 };
   });
 }
 

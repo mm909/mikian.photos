@@ -3,7 +3,9 @@ import { asRower, no, yes } from "../social";
 
 /* ROW CLUB'S LOBBY (row100k/club.ts). GET: the open lobby, or null, and
  * whether this viewer may run one. POST { action }:
- *   open   { title?, meters?, pretend? }  admin: a new lobby, waiting
+ *   open   { title?, meters?, pretend? }  admin: a new lobby, waiting; with no
+ *                                         `meters` (the app since 11-28),
+ *                                         everyone rows their own piece
  *   start { inS? }                        admin: the row starts in ten seconds,
  *                                         or in `inS` seconds (a start time
  *                                         the host picked, as seconds from
@@ -53,7 +55,7 @@ export async function POST(req: Request) {
     }
     if (!viewer.isAdmin) return no("Only the host can do that.", 403);
     if (action === "open") {
-      const meters = METERS.includes(Number(body?.meters)) ? Number(body?.meters) : 2000;
+      const meters = METERS.includes(Number(body?.meters)) ? Number(body?.meters) : 0;
       const title = typeof body?.title === "string" && body.title.trim() ? body.title.trim().slice(0, 40) : "ROW CLUB";
       const next: Lobby = { id: newId(), title, meters, openedAt: Date.now(), startsAt: null, endedAt: null, pretend: body?.pretend === true };
       await writeLobby(next, by);

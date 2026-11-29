@@ -6,7 +6,8 @@ import { buzz } from "../buzz";
 import { clubDo, clubRowing, readClub, useClub, useStrokesComing, ROWING_S } from "../club";
 import type { Erg } from "../erg/useErg";
 import { C, F, fmtInt } from "../theme";
-import { Btn, Eyebrow, Picks } from "../ui";
+import { Btn, Eyebrow } from "../ui";
+import { ClubField, hullFor } from "./ClubField";
 import { ClubWater, GO_MS, type SceneBoat, type SceneMode } from "./ClubWater";
 
 /* ROW CLUB'S LOBBY (owner, 2026-11-28: "I should have an option to make a
@@ -28,17 +29,20 @@ import { ClubWater, GO_MS, type SceneBoat, type SceneMode } from "./ClubWater";
  * or sets a start time today, which every phone counts down to on its own
  * clock. In the last twelve seconds the boats line up in lanes, the count
  * is on the water, at ROW they surge off, and a phone in the club opens
- * its row: the race page at the lobby's distance, the club's rowers in its
- * lanes (erg/liveRace.ts). PRETEND ROWERS, the host's switch, paddle on and
- * off in the lobby and row even splits in the race, so it can be tried
+ * its row, whose first page is the club's field (ClubField.tsx).
+ *
+ * EVERYONE THEIR OWN PIECE (his third read, the same day: "let users finish
+ * at their own pace ... either they're going to be on the just row setting
+ * or they're going to set their own distance ... Everyone's going to be
+ * doing their own thing, and that's okay. They'll just, their boat will
+ * stop rowing whenever they're done"). The lobby has no distance: each
+ * rower rows what their PM5 is set to, a just row, a distance or a time.
+ * After the start the water here, and the first page of the row, is the
+ * field: a lane a rower, each boat as far along as their own meters, the
+ * water scrolling with them, and a boat whose piece is done stopped and
+ * marked FINISHED. PRETEND ROWERS, the host's switch, paddle on and off in
+ * the lobby and then row a 2K, a just row and a 5K, so it can be tried
  * alone. In development, an admin hosts, as in the first cut. */
-
-const DISTANCES = [
-  { key: "1000", label: "1K" },
-  { key: "2000", label: "2K" },
-  { key: "5000", label: "5K" },
-  { key: "10000", label: "10K" },
-] as const;
 
 /* The line-up starts this long before the start: the boats are in their
  * lanes as the ten second count begins. */
@@ -51,12 +55,6 @@ const PRETEND = [
   { key: "pretend-p2", name: "Pretend Rower B", pace: 118, spm: 24, hull: "hull-yellow" },
   { key: "pretend-p3", name: "Pretend Rower C", pace: 125, spm: 22, hull: "hull-green" },
 ];
-const HULLS = ["hull-stock", "hull-navy-cream", "hull-racing", "hull-black", "hull-red", "hull-yellow", "hull-green"];
-const hullFor = (key: string) => {
-  let h = 0;
-  for (let i = 0; i < key.length; i++) h = (h * 33 + key.charCodeAt(i)) >>> 0;
-  return HULLS[h % HULLS.length];
-};
 
 /* This phone's clock, every `ms`. */
 function useNow(ms: number): number {
@@ -97,7 +95,6 @@ const endOfToday = (now: number) => {
 export function RowClubScreen({ erg, onRow }: { erg: Erg; onRow: () => void }) {
   const c = useClub();
   const l = c.lobby;
-  const [meters, setMeters] = useState<(typeof DISTANCES)[number]["key"]>("2000");
   const [pretend, setPretend] = useState(false);
   const [busy, setBusy] = useState(false);
   const win = useWindowDimensions();
@@ -162,8 +159,12 @@ export function RowClubScreen({ erg, onRow }: { erg: Erg; onRow: () => void }) {
     const startAt = c.startAt ?? now;
     moved.current = { mode, id: l?.id ?? "", at: mode === "lineup" ? Math.max(startAt - LINEUP_S * 1000, Date.now()) : mode === "go" ? Math.max(startAt, Date.now() - 200) : Date.now() };
   }
-  /* A row long under way when the screen opened: no boats on the water. */
+  /* A row long under way when the screen opened. */
   const late = mode === "go" && since !== null && since > 4;
+  /* Once the boats have surged off, the water is the field: everyone on
+   * their own piece (ClubField.tsx), for the host watching as for a rower
+   * who comes back to the lobby. */
+  const fieldOn = mode === "go" && (late || Date.now() - moved.current.at > GO_MS + 300);
   const sawGo = mode === "go" && Date.now() - moved.current.at < 4000 && !late;
   const left = since === null ? null : -since;
   const big = left !== null && left <= 10 && left > 0 ? String(Math.ceil(left)) : left !== null && left <= 0 && left > -1.4 ? "ROW" : null;
@@ -184,6 +185,7 @@ export function RowClubScreen({ erg, onRow }: { erg: Erg; onRow: () => void }) {
   const big1 = { fontFamily: F.black, color: C.ink } as const;
   const mono = { fontFamily: F.monoBold, letterSpacing: 1.4, color: C.gray } as const;
   const sceneH = Math.round(Math.min(Math.max(boats.length * 58 + 40, 300), 520));
+  const fieldH = Math.round(Math.min(Math.max(boats.length * 66 + 60, 300), 580));
   const limit = endOfToday(now);
   const canAt = at > now + 15_000 && at <= limit;
 
@@ -194,7 +196,7 @@ export function RowClubScreen({ erg, onRow }: { erg: Erg; onRow: () => void }) {
         <Text style={[big1, { fontSize: 34, lineHeight: 38 }]}>{l ? l.title : "ROW CLUB"}</Text>
         {l ? (
           <Text style={[mono, { fontSize: 13 }]}>
-            {fmtInt(l.meters)} M · {l.members.length} {l.members.length === 1 ? "ROWER" : "ROWERS"}
+            {l.meters > 0 ? `${fmtInt(l.meters)} M` : "YOUR OWN PIECE"} · {l.members.length} {l.members.length === 1 ? "ROWER" : "ROWERS"}
             {l.pretend ? " · PRETEND ROWERS ON" : ""}
           </Text>
         ) : null}
@@ -206,13 +208,12 @@ export function RowClubScreen({ erg, onRow }: { erg: Erg; onRow: () => void }) {
         <View style={{ paddingHorizontal: 18 }}>
           {c.canHost ? (
             <View style={{ gap: 12 }}>
-              <Text style={{ fontFamily: F.sans, fontSize: 15, color: C.ink }}>Open a lobby. Everyone who joins gets a boat on the water; start the row for all of them at once, now or at a time you set.</Text>
-              <Picks options={DISTANCES.map((d) => ({ key: d.key, label: d.label }))} value={meters} onPick={setMeters} />
+              <Text style={{ fontFamily: F.sans, fontSize: 15, color: C.ink }}>Open a lobby. Everyone who joins gets a boat on the water; start the row for all of them at once, now or at a time you set. Each rower rows their own piece: a just row, a distance or a time.</Text>
               <Pressable accessibilityRole="switch" accessibilityState={{ checked: pretend }} onPress={() => setPretend((v) => !v)} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 6 }}>
                 <View style={{ width: 22, height: 22, borderRadius: 5, borderWidth: 2, borderColor: C.ink, backgroundColor: pretend ? C.ink : "transparent" }} />
-                <Text style={{ fontFamily: F.bold, fontSize: 15, color: C.ink, flex: 1 }}>Pretend rowers (three boats that paddle in the lobby and race even splits, to try it alone)</Text>
+                <Text style={{ fontFamily: F.bold, fontSize: 15, color: C.ink, flex: 1 }}>Pretend rowers (three boats that paddle in the lobby, then row a 2K, a just row and a 5K, to try it alone)</Text>
               </Pressable>
-              <Btn label={busy ? "OPENING…" : "OPEN A LOBBY"} disabled={busy} onPress={() => go("open", { meters: Number(meters), pretend })} />
+              <Btn label={busy ? "OPENING…" : "OPEN A LOBBY"} disabled={busy} onPress={() => go("open", { pretend })} />
             </View>
           ) : (
             <Text style={{ fontFamily: F.sans, fontSize: 15, color: C.gray }}>{c.read ? "No Row Club right now. When one opens, the plus at the top lights up." : "Looking…"}</Text>
@@ -220,10 +221,14 @@ export function RowClubScreen({ erg, onRow }: { erg: Erg; onRow: () => void }) {
         </View>
       ) : (
         <View style={{ gap: 14 }}>
-          {late ? (
-            <View style={{ height: 120, alignItems: "center", justifyContent: "center", backgroundColor: C.line }}>
-              <Text style={[big1, { fontSize: 22, color: C.good }]}>THE ROW IS ON · {clock(since ?? 0)}</Text>
-            </View>
+          {fieldOn ? (
+            l.joined ? (
+              <ClubField erg={erg} width={win.width} height={fieldH} />
+            ) : (
+              <View style={{ height: 120, alignItems: "center", justifyContent: "center", backgroundColor: C.line }}>
+                <Text style={[big1, { fontSize: 22, color: C.good }]}>THE ROW IS ON · {clock(since ?? 0)}</Text>
+              </View>
+            )
           ) : (
             <ClubWater boats={boats} width={win.width} height={sceneH} mode={mode} modeAt={moved.current.at} meters={l.meters} big={big} />
           )}
@@ -231,12 +236,12 @@ export function RowClubScreen({ erg, onRow }: { erg: Erg; onRow: () => void }) {
           <View style={{ paddingHorizontal: 18, gap: 14 }}>
             {since === null ? (
               <Text style={{ fontFamily: F.sans, fontSize: 15, color: C.ink }}>
-                Connect your PM5 and row easy to paddle your boat around. Before the start, set the monitor to <Text style={{ fontFamily: F.bold }}>{fmtInt(l.meters)} m</Text>. {c.canHost ? "When everyone is in, start it now or set a time." : "The host starts it for everyone."}
+                Connect your PM5 and row easy to paddle your boat around. At the start, row whatever you like: just row, your own distance or a time. Your boat stops when you are done. {c.canHost ? "When everyone is in, start it now or set a time." : "The host starts it for everyone."}
               </Text>
             ) : since < 0 ? (
               <View style={{ gap: 2 }}>
                 <Text style={[big1, { fontSize: 22, color: C.accent }]}>STARTS AT {timeOfDay(c.startAt ?? now)}</Text>
-                <Text style={[mono, { fontSize: 13 }]}>IN {clock(-since + 0.999)} · SET YOUR PM5 TO {fmtInt(l.meters)} M</Text>
+                <Text style={[mono, { fontSize: 13 }]}>IN {clock(-since + 0.999)} · ROW YOUR OWN PIECE</Text>
               </View>
             ) : (
               <Text style={[big1, { fontSize: 22, color: C.good }]}>LIVE · {clock(since)}</Text>
@@ -297,7 +302,7 @@ export function ClubCountdown({ hidden = false }: { hidden?: boolean }) {
   if (!shown || hidden) return null;
   return (
     <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.55)" }}>
-      <Text style={{ fontFamily: F.monoBold, fontSize: 14, letterSpacing: 2, color: "#FFFFFF" }}>ROW CLUB · {fmtInt(c.lobby?.meters ?? 0)} M</Text>
+      <Text style={{ fontFamily: F.monoBold, fontSize: 14, letterSpacing: 2, color: "#FFFFFF" }}>ROW CLUB{c.lobby && c.lobby.meters > 0 ? ` · ${fmtInt(c.lobby.meters)} M` : " · YOUR OWN PIECE"}</Text>
       <Text style={{ fontFamily: F.black, fontSize: n > 0 ? 160 : 120, lineHeight: n > 0 ? 180 : 140, color: n > 0 ? "#FFFFFF" : C.good }}>{n > 0 ? n : "ROW"}</Text>
     </View>
   );
