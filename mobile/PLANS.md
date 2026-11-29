@@ -159,6 +159,24 @@ Proposed, not built: a short checklist card on the feed for a new account (opt i
 
 ---
 
+## The arcade, next: a duel of reads (voice note, Nov 29; not started)
+
+"We're going to kind of play a game of rock, paper, scissors", like For Honor: one side throws a move, the other counters, back and forth. The game shows what the enemy will do next, so the rower can answer it.
+
+- **Every pull is a turn,** "like a turn of a little cog." A pull under the minimum is a zero: you just row along, and nothing goes off.
+- **Dots, like a stoplight:** both you and the enemy fill dots, about 3 a cast. The enemy's dots are shown, so you can see a big one coming. Some enemy moves cost only 2. An enemy can fail a turn ("tired, exhausted"): more zeros, a weaker enemy.
+- **One skill at a time.** You can't cast two at once.
+- **The first skill is a PERSONAL** (as in WoW): it stops one turn of damage. It replaces the red bomb. "The very first skill we learn is how to prevent damage."
+- **The tutorial:** the start of the first 5K, and of most 5Ks while it's being built. He wants to play it every time, from level 1. You begin with one skill and unlock more as you level, so you learn each one before the next.
+- **Cooldowns:** he weighed them ("we don't want to punish users for going faster") and decided they're fine.
+- **Spell history:** kept, but not shown on screen.
+- **Reads to teach, one enemy each** (a first draft from this session, for him to pick from):
+  - **The SLAM:** the enemy fills 3 dots for one big hit. Answer: cast your PERSONAL on the turn it lands.
+  - **The NIBBLER:** 1-dot bites every turn. A personal is wasted on it; just attack.
+  - **The CHARGER:** a long 5-dot cast. Answer: FROST, which knocks its dots back, or burst it down before it lands. (There is no frost skill in the code today.)
+  - **The GUARD:** it shows a block. Answer: don't attack into it; save your dots and hit after.
+- **December:** he will go for slow meters, so the game may be built around a zone 2 pace (about 2:15 to 2:20 a 500 m for him, checked by heart rate).
+
 ## The arcade (brain dump, Nov 24)
 
 **The idea.** The director becomes a game director, running an arcade of mini games. Think **Mario Party mini games** or Jackbox. Not every screen has to be a game. "Arcade" does not mean building a store or marketplace; it means a set of games we make.
