@@ -3,7 +3,7 @@ import { Alert, Animated, Easing, Image, PanResponder, Platform, Pressable, Refr
 import { pulled } from "../buzz";
 import { ROWER_URL, shareLink } from "../files";
 import Svg, { Line, Path, Rect } from "react-native-svg";
-import { api, edits, type Best, type Blocked, type Counts, type FiveK, type LogRow, type Profile, type Rel } from "../api";
+import { api, edits, onRowsChanged, type Best, type Blocked, type Counts, type FiveK, type LogRow, type Profile, type Rel } from "../api";
 import { MonthGrid, PaceLine } from "../charts";
 import { M2dIcon, GridIcon, RingIcon, StatsIcon } from "../icons";
 import { arcadeFor } from "../arcade/gate";
@@ -27,6 +27,7 @@ import { levelOf } from "../arcade/score";
 import { rollChest, wear, type Chest, type Equipped } from "../arcade/skins";
 import { TokenArt } from "../arcade/Token";
 import { StoryRing } from "./Recap";
+import { pacificToday } from "../pacific";
 import type { SettingsPage } from "./Settings";
 import { FollowButton, RowerDetailsView, RowerMenu, type PeopleList } from "./Social";
 
@@ -485,6 +486,7 @@ export function ProfileScreen({
               ))}
             </>
           ) : null}
+          {p.isMe ? <MonitorsRowed /> : null}
           {p.paceCurve.length < 2 && !p.field && !rowed.length && !p.ergRows.length ? <Text style={[mono(11, false, C.gray), { paddingVertical: 20 }]}>The stats fill in with the first timed rows.</Text> : null}
           {/* THE CALENDAR, BACK IN THE STATS (owner, 2026-11-24: "move that
               stat, the calendar, back to the stats tab"): the month's meters
@@ -1157,6 +1159,59 @@ function BestRow({ b, onPress }: { b: Best; onPress?: () => void }) {
  * just 10. We can just rank"). Every row of theirs that counts for it, all
  * time, best first; a row opens its page. The word at the top switches
  * which best. */
+/* THE MONITORS ROWED ON, in the stats of the rower's own page (owner,
+ * 2026-11-29: "I want to remove the list of [monitors] from the connection
+ * page ... move monitors rowed on ... to the stats page on the profile";
+ * the connect screen had them since 2026-11-28). Each monitor by the name
+ * the phone saw it by, its meters, and the last day it was rowed, newest
+ * first, off the account's own recordings (GET /api/row100k/app/monitors,
+ * which leaves out pieces filed against other rowers). A line is not a
+ * press. Nothing at all while there is none, or the site has no answer. */
+type Rowed = { device: string; meters: number; pieces: number; lastAt: string | null };
+function MonitorsRowed() {
+  const [list, setList] = useState<Rowed[]>([]);
+  const [news, setNews] = useState(0);
+  useEffect(() => onRowsChanged(() => setNews((n) => n + 1)), []);
+  useEffect(() => {
+    let on = true;
+    api<{ ok: boolean; monitors?: Rowed[] }>("/api/row100k/app/monitors")
+      .then((r) => on && setList(r.monitors ?? []))
+      .catch(() => null);
+    return () => {
+      on = false;
+    };
+  }, [news]);
+  if (!list.length) return null;
+  const today = pacificToday();
+  const yesterday = pacificToday(Date.now() - 86_400_000);
+  const when = (at: string | null) => {
+    if (!at) return "";
+    const day = pacificToday(Date.parse(at));
+    if (day === today) return "Today";
+    if (day === yesterday) return "Yesterday";
+    const [y, m, d] = day.split("-").map(Number);
+    return `${MONTHS[m - 1].slice(0, 3)} ${d}${y === Number(today.slice(0, 4)) ? "" : `, ${y}`}`;
+  };
+  return (
+    <>
+      <Eye left="Monitors rowed on" right={`${list.length}`} />
+      {list.map((m) => (
+        <View key={m.device} accessibilityLabel={`${m.device}: ${fmtInt(m.meters)} meters, last ${when(m.lastAt)}`} style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderColor: C.line }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text numberOfLines={1} style={{ fontFamily: F.bold, fontSize: 15, color: C.ink }}>
+              {m.device}
+            </Text>
+            <Text style={[mono(10, false, C.gray), { marginTop: 2 }]}>{when(m.lastAt)}</Text>
+          </View>
+          <Text style={{ fontFamily: F.mono, fontSize: 13, color: C.ink, fontVariant: ["tabular-nums"] }}>
+            <Text style={{ fontFamily: F.monoBold }}>{fmtInt(m.meters)}</Text> m
+          </Text>
+        </View>
+      ))}
+    </>
+  );
+}
+
 /* A best's own rankings board on the stats tab. */
 const RANK_OF: Record<string, string> = { fastest5000: "5000", fastest10000: "10000", longest: "longest", bigday: "bigday" };
 const BESTS: { key: string; label: string; at?: number }[] = [

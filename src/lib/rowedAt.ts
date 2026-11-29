@@ -61,3 +61,20 @@ export async function rowedAtFor(rows: { id: string; createdAt: Date }[]): Promi
   }
   return out;
 }
+
+/* DOES A ROW HAVE TELEMETRY (owner, 2026-11-29: "a row having telemetry
+ * maybe we could count it as like a verified row ... we don't want to call
+ * it verified. We want to label it as having telemetry data, but that's
+ * kind of ... the status ... future competitions can come with verified
+ * rows or not"). True when a real PM5 recording (not the simulator's, with
+ * strokes in it) is tied to the row. The feed and the row's page send it as
+ * `hasTelemetry` and the app wears its mark (mobile/src/ui.tsx
+ * TelemetryMark).
+ *
+ * FOR A LATER "TELEMETRY-ONLY" COMPETITION: this is the one test of
+ * whether a row counts. A board that takes only rows with telemetry should
+ * filter on exactly this (a RowTelemetry with this entryId, simulated
+ * false, strokes > 0), never on the word or the mark. */
+export function hasTelemetry(t: { simulated: boolean; strokes: number } | null | undefined): boolean {
+  return !!t && !t.simulated && t.strokes > 0;
+}

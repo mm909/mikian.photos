@@ -4,6 +4,7 @@ import { resolveViewer } from "@/lib/row100kViewer";
 import { CHALLENGE } from "@/lib/row100k";
 import { avatarsFor, followingIds } from "@/lib/rowSocial";
 import { plusUsers } from "@/lib/rowPlus";
+import { hasTelemetry } from "@/lib/rowedAt";
 import { buildFeed, type FeedData } from "@/app/row100k/feed/feedData";
 
 /* THE FEED for the phone app (2026-11-20; owner the same day: "a
@@ -39,7 +40,9 @@ import { buildFeed, type FeedData } from "@/app/row100k/feed/feedData";
  * viewer may not see.
  *
  * Beside each row that came off a connected erg ride the monitor's
- * averages, never for a hidden row; and how the viewer stands to the row's
+ * averages, never for a hidden row, and `hasTelemetry` (lib/rowedAt.ts:
+ * a real PM5 recording is behind it; owner, 2026-11-29), which the app
+ * wears as its TELEMETRY mark; and how the viewer stands to the row's
  * rower, for the menu on the row. */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -94,13 +97,18 @@ export async function GET(req: Request) {
 
     const open = feed.items.filter((it) => !it.masked).map((it) => it.id);
     const erg: Record<string, Erg> = {};
+    const telemetry = new Set<string>();
     if (open.length) {
       try {
         const rows = await db.rowTelemetry.findMany({
           where: { entryId: { in: open } },
-          select: { id: true, entryId: true, avgWatts: true, avgSpm: true, avgHr: true, dragFactor: true },
+          select: { id: true, entryId: true, avgWatts: true, avgSpm: true, avgHr: true, dragFactor: true, simulated: true, strokes: true },
         });
-        for (const r of rows) if (r.entryId) erg[r.entryId] = { id: r.id, watts: r.avgWatts, spm: r.avgSpm, hr: r.avgHr, drag: r.dragFactor };
+        for (const r of rows) {
+          if (!r.entryId) continue;
+          erg[r.entryId] = { id: r.id, watts: r.avgWatts, spm: r.avgSpm, hr: r.avgHr, drag: r.dragFactor };
+          if (hasTelemetry(r)) telemetry.add(r.entryId);
+        }
       } catch (err) {
         console.error("row app: failed to read the erg figures for the feed", err);
       }
@@ -164,7 +172,7 @@ export async function GET(req: Request) {
     return NextResponse.json(
       {
         ok: true,
-        items: feed.items.map((it) => ({ ...it, erg: erg[it.id] ?? null, mine: it.rowerNumber === mine, avatar: faceOf.get(it.rowerNumber) ?? null, plus: plusNums.has(it.rowerNumber), likes: likes.get(it.id) ?? 0, liked: liked.has(it.id), comments: comments.get(it.id) ?? 0, caption: it.masked ? "" : (captions.get(it.id) ?? ""), rel: rel.get(it.rowerNumber) ?? { following: "none", bell: false } })),
+        items: feed.items.map((it) => ({ ...it, erg: erg[it.id] ?? null, hasTelemetry: telemetry.has(it.id), mine: it.rowerNumber === mine, avatar: faceOf.get(it.rowerNumber) ?? null, plus: plusNums.has(it.rowerNumber), likes: likes.get(it.id) ?? 0, liked: liked.has(it.id), comments: comments.get(it.id) ?? 0, caption: it.masked ? "" : (captions.get(it.id) ?? ""), rel: rel.get(it.rowerNumber) ?? { following: "none", bell: false } })),
         /* How many of these rows are the lead (the rowers the viewer follows). */
         lead: leadRows,
         older,

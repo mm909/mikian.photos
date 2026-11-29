@@ -8,7 +8,7 @@ import { arcadeFor } from "../arcade/gate";
 import { useSession } from "../session";
 import { panelOff, panelOn } from "../panelTime";
 import { mono } from "../site";
-import { ApiError, api, onRowsChanged, rowsChanged } from "../api";
+import { ApiError, api, rowsChanged } from "../api";
 import { autoOf, onAuto, sendPiece, type Saved } from "../autolog";
 import { PENDING_MIN_M, dropPending, loadPending, loadPendingDoc, onPending, type Pending } from "../store";
 import { C, F, MONTHS, fmtClock, fmtInt, fmtPace, onLook } from "../theme";
@@ -76,7 +76,7 @@ export type Logged = { id: string; meters: number; seconds: number; day: string;
  * if it were sending, and it lands on the page a logged row lands on, with
  * the all-time meters, the bars and the board moving, but nothing leaves the
  * phone: no row, no photos, no recording. The page says so at the top. */
-export type Faked = { title: string; caption: string; seconds: number; photos: { full: string; thumb: string | null }[] };
+export type Faked = { title: string; caption: string; seconds: number; photos: { full: string; thumb: string | null }[]; /* The day the form had (2026-11-29): the page said today, and read its date off the recording's UTC start, whatever day was picked. */ day?: string };
 
 /* The demo row's distance, and how many times faster than a clock it runs. */
 const DEMO_METERS = 5000;
@@ -84,6 +84,9 @@ const DEMO_SPEED = 10;
 
 export function RowScreen({ erg, opened, onLogged, onLeave, onDemoRead }: { erg: Erg; /* Counts each time the plus opens this screen (App.tsx). */ opened: number; onLogged: (r: Logged) => void; onLeave: () => void; /* A demo row, finished or left: its analytics open, and nothing is logged. */ onDemoRead: (doc: TelemetryDoc, meters: number) => void }) {
   const { ready, me } = useSession();
+  /* A demo's pretend title, the one the form gives it ("November #12"),
+   * for a demo DONE from the monitor too (it had none). */
+  const demoTitle = me.month && me.totals?.monthSessions !== undefined ? `${me.month.label.split(" ")[0]} #${me.totals.monthSessions + 1}` : "";
   const [form, setForm] = useState<"none" | "manual" | "erg" | "old">("none");
   /* THE PLUS OPENS ON CONNECT YOUR ERG (owner, 2026-11-24: "if I click log
    * by hand and then I go back and then I click the plus again, then I'm
@@ -101,7 +104,9 @@ export function RowScreen({ erg, opened, onLogged, onLeave, onDemoRead }: { erg:
    * monitor as before. Asked again for the next connection. */
   const [mode, setMode] = useState<null | "free" | "arcade">(null);
   useEffect(() => {
-    if (erg.phase === "idle") setMode(null);
+    if (erg.phase !== "idle") return;
+    setMode(null);
+    fromForm.current = false;
   }, [erg.phase]);
   /* The piece as it stood when LOG was pressed: the monitor may still be
    * talking, and the row being logged must not move under the form. */
@@ -118,6 +123,10 @@ export function RowScreen({ erg, opened, onLogged, onLeave, onDemoRead }: { erg:
   /* The page the monitor was on, so a demo scrubbed elsewhere (the monitor
    * drawn again from nothing) stays on it. */
   const lastPage = useRef(0);
+  /* BACK TO THE MONITOR from the form lands on the page LOG was pressed on
+   * (2026-11-29, walking the demo row: it came back on the pace, not the
+   * pause page the rower had left from). */
+  const fromForm = useRef(false);
   useEffect(() => onAuto(() => setNews((n) => n + 1)), []);
   useEffect(() => {
     let on = true;
@@ -180,7 +189,10 @@ export function RowScreen({ erg, opened, onLogged, onLeave, onDemoRead }: { erg:
         doc={snap.doc}
         fake={erg.demo}
         logged={snap.logged}
-        onCancel={() => setForm("none")}
+        onCancel={() => {
+          fromForm.current = true;
+          setForm("none");
+        }}
         onGone={() => {
           if (stillIt) erg.discard();
           setForm("none");
@@ -253,6 +265,7 @@ export function RowScreen({ erg, opened, onLogged, onLeave, onDemoRead }: { erg:
      * site already, whose own count of the meters and the time is the one
      * the form shows. */
     const toForm = (logged?: Saved) => {
+      fromForm.current = false;
       setSnap({ meters: logged?.meters ?? Math.floor(l.meters), seconds: logged?.seconds ?? Math.max(1, Math.round(l.elapsedS)), strokes: l.strokes, avgWatts: l.wattN ? Math.round(l.wattSum / l.wattN) : 0, doc: erg.doc(), logged });
       setForm("erg");
     };
@@ -269,8 +282,9 @@ export function RowScreen({ erg, opened, onLogged, onLeave, onDemoRead }: { erg:
       <Monitor
         key={erg.demoCtl?.run ?? 0}
         erg={erg}
+        resumed={opened}
         arcade={mode !== "free"}
-        startPage={erg.demoCtl?.run ? lastPage.current : undefined}
+        startPage={erg.demoCtl?.run || fromForm.current ? lastPage.current : undefined}
         onPage={(n) => (lastPage.current = n)}
         onLog={async () => {
           /* A piece too short to have a recording (under 100 m, or a few
@@ -288,7 +302,7 @@ export function RowScreen({ erg, opened, onLogged, onLeave, onDemoRead }: { erg:
         onDone={() => {
           const a = erg.auto;
           if (a?.state !== "saved") return;
-          const out: Logged = { id: a.rowId, meters: a.meters, seconds: a.seconds, day: a.day, doc: erg.doc(), demo: erg.demo, device: erg.name || "PM5", strokes: l.strokes, avgWatts: l.wattN ? Math.round(l.wattSum / l.wattN) : 0, ...(erg.demo ? { fake: { title: "", caption: "", seconds: a.seconds, photos: [] } } : {}) };
+          const out: Logged = { id: a.rowId, meters: a.meters, seconds: a.seconds, day: a.day, doc: erg.doc(), demo: erg.demo, device: erg.name || "PM5", strokes: l.strokes, avgWatts: l.wattN ? Math.round(l.wattSum / l.wattN) : 0, ...(erg.demo ? { fake: { title: demoTitle, caption: "", seconds: a.seconds, photos: [], day: a.day } } : {}) };
           erg.discard();
           onLogged(out);
         }}
@@ -361,7 +375,7 @@ export function RowScreen({ erg, opened, onLogged, onLeave, onDemoRead }: { erg:
           </View>
         ) : null}
         {erg.error ? <Text style={[styles.body, { color: C.accent, marginTop: 12 }]}>{erg.error}</Text> : null}
-        <Monitors opened={opened} here={erg.found.map((d) => d.name)} />
+        {/* The monitors rowed on are on the rower's own profile, in the stats (owner, 2026-11-29: "I want to remove the list ... from the connection page"; Profile.tsx MonitorsRowed). */}
       </ScrollView>
       {/* The foot, clear of the app's own bar. */}
       <View style={{ flexDirection: "row", gap: 10, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 92, borderTopWidth: 1, borderColor: C.line, backgroundColor: C.paper }}>
@@ -432,63 +446,6 @@ function Unlogged({ rows, sending, onLog }: { rows: Pending[]; /* The one LOG wa
   );
 }
 
-/* ---- the monitors rowed on -------------------------------------------- */
-
-/* THE MONITORS YOU HAVE ROWED ON, under the steps (owner, 2026-11-28:
- * "there should be something there around your row history ... maybe a
- * list of rowers that you've rowed on ... somewhere there being a stat of,
- * like, you've rowed on this rower for this many meters"). Each monitor by
- * the name the phone saw it by, the meters rowed on it, newest first, off
- * the recordings the site keeps (GET /api/row100k/app/monitors). One that
- * is in range as the phone looks is drawn in the blue and says so: the
- * screen is gone once a monitor is connected, so "in range" is as near to
- * "this one" as the list gets. Nothing at all while there is none, or the
- * site has no answer. */
-type Rowed = { device: string; meters: number; pieces: number; lastAt: string | null };
-function Monitors({ opened, here }: { opened: number; /* The names of the monitors found as the phone looks. */ here: string[] }) {
-  const [list, setList] = useState<Rowed[]>([]);
-  const [news, setNews] = useState(0);
-  useEffect(() => onRowsChanged(() => setNews((n) => n + 1)), []);
-  useEffect(() => {
-    let on = true;
-    api<{ ok: boolean; monitors?: Rowed[] }>("/api/row100k/app/monitors")
-      .then((r) => on && setList(r.monitors ?? []))
-      .catch(() => null);
-    return () => {
-      on = false;
-    };
-  }, [opened, news]);
-  if (!list.length) return null;
-  const today = pacificToday();
-  const when = (at: string | null) => {
-    if (!at) return "";
-    const day = pacificToday(Date.parse(at));
-    return day === today ? "Today" : day === shiftDay(today, -1) ? "Yesterday" : dateWord(day);
-  };
-  return (
-    <View style={{ marginTop: 26 }}>
-      <Eyebrow>Monitors you have rowed on</Eyebrow>
-      {list.map((m) => {
-        const on = here.includes(m.device);
-        return (
-          <View key={m.device} accessibilityLabel={`${m.device}: ${fmtInt(m.meters)} meters${on ? ", in range" : ""}`} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingLeft: on ? 10 : 0, borderBottomWidth: 1, borderColor: C.line, borderLeftWidth: on ? 3 : 0, borderLeftColor: C.accent }}>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text numberOfLines={1} style={{ fontFamily: F.bold, fontSize: 16, color: on ? C.accent : C.ink }}>
-                {m.device}
-              </Text>
-              <Text style={[styles.body, { fontSize: 13 }]}>
-                {on ? "In range · " : ""}
-                {when(m.lastAt)}
-              </Text>
-            </View>
-            <Text style={{ fontFamily: F.black, fontSize: 20, color: on ? C.accent : C.ink, fontVariant: ["tabular-nums"] }}>{fmtInt(m.meters)} m</Text>
-          </View>
-        );
-      })}
-    </View>
-  );
-}
-
 /* ---- the monitor ------------------------------------------------------- */
 
 const signed = (v: number) => `${v < 0 ? "−" : "+"}${Math.abs(v).toFixed(1)} s`;
@@ -504,7 +461,7 @@ const END_HOLD_MS = 1200;
 /* How long the top bar's way back stays after the last touch. */
 const BACK_MS = 4000;
 
-function Monitor({ erg, arcade, startPage, onPage, onLog, onAdd, onDone, onRead, onLeave }: { erg: Erg; /* The arcade was picked over a free row (RowScreen, `mode`); the owner's alone for now. */ arcade: boolean; /* The page to open on, when the monitor is drawn again mid-row (a demo scrubbed). */ startPage?: number; onPage: (n: number) => void; /* LOG, on a piece that has not logged itself. */ onLog: () => void | Promise<void>; /* The row is logged: on to the form for its photos, or straight to its page. */ onAdd: () => void; onDone: () => void; onRead: () => void; onLeave: () => void }) {
+function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone, onRead, onLeave }: { erg: Erg; /* Counts each open of the log (RowScreen `opened`): a row held and come back to opens on the pause page. */ resumed: number; /* The arcade was picked over a free row (RowScreen, `mode`); the owner's alone for now. */ arcade: boolean; /* The page to open on, when the monitor is drawn again mid-row (a demo scrubbed). */ startPage?: number; onPage: (n: number) => void; /* LOG, on a piece that has not logged itself. */ onLog: () => void | Promise<void>; /* The row is logged: on to the form for its photos, or straight to its page. */ onAdd: () => void; onDone: () => void; onRead: () => void; onLeave: () => void }) {
   const { live, name, error, demo, auto } = erg;
   /* The row's game (arcade/games.ts) is told the row's id once it has one. */
   const boundRow = useRef<string | null>(null);
@@ -706,6 +663,21 @@ function Monitor({ erg, arcade, startPage, onPage, onLog, onAdd, onDone, onRead,
     // Only as the club row starts or stops.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inClub]);
+  /* A HELD ROW COMES BACK ON ITS PAUSE PAGE (owner, 2026-11-29: "if I
+   * click resume later and I click the plus button again, it should know
+   * that there's a row there ... it should just resume it ... bring up the
+   * pause screen"). RESUME LATER and ← APP leave the row recording on the
+   * phone; the plus, or the ROWING strip over the app's bar (App.tsx
+   * openLog), brings the monitor back, and it is on the pause page, LOG and
+   * RESUME under the thumb. Not as the monitor first comes up: that is the
+   * pace (THE PAGE IT OPENS ON, above). */
+  const resumedWas = useRef(resumed);
+  useEffect(() => {
+    if (resumedWas.current === resumed) return;
+    resumedWas.current = resumed;
+    pages.current?.scrollTo({ x: 0, animated: false });
+    setPage(0);
+  }, [resumed]);
   /* Edge to edge: the lanes are the width of the page ("let's extend the
    * lanes to be the full width"), and the race page keeps its own margins
    * for its figures. */
@@ -1326,7 +1298,7 @@ function LogForm({
   const pretend = async () => {
     const shownNow = photos.filter((p): p is Picked => p !== null).map((p) => ({ full: p.uri, thumb: null }));
     /* A demo that is "logged" already and has no photos to pretend to send. */
-    if (logged && none) return onDone("demo", day, m, s, doc, { title, caption, seconds: s, photos: shownNow });
+    if (logged && none) return onDone("demo", day, m, s, doc, { title, caption, seconds: s, photos: shownNow, day });
     const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
     const steps: Progress[] = [
       { at: 0, to: 0.1, word: "Getting photo 1 ready" },
@@ -1342,7 +1314,7 @@ function LogForm({
     }
     setBusy(null);
     const shown = photos.filter((p): p is Picked => p !== null).map((p) => ({ full: p.uri, thumb: null }));
-    onDone("demo", day, m, s, doc, { title, caption, seconds: s, photos: shown });
+    onDone("demo", day, m, s, doc, { title, caption, seconds: s, photos: shown, day });
   };
 
   const submit = async () => {

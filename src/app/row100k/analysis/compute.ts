@@ -1,6 +1,6 @@
 import { GOAL_METERS, MONTH, MONTH_DAYS, fmtDay, splitSeconds, tierFor } from "@/lib/row100k";
 import { weeksOf, type Month } from "@/lib/rowPeriod";
-import { DEFAULT_POLICY, digitCount, type BlackoutPolicy } from "@/lib/blackoutRules";
+import { DEFAULT_POLICY, digitCount, pacificShiftMs, type BlackoutPolicy } from "@/lib/blackoutRules";
 import {
   circularMean,
   cv,
@@ -95,8 +95,7 @@ export const HIDE_TOP_DEFAULT = 3;
 /* A per-rower chart needs this many dots left after the hidden top is
  * removed, or it does not draw. */
 const MIN_SHOWN = 5;
-/* Log times are read on the US-west wall clock, the repo's 7h shift. */
-const PACIFIC_SHIFT_MS = 7 * 3_600_000;
+/* Log times are read on the real Pacific wall clock (blackoutRules pacificShiftMs, 2026-11-29). */
 const DASH = "—";
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
@@ -146,7 +145,7 @@ function toSess(e: RawEntry, m: Month): Sess | null {
   if (!e.day.startsWith(`${m.key}-`)) return null;
   const day = dayNum(e.day);
   if (!(day >= 1 && day <= m.days)) return null;
-  const shifted = new Date(e.createdAtMs - PACIFIC_SHIFT_MS);
+  const shifted = new Date(e.createdAtMs - pacificShiftMs(e.createdAtMs));
   const hour = shifted.getUTCHours() + shifted.getUTCMinutes() / 60;
   return {
     pid: e.participantId,

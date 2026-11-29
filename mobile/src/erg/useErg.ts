@@ -4,6 +4,7 @@ import type { TelemetryDoc } from "../pm5/session";
 import * as ble from "./ble";
 import { simulate, type DemoLink, type ErgLink, type Found, type Handlers } from "./link";
 import { EMPTY_LIVE, createLive, type Live } from "./model";
+import { pacificToday } from "../pacific";
 import { PENDING_MIN_M, dropPending, putPending } from "../store";
 import { armAuto, autoOf, logsItself, onAuto, sendPiece, sweep, type AutoState } from "../autolog";
 
@@ -151,7 +152,7 @@ export function useErg(): Erg {
    * its last figures are written, and it is sent if it is a row that logs
    * itself. A demo row is "logged" on the phone and goes nowhere. */
   const endTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const demoSaved = (l: Live): AutoState => ({ state: "saved", rowId: "demo", day: new Date(Date.now() - 7 * 3600_000).toISOString().slice(0, 10), meters: Math.floor(l.meters), seconds: Math.max(1, Math.round(l.elapsedS)), title: "", recorded: false });
+  const demoSaved = (l: Live): AutoState => ({ state: "saved", rowId: "demo", day: pacificToday(), meters: Math.floor(l.meters), seconds: Math.max(1, Math.round(l.elapsedS)), title: "", recorded: false });
   /* WAIT FOR THE MONITOR'S SUMMARY (owner, 2026-11-26: "if we stop getting
    * the end of workout summary, check to see if that's something we're
    * doing"): since a row began logging itself the moment it ends (Nov 24),

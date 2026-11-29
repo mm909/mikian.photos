@@ -1,4 +1,4 @@
-import { PACIFIC_SHIFT_MS } from "@/lib/blackoutRules";
+import { pacificShiftMs } from "@/lib/blackoutRules";
 import { fmtDay } from "@/lib/row100k";
 
 /* What the feed renders (Strips.tsx, the shared PageHead.tsx) and the pure helpers
@@ -105,12 +105,14 @@ export type FeedHeadline = {
   rowers: number;
 };
 
-/* The three parts of a stamp, off the same UTC-7 shift as admin/fix-days
- * usWestDay — read back as UTC fields so the server's own zone never leaks
- * in. createdAt is REAL time even when the demo clock (nowMs) is shifted
- * into September. */
+/* The three parts of a stamp, on the real Pacific clock (blackoutRules
+ * pacificShiftMs; owner, 2026-11-29: "Amy's row came in at 12:38 a.m. on
+ * November 29th, but it's still 11:51 here": a fixed UTC-7 ran an hour
+ * ahead from November) — read back as UTC fields so the server's own zone
+ * never leaks in. createdAt is REAL time even when the demo clock (nowMs)
+ * is shifted into September. */
 export function stampParts(createdAt: Date): { dayKey: string; dayStr: string; clockStr: string } {
-  const p = new Date(createdAt.getTime() - PACIFIC_SHIFT_MS);
+  const p = new Date(createdAt.getTime() - pacificShiftMs(createdAt.getTime()));
   const dayKey = p.toISOString().slice(0, 10);
   const h24 = p.getUTCHours();
   const h = h24 % 12 === 0 ? 12 : h24 % 12;
@@ -141,7 +143,9 @@ export function rowStamp(landed: Date, rowed?: Date | null): { dayKey: string; d
  * of a createdAt range; add a day for the upper. */
 export const DAY_MS = 86_400_000;
 export function pacificDayStartMs(dayKey: string): number {
-  return Date.parse(`${dayKey}T00:00:00Z`) + PACIFIC_SHIFT_MS;
+  const utcMidnight = Date.parse(`${dayKey}T00:00:00Z`);
+  /* The shift at noon that day: midnight is never a changeover hour. */
+  return utcMidnight + pacificShiftMs(utcMidnight + 12 * 3_600_000);
 }
 
 /* Rows into day sections, page order kept (newest first; the server sorts

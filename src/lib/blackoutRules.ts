@@ -388,6 +388,24 @@ export function maskStandings(
  * admin's wall-clock view of them. */
 export const PACIFIC_SHIFT_MS = 7 * 3_600_000;
 
+/* THE REAL PACIFIC SHIFT AT AN INSTANT (owner, 2026-11-29: "Amy's row came
+ * in at 12:38 a.m. on November 29th, but it's still 11:51 here"): 8 hours in
+ * winter, 7 in summer, on the US rule (from 2 AM on the second Sunday of
+ * March to 2 AM on the first Sunday of November), worked out by hand as the
+ * phone app does (mobile/src/upload.ts pacificOffsetH) so no time-zone data
+ * is leaned on. For the clock and the day a row or a line PRINTS; the
+ * admin's windows above keep the fixed shift they were set against. */
+export function pacificShiftMs(ms: number): number {
+  const y = new Date(ms).getUTCFullYear();
+  const nthSunday = (month: number, n: number) => {
+    const first = new Date(Date.UTC(y, month, 1)).getUTCDay();
+    return 1 + ((7 - first) % 7) + (n - 1) * 7;
+  };
+  const start = Date.UTC(y, 2, nthSunday(2, 2), 10); // 2 AM PST = 10:00 UTC
+  const end = Date.UTC(y, 10, nthSunday(10, 1), 9); // 2 AM PDT = 09:00 UTC
+  return (ms >= start && ms < end ? 7 : 8) * 3_600_000;
+}
+
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /* "Sep 27" — the day a window ends, Pacific. */

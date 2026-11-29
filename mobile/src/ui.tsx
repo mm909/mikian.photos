@@ -3,7 +3,7 @@ import type { Photo } from "./api";
 import { peek } from "./api";
 import { ActivityIndicator, Animated, Easing, Image, Keyboard, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent, type ImageStyle, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import { buzz } from "./buzz";
-import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
+import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 import { CloseIcon, DotsIcon } from "./icons";
 import { C, F, onLook } from "./theme";
 
@@ -886,3 +886,22 @@ export function PhotoSwap({ photos, gallery, style, ratio = 3 / 4, onHold }: { p
  * still here. */
 export const HOLD_MS = 320;
 export type HoldItem = { label: string; icon: ReactNode; onPress: () => void | Promise<unknown>; wait?: boolean };
+
+/* THE TELEMETRY MARK (owner, 2026-11-29: "a little bit larger of a call
+ * out, still tasteful, still like high refined taste, but for telemetry ...
+ * we don't want to call it verified. We want to label it as having
+ * telemetry data, but that's kind of ... the status ... future competitions
+ * can come with verified rows or not"). On a row with a PM5 recording behind
+ * it (the server's `hasTelemetry`, src/lib/rowedAt.ts): the force curve's
+ * hump and TELEMETRY in small mono, in the accent, on a hairline of it. The
+ * same mark wherever a row is drawn: the feed's card, the row's page. */
+export function TelemetryMark({ style }: { style?: StyleProp<ViewStyle> }) {
+  return (
+    <View accessibilityLabel="Telemetry" style={[{ flexDirection: "row", alignItems: "center", gap: 5, alignSelf: "flex-start", borderWidth: 1, borderColor: C.accent, borderRadius: 3, paddingHorizontal: 6, paddingVertical: 3 }, style]}>
+      <Svg width={14} height={10} viewBox="0 0 14 10">
+        <Path d="M1 9 C3.5 9 4 1.5 7 1.5 C10 1.5 10.5 9 13 9" stroke={C.accent} strokeWidth={1.6} fill="none" strokeLinecap="round" />
+      </Svg>
+      <Text style={{ fontFamily: F.monoBold, fontSize: 9.5, lineHeight: 12, letterSpacing: 1.6, color: C.accent }}>TELEMETRY</Text>
+    </View>
+  );
+}

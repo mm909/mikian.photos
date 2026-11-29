@@ -195,6 +195,9 @@ export type FeedItem = {
   digits?: number;
   elite?: boolean;
   erg: { id: string; watts: number | null; spm: number | null; hr: number | null; drag: number | null } | null;
+  /* A real PM5 recording is behind the row (2026-11-29, src/lib/rowedAt.ts
+   * hasTelemetry): its TELEMETRY mark. Absent from a server not yet updated. */
+  hasTelemetry?: boolean;
   mine: boolean;
   /* How the viewer stands to the row's rower, for the menu on the row. */
   rel: { following: FollowState; bell: boolean };

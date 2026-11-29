@@ -14,7 +14,8 @@ import type { Row } from "../store";
 import type { HistRow } from "../erg/highlights";
 import { C, F, LADDER, fmtClock, fmtInt, fmtPace, lifetimeTag } from "../theme";
 import type { Faked } from "./RowScreen";
-import { Avatar, Blocks, Btn, PhotoPair, Pop, Waiting, useCount, useLoad, useModalHold, sideways } from "../ui";
+import { pacificToday } from "../pacific";
+import { Avatar, Blocks, Btn, PhotoPair, Pop, TelemetryMark, Waiting, useCount, useLoad, useModalHold, sideways } from "../ui";
 import { CommentsSheet, PostActions } from "./Comments";
 import { EditRow } from "./EditRow";
 import { Review } from "./Review";
@@ -98,6 +99,9 @@ type RowData = {
   liked?: boolean;
   comments?: number;
   erg: { id: string; device: string; simulated: boolean; watts: number | null; spm: number | null; hr: number | null; drag: number | null; strokes: number } | null;
+  /* A real PM5 recording is behind the row (2026-11-29, src/lib/rowedAt.ts
+   * hasTelemetry): its TELEMETRY mark. Absent from a server not yet updated. */
+  hasTelemetry?: boolean;
   doc: TelemetryDoc | null;
 };
 
@@ -211,6 +215,9 @@ export function RowPage({
             {r.title ? ` · ${r.title}` : ""}
           </Text>
         </Pressable>
+        {/* TELEMETRY (owner, 2026-11-29; ui.tsx TelemetryMark): the same
+            mark the row wears on the feed. */}
+        {(r.hasTelemetry ?? (!!r.erg && !r.erg.simulated)) && !r.masked ? <TelemetryMark /> : null}
       </View>
 
       {/* THE TWO NUMBERS: how far, and at what pace (owner, 2026-11-21:
@@ -380,14 +387,20 @@ function fakeRow(fake: Faked, fresh: Fresh, doc: TelemetryDoc | null, me: Me): R
   const now = new Date();
   const h = now.getHours();
   const num = me.me?.rowerNumber ?? 0;
-  const [y, mo, d] = (doc?.startedAt.slice(0, 10) ?? `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`).split("-").map(Number);
+  /* The day the form had; the recording's start was read as a UTC date,
+   * a day ahead in a Las Vegas evening (2026-11-29). */
+  const today = pacificToday();
+  const started = doc ? Date.parse(doc.startedAt) : NaN;
+  const day = fake.day ?? (Number.isFinite(started) ? pacificToday(started) : today);
+  const [, mo, d] = day.split("-").map(Number);
+  const dayWord = day === today ? "Today" : `${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][mo - 1]} ${d}`;
   const seconds = fake.seconds;
   const pace = seconds > 0 && fresh.meters > 0 ? (seconds / fresh.meters) * 500 : 0;
   return {
     id: "demo",
-    day: `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`,
-    rowedStr: "Today",
-    dayStr: "Today",
+    day,
+    rowedStr: dayWord,
+    dayStr: dayWord,
     clockStr: `${h % 12 || 12}:${String(now.getMinutes()).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`,
     rowerNumber: num,
     numStr: String(num).padStart(3, "0"),
@@ -448,7 +461,7 @@ export function DemoPage({ doc, meters, rows, onMetric }: { doc: TelemetryDoc; m
     <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 14, paddingBottom: 140 }}>
       <Text style={[mono(10, true, C.ink, 0.12), { lineHeight: 16 }]}>Demo row · simulated · not logged</Text>
       <DemoGame />
-      <Review row={{ id: "demo", day: doc.startedAt.slice(0, 10), meters }} rows={rows} doc={doc} onMetric={onMetric} />
+      <Review row={{ id: "demo", day: Number.isFinite(Date.parse(doc.startedAt)) ? pacificToday(Date.parse(doc.startedAt)) : pacificToday(), meters }} rows={rows} doc={doc} onMetric={onMetric} />
     </ScrollView>
   );
 }

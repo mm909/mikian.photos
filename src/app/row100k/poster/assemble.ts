@@ -19,7 +19,7 @@
 
 import type { BlackoutState } from "@/lib/blackout";
 import {
-  PACIFIC_SHIFT_MS,
+  pacificShiftMs,
   clockShape,
   digitCount,
   fmtPacificDay,
@@ -402,7 +402,7 @@ function hoursOf(rows: CommunityInput["rows"], known: Set<string> | null, span: 
   let n = 0;
   for (const r of rows) {
     if (known && !known.has(r.participantId)) continue;
-    const west = new Date(r.createdAtMs - PACIFIC_SHIFT_MS);
+    const west = new Date(r.createdAtMs - pacificShiftMs(r.createdAtMs));
     const day = west.toISOString().slice(0, 10);
     if (day < span.firstDay || day > span.lastDay) continue;
     counts[west.getUTCHours()] += 1;

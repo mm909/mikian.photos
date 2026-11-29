@@ -8,7 +8,7 @@ import { maskedIds, previewBlackout, resolveViewer, viewOpts } from "@/lib/row10
 import { boardView } from "@/app/row100k/boardData";
 import { stampParts } from "@/app/row100k/feed/view";
 import { avatarsFor, relation } from "@/lib/rowSocial";
-import { rowedAtOf } from "@/lib/rowedAt";
+import { hasTelemetry, rowedAtOf } from "@/lib/rowedAt";
 import { resolvePhotoMedia } from "@/app/row100k/photoUrls";
 import { asRower } from "../social";
 
@@ -147,6 +147,9 @@ export async function GET(req: Request) {
            * viewer's to film, and the erg gate is open to them (admins only
            * in production while the erg is in development). */
           canReel: !!t && full,
+          /* A real PM5 recording is behind the row (lib/rowedAt.ts; owner,
+           * 2026-11-29): the app's TELEMETRY mark. */
+          hasTelemetry: hasTelemetry(t),
           erg: t ? { id: t.id, device: t.device, simulated: t.simulated, watts: t.avgWatts, spm: t.avgSpm, hr: t.avgHr, drag: t.dragFactor, strokes: t.strokes } : null,
           doc: t && full && "data" in t ? t.data : null,
         },

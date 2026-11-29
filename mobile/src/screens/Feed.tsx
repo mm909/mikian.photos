@@ -9,7 +9,7 @@ import { Ctl, mono } from "../site";
 import { C, F, MONTHS, dayKey, wholeSplit } from "../theme";
 import { LiftMenu, whereOnScreen, type Rect, type Spot } from "../lift";
 import Svg, { Circle, Line, Path, Rect as SvgRect } from "react-native-svg";
-import { Avatar, Blocks, Btn, HOLD_MS, PhotoSwap, Thumb, Waiting, useScrollDir, type Gallery, type Held, type HoldItem, Skel, SkelCards } from "../ui";
+import { Avatar, Blocks, Btn, HOLD_MS, PhotoSwap, TelemetryMark, Thumb, Waiting, useScrollDir, type Gallery, type Held, type HoldItem, Skel, SkelCards } from "../ui";
 import { CommentsSheet, PostActions } from "./Comments";
 import { RecapStrip } from "./Recap";
 import { deck } from "../stickers";
@@ -484,7 +484,7 @@ function Strip({ it, onRower, onRow, onMenu, onTalk, onShare, onLike, onHold, ga
       </View>
 
       {/* The title and the three figures open the page of that row. */}
-      <Pressable accessibilityRole="link" accessibilityLabel={`Open this row: ${it.masked ? "hidden" : it.metersStr}${it.erg ? ", with telemetry" : ""}`} onPress={() => onRow(it.id)} style={{ paddingHorizontal: PAD, marginTop: 16 }}>
+      <Pressable accessibilityRole="link" accessibilityLabel={`Open this row: ${it.masked ? "hidden" : it.metersStr}${(it.hasTelemetry ?? !!it.erg) ? ", with telemetry" : ""}`} onPress={() => onRow(it.id)} style={{ paddingHorizontal: PAD, marginTop: 16 }}>
         {it.title ? (
           <Text numberOfLines={2} style={{ fontFamily: F.bold, fontSize: 20, lineHeight: 25, color: C.ink, marginBottom: 12 }}>
             {it.title}
@@ -505,8 +505,10 @@ function Strip({ it, onRower, onRow, onMenu, onTalk, onShare, onLike, onHold, ga
             </>
           )}
           <View style={{ flex: 1 }} />
-          {/* The monitor recorded this one: its page has the whole read. */}
-          {it.erg && !it.masked ? <Text style={{ fontFamily: F.mono, fontSize: 10, letterSpacing: 1.4, color: C.gray, marginBottom: 6 }}>TELEMETRY</Text> : null}
+          {/* The monitor recorded this one: its page has the whole read
+              (owner, 2026-11-29, "a little bit larger of a call out, still
+              tasteful"; ui.tsx TelemetryMark). */}
+          {(it.hasTelemetry ?? !!it.erg) && !it.masked ? <TelemetryMark style={{ marginBottom: 6, alignSelf: "auto" }} /> : null}
         </View>
       </Pressable>
 

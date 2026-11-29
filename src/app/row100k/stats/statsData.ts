@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { activeBlackout } from "@/lib/blackout";
-import { PACIFIC_SHIFT_MS, digitCount } from "@/lib/blackoutRules";
+import { digitCount, pacificShiftMs } from "@/lib/blackoutRules";
 import {
   CHALLENGE,
   START_MS,
@@ -185,7 +185,7 @@ export async function buildStatsPayload(viewer: Viewer, period: Period): Promise
       .map((e) => ({ participantId: e.participantId, meters: e.meters, seconds: e.seconds }));
     for (const e of monthEntries) {
       if (!known.has(e.participantId)) continue;
-      const west = new Date(e.createdAt.getTime() - PACIFIC_SHIFT_MS);
+      const west = new Date(e.createdAt.getTime() - pacificShiftMs(e.createdAt.getTime()));
       const westDay = west.toISOString().slice(0, 10);
       if (westDay < pm.firstDay || westDay > pm.lastDay) continue;
       loggedHours.push(west.getUTCHours() + west.getUTCMinutes() / 60);
@@ -285,7 +285,7 @@ export async function buildStatsPayload(viewer: Viewer, period: Period): Promise
    * blackout leak, review 2026-09-05). */
   const hourGrid: number[][] = Array.from({ length: gridDayCount }, () => Array(24).fill(0) as number[]);
   for (const e of gridEntries) {
-    const shifted = new Date(e.createdAt.getTime() - PACIFIC_SHIFT_MS);
+    const shifted = new Date(e.createdAt.getTime() - pacificShiftMs(e.createdAt.getTime()));
     const day = shifted.toISOString().slice(0, 10);
     if (day < pm.firstDay || day > pm.lastDay) continue;
     const di = Number(day.slice(8, 10)) - 1;
