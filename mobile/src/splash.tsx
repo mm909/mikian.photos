@@ -250,6 +250,10 @@ export function Splash() {
             </Animated.View>
           ) : null}
         </View>
+        {/* THE FOOT LINE, without the version (owner, 2026-11-28: "I still
+            want for yourself and others down at the bottom, but we don't
+            need the version number"). */}
+        <Text style={{ position: "absolute", left: 16, right: 16, bottom: 28, textAlign: "center", fontFamily: F.mono, fontSize: 10, letterSpacing: 1.2, color: C.gray }}>FOR YOURSELF AND OTHERS</Text>
       </Pressable>
     </Animated.View>
   );
