@@ -345,22 +345,17 @@ export function RowScreen({ erg, opened, onLogged, onLeave, onDemoRead }: { erg:
             2026-11-26: "Do normal users see no rowing machine here, run a
             demo row real time? Because they probably shouldn't, right?"):
             an admin, or the developer sign-in Apple's reviewer uses. */}
+        {/* AS BUTTONS (owner, 2026-11-29: "Can I get better demo buttons
+            instead of these like links?"): sped up and in real time, side
+            by side. */}
         {erg.phase === "idle" && (me.isAdmin || me.isDev) ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="Run a demo row" onPress={() => erg.startDemo(DEMO_METERS, DEMO_SPEED)} hitSlop={6} style={({ pressed }) => ({ paddingVertical: 16, opacity: pressed ? 0.5 : 1 })}>
-            <Text style={[styles.body, { fontSize: 14 }]}>
-              No rowing machine here? <Text style={{ fontFamily: F.bold, color: C.ink, textDecorationLine: "underline" }}>Run a demo row</Text>
-            </Text>
-          </Pressable>
-        ) : null}
-        {/* THE SAME DEMO AT THE SPEED OF A CLOCK (owner, 2026-11-24: "a
-            real-time demo versus sped-up demo row"). Either can be switched
-            to the other as it rows, from the strip under the pages. */}
-        {erg.phase === "idle" && (me.isAdmin || me.isDev) ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="Run a demo row in real time" onPress={() => erg.startDemo(DEMO_METERS, 1)} hitSlop={6} style={({ pressed }) => ({ paddingBottom: 16, marginTop: -8, opacity: pressed ? 0.5 : 1 })}>
-            <Text style={[styles.body, { fontSize: 14 }]}>
-              Or <Text style={{ fontFamily: F.bold, color: C.ink, textDecorationLine: "underline" }}>a demo row in real time</Text>
-            </Text>
-          </Pressable>
+          <View style={{ marginTop: 18 }}>
+            <Text style={[mono(10, true, C.gray, 0.12), { marginBottom: 8 }]}>DEMO ROW</Text>
+            <View style={[styles.row, { gap: 10 }]}>
+              <Btn label="Sped up" quiet onPress={() => erg.startDemo(DEMO_METERS, DEMO_SPEED)} style={{ flex: 1 }} />
+              <Btn label="Real time" quiet onPress={() => erg.startDemo(DEMO_METERS, 1)} style={{ flex: 1 }} />
+            </View>
+          </View>
         ) : null}
         {erg.phase === "connecting" ? (
           <View style={[styles.row, { gap: 10, marginTop: 18 }]}>
