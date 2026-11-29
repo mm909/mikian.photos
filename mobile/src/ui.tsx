@@ -5,7 +5,8 @@ import { ActivityIndicator, Animated, Easing, Image, Keyboard, Modal, PanRespond
 import { buzz } from "./buzz";
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 import { CloseIcon, DotsIcon } from "./icons";
-import { C, F, onLook } from "./theme";
+import { Logo } from "./logo";
+import { C, F, isDark, onLook } from "./theme";
 
 /* The small pieces every screen is made of, in the website's own manner
  * (owner, 2026-11-14, of the first cut: "I don't like how boxy it looks ...
@@ -894,14 +895,19 @@ export type HoldItem = { label: string; icon: ReactNode; onPress: () => void | P
  * can come with verified rows or not"). On a row with a PM5 recording behind
  * it (the server's `hasTelemetry`, src/lib/rowedAt.ts): the force curve's
  * hump and TELEMETRY in small mono, in the accent, on a hairline of it. The
- * same mark wherever a row is drawn: the feed's card, the row's page. */
+ * same mark wherever a row is drawn: the feed's card, the row's page.
+ *
+ * OUR LOGO, WHITE ON BLACK (owner, 2026-11-29: "is the telemetry supposed
+ * to be our logo? The telemetry logo looks a little different than our
+ * logo. Let's make sure it's our logo ... instead of blue, it's definitely
+ * black ... I like the white on black look"): the ROW mark itself (logo.tsx,
+ * the 23% curve) and the word, both white, on a black pill. On the black
+ * of the dark look the pill wears a white hairline so it still has an edge. */
 export function TelemetryMark({ style }: { style?: StyleProp<ViewStyle> }) {
   return (
-    <View accessibilityLabel="Telemetry" style={[{ flexDirection: "row", alignItems: "center", gap: 5, alignSelf: "flex-start", borderWidth: 1, borderColor: C.accent, borderRadius: 3, paddingHorizontal: 6, paddingVertical: 3 }, style]}>
-      <Svg width={14} height={10} viewBox="0 0 14 10">
-        <Path d="M1 9 C3.5 9 4 1.5 7 1.5 C10 1.5 10.5 9 13 9" stroke={C.accent} strokeWidth={1.6} fill="none" strokeLinecap="round" />
-      </Svg>
-      <Text style={{ fontFamily: F.monoBold, fontSize: 9.5, lineHeight: 12, letterSpacing: 1.6, color: C.accent }}>TELEMETRY</Text>
+    <View accessibilityLabel="Telemetry" style={[{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", backgroundColor: "#000000", borderWidth: 1, borderColor: isDark() ? "#FFFFFF" : "#000000", borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 }, style]}>
+      <Logo size={17} color="#FFFFFF" />
+      <Text style={{ fontFamily: F.monoBold, fontSize: 9.5, lineHeight: 12, letterSpacing: 1.6, color: "#FFFFFF" }}>TELEMETRY</Text>
     </View>
   );
 }
