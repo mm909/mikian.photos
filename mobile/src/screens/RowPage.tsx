@@ -1061,8 +1061,8 @@ export function StickerViewer({ rowId, onClose, only, empty, start }: { rowId?: 
  * stickers like we do for the reels"): the deck's stickers (`only`, as the
  * viewer takes it) in a sideways row of dark tiles, each drawn as it will
  * be shared; a tap opens the viewer at that one to share or copy. */
-export function StickerTiles({ only, title = "Stickers", aside = "Tap to share", empty }: { only?: string; title?: string; aside?: string; empty?: string }) {
-  const { data, error } = useLoad(() => deck(), []);
+export function StickerTiles({ only, title = "Stickers", aside = "Tap to share", empty, deckKey }: { only?: string; title?: string; aside?: string; empty?: string; /* Another deck than the viewer's own: the month's (stickers.ts monthDeck). */ deckKey?: string }) {
+  const { data, error } = useLoad(() => deck(deckKey), [deckKey]);
   const [open, setOpen] = useState<string | null>(null);
   const cards = (data?.cards ?? []).filter((c) => !only || only.split(",").some((o) => c.id.startsWith(o)));
   return (
@@ -1077,7 +1077,7 @@ export function StickerTiles({ only, title = "Stickers", aside = "Tap to share",
           {cards.map((c) => (
             <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={`Sticker: ${c.label}`} onPress={() => setOpen(c.id)} style={({ pressed }) => ({ width: 164, opacity: pressed ? 0.7 : 1 })}>
               <View style={{ height: 164, backgroundColor: GROUND, alignItems: "center", justifyContent: "center", padding: 10 }}>
-                <StickerImage id={c.id} ratio={c.width / c.height} />
+                <StickerImage id={c.id} rowId={deckKey} ratio={c.width / c.height} />
               </View>
               <Text numberOfLines={1} style={[mono(10, true, C.ink, 0.12), { marginTop: 6 }]}>
                 {c.label}
@@ -1087,7 +1087,7 @@ export function StickerTiles({ only, title = "Stickers", aside = "Tap to share",
         </ScrollView>
       )}
       <Dash style={{ marginTop: 14 }} />
-      {open ? <StickerViewer only={only} start={open} empty={empty} onClose={() => setOpen(null)} /> : null}
+      {open ? <StickerViewer rowId={deckKey} only={only} start={open} empty={empty} onClose={() => setOpen(null)} /> : null}
     </>
   );
 }

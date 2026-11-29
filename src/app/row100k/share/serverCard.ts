@@ -1,8 +1,7 @@
-import { readFileSync } from "node:fs";
 import { analyseSession } from "@/lib/pm5/analysis";
 import { validateTelemetryDoc } from "@/lib/pm5/session";
-import path from "node:path";
-import { GlobalFonts, createCanvas } from "@napi-rs/canvas";
+import { createCanvas } from "@napi-rs/canvas";
+import { loadFaces } from "./faces";
 import { db } from "@/lib/db";
 import { CHALLENGE } from "@/lib/row100k";
 import { accentOn, capsOn, paletteOf } from "@/lib/rowPalette";
@@ -27,21 +26,9 @@ import { RACE_CARD_IDS, RACE_TIME_CARD_IDS, availableCards, rowBibCard, type Sha
  * Race cards are left out: they load a venue mark with `new Image()`, which
  * is a browser thing. SERVER ONLY. */
 
-const FONT_DIR = path.join(process.cwd(), "src", "app", "row100k", "share", "fonts");
-const FACES: [string, string][] = [
-  ["ArchivoBlack-Regular.ttf", "Archivo Black"],
-  ["SpaceMono-Regular.ttf", "Space Mono"],
-  ["SpaceMono-Bold.ttf", "Space Mono"],
-  ["Archivo-Regular.ttf", "Archivo"],
-  ["Archivo-Bold.ttf", "Archivo"],
-];
-let facesIn = false;
-/* Also used by the reel filmed on the server (erg/reel/serverReel.ts). */
-export function loadFaces(): void {
-  if (facesIn) return;
-  for (const [file, family] of FACES) GlobalFonts.register(readFileSync(path.join(FONT_DIR, file)), family);
-  facesIn = true;
-}
+/* The faces live in faces.ts, with no reads behind them, so a script that
+ * only paints (scripts/month-gif.ts) need not load the profile code. */
+export { loadFaces };
 
 export const SERVER_FONTS: ShareFonts = { black: '"Archivo Black"', mono: '"Space Mono"' };
 

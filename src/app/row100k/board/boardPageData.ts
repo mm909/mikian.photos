@@ -4,6 +4,7 @@ import { previewViewOpts, type Viewer } from "@/lib/row100kViewer";
 import { monthName, type Month } from "@/lib/rowPeriod";
 import { EMPTY_BOARDS, boardView } from "../boardData";
 import { monthOptIns } from "../monthOptIn";
+import { monthMetersOf } from "../monthStats";
 import type { BoardMe, BoardRow, BoardTier } from "./Board100k";
 
 /* THE 100K BOARD, COMPUTED (split out of page.tsx 2026-11-20 so the phone
@@ -123,6 +124,8 @@ export async function buildBoardPage(viewer: Viewer, month: Month = MONTH): Prom
     tiers,
     me: mine,
     unreadable,
-    meters: total.some((r) => r.masked || r.hideLow) ? null : total.reduce((n, r) => n + (r.meters > 0 ? r.meters : 0), 0),
+    /* The rule lives with the month shareables (monthStats.ts), so a
+     * sticker and the board print the same total. */
+    meters: monthMetersOf(total),
   };
 }

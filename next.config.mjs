@@ -32,6 +32,9 @@ const nextConfig = {
       "/api/row100k/app/m2d-reel": ["./src/app/row100k/share/fonts/*", "./node_modules/h264-mp4-encoder/**/*"],
       // And a row's own count-ups (row100k/rowCountReel.ts).
       "/api/row100k/app/row-reel": ["./src/app/row100k/share/fonts/*", "./node_modules/h264-mp4-encoder/**/*"],
+      // The month's stickers and count-ups (row100k/monthShare.ts).
+      "/api/row100k/app/month-cards": ["./src/app/row100k/share/fonts/*"],
+      "/api/row100k/app/month-reel": ["./src/app/row100k/share/fonts/*", "./node_modules/h264-mp4-encoder/**/*"],
     },
   },
 

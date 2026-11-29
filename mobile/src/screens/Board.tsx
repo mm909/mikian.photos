@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Animated, Easing, Modal, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { pulled } from "../buzz";
 import { api, type BoardData, type BoardRow } from "../api";
@@ -7,6 +7,8 @@ import { useSession } from "../session";
 import { Ctl, Dateline, WordMenu, mono } from "../site";
 import { C, F, fmtInt } from "../theme";
 import { Blocks, Waiting, useLoad, useScrollDir } from "../ui";
+import { monthDeck, monthReels } from "../stickers";
+import { Reels, StickerTiles } from "./RowPage";
 
 /* THE 100K BOARD, the site's /board on a phone (board/Board100k.tsx,
  * board100kCss.ts):
@@ -220,6 +222,7 @@ export function BoardScreen({ onRower, onScrollDir, look = "bars" }: { onRower: 
             </Text>
           </View>
         ) : null}
+        {me.signedIn ? <MonthShare key={data.month.key} monthKey={data.month.key} label={data.month.label} hidden={data.meters === null} /> : null}
         {/* No OPT IN: a row is the opt-in (owner, 2026-11-28: "let's
          * remove the opt-in button on the month ... if you submit a row,
          * you've opted in"). */}
@@ -438,4 +441,35 @@ function Sheet({ data, live, head, placed, loading, reload, onRower, dir }: { da
 /* The month line's own words as the menu of months, newest first. */
 function monthMenu(months: Months, value: string, onPick: (k: string) => void): ReactNode {
   return <WordMenu options={[...months].reverse().map((m) => ({ key: m.key, label: m.label }))} value={value} onPick={onPick} ariaLabel="Which month" textStyle={mono(11, true)} />;
+}
+
+/* THE MONTH'S SHAREABLES, under the month's meters (owner, 2026-11-28: "I
+ * need stickers and shareables for total meters rowed in a given month,
+ * like for November ... the month November 2026 with everyone's meters ...
+ * put those in the app ... can the ones you give me be a GIF that's the
+ * meters rolling up"). HERE, on the board, because this is where the
+ * month's total is printed, every rower has the tab, and the month the
+ * board shows (the title's menu) is the month they share: a past month's
+ * shareables are a pick of the menu away. One SHARE line, shut until it is
+ * pressed, so the board stays the board; open, the month's stickers
+ * (/api/row100k/app/month-cards) and its count-ups (month-reel) in the
+ * same tiles and viewers as a row's. While the blackout hides anyone's
+ * meters there is no total, so the meters stickers and the reels stay
+ * away; the rowers and the day still share. No address on any of it. */
+function MonthShare({ monthKey, label, hidden }: { monthKey: string; label: string; hidden: boolean }) {
+  const [open, setOpen] = useState(false);
+  const src = useMemo(() => monthReels(monthKey), [monthKey]);
+  return (
+    <View style={{ marginTop: 14 }}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${open ? "Hide" : "Share"} ${label}: stickers and count-up reels`} onPress={() => setOpen(!open)} hitSlop={8} style={({ pressed }) => ({ alignSelf: "flex-start", opacity: pressed ? 0.5 : 1 })}>
+        <Text style={mono(11, true, C.accent, 0.14)}>{open ? "Share the month ▴" : "Share the month ▾"}</Text>
+      </Pressable>
+      {open ? (
+        <View style={{ marginTop: 6 }}>
+          <StickerTiles deckKey={monthDeck(monthKey)} title="Month stickers" empty="Nothing to share for this month yet." />
+          {hidden ? <Text style={[mono(11, false, C.gray), { marginTop: 14, lineHeight: 18 }]}>The month's meters are hidden during the blackout, so there are no count-ups until it lifts.</Text> : <Reels src={src} title="Month reels" aside="Counting up" />}
+        </View>
+      ) : null}
+    </View>
+  );
 }

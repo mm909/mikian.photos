@@ -20,12 +20,22 @@ export type Deck = { rowerNumber?: number; cards: Sticker[] };
  * drawn; each is kept as if it had been fetched, so the viewer has nothing
  * left to ask for. A deck is kept five minutes, and all of them are let go
  * when a row is logged, which is the only thing that changes one. */
+/* THE MONTH'S DECK (owner, 2026-11-28: "the month November 2026 with
+ * everyone's meters ... on a shareable sticker"): not a rower's but the
+ * month's, drawn by /api/row100k/app/month-cards. It goes everywhere a row's
+ * deck goes under the key "month:2026-11" in place of a row id, so the
+ * same tiles and viewer show it. Its figures move all day: kept a minute. */
+const MONTH_DECK = "month:";
+export const monthDeck = (monthKey: string): string => `${MONTH_DECK}${monthKey}`;
+const monthOf = (key?: string): string | null => (key?.startsWith(MONTH_DECK) ? key.slice(MONTH_DECK.length) : null);
+
 const decks = new Map<string, Promise<Deck>>();
 export function deck(rowId?: string): Promise<Deck> {
   const key = rowId ?? "";
+  const month = monthOf(rowId);
   let p = decks.get(key);
   if (!p) {
-    p = api<Deck>(`/api/row100k/app/cards?art=1${rowId ? `&row=${rowId}` : ""}`).then((d) => {
+    p = api<Deck>(month ? `/api/row100k/app/month-cards?m=${month}&art=1` : `/api/row100k/app/cards?art=1${rowId ? `&row=${rowId}` : ""}`).then((d) => {
       for (const c of d.cards) {
         if (!c.png) continue;
         const png = c.png;
@@ -36,7 +46,14 @@ export function deck(rowId?: string): Promise<Deck> {
     });
     decks.set(key, p);
     p.catch(() => decks.delete(key));
-    setTimeout(() => decks.get(key) === p && decks.delete(key), 300_000);
+    setTimeout(
+      () => {
+        if (decks.get(key) !== p) return;
+        decks.delete(key);
+        if (month) for (const k of [...seen.keys()]) if (k.startsWith("card|") && k.endsWith(`|${key}`)) seen.delete(k);
+      },
+      month ? 60_000 : 300_000,
+    );
   }
   return p;
 }
@@ -45,8 +62,14 @@ export function forgetStickers(): void {
   for (const k of [...seen.keys()]) if (k.startsWith("card|")) seen.delete(k);
 }
 
-const cardUrl = (id: string, rowId?: string) => `${API}/api/row100k/app/card?id=${encodeURIComponent(id)}${rowId ? `&row=${rowId}` : ""}`;
-const cardName = (id: string, rowId?: string) => `row-${id.replace(/^rowtember-/, "")}${rowId ? `-${rowId.slice(-6)}` : ""}.png`;
+const cardUrl = (id: string, rowId?: string) => {
+  const month = monthOf(rowId);
+  return month ? `${API}/api/row100k/app/month-cards?m=${month}&id=${encodeURIComponent(id)}` : `${API}/api/row100k/app/card?id=${encodeURIComponent(id)}${rowId ? `&row=${rowId}` : ""}`;
+};
+const cardName = (id: string, rowId?: string) => {
+  const month = monthOf(rowId);
+  return month ? `row-${month}-${id.replace(/^month-/, "")}.png` : `row-${id.replace(/^rowtember-/, "")}${rowId ? `-${rowId.slice(-6)}` : ""}.png`;
+};
 
 /* Fetched once and kept for the visit. */
 const seen = new Map<string, Promise<Fetched>>();
@@ -139,9 +162,22 @@ export const M2D_REELS: ReelSource = {
   ],
   url: (clip, bg, len, still) => `${API}/api/row100k/app/m2d-reel?clip=${clip}&bg=${bg}&len=${len}${still ? "&still=1" : ""}`,
 };
-/* The M2D figures move all month: a tile or a film of them is kept a
- * minute, not the visit, so the count a rower shares is today's. */
-const fresh = (src: ReelSource) => (src.key === "m2d" ? `|${Math.floor(Date.now() / 60_000)}` : "");
+/* THE MONTH'S COUNT-UPS (owner, 2026-11-28: "can the ones you give me be
+ * a GIF that's the meters rolling up"): everyone's meters that month
+ * rolling up, filmed by /api/row100k/app/month-reel off the board's total. */
+export const monthReels = (monthKey: string): ReelSource => ({
+  key: `month:${monthKey}`,
+  tag: monthKey,
+  clips: [
+    { id: "m", label: "The month's meters" },
+    { id: "m-rowers", label: "Meters + rowers" },
+  ],
+  url: (clip, bg, len, still) => `${API}/api/row100k/app/month-reel?m=${monthKey}&clip=${clip}&bg=${bg}&len=${len}${still ? "&still=1" : ""}`,
+});
+/* The M2D figures move all month, and the month's all day: a tile or a
+ * film of them is kept a minute, not the visit, so the count a rower
+ * shares is today's. */
+const fresh = (src: ReelSource) => (src.key === "m2d" || src.key.startsWith("month:") ? `|${Math.floor(Date.now() / 60_000)}` : "");
 
 /* What a clip ends on, on ink, for the tile. */
 export const reelStillUri = (src: ReelSource, clip: ClipId) => once(`still|${src.key}|${clip}${fresh(src)}`, () => fetchFile(src.url(clip, "ink", 10, true), `reel-${clip}-${src.tag}.png`)).then((f) => f.uri);

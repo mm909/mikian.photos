@@ -4,6 +4,7 @@ import { getEffectiveActor } from "@/lib/permissions";
 import { CHALLENGE } from "@/lib/row100k";
 import { clientIp, rateLimit } from "@/lib/rateLimit";
 import { CARDS } from "@/app/row100k/share/cards";
+import { MONTH_CARD_IDS } from "@/app/row100k/monthStats";
 
 export const runtime = "nodejs";
 
@@ -19,7 +20,8 @@ export const runtime = "nodejs";
  * sharing: a failed write logs and still answers 200. */
 
 const ACTIONS = new Set(["share", "copy", "download"]);
-const CARD_IDS = new Set(CARDS.map((c) => c.id));
+/* The month stickers (row100k/monthShare.ts) are the app's own, not in CARDS. */
+const CARD_IDS = new Set<string>([...CARDS.map((c) => c.id), ...MONTH_CARD_IDS]);
 
 export async function POST(req: Request) {
   let body: Record<string, unknown>;

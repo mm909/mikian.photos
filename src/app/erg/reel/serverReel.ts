@@ -1,7 +1,7 @@
 import { createCanvas } from "@napi-rs/canvas";
 import { GIFEncoder, applyPalette, quantize } from "gifenc";
 import type { TelemetryDoc } from "@/lib/pm5/session";
-import { loadFaces } from "@/app/row100k/share/serverCard";
+import { loadFaces } from "@/app/row100k/share/faces";
 import { paintClip, type BgId, type ClipId, type Fonts, type PaintOpts, type ScreenId, type UnitId } from "./paint";
 import { buildSeries, frameAt, rowTimeAt } from "./series";
 
@@ -230,7 +230,10 @@ export async function paintedMp4(paint: Painter, bg: BgId, format: ReelFormat, l
 const GIF_DELAY_MS = 80;
 const GIF_HOLD_MS = 2000;
 const breathe = () => new Promise<void>((r) => setImmediate(r));
-export async function paintedGif(paint: Painter, lengthS: number): Promise<Buffer> {
+/* `bg`: clear unless asked otherwise. On a ground the box is the whole
+ * frame and every pixel is kept (the month GIF script, scripts/month-gif.ts,
+ * asks for one). */
+export async function paintedGif(paint: Painter, lengthS: number, bg: BgId = "clear"): Promise<Buffer> {
   loadFaces();
   const [W, H] = REEL_FORMATS.story;
   const frames = Math.round((lengthS * 1000) / GIF_DELAY_MS);
@@ -246,7 +249,7 @@ export async function paintedGif(paint: Painter, lengthS: number): Promise<Buffe
   let x0 = sw, y0 = sh, x1 = -1, y1 = -1;
   for (let i = 0; i <= frames; i++) {
     sctx.clearRect(0, 0, sw, sh);
-    paint(sctx as unknown as Ctx, sw, sh, clipAt(i), lengthS, "clear");
+    paint(sctx as unknown as Ctx, sw, sh, clipAt(i), lengthS, bg);
     const px = sctx.getImageData(0, 0, sw, sh).data;
     for (let y = 0; y < sh; y++) {
       const row = y * sw * 4 + 3;
@@ -285,7 +288,7 @@ export async function paintedGif(paint: Painter, lengthS: number): Promise<Buffe
   /* A pixel is there or it is not. */
   const cut = (i: number): Uint8ClampedArray => {
     ctx.clearRect(0, 0, W, H);
-    paint(ctx as unknown as Ctx, W, H, clipAt(i), lengthS, "clear");
+    paint(ctx as unknown as Ctx, W, H, clipAt(i), lengthS, bg);
     const px = ctx.getImageData(bx, by, w, h).data;
     for (let k = 3; k < px.length; k += 4) {
       if (px[k] >= 128) px[k] = 255;
