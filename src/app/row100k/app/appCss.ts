@@ -85,6 +85,27 @@ export const appCss = `
 .row100k .al-num{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 8px;font-size:13.5px;line-height:1.3;color:var(--ink-soft);text-align:left}
 .row100k .al-num b{display:inline-block;padding:2px 7px;border:1.5px solid var(--ink);font-size:13px;font-weight:700;letter-spacing:.06em;color:var(--ink)}
 
+/* THE ICON (sixth pass): the app icon as a home screen shows it. */
+.row100k .al-icon{display:block;width:44px;height:44px;border-radius:22.5%;box-shadow:0 4px 12px rgba(0,0,0,.16)}
+@media (max-height:700px) and (max-width:899px){.row100k .al-icon{width:36px;height:36px}}
+@media(min-width:900px){.row100k .al-icon{width:64px;height:64px}}
+.row100k .al-ask-end .al-icon-end{width:72px;height:72px;margin-bottom:16px}
+
+/* THE ADS (sixth pass, owner: like the App Store pages): a blue frame, a
+ * few words at its head, the phone under them running off the foot. In
+ * the fold each ad is the height the deck gives it. */
+.row100k .al-ad{position:relative;width:100%;display:flex;flex-direction:column;align-items:center;overflow:hidden;border-radius:30px;background:var(--water);color:#fff}
+.row100k .al-deck-fit .al-ad{height:calc(100cqh - 22px)}
+.row100k .al-ad-h{flex:none;padding:16px 16px 10px;font-family:var(--row-archivo-black),sans-serif;font-size:clamp(14px,4.2vw,18px);line-height:1.05;letter-spacing:-.01em;text-transform:uppercase;text-align:center;text-wrap:balance}
+.row100k .al-ad-phone{flex:1 1 0;min-height:0;width:100%;display:flex;justify-content:center}
+.row100k .al-deck-fit .al-ad .al-phone,.row100k .al-ad .al-phone{width:84%;flex:none;align-self:flex-start;box-shadow:0 10px 24px rgba(0,0,0,.28)}
+
+/* THE NEXT ROWER NUMBER, BIG (Bib.tsx): it counts up as it comes into view. */
+.row100k .al-bib{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+.row100k .al-bib-label{font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--gray)}
+.row100k .al-bib-n{font-family:var(--row-archivo-black),sans-serif;font-weight:400;font-size:clamp(72px,22vw,132px);line-height:.95;letter-spacing:-.02em;color:var(--water);font-variant-numeric:tabular-nums}
+.row100k .al-bib-line{font-size:15px;color:var(--ink-soft)}
+
 /* ------------------------------------------------------------ THE PHONE
  * A thin dark frame around a screen of the app. */
 .row100k .al-phone{width:var(--ph-w,min(300px,76vw));padding:7px;border-radius:40px;background:var(--ink);box-shadow:0 14px 32px rgba(0,0,0,.14)}

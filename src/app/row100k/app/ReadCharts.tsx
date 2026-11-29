@@ -32,7 +32,7 @@ const LIGHT = "#CFE3F0";
 
 /* 0 to 1 over `ms` when the card comes into view, eased: once, or every
  * time it comes back (`replay`). */
-function useSeen(ms = 1400, replay = false): [RefObject<HTMLDivElement>, number] {
+function useSeen(ms = 1400, replay = false, threshold = 0.35): [RefObject<HTMLDivElement>, number] {
   const box = useRef<HTMLDivElement>(null);
   const [k, setK] = useState(0);
   useEffect(() => {
@@ -63,14 +63,14 @@ function useSeen(ms = 1400, replay = false): [RefObject<HTMLDivElement>, number]
         };
         raf = requestAnimationFrame(frame);
       },
-      { threshold: 0.35 },
+      { threshold },
     );
     io.observe(el);
     return () => {
       io.disconnect();
       cancelAnimationFrame(raf);
     };
-  }, [ms, replay]);
+  }, [ms, replay, threshold]);
   return [box, k];
 }
 
@@ -303,7 +303,9 @@ export function WorkCard() {
  * bar, the fastest in the blue. The bars grow again every time the card
  * comes back into view (owner, 2026-11-29). */
 export function SplitsCard() {
-  const [box, k] = useSeen(1000, true);
+  /* Sooner (owner, 2026-11-29: "The splits animation can happen a little
+   * earlier"): it starts as the card's first tenth comes into view. */
+  const [box, k] = useSeen(800, true, 0.1);
   const rows = READ.splits;
   const fastest = Math.min(...rows.map((r) => r[2] ?? Infinity));
   const wMax = Math.max(...rows.map((r) => r[4] ?? 0));

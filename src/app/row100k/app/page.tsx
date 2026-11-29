@@ -11,6 +11,7 @@ import { RowFooter } from "../RowFooter";
 import { APP_NAME } from "./appName";
 import { appCss } from "./appCss";
 import { Clip } from "./Clip";
+import { Bib } from "./Bib";
 import { Deck } from "./Deck";
 import { LiveMeters } from "./LiveMeters";
 import { ForceLive, PaceLive } from "./LiveCharts";
@@ -20,7 +21,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: `${APP_NAME}, the rowing app (dev)`,
-  description: "Connect your phone to the rower. ROW records every stroke, coaches you after every row, keeps every best and tracks how far you have come.",
+  description: "Row together. Connect your phone to the rower: ROW records every stroke, coaches you after every row and keeps every best.",
   robots: { index: false, follow: false },
 };
 
@@ -36,7 +37,21 @@ export const metadata: Metadata = {
  * mostly, some older, and CrossFitters, met in the coaching line). The
  * page is judged on downloads.
  *
- * THE HOOK, three he can pick from (he was "iffy" on "Watch every
+ * SIXTH PASS (owner, 2026-11-29, on the fifth): the hook is ROW TOGETHER
+ * ("instead of row faster being the headline, it should be row together
+ * ... if you want to go fast, go alone. If you want to go far, go
+ * together"); the app's icon as it looks on a phone; the fold's phones are
+ * ads, as on a store page ("they should be scrolling through ads, not
+ * screenshots ... like the App Store pages"), and there are more of them;
+ * the rower number leaves the fold for the first ask, big and counting up
+ * as it comes into view; every stroke on the record goes above the coach
+ * ("Our story is we have the data so we can give you good coaching"); the
+ * heads open on the rower's problem (am I getting better, how do I stack
+ * up); "Check out my row" and "Made to post" are gone, the sharing is
+ * SHAREABLES, offered, not pushed. Not done: posters in more colours (the
+ * pictures need a local copy of the database to draw).
+ *
+ * THE FIFTH PASS's HOOK, three he could pick from (he was "iffy" on "Watch every
  * stroke"):
  *   1. "Row faster."                 the outcome, in two words  <- used
  *   2. "Your data. Your coach."      the mechanism, plainly
@@ -107,13 +122,22 @@ async function nextRowerNumber(): Promise<number | null> {
   }
 }
 
-/* THE MARK: the 23% force curve (mobile/src/logo.tsx LOGO_PATH), drawn in
- * left to right as the app's splash draws it. */
-function Mark({ className = "" }: { className?: string }) {
+/* THE APP'S ICON, as it sits on a phone (owner, 2026-11-29: "the icon of
+ * our app should be on this page here, like, and look like the icon"):
+ * mobile/assets/icon.png, rounded as a home screen rounds it. */
+function AppIcon({ className = "" }: { className?: string }) {
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img className={`al-icon ${className}`} src={`${IMG}/icon.png`} alt="" width={1024} height={1024} decoding="async" />;
+}
+
+/* AN AD, as a store page shows one: a few words over a screen of the app,
+ * the phone running off the foot of the frame. */
+function Ad({ h, children }: { h: string; children: ReactNode }) {
   return (
-    <svg className={`al-mark ${className}`} viewBox="6 22.3 90 54" role="img" aria-label={APP_NAME}>
-      <path d="M12 70C13.28 44.31 20.07 28.57 29.94 28.57C41.31 28.57 59.69 70 90 70" pathLength={1} fill="none" strokeWidth={10} strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
+    <div className="al-ad">
+      <p className="al-ad-h">{h}</p>
+      <div className="al-ad-phone">{children}</div>
+    </div>
   );
 }
 
@@ -203,17 +227,17 @@ function Pair({ children }: { children: ReactNode }) {
 }
 
 /* The ask, with the rower number: after the proof, and at the end. */
-function Ask({ next, h, line, end = false }: { next: number | null; h: string; line: string; end?: boolean }) {
+function Ask({ next, h, line, end = false, bib = false }: { next: number | null; h: string; line: string; end?: boolean; bib?: boolean }) {
   return (
     <section className={`al-ask${end ? " al-ask-end" : ""}`}>
       <div className="al-wrap al-ask-in">
         <div>
-          {end ? <Mark /> : null}
+          {end ? <AppIcon className="al-icon-end" /> : null}
           <h2 className="al-ask-h">{h}</h2>
           <p className="al-line">{line}</p>
         </div>
         <div className="al-ask-cta">
-          <RowerNo next={next} />
+          {bib && next ? <Bib next={next} /> : end ? null : <RowerNo next={next} />}
           <Stores />
         </div>
       </div>
@@ -251,26 +275,60 @@ export default async function AppLandingPage() {
         <div className="al-wrap al-fold-in">
           <div className="al-fold-words">
             <div className="al-brand">
-              <Mark />
+              <AppIcon />
               <span className="al-name">{APP_NAME}</span>
             </div>
-            <h1 className="al-h">Row faster.</h1>
+            <h1 className="al-h">Row together.</h1>
             <p className="al-lede">Connect your phone to the rower. {APP_NAME} records every stroke, coaches you after every row and keeps every best.</p>
             <LiveMeters snapshot={snapshot} />
           </div>
-          <Deck kind="phone" fit dots={false} start={1} label={`${APP_NAME}, screen by screen: during a row, after it, and your bests`}>
-            <Phone src={`${IMG}/live-show.webp`} clip={`${IMG}/live-show.mp4`} alt="The show, live: meters left, average pace and finish over the race, the camera moving between the boats and the field" />
-            <Phone src={`${IMG}/live-race.webp`} clip={`${IMG}/live-race.mp4`} alt="The race, live: your boat in the middle lane against other rowers' recorded rows, the gap to each in seconds" eager />
-            <Phone src={`${IMG}/live-pace.webp`} clip={`${IMG}/live-pace.mp4`} alt="Pace, live: average pace, the finish it is on pace for, current pace, meters and time, counting as the row goes" />
-            <Phone src={`${IMG}/row.webp`} alt="A row's page: 5,000 m, the two photos, and the row against your usual" />
-            <Phone src={`${IMG}/bests.webp`} alt="Your bests: fastest 5k, fastest 10k, longest row, biggest day and race day" />
-            <Phone src={`${IMG}/profile.webp`} alt="A rower's page: the number, the photo, lifetime meters and a photo from every row" />
+          <Deck kind="phone" fit dots={false} start={1} label={`${APP_NAME}, screen by screen: during a row, after it, your bests and everyone else`}>
+            <Ad h="Every rower on the water with you">
+              <Phone src={`${IMG}/live-show.webp`} clip={`${IMG}/live-show.mp4`} alt="The show, live: meters left, average pace and finish over the race, the camera moving between the boats and the field" />
+            </Ad>
+            <Ad h="Race the rows that came before">
+              <Phone src={`${IMG}/live-race.webp`} clip={`${IMG}/live-race.mp4`} alt="The race, live: your boat in the middle lane against other rowers' recorded rows, the gap to each in seconds" eager />
+            </Ad>
+            <Ad h="Know your finish before you get there">
+              <Phone src={`${IMG}/live-pace.webp`} clip={`${IMG}/live-pace.mp4`} alt="Pace, live: average pace, the finish it is on pace for, current pace, meters and time, counting as the row goes" />
+            </Ad>
+            <Ad h="Climb the month together">
+              <Phone src={`${IMG}/board.webp`} alt="The September board on the 15th: meters rowed this month and the 100K club" />
+            </Ad>
+            <Ad h="See your friends row">
+              <Phone src={`${IMG}/feed.webp`} alt="The feed: rows with their distance, pace, time and photo" />
+            </Ad>
+            <Ad h="Every best, kept">
+              <Phone src={`${IMG}/bests.webp`} alt="Your bests: fastest 5k, fastest 10k, longest row, biggest day and race day" />
+            </Ad>
+            <Ad h="Every row, its own page">
+              <Phone src={`${IMG}/row.webp`} alt="A row page: 5,000 m, the two photos, and the row against your usual" />
+            </Ad>
+            <Ad h="Your number, your page">
+              <Phone src={`${IMG}/profile.webp`} alt="A rower page: the number, the photo, lifetime meters and a photo from every row" />
+            </Ad>
           </Deck>
+          {/* The rower number is on the first ask now (owner, 2026-11-29:
+              "above the fold ... the real estate is a little tight ... we
+              actually have to move it ... on the next call to action"). */}
           <div className="al-fold-cta">
-            <RowerNo next={next} />
             <Stores />
           </div>
         </div>
+      </section>
+
+      <section>
+        <div className="al-wrap">
+          <Head eyebrow="Your data" h="Every stroke, on the record." line="Are you getting better? Now you will know. Your phone reads the rower stroke by stroke and draws it as you row; stop, and the whole row is charted." />
+        </div>
+        <Deck kind="card" label="Every stroke of one row, charted: live, then after">
+          <ForceLive />
+          <PaceLive />
+          <SplitsCard />
+          <RateLengthCard />
+          <WorkCard />
+          <SteadyCard />
+        </Deck>
       </section>
 
       <section>
@@ -278,7 +336,7 @@ export default async function AppLandingPage() {
           <Head
             eyebrow="Coaching"
             h="A coach after every row."
-            line={<>Chasing a 2K, a longer piece or a faster row in the WOD, {APP_NAME} reads the whole row and tells you what to change next time.</>}
+            line={<>Because it has every stroke, {APP_NAME} can coach you. Chasing a 2K, a longer piece or a faster row in the WOD, it reads the whole row and tells you what to change next time.</>}
           />
           <div className="al-coach">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -287,25 +345,11 @@ export default async function AppLandingPage() {
         </div>
       </section>
 
-      <section>
-        <div className="al-wrap">
-          <Head eyebrow="Your data" h="Every stroke, on the record." line="Your phone reads the rower stroke by stroke and draws it as you row. Stop, and the whole row is charted." />
-        </div>
-        <Deck kind="card" label="Every stroke of one row, charted: live, then after">
-          <ForceLive />
-          <PaceLive />
-          <RateLengthCard />
-          <WorkCard />
-          <SteadyCard />
-          <SplitsCard />
-        </Deck>
-      </section>
-
-      <Ask next={next} h="Get your rower number." line={`Connect your rower, row, and ${APP_NAME} reads it back the moment you stop.`} />
+      <Ask bib next={next} h="Get your rower number." line="Download the app, connect your rower and row. Your number is yours for good." />
 
       <section>
         <div className="al-wrap">
-          <Head eyebrow="Vs everyone" h="See where you stand." line="Every row next to every rower on record: what you do better than most, and what sets you apart." />
+          <Head eyebrow="Vs everyone" h="See where you stand." line="How do you stack up? Every row next to every rower on record: what you do better than most, and what sets you apart." />
         </div>
         <Deck kind="card" label="One row next to every rower on record">
           <SpreadVsCard />
@@ -317,7 +361,7 @@ export default async function AppLandingPage() {
       </section>
 
       <Pair>
-        <Show eyebrow="Progress" h="Your bests, kept." line="Every personal best and the day you set it, race day included.">
+        <Show eyebrow="Progress" h="Your bests, kept." line="No more digging for your best 5K. Every personal best and the day you set it, kept for you.">
           <Phone src={`${IMG}/bests.webp`} alt="Your bests: fastest 5k, fastest 10k, longest row, biggest day and race day, each with its time" />
         </Show>
         <Show eyebrow="Progress" h="Tracked forever. Always going up." line="Every meter you have ever rowed, added up. It only climbs.">
@@ -326,7 +370,7 @@ export default async function AppLandingPage() {
       </Pair>
 
       <Pair>
-        <Show eyebrow="Your rows" h="Check out my row." line="Every row gets a page to send: the photos, the numbers, and how it went against your usual.">
+        <Show eyebrow="Your rows" h="Every row, its own page." line="The photos, the numbers, and how it went against your usual. Send it if you want to.">
           <Phone src={`${IMG}/row.webp`} alt="A row's page: 5,000 m, the two photos, and the row against your usual" />
         </Show>
         <Show eyebrow="Your rows" h="Your number, your page." line="Your photo, your rows and every meter, under your rower number.">
@@ -336,7 +380,7 @@ export default async function AppLandingPage() {
 
       <section>
         <div className="al-wrap">
-          <Head eyebrow="Sharing" h="Made to post." line="Stickers for your story, drawn from your own rows." />
+          <Head eyebrow="Shareables" h="Shareables." line="Stickers for your story, drawn from your own rows. There when you want them." />
         </div>
         <Deck kind="story" start={1} label="Stickers from one rower's rows, on a story">
           <Story src={`${IMG}/stk-row.webp`} alt="This row: 5,000 m, the time and the split, on a story" />
@@ -375,7 +419,7 @@ export default async function AppLandingPage() {
         </section>
       ) : null}
 
-      <Ask end next={next} h="Row faster." line={`Connect your phone to the rower and let ${APP_NAME} coach you.`} />
+      <Ask end next={next} h="Row together." line="If you want to go fast, go alone. If you want to go far, go together." />
 
       <RowFooter />
     </div>
