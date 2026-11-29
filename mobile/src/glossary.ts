@@ -32,6 +32,8 @@ export const GLOSSARY: GlossTerm[] = [
   { id: "length", word: "Stroke length (meters a stroke)", forms: ["meters a stroke", "meters per stroke", "stroke length", "length"], say: "How far the flywheel carries you with one stroke. Speed is rate times length, so at the same rate a longer stroke is faster." },
   { id: "watts", word: "Watts", forms: ["watts", "watt"], say: "The power you put into the flywheel. It rises with the cube of speed: a little faster costs a lot more watts." },
   { id: "work", word: "Work per stroke (joules)", forms: ["work per stroke", "joules", "joule"], say: "The energy one stroke puts into the flywheel: how hard you pulled, times how far the handle travelled. Watts are this times your rate." },
+  /* Matched only as "stroke count": "strokes" is in half the sentences. */
+  { id: "strokes", word: "Strokes", forms: ["stroke count"], say: "How many times you pulled the handle in the piece. The same meters in fewer strokes means each stroke went further." },
   { id: "drag", word: "Drag factor", forms: ["drag factor", "drag"], say: "How heavy the flywheel feels, set by the damper (the lever on the fan cage) and how dusty the fan is. Most rowers sit between 110 and 140. It is not a score." },
   { id: "damper", word: "Damper", forms: ["damper"], say: "The lever on the side of the fan cage, 1 to 10. Higher lets in more air and feels heavier; it is gearing, not resistance you get fitter against." },
   { id: "force", word: "Force curve", forms: ["force curve", "force curves"], say: "How hard you pulled at each moment of one drive, the catch at the left and the finish at the right. One smooth hump is the mark." },
