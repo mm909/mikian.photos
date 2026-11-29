@@ -15,6 +15,7 @@ import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, Platform, Pressable, Text, View } from "react-native";
 import { api } from "./api";
 import { BUILD } from "./build";
+import { Logo, LOGO_ASPECT } from "./logo";
 import { C, F } from "./theme";
 
 const KEEP = "row.splash.total";
@@ -24,23 +25,20 @@ const FADE_MS = 280;
 /* How long to wait for a total when this phone has none kept. */
 const WAIT_MS = 700;
 
-/* THE MARK ROLLS IN, letter by letter, the way the bar's title does
- * (owner, 2026-11-23: "I want it to roll in like it does on the title ...
- * it animates in kind of like one letter by letter"): each letter rises
- * into its own window, one after the other (mark.tsx's wheel, at this size).
- * The count starts as the last letter settles. */
-const LETTERS = ["R", "O", "W"];
-const LINE = 84;
-const ROLL_STEP = 70;
-const ROLL_MS = 420;
-const EASE = Easing.bezier(0.2, 0.7, 0.2, 1);
-const ROLLED_MS = (LETTERS.length - 1) * ROLL_STEP + ROLL_MS - 60;
+/* THE LOGO, NOT THE WORD (owner, 2026-11-28: "23% is what we're going to go
+ * with"; "the splash screen, instead of having ROW on it, it can just have
+ * the icon and then the number of meters going up. I don't think I want to
+ * say ROW on it"). The force curve draws itself in from the catch to the
+ * finish, left to right, as the round-6 splash did, and the count starts
+ * as the line lands. Until then the word rolled in letter by letter (11-23).
+ *
+ * Nothing else is written on it: the foot line, FOR YOURSELF AND OTHERS and
+ * the version stamp (11-23), came off with the word. The stamp is still in
+ * Settings, under About. */
+const LOGO_W = 150;
+const DRAW_MS = 900;
+const DRAW_EASE = Easing.bezier(0.55, 0, 0.25, 1);
 
-/* THE LINE AT THE FOOT (owner, 2026-11-23: "instead of the version number
- * stuff, I want it to just say for yourself and others"). */
-/* And the version after it (owner, 2026-11-23: "I do want the version
- * number down at the bottom ... probably to the right of it. It's probably
- * for yourself and others, .v, whatever"). */
 const VERSION = (() => {
   try {
     return Constants.expoConfig?.version ?? "";
@@ -70,7 +68,6 @@ export function metersVersion(total: number): string {
 }
 /* The stamp as the splash prints it, V and all; Settings' ABOUT shows it too. */
 export const STAMP = `V${BUILD.meters > 0 ? `${metersVersion(BUILD.meters)}${BUILD.letter}` : VERSION}`;
-const FOOT = `FOR YOURSELF AND OTHERS · ${STAMP}`;
 
 /* THE COUNT POPS UP AS ZEROS FIRST (owner, 2026-11-23: "the meters count
  * kind of just pops in. Can that also pop up, but pop up as all zeros and
@@ -133,8 +130,8 @@ export function Splash() {
   const [meters, setMeters] = useState(0);
   const [known, setKnown] = useState(false);
   const fade = useRef(new Animated.Value(1)).current;
-  /* The mark rolls in first; the count waits for it. */
-  const rolls = useRef(LETTERS.map(() => new Animated.Value(0))).current;
+  /* The logo draws in first; the count waits for it. */
+  const draw = useRef(new Animated.Value(0)).current;
   const numPop = useRef(new Animated.Value(0)).current;
   const target = useRef(0);
   const gone = useRef(false);
@@ -196,11 +193,12 @@ export function Splash() {
           if (asked) run();
         };
         if (still) {
-          rolls.forEach((r) => r.setValue(1));
+          draw.setValue(1);
           popDone();
         } else {
-          rolls.forEach((r, i) => Animated.timing(r, { toValue: 1, duration: ROLL_MS, delay: i * ROLL_STEP, easing: EASE, useNativeDriver: Platform.OS !== "web" }).start());
-          setTimeout(popDone, ROLLED_MS);
+          /* A dash offset is not a style the native driver carries. */
+          Animated.timing(draw, { toValue: 1, duration: DRAW_MS, easing: DRAW_EASE, useNativeDriver: false }).start();
+          setTimeout(popDone, DRAW_MS - 60);
         }
       })
       .then(() => AsyncStorage.getItem(KEEP).catch(() => null))
@@ -222,7 +220,7 @@ export function Splash() {
     );
     const wait = setTimeout(run, WAIT_MS);
     /* However it goes, the app is never held behind the opening for long. */
-    const cap = setTimeout(leave, ROLLED_MS + WAIT_MS + NUM_POP_MS + COUNT_MS + HOLD_MS + 600);
+    const cap = setTimeout(leave, DRAW_MS + WAIT_MS + NUM_POP_MS + COUNT_MS + HOLD_MS + 600);
 
     return () => {
       cancelAnimationFrame(raf);
@@ -237,12 +235,8 @@ export function Splash() {
   return (
     <Animated.View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, zIndex: 1000, elevation: 1000, backgroundColor: C.paper, opacity: fade }}>
       <Pressable accessibilityLabel="Row. Tap to open." onPress={leave} style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 40 }}>
-        <View accessibilityRole="header" accessibilityLabel="Row" style={{ flexDirection: "row", height: LINE }}>
-          {LETTERS.map((ch, i) => (
-            <View key={ch} style={{ height: LINE, overflow: "hidden" }}>
-              <Animated.Text style={{ fontFamily: F.black, fontSize: 76, lineHeight: LINE, letterSpacing: 1, color: ch === "O" ? C.accent : C.ink, transform: [{ translateY: rolls[i].interpolate({ inputRange: [0, 1], outputRange: [LINE, 0] }) }] }}>{ch}</Animated.Text>
-            </View>
-          ))}
+        <View accessibilityRole="header" accessibilityLabel="Row" style={{ height: LOGO_W * LOGO_ASPECT }}>
+          <Logo size={LOGO_W} color={C.accent} draw={draw} />
         </View>
         <View style={{ height: 64, alignItems: "center", justifyContent: "flex-start", marginTop: 14 }}>
           {known ? (
@@ -256,7 +250,6 @@ export function Splash() {
             </Animated.View>
           ) : null}
         </View>
-        <Text style={{ position: "absolute", left: 16, right: 16, bottom: 28, textAlign: "center", fontFamily: F.mono, fontSize: 10, letterSpacing: 1.2, color: C.gray }}>{FOOT}</Text>
       </Pressable>
     </Animated.View>
   );
