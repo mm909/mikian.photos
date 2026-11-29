@@ -8,7 +8,7 @@ import { arcadeFor } from "../arcade/gate";
 import { useSession } from "../session";
 import { panelOff, panelOn } from "../panelTime";
 import { mono } from "../site";
-import { ApiError, api, rowsChanged } from "../api";
+import { ApiError, api, onRowsChanged, rowsChanged } from "../api";
 import { autoOf, onAuto, sendPiece, type Saved } from "../autolog";
 import { PENDING_MIN_M, dropPending, loadPending, loadPendingDoc, onPending, type Pending } from "../store";
 import { C, F, MONTHS, fmtClock, fmtInt, fmtPace, onLook } from "../theme";
@@ -361,6 +361,7 @@ export function RowScreen({ erg, opened, onLogged, onLeave, onDemoRead }: { erg:
           </View>
         ) : null}
         {erg.error ? <Text style={[styles.body, { color: C.accent, marginTop: 12 }]}>{erg.error}</Text> : null}
+        <Monitors opened={opened} here={erg.found.map((d) => d.name)} />
       </ScrollView>
       {/* The foot, clear of the app's own bar. */}
       <View style={{ flexDirection: "row", gap: 10, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 92, borderTopWidth: 1, borderColor: C.line, backgroundColor: C.paper }}>
@@ -431,6 +432,63 @@ function Unlogged({ rows, sending, onLog }: { rows: Pending[]; /* The one LOG wa
   );
 }
 
+/* ---- the monitors rowed on -------------------------------------------- */
+
+/* THE MONITORS YOU HAVE ROWED ON, under the steps (owner, 2026-11-28:
+ * "there should be something there around your row history ... maybe a
+ * list of rowers that you've rowed on ... somewhere there being a stat of,
+ * like, you've rowed on this rower for this many meters"). Each monitor by
+ * the name the phone saw it by, the meters rowed on it, newest first, off
+ * the recordings the site keeps (GET /api/row100k/app/monitors). One that
+ * is in range as the phone looks is drawn in the blue and says so: the
+ * screen is gone once a monitor is connected, so "in range" is as near to
+ * "this one" as the list gets. Nothing at all while there is none, or the
+ * site has no answer. */
+type Rowed = { device: string; meters: number; pieces: number; lastAt: string | null };
+function Monitors({ opened, here }: { opened: number; /* The names of the monitors found as the phone looks. */ here: string[] }) {
+  const [list, setList] = useState<Rowed[]>([]);
+  const [news, setNews] = useState(0);
+  useEffect(() => onRowsChanged(() => setNews((n) => n + 1)), []);
+  useEffect(() => {
+    let on = true;
+    api<{ ok: boolean; monitors?: Rowed[] }>("/api/row100k/app/monitors")
+      .then((r) => on && setList(r.monitors ?? []))
+      .catch(() => null);
+    return () => {
+      on = false;
+    };
+  }, [opened, news]);
+  if (!list.length) return null;
+  const today = pacificToday();
+  const when = (at: string | null) => {
+    if (!at) return "";
+    const day = pacificToday(Date.parse(at));
+    return day === today ? "Today" : day === shiftDay(today, -1) ? "Yesterday" : dateWord(day);
+  };
+  return (
+    <View style={{ marginTop: 26 }}>
+      <Eyebrow>Monitors you have rowed on</Eyebrow>
+      {list.map((m) => {
+        const on = here.includes(m.device);
+        return (
+          <View key={m.device} accessibilityLabel={`${m.device}: ${fmtInt(m.meters)} meters${on ? ", in range" : ""}`} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingLeft: on ? 10 : 0, borderBottomWidth: 1, borderColor: C.line, borderLeftWidth: on ? 3 : 0, borderLeftColor: C.accent }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text numberOfLines={1} style={{ fontFamily: F.bold, fontSize: 16, color: on ? C.accent : C.ink }}>
+                {m.device}
+              </Text>
+              <Text style={[styles.body, { fontSize: 13 }]}>
+                {on ? "In range · " : ""}
+                {when(m.lastAt)}
+              </Text>
+            </View>
+            <Text style={{ fontFamily: F.black, fontSize: 20, color: on ? C.accent : C.ink, fontVariant: ["tabular-nums"] }}>{fmtInt(m.meters)} m</Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
 /* ---- the monitor ------------------------------------------------------- */
 
 const signed = (v: number) => `${v < 0 ? "−" : "+"}${Math.abs(v).toFixed(1)} s`;
@@ -439,9 +497,12 @@ const IDLE_MS = 6000;
 /* How long the monitor has to have called a piece finished before the
  * buttons come up for it. */
 const END_HOLD_MS = 1200;
-/* The monitor's pages, in their order, are `order` in Monitor: the pace,
- * the race (up the page upright, across it on its side), the show, and the
- * way out, which is the last. TITLE names each. */
+/* The monitor's pages, in their order, are `order` in Monitor: the pause
+ * page, the club's field while in a club row, the pace (the page it opens
+ * on), the race (up the page upright, across it on its side), and the show.
+ * TITLE names each. */
+/* How long the top bar's way back stays after the last touch. */
+const BACK_MS = 4000;
 
 function Monitor({ erg, arcade, startPage, onPage, onLog, onAdd, onDone, onRead, onLeave }: { erg: Erg; /* The arcade was picked over a free row (RowScreen, `mode`); the owner's alone for now. */ arcade: boolean; /* The page to open on, when the monitor is drawn again mid-row (a demo scrubbed). */ startPage?: number; onPage: (n: number) => void; /* LOG, on a piece that has not logged itself. */ onLog: () => void | Promise<void>; /* The row is logged: on to the form for its photos, or straight to its page. */ onAdd: () => void; onDone: () => void; onRead: () => void; onLeave: () => void }) {
   const { live, name, error, demo, auto } = erg;
@@ -454,6 +515,9 @@ function Monitor({ erg, arcade, startPage, onPage, onLog, onAdd, onDone, onRead,
   }, [auto, demo]);
   /* LOG was pressed and the row is on its way in. */
   const [asking, setAsking] = useState(false);
+  /* DISCARD on the pause page was pressed once; the second press throws the
+   * row away. Off again the moment the page is left. */
+  const [sureDrop, setSureDrop] = useState(false);
   const log = async () => {
     if (asking) return;
     setAsking(true);
@@ -472,10 +536,49 @@ function Monitor({ erg, arcade, startPage, onPage, onLog, onAdd, onDone, onRead,
   const wide = win.width > win.height;
   const [w, setW] = useState(0);
   const [h, setH] = useState(0);
-  const [page, setPage] = useState(startPage ?? 0);
+  /* THE PAGE IT OPENS ON IS THE SECOND (owner, 2026-11-28: "the page this
+   * loads up on should be the pace, but the page before that should
+   * probably be a pause menu"): the pause page is the first, one swipe to
+   * the left, and the second is the pace, or the club's field while in a
+   * club row (the field was the first page before the pause came). */
+  const [page, setPage] = useState(startPage ?? 1);
   useEffect(() => {
     onPage(page);
+    if (page !== 0) setSureDrop(false);
   }, [page, onPage]);
+  /* ← APP GOES WHILE THE PHONE IS LEFT ALONE (owner, 2026-11-28: "can we
+   * hide the app back if the phone has been ... not moved in a while ... if
+   * I just have this on the rower, there's no reason ... to show ... click
+   * the back arrow"). A few seconds after the last touch anywhere on the
+   * monitor it fades out, and it takes no press while it is gone, so the
+   * touch that brings it back cannot also leave the row. Any touch brings
+   * it back for a few seconds. Touch is the sign, not the phone moving:
+   * that would need a piece of the phone the app does not carry, and the
+   * app is changed over the air. The pause page keeps it, being the page
+   * a rower has come to on purpose. */
+  const backFade = useRef(new Animated.Value(1)).current;
+  const [backOn, setBackOn] = useState(true);
+  const backTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const backNative = Platform.OS !== "web";
+  const touched = () => {
+    if (backTimer.current) clearTimeout(backTimer.current);
+    setBackOn(true);
+    Animated.timing(backFade, { toValue: 1, duration: 150, useNativeDriver: backNative }).start();
+    backTimer.current = setTimeout(() => {
+      backTimer.current = null;
+      setBackOn(false);
+      Animated.timing(backFade, { toValue: 0, duration: 600, useNativeDriver: backNative }).start();
+    }, BACK_MS);
+  };
+  useEffect(() => {
+    touched();
+    return () => {
+      if (backTimer.current) clearTimeout(backTimer.current);
+    };
+    // Once, as the monitor comes up.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const backShown = backOn || page === 0;
   const onLayout = (e: LayoutChangeEvent) => {
     setW(Math.round(e.nativeEvent.layout.width));
     setH(Math.round(e.nativeEvent.layout.height));
@@ -498,7 +601,7 @@ function Monitor({ erg, arcade, startPage, onPage, onLog, onAdd, onDone, onRead,
    * finished"). The monitor says so itself when a set piece ends; for a
    * plain row, or a piece abandoned, the meters standing still for a few
    * seconds says it. Before the first stroke there is nothing to log, so
-   * nothing shows: the way out then is the last page. */
+   * nothing shows: the way out then is the pause page. */
   const moved = useRef({ m: 0, at: Date.now() });
   if (live.meters !== moved.current.m) moved.current = { m: live.meters, at: Date.now() };
   /* NEVER ON THE FIRST STROKE (owner, 2026-11-23: "As soon as I started
@@ -592,13 +695,16 @@ function Monitor({ erg, arcade, startPage, onPage, onLog, onAdd, onDone, onRead,
    * ClubField.tsx); the pace and the race follow. */
   const inClub = clubRowing(useClub());
   const pages = useRef<ComponentRef<typeof ScrollView>>(null);
-  /* The club row starting brings the pages back to its field. */
+  /* The club row starting brings the pages back to its field, the one after
+   * the pause. */
   const clubWas = useRef(inClub);
   useEffect(() => {
     if (clubWas.current === inClub) return;
     clubWas.current = inClub;
-    pages.current?.scrollTo({ x: 0, animated: false });
-    setPage(0);
+    pages.current?.scrollTo({ x: w, animated: false });
+    setPage(1);
+    // Only as the club row starts or stops.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inClub]);
   /* Edge to edge: the lanes are the width of the page ("let's extend the
    * lanes to be the full width"), and the race page keeps its own margins
@@ -640,9 +746,13 @@ function Monitor({ erg, arcade, startPage, onPage, onLog, onAdd, onDone, onRead,
    * want the split chart ... the split chart and the splits I think can be
    * removed"): the pace, the race, the show where there is one (the
    * owner's arcade; for anybody else the produced row of a set distance,
-   * as it was), and the way out. */
+   * as it was). THE WAY OUT IS THE PAUSE PAGE, TO THE LEFT OF THE REST
+   * (owner, 2026-11-28: "the page before that should probably be a pause
+   * menu, like a pause, submit, stuff like that menu. There could be a
+   * resume later function"). It is what the last page, END THE ROW, was,
+   * folded in: log it, resume later, discard. */
   const prodOn = raceFirst || showOn;
-  const order: PageKey[] = [...(inClub ? (["club"] as const) : []), "pace", "race", ...(prodOn ? (["show"] as const) : []), "end"];
+  const order: PageKey[] = ["pause", ...(inClub ? (["club"] as const) : []), "pace", "race", ...(prodOn ? (["show"] as const) : [])];
   const clubPage = order.indexOf("club");
   /* THE PANEL LOOKED AT (owner, 2026-11-26: "which panel users are
    * spending their time on"), while a monitor is up (panelTime.ts). */
@@ -669,14 +779,16 @@ function Monitor({ erg, arcade, startPage, onPage, onLog, onAdd, onDone, onRead,
   /* A TAP TURNS THE PAGE (owner, 2026-11-23: "Let me just tap the screen
    * instead of swiping to change the view that I'm looking at during the
    * live row"). Anywhere on a page that is not a button goes to the next
-   * one, and from the last back to the first. The swipe is as it was: a
+   * one, and from the last back to the second. The swipe is as it was: a
    * finger that moves is a swipe and one that does not is a tap, as on any
-   * list of rows. The buttons on the last page, and the ones that come up
-   * under the pages when the row stops, are their own presses. */
+   * list of rows. The buttons on the pause page, and the ones that come up
+   * under the pages when the row stops, are their own presses. A tap never
+   * lands on the pause page, whose DISCARD is a press from the row: a swipe
+   * to the left is the way there. */
   const next = () => {
     if (!w) return;
-    const n = page >= last ? 0 : page + 1;
-    pages.current?.scrollTo({ x: n * w, animated: n !== 0 });
+    const n = page >= last || page === 0 ? Math.min(1, last) : page + 1;
+    pages.current?.scrollTo({ x: n * w, animated: n > page });
     setPage(n);
   };
   /* THE ARCADE PICKED, THE ARCADE IN VIEW: before the first stroke the
@@ -741,14 +853,45 @@ function Monitor({ erg, arcade, startPage, onPage, onLog, onAdd, onDone, onRead,
     race,
     show: produced,
     pace: leaf(<Main erg={erg} wide={wide} width={w - padX * 2} />, { paddingHorizontal: padX }),
-    /* THE LAST PAGE: the way out, always a swipe away. Its name is in the
-     * bar now; on its side the words and buttons keep to a column. */
-    end: leaf(
-      <View style={wide ? { width: Math.min(520, w - padX * 2), alignSelf: "center" } : undefined}>
-        <Text style={[styles.body, { marginBottom: 18 }]}>{canLog ? (demo ? `${fmtInt(meters)} m in ${fmtClock(live.elapsedS, false)}. A demo: logging it goes through the form and the page after, and nothing is saved.` : auto?.state === "saved" ? `${fmtInt(meters)} m in ${fmtClock(live.elapsedS, false)}.` : `${fmtInt(meters)} m in ${fmtClock(live.elapsedS, false)} so far. Logging it puts it on the board at once; the two photos can be added after.`) : "Nothing rowed yet."}</Text>
-        {ends}
-      </View>,
-      { paddingHorizontal: padX, justifyContent: "center" },
+    /* THE PAUSE PAGE, the first: the row so far, big, and big buttons under
+     * it, few words. LOG (or, once it is logged, ADD PHOTOS and DONE);
+     * RESUME LATER, which is what ← APP does: the row stays on the phone,
+     * still recording, and the ROWING strip over the app's bar brings it
+     * back (App.tsx); DISCARD, asked twice, as it is a press from a row.
+     * On its side the figures and the buttons sit side by side. Not a page
+     * a tap turns: its presses are its buttons. */
+    pause: (
+      <ScrollView style={{ width: w, height: h }} contentContainerStyle={{ flexGrow: 1, paddingHorizontal: padX, paddingVertical: 12, justifyContent: "center" }} showsVerticalScrollIndicator={false}>
+        <View style={wide ? { flexDirection: "row", alignItems: "center", gap: 28 } : undefined}>
+          <View style={wide ? { flex: 1 } : { marginBottom: 18 }}>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ fontFamily: F.black, fontSize: wide ? 56 : 64, lineHeight: wide ? 62 : 70, color: C.ink, fontVariant: ["tabular-nums"], letterSpacing: -1 }}>
+              {fmtInt(meters)} m
+            </Text>
+            <Text style={{ fontFamily: F.black, fontSize: 28, lineHeight: 34, color: C.soft, fontVariant: ["tabular-nums"] }}>{fmtClock(live.elapsedS, false)}</Text>
+            {demo ? <Text style={[styles.body, { fontSize: 13, marginTop: 4 }]}>A demo: nothing is saved.</Text> : null}
+          </View>
+          <View style={wide ? { flex: 1.2 } : undefined}>
+            {auto?.state === "saved" ? (
+              <>
+                {said("Logged", "", C.good)}
+                <Big label="Add photos" onPress={onAdd} />
+                <Big label="Done" quiet onPress={onDone} />
+              </>
+            ) : auto?.state === "saving" || asking ? (
+              said(`Logging ${fmtInt(meters)} m`, "", C.ink)
+            ) : (
+              <>
+                {auto?.state === "waiting" ? said("Not sent yet", "Kept on this phone. It sends itself.", C.accent) : auto?.state === "refused" ? said("Not logged", auto.error, C.accent) : null}
+                <Big label={auto ? "Try again" : canLog ? `Log ${fmtInt(meters)} m` : "Nothing to log"} onPress={log} disabled={!canLog} />
+                {error && !demo ? <Big label="Reconnect" quiet onPress={erg.connect} /> : null}
+              </>
+            )}
+            <Big label="Resume later" quiet onPress={onLeave} />
+            {auto?.state === "saved" || auto?.state === "saving" || asking ? null : <Big label={sureDrop ? "Sure? Discard" : "Discard"} quiet warn={sureDrop} disabled={!canLog} onPress={() => (sureDrop ? (setSureDrop(false), erg.discard()) : setSureDrop(true))} />}
+            {analytics}
+          </View>
+        </View>
+      </ScrollView>
     ),
   };
 
@@ -764,7 +907,7 @@ function Monitor({ erg, arcade, startPage, onPage, onLog, onAdd, onDone, onRead,
   );
 
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1 }} onTouchStart={touched}>
       {/* THE BAR: the way back, the name of the page in view, and what is
           rowing. Not over the arcade while rowing (owner, 2026-11-26: "Let's
           make the map fill the whole screen", the strip of "app and arcade
@@ -772,11 +915,11 @@ function Monitor({ erg, arcade, startPage, onPage, onLog, onAdd, onDone, onRead,
           row stopping, brings it back. */}
       {dotsOff ? null : (
       <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: padX, paddingTop: wide ? 2 : 12 }}>
-        <View style={{ flex: 1, alignItems: "flex-start" }}>
+        <Animated.View pointerEvents={backShown ? "auto" : "none"} style={{ flex: 1, alignItems: "flex-start", opacity: page === 0 ? 1 : backFade }}>
           <Pressable accessibilityRole="button" accessibilityLabel="Back to the app. The row keeps recording." onPress={onLeave} hitSlop={10} style={{ minHeight: wide ? 34 : 40, justifyContent: "center" }}>
             <Text style={{ fontFamily: F.monoBold, fontSize: 12, letterSpacing: 2.2, color: C.ink }}>← APP</Text>
           </Pressable>
-        </View>
+        </Animated.View>
         <Text accessibilityRole="header" numberOfLines={1} style={{ fontFamily: F.monoBold, fontSize: 13, letterSpacing: 2.4, color: C.ink }}>
           {(order[Math.min(page, last)] === "show" && !showOn ? "Show" : TITLE[order[Math.min(page, last)]]).toUpperCase()}
         </Text>
@@ -820,23 +963,44 @@ function Monitor({ erg, arcade, startPage, onPage, onLog, onAdd, onDone, onRead,
           2026-11-28: "I don't want it to say pick up the phone to log ...
           they're just going to do it anyways"); upright it is the buttons. A phone locked upright is never on its side, so
           its buttons come up as before. */}
-      {over && showOn && wide && page !== last ? (
+      {over && showOn && wide && page !== 0 ? (
         <View style={{ height: 8 }} />
-      ) : over && page !== last && !(showOn && !wide && order[Math.min(page, last)] === "show" && auto?.state === "saved" && !!showed.view.current?.battle) ? <View style={{ paddingHorizontal: padX, paddingBottom: wide ? 6 : 16 }}>{wide ? <View style={{ width: Math.min(520, w - padX * 2), alignSelf: "center" }}>{ends}</View> : ends}</View> : dotsOff ? null : <View style={{ height: wide ? 4 : 8 }} />}
+      ) : over && page !== 0 && !(showOn && !wide && order[Math.min(page, last)] === "show" && auto?.state === "saved" && !!showed.view.current?.battle) ? <View style={{ paddingHorizontal: padX, paddingBottom: wide ? 6 : 16 }}>{wide ? <View style={{ width: Math.min(520, w - padX * 2), alignSelf: "center" }}>{ends}</View> : ends}</View> : dotsOff ? null : <View style={{ height: wide ? 4 : 8 }} />}
     </View>
   );
 }
 
 /* What each page is called in the bar. */
-type PageKey = "club" | "race" | "show" | "pace" | "end";
+type PageKey = "club" | "race" | "show" | "pace" | "pause";
 const TITLE: Record<PageKey, string> = {
   club: "Row Club",
   race: "Race",
   /* The owner's arcade; for a free row, or anybody else, the produced row (Produced.tsx), called SHOW in the bar. */
   show: "Arcade",
   pace: "Pace",
-  end: "End the row",
+  pause: "Pause",
 };
+
+/* A PAUSE PAGE BUTTON: the whole width, tall, its word big enough to read
+ * from the seat with the phone on the rower (owner, 2026-11-28, of the
+ * pause page: big, readable). The blue one acts, the outline is quiet;
+ * `warn` is DISCARD asked the second time, outlined in the colour the app
+ * says a warning in. */
+function Big({ label, onPress, quiet, warn, disabled }: { label: string; onPress: () => void; quiet?: boolean; warn?: boolean; disabled?: boolean }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => ({ minHeight: 64, marginBottom: 10, alignItems: "center", justifyContent: "center", paddingHorizontal: 18, borderWidth: 2, borderColor: warn ? C.accent : quiet ? C.ink : C.accent, backgroundColor: quiet ? "transparent" : C.accent, opacity: disabled ? 0.35 : pressed ? 0.7 : 1 })}
+    >
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={1.3} style={{ fontFamily: F.black, fontSize: 22, letterSpacing: 0.5, textTransform: "uppercase", color: warn ? C.accent : quiet ? C.ink : "#fff", fontVariant: ["tabular-nums"] }}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
 
 /* A DEMO ROW'S STRIP, under the dots (owner, 2026-11-24: "can we do like a
  * real-time demo versus sped-up demo row? ... I would like to be able to
@@ -1047,6 +1211,30 @@ export function parseTime(text: string): number | null {
   return Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds) : null;
 }
 
+/* THE TIME TYPED AS DIGITS, PUT IN ITS PLACES FROM THE RIGHT (owner,
+ * 2026-11-28: "Just give me a number keyboard ... If it's 3 numbers, it's
+ * going to be 1 for the minute and then 2 for the seconds. If it's [4], 2
+ * for the minutes, 2 for the seconds. If it's 5, 1 for the hour, 2 for the
+ * minutes, 2 for the seconds"). Two digits or fewer are seconds; six at
+ * most. "2000" is 20:00, "10230" is 1:02:30. */
+const TIME_DIGITS = 6;
+export function timeOfDigits(d: string): string {
+  if (d.length <= 2) return d;
+  if (d.length <= 4) return `${d.slice(0, -2)}:${d.slice(-2)}`;
+  return `${d.slice(0, -4)}:${d.slice(-4, -2)}:${d.slice(-2)}`;
+}
+/* The seconds in those digits, read as parseTime reads the time written
+ * out, so the same times are refused (seconds or minutes of 60 or more
+ * after the first place); a bare pair is seconds, not minutes, here. */
+export function secondsOfDigits(d: string): number | null {
+  if (!d) return null;
+  if (d.length <= 2) {
+    const n = Number(d);
+    return n > 0 && n < 60 ? n : null;
+  }
+  return parseTime(timeOfDigits(d));
+}
+
 function LogForm({
   fixed,
   doc,
@@ -1080,9 +1268,17 @@ function LogForm({
   const [meters, setMeters] = useState(fixed ? String(fixed.meters) : "");
   /* The time as ONE entry, as the website takes it (owner, 2026-11-21:
    * "let's keep it meters, and then the time is one enter. Don't split up
-   * minutes and seconds, just like we do on the website"): 20:00, 1:02:30,
-   * or a bare number for whole minutes. */
+   * minutes and seconds, just like we do on the website"), typed now as
+   * digits on the number pad and put in their places as they come
+   * (timeOfDigits): `time` is the digits alone. */
   const [time, setTime] = useState("");
+  const typeTime = (text: string) => {
+    let d = text.replace(/\D/g, "").replace(/^0+/, "").slice(0, TIME_DIGITS);
+    /* A colon rubbed out takes the digit before it with it, so the press
+     * does something. */
+    if (d === time && text.length < timeOfDigits(time).length) d = d.slice(0, -1);
+    setTime(d);
+  };
   const [day, setDay] = useState(logged && !fake ? logged.day : day0 && day0 <= today ? day0 : today);
   /* THE TITLE COMES FILLED IN (owner, 2026-11-23: "when I'm manually
    * logging a row, fill in the title as like November number X, and we can
@@ -1114,7 +1310,7 @@ function LogForm({
   const [error, setError] = useState("");
 
   const m = fixed ? fixed.meters : Math.round(Number(meters));
-  const s = fixed ? fixed.seconds : (parseTime(time) ?? 0);
+  const s = fixed ? fixed.seconds : (secondsOfDigits(time) ?? 0);
   const both = photos[0] !== null && photos[1] !== null;
   const none = photos[0] === null && photos[1] === null;
   /* A row typed in needs its two. A row that is logged, and a demo, take
@@ -1216,15 +1412,18 @@ function LogForm({
         </View>
       ) : (
         /* A row typed in: the meters and the time are what the post is of,
-           each a line with its word inside it. */
-        <View style={{ marginBottom: 14, borderTopWidth: 1, borderColor: C.line }}>
+           SIDE BY SIDE (owner, 2026-11-28: "let's make them side by side in
+           the UI ... instead of up and down"), each its word over its
+           figure, both on the number pad. The time is typed as digits and
+           shown with its colons (timeOfDigits). */
+        <View style={{ flexDirection: "row", marginBottom: 14, borderTopWidth: 1, borderBottomWidth: 1, borderColor: C.line }}>
           {[
-            { k: "Meters", v: meters, on: setMeters, ph: "5000", kb: "number-pad" as const, say: "Meters" },
-            { k: "Time", v: time, on: setTime, ph: "20:00", kb: "numbers-and-punctuation" as const, say: "Time, as minutes and seconds" },
-          ].map((r) => (
-            <View key={r.k} style={{ flexDirection: "row", alignItems: "center", minHeight: 52, borderBottomWidth: 1, borderColor: C.line }}>
-              <Text style={{ fontFamily: F.sans, fontSize: 16, color: C.ink, width: 80 }}>{r.k}</Text>
-              <TextInput style={{ flex: 1, minWidth: 0, textAlign: "right", fontSize: 22, fontFamily: F.black, color: C.ink, paddingVertical: 8, paddingHorizontal: 6, fontVariant: ["tabular-nums"] }} keyboardType={r.kb} autoCorrect={false} value={r.v} onChangeText={r.on} placeholder={r.ph} placeholderTextColor={C.line} accessibilityLabel={r.say} />
+            { k: "Meters", v: meters, on: setMeters, ph: "5000", say: "Meters" },
+            { k: "Time", v: timeOfDigits(time), on: typeTime, ph: "20:00", say: "Time. Type the digits: 2000 is 20 minutes" },
+          ].map((r, i) => (
+            <View key={r.k} style={{ flex: 1, minWidth: 0, paddingTop: 8, paddingLeft: i ? 12 : 0, paddingRight: i ? 0 : 12, borderLeftWidth: i ? 1 : 0, borderColor: C.line }}>
+              <Text style={{ fontFamily: F.sans, fontSize: 14, color: C.soft }}>{r.k}</Text>
+              <TextInput style={{ minWidth: 0, fontSize: 28, fontFamily: F.black, color: C.ink, paddingVertical: 6, paddingHorizontal: 0, fontVariant: ["tabular-nums"] }} keyboardType="number-pad" autoCorrect={false} maxLength={r.k === "Time" ? TIME_DIGITS + 2 : undefined} value={r.v} onChangeText={r.on} placeholder={r.ph} placeholderTextColor={C.line} accessibilityLabel={r.say} />
             </View>
           ))}
         </View>
