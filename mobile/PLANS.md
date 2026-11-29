@@ -187,3 +187,11 @@ Proposed, not built: a short checklist card on the feed for a new account (opt i
   - Classes: a note marks where they go (pve.ts, above KIT). Not built.
   - Real geography (Dam to Dam) is only the seam.
   - The drag race and home board still use the old island board.
+
+**The Row Crawler replaces it (Nov 28, branch `crawler-app`, not pushed, no OTA).** He playtested the dungeon-crawler prototype (`.claude/arcade-art/crawler-prototype-v3.html`): "I think this is good to go into the app for now ... we can replace [the current game] with this guy", "we don't have to keep the other version". The arcade page is now the crawler (`src/crawler/`, DESIGN.md round 70); the show and the river course above are no longer reached from the row. Owner only, as before.
+- **Built:** the rules as pure TypeScript, driven by the real row (meters walk her, each stroke's split throws, a monitor rest makes camp); difficulty off his median 5K split ±2 s and his mean stroke rate; the eight skills from the N/F shape of the three strokes (NNN shuriken … FFF bomb); 3–5 rooms before each boss; ten looks, a look a floor by default; the hallway report (seconds to the door, avg pace, meters to go, finish); the demo row drives it. `npx tsx scripts/crawler-check.ts` prints the outcome table: at target a 5K clears at about 4,700–4,800 m with 55–70% health a floor; 1 s slower never throws and never clears; bomb pace clears about 300–400 m sooner; mixing N and F strokes clears about where all-N does.
+- **Left:**
+  - On a phone: 30 fps with plain views? The sprite crops and the tinted dark on Android? A real PM5's per-stroke split (power, else current pace)?
+  - **Multiplayer, up to 4 rowers** (owner: "they can just be doing their own thing ... use that same type of row club lobby ... instead of it being a race, now it would be going into here"). Not built. Ready for it: the floors are fixed seeds and the run one seed, so a Row Club lobby hands four phones one seed and they walk the same dungeon; the rules are pure; `snapshot()` is what each would send. Left: the lobby, sending the snapshots, drawing the other three.
+  - Spells beyond the eight (rate changes, the force curve) and the age/sex table for a rower with no 5Ks.
+  - The old arcade files (show, course, locker, chests) are still in the code, unreached from the row.

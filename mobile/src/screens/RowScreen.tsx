@@ -20,8 +20,8 @@ import { ClubField } from "./ClubField";
 import { clubRowing, useClub } from "../club";
 import { Produced, useDirector } from "./Produced";
 import { bindRow } from "../arcade/games";
-import { useShow } from "../arcade/useShow";
-import { ShowPage, overlays } from "./Show";
+import { useCrawler } from "../crawler/useCrawler";
+import { CrawlerPage } from "../crawler/Crawler";
 import { monitorMounted } from "../orient";
 
 /* LOG A ROW. Two ways in: connect a Concept2 PM5 and row, or by hand.
@@ -737,7 +737,11 @@ function Monitor({ erg, arcade, startPage, onPage, onLog, onAdd, onDone, onRead,
   const { me } = useSession();
   const showOn = arcadeFor(me) && arcade;
   const directed = useDirector(erg, shared);
-  const showed = useShow(erg, showOn);
+  /* THE ROW CRAWLER IS THE ARCADE (owner, 2026-11-28, of the dungeon-crawler prototype: "I think
+   * this is good to go into the app for now ... we can replace [the current game] with this guy";
+   * "we don't have to keep the other version"). src/crawler/; the show (arcade/show.ts,
+   * screens/Show.tsx) is no longer reached from the row. */
+  const crawled = useCrawler(erg, showOn);
   /* THE PAGES IN THEIR ORDER, each with the name the top bar gives it
    * (owner, 2026-11-24: "I want the top of each one of these to show me the
    * title of the screen ... where that live 5000 is, let's show the name of
@@ -801,39 +805,7 @@ function Monitor({ erg, arcade, startPage, onPage, onLog, onAdd, onDone, onRead,
     // Only as the pages are laid out; a swipe after that is the rower's own.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [w, prodPage, raceFirst, showOn]);
-  /* SINGLE PLAYER DROPS STRAIGHT IN (owner, 2026-11-24: "keep the same
-   * intro/show screens, then drop straight into single player"): as the
-   * island starts, the pages go to the show, once a row; a swipe away from
-   * it after that is the rower's own. */
-  const dropped = useRef(startPage !== undefined);
-  useEffect(() => {
-    if (showed.phase === "intro") dropped.current = false;
-    if (showed.phase !== "battle" || dropped.current || !w || prodPage < 0) return;
-    dropped.current = true;
-    const n = prodPage;
-    pages.current?.scrollTo({ x: n * w, animated: true });
-    setPage(n);
-  }, [showed.phase, w, prodPage]);
-  /* THE MATCH IS ITS OWN PAGE, AND A SWIPE LEAVES IT (owner, 2026-11-24:
-   * "sometimes like I scroll and the little bar at the bottom changes, but
-   * the actual screen doesn't. It just stays on like the fancy screen"). The
-   * ready check, the match and its celebration used to be laid over
-   * whichever page was in view, the whole screen and opaque, so a swipe
-   * moved the pages and the dots under it and the show stayed on top. Now
-   * the pages go to the show as the ready check starts, once a match, and
-   * the rower can swipe away from it like any other page. */
-  const overNow = showOn && overlays(showed.view.current);
-  const jumped = useRef(false);
-  useEffect(() => {
-    if (!overNow) {
-      jumped.current = false;
-      return;
-    }
-    if (jumped.current || !w || prodPage < 0) return;
-    jumped.current = true;
-    pages.current?.scrollTo({ x: prodPage * w, animated: true });
-    setPage(prodPage);
-  }, [overNow, w, prodPage]);
+
   const plain = Platform.OS === "web" ? ({ cursor: "auto" } as ViewStyle) : null;
   const leaf = (children: ReactNode, style?: ViewStyle) => (
     <Pressable accessible={false} onPress={next} style={[{ width: w, height: h }, plain, style]}>
@@ -843,7 +815,7 @@ function Monitor({ erg, arcade, startPage, onPage, onLog, onAdd, onDone, onRead,
   /* The show has no race on it, so the race page keeps the race going while
    * the show is the page in view. */
   const race = leaf(<GhostRace erg={erg} width={w} height={h} race={shared} upright={!wide} drive={page !== prodPage || showOn} active={page === racePage} />);
-  const produced = showOn ? leaf(<ShowPage showed={showed} erg={erg} width={w} height={h} active={page === prodPage} logIt={auto?.state === "saved" ? onAdd : null} />) : prodPage > 0 ? leaf(<Produced erg={erg} race={shared} directed={directed} width={w} height={h} active={page === prodPage} />) : null;
+  const produced = showOn ? leaf(<CrawlerPage crawled={crawled} width={w} height={h} active={page === prodPage} />) : prodPage > 0 ? leaf(<Produced erg={erg} race={shared} directed={directed} width={w} height={h} active={page === prodPage} />) : null;
   /* At the right of the bar, what is rowing: the demo, or the monitor by
    * its name; a monitor that has gone says so there, in the red. */
   const who = error ? "Disconnected" : demo ? "Demo" : live.awake ? name || "PM5" : "Waiting";
@@ -965,7 +937,7 @@ function Monitor({ erg, arcade, startPage, onPage, onLog, onAdd, onDone, onRead,
           its buttons come up as before. */}
       {over && showOn && wide && page !== 0 ? (
         <View style={{ height: 8 }} />
-      ) : over && page !== 0 && !(showOn && !wide && order[Math.min(page, last)] === "show" && auto?.state === "saved" && !!showed.view.current?.battle) ? <View style={{ paddingHorizontal: padX, paddingBottom: wide ? 6 : 16 }}>{wide ? <View style={{ width: Math.min(520, w - padX * 2), alignSelf: "center" }}>{ends}</View> : ends}</View> : dotsOff ? null : <View style={{ height: wide ? 4 : 8 }} />}
+      ) : over && page !== 0 ? <View style={{ paddingHorizontal: padX, paddingBottom: wide ? 6 : 16 }}>{wide ? <View style={{ width: Math.min(520, w - padX * 2), alignSelf: "center" }}>{ends}</View> : ends}</View> : dotsOff ? null : <View style={{ height: wide ? 4 : 8 }} />}
     </View>
   );
 }
