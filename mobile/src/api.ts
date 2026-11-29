@@ -253,11 +253,12 @@ export type Badge = {
   name: string;
   line: string;
   family: BadgeFamily;
+  ladder: string;
   tier: number;
   tiers: number;
   group: "firsts" | "distance" | "count" | "meters" | "habit" | "speed";
   earned: string | null;
-  progress?: { have: number; need: number; unit: "rows" | "m" | "days" | "months" };
+  progress?: { have: number; need: number; unit: "rows" | "m" | "days" | "weeks" | "months" };
   month?: string;
   open?: boolean;
 };
