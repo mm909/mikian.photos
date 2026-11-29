@@ -1,3 +1,5 @@
+import { useIsLive } from "../live/watch";
+import { LiveTag } from "./Watch";
 import * as Clipboard from "expo-clipboard";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Animated, Easing, FlatList, Keyboard, Linking, Modal, Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
@@ -79,6 +81,10 @@ function PersonLine({ p, onRower, right, share, handle = true, sub }: { p: { row
    * lighter text is a little hard to read, especially when we have ... the
    * colored bars behind them"). */
   const small = share !== undefined ? C.soft : C.gray;
+  /* ROWING NOW, as last heard (live/watch.ts): a LIVE mark at the line's
+   * end. Asks for nothing itself; the line opens the profile, where the
+   * mark opens the rower watched. */
+  const live = useIsLive(p.rowerNumber);
   if (sub !== undefined)
     return (
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 64 }}>
@@ -92,6 +98,7 @@ function PersonLine({ p, onRower, right, share, handle = true, sub }: { p: { row
             {sub}
           </Text>
         </Pressable>
+        {live ? <LiveTag small /> : null}
         {right}
       </View>
     );
@@ -106,6 +113,7 @@ function PersonLine({ p, onRower, right, share, handle = true, sub }: { p: { row
         </Text>
         {handle && p.instagram ? <Text style={{ fontFamily: F.mono, fontSize: 12, color: small, marginTop: 3 }}>@{p.instagram}</Text> : null}
       </Pressable>
+      {live ? <LiveTag small /> : null}
       {right}
     </View>
   );

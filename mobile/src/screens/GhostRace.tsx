@@ -6,6 +6,7 @@ import { api } from "../api";
 import { buzz } from "../buzz";
 import { DRIVE, PASS_S, ghostClock, ghostDone, ghostMeters, ghostTrend, leadSeconds, nextBoat, oarAngle, phaseOf, pickRivals, rowerKey, trendOf, type Ghost, type Ghosts } from "../erg/ghosts";
 import { useLiveRowers } from "../erg/liveRace";
+import { tellRace } from "../live/watch";
 import { milestone } from "../erg/milestone";
 import type { Erg } from "../erg/useErg";
 import { useSession } from "../session";
@@ -704,6 +705,9 @@ export function GhostRace({ erg, width, height, active, race, upright = false, d
       pb = { x, lead, rise: Math.min(1, (now - (bestBorn.current || 1)) / RISE_MS), line: `M${n1(x1)} ${n1(y1)} L${n1(x2)} ${n1(y2)}` };
     } else if (drive) bestBorn.current = 0;
   }
+  /* WHERE THE ROWER IS IN THE RACE, for whoever is watching them
+   * (live/watch.ts): the boats on the water, ahead or behind, and the best. */
+  if (drive && t > 0) tellRace(others.map((o) => o.lead), best ? leadSeconds(best, target, t, myM) : null);
   /* THE WATER BEHIND EACH BOAT: its lane from the edge behind the rower to
    * its stern. */
   const stern = (BOAT_M * u) / 2 + 7;

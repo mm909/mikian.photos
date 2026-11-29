@@ -1,8 +1,7 @@
 import { db } from "@/lib/db";
-import { activeBlackout } from "@/lib/blackout";
 import { CHALLENGE, fmtRowerNumber } from "@/lib/row100k";
-import { hiddenRowers } from "@/lib/rowSocial";
 import { asRower, no, yes } from "../social";
+import { hiddenFrom } from "./watching";
 
 /* WHO IS ROWING THE SAME DISTANCE THIS MINUTE, for the race page of the
  * phone's monitor (owner, 2026-11-22: "you should work on supporting this
@@ -46,18 +45,8 @@ const STEP = 100;
 
 type Line = { participantId: string; elapsed: number; distance: number; spm: number; marks: unknown; ended: boolean; age: number; displayName: string; rowerNumber: number };
 
-/* Who a viewer may not be shown, kept a minute: the answer is asked for
- * every three seconds and does not change that fast. */
-const hides = new Map<string, { at: number; ids: Set<string>; dark: boolean }>();
-async function hiddenFrom(viewerId: string): Promise<{ ids: Set<string>; dark: boolean }> {
-  const got = hides.get(viewerId);
-  if (got && Date.now() - got.at < 60_000) return got;
-  const [ids, blackout] = await Promise.all([hiddenRowers(viewerId), activeBlackout()]);
-  const next = { at: Date.now(), ids: new Set(ids), dark: blackout.active };
-  if (hides.size > 500) hides.clear();
-  hides.set(viewerId, next);
-  return next;
-}
+/* Who a viewer may not be shown: ./watching.ts hiddenFrom, shared with
+ * the routes that watch a rower live. */
 
 const num = (v: unknown, lo: number, hi: number): number | null => (typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi ? v : null);
 

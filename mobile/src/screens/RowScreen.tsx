@@ -7,6 +7,7 @@ import type { TelemetryDoc } from "../pm5/session";
 import { arcadeFor } from "../arcade/gate";
 import { useSession } from "../session";
 import { panelOff, panelOn } from "../panelTime";
+import { liveView } from "../live/watch";
 import { mono } from "../site";
 import { ApiError, api, rowsChanged } from "../api";
 import { autoOf, onAuto, sendPiece, type Saved } from "../autolog";
@@ -746,8 +747,30 @@ function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone
   useEffect(() => {
     if (panelKey) panelOn(panelKey);
     else panelOff();
+    /* And for whoever is watching this rower (live/watch.ts). */
+    liveView.page = panelKey;
   }, [panelKey]);
-  useEffect(() => () => panelOff(), []);
+  useEffect(
+    () => () => {
+      panelOff();
+      liveView.page = null;
+    },
+    [],
+  );
+  /* WHERE THE CRAWLER IS, for whoever is watching (live/watch.ts): read as
+   * each beat goes, never on a frame. */
+  useEffect(() => {
+    if (!showOn) return;
+    liveView.crawl = () => {
+      const c = crawled.crawler.current;
+      if (!c) return null;
+      const s = c.snapshot();
+      return { floor: s.floor, room: s.room, rooms: s.rooms, hp: s.hp, ko: s.ko, mode: s.mode };
+    };
+    return () => {
+      liveView.crawl = null;
+    };
+  }, [showOn, crawled.crawler]);
   const prodPage = order.indexOf("show");
   const racePage = order.indexOf("race");
   const last = order.length - 1;

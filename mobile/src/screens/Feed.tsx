@@ -16,6 +16,7 @@ import { deck } from "../stickers";
 import { ShareModal } from "./ShareMenu";
 import { RowMenu } from "./Social";
 import { useWide } from "../layout";
+import { RowingNow } from "./Watch";
 
 /* THE FEED (owner, 2026-11-20: "a chronological list of all rows so far. No
  * month cutoff. It should include the photos as well as the other info like
@@ -271,7 +272,7 @@ export function FirstRow({ onLog, empty }: { onLog: () => void; empty?: boolean 
   );
 }
 
-export function FeedScreen({ onRower, onRow, onLog, stamp, onScrollDir }: { onRower: (n: number) => void; onRow: (id: string) => void; onLog: () => void; stamp: number; onScrollDir?: (down: boolean) => void }) {
+export function FeedScreen({ onRower, onRow, onLog, stamp, onScrollDir, onWatch, inView = true }: { onRower: (n: number) => void; onRow: (id: string) => void; onLog: () => void; stamp: number; onScrollDir?: (down: boolean) => void; /* A rower rowing now, opened to watch live (screens/Watch.tsx). */ onWatch?: (num: number) => void; /* The feed is the screen in front: ROWING NOW is read while it is. */ inView?: boolean }) {
   const { me } = useSession();
   /* `stamp` moves when a row is logged, so the feed reads again. */
   const rows = useRows(PATH, [stamp, me.me?.rowerNumber]);
@@ -324,6 +325,10 @@ export function FeedScreen({ onRower, onRow, onLog, stamp, onScrollDir }: { onRo
            Nothing at all when nobody did. */
         ListHeaderComponent={
           <>
+            {/* WHO IS ON THE WATER THIS MINUTE (owner, 2026-11-29: "when
+                someone is rowing live, show them as LIVE"), over the stories.
+                Nothing when nobody is. */}
+            {onWatch ? <RowingNow on={inView} onWatch={onWatch} /> : null}
             <RecapStrip again={`${stamp}:${pulls}:${me.me?.rowerNumber ?? ""}:${edits.n}`} onRow={onRow} onRower={onRower} />
             {callout ? <FirstRow onLog={onLog} /> : null}
           </>

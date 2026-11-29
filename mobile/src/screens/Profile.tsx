@@ -8,6 +8,8 @@ import { MonthGrid, PaceLine } from "../charts";
 import { M2dIcon, GridIcon, RingIcon, StatsIcon } from "../icons";
 import { arcadeFor } from "../arcade/gate";
 import { M2dPanel } from "./M2D";
+import { useIsLive, useLiveNow } from "../live/watch";
+import { LiveTag } from "./Watch";
 import { useSession } from "../session";
 import { Chip, Ctl, Dash, Eye, Ledger, WordMenu, mono } from "../site";
 import { C, F, MONTHS, fmtClock, fmtInt, isDark } from "../theme";
@@ -173,6 +175,7 @@ export function ProfileScreen({
   onM2dFaq,
   onPosters,
   startSub,
+  onWatch,
 }: {
   /* POSTERS, beside SHARE on the rower's own page (owner, 2026-11-26:
    * "need to bring over the poster utility into the app"). */
@@ -202,6 +205,8 @@ export function ProfileScreen({
   onScrollDir?: (down: boolean) => void;
   /* A best, pressed: the rower's own ranking for it. */
   onBest?: (num: number, key: string) => void;
+  /* The LIVE mark under the face, pressed: the rower watched live. */
+  onWatch?: (num: number) => void;
 }) {
   const dir = useScrollDir(onScrollDir);
   const { ready, me } = useSession();
@@ -507,6 +512,7 @@ export function ProfileScreen({
         onPeople={onPeople}
         onRow={onRow}
         onSettings={onSettings}
+        onWatch={onWatch}
         onChange={(r) => {
           setLive(r);
           /* A follow that opened a private page: read it again. */
@@ -609,9 +615,15 @@ export function ProfileScreen({
  * page has EDIT PROFILE and SHARE: FOLLOW, in the blue until it is
  * pressed, and SHARE, which hands the address of this rower's page to the
  * phone's share sheet. SHARE beside it is MINE. */
-function SocialLine({ p, rel, counts, onPeople, onChange, onRow, onSettings }: { p: Profile; rel: Rel; counts: Counts; onPeople?: (list: PeopleList, num?: number) => void; onChange: (r: { rel: Rel; counts: Counts }) => void; onRow?: (id: string) => void; onSettings?: (page: SettingsPage) => void }) {
+function SocialLine({ p, rel, counts, onPeople, onChange, onRow, onSettings, onWatch }: { p: Profile; rel: Rel; counts: Counts; onPeople?: (list: PeopleList, num?: number) => void; onChange: (r: { rel: Rel; counts: Counts }) => void; onRow?: (id: string) => void; onSettings?: (page: SettingsPage) => void; onWatch?: (num: number) => void }) {
   const { me } = useSession();
   const n = p.rower.rowerNumber;
+  /* ROWING NOW (owner, 2026-11-29: "when someone is rowing live, show them
+   * as LIVE"): LIVE under the face, and a press on it watches them
+   * (screens/Watch.tsx). Who is on the water is read every ten seconds
+   * while a profile is up (live/watch.ts). */
+  useLiveNow(!!onWatch && !!me.me);
+  const isLive = useIsLive(n) && !!onWatch;
   const count = (v: number, word: string, list?: PeopleList) => (
     <Pressable accessibilityRole={list ? "link" : "text"} accessibilityLabel={`${v} ${word}`} onPress={() => list && onPeople?.(list, n)} disabled={!list || !onPeople} hitSlop={8} style={{ flex: 1 }}>
       <Text style={{ fontFamily: F.semi, fontSize: 16, lineHeight: 21, color: C.ink, fontVariant: ["tabular-nums"] }}>{fmtInt(v)}</Text>
@@ -659,9 +671,16 @@ function SocialLine({ p, rel, counts, onPeople, onChange, onRow, onSettings }: {
   return (
     <>
       <View style={{ flexDirection: "row", alignItems: "center", columnGap: 18 }}>
-        <StoryRing num={p.rower.rowerNumber} size={88} onRow={onRow}>
-          <Avatar uri={p.avatar} name={p.rower.displayName} num={p.rower.rowerNumber} size={88} />
-        </StoryRing>
+        <View>
+          <StoryRing num={p.rower.rowerNumber} size={88} onRow={onRow}>
+            <Avatar uri={p.avatar} name={p.rower.displayName} num={p.rower.rowerNumber} size={88} />
+          </StoryRing>
+          {isLive ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={`${p.rower.displayName} is rowing now. Watch live.`} onPress={() => onWatch?.(n)} hitSlop={10} style={({ pressed }) => ({ position: "absolute", bottom: -6, left: 0, right: 0, alignItems: "center", opacity: pressed ? 0.6 : 1 })}>
+              <LiveTag small />
+            </Pressable>
+          ) : null}
+        </View>
         <View style={{ flex: 1 }}>
           <View style={{ flexDirection: "row", alignItems: "baseline", marginBottom: 8 }}>
             <Text numberOfLines={1} style={{ fontFamily: F.sans, fontSize: 14, color: C.ink, flexShrink: 1 }}>

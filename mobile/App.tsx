@@ -8,6 +8,8 @@ import { useCallback, useEffect, useRef, useState, type ComponentRef, type Compo
 import { Animated, Easing, PanResponder, Platform, Pressable, SafeAreaView, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { api, warm } from "./src/api";
 import { useLiveRaceFeed } from "./src/erg/liveRace";
+import { useLiveBeat } from "./src/live/watch";
+import { WatchScreen } from "./src/screens/Watch";
 import { useClub, useClubFeed, useClubWarmFeed } from "./src/club";
 import { ClubCountdown, RowClubScreen } from "./src/screens/RowClub";
 import { useErg } from "./src/erg/useErg";
@@ -125,6 +127,8 @@ type Over = { k: number } & (
   | { kind: "bests"; num: number; best: string }
   /* ROW CLUB'S LOBBY (owner, 2026-11-28): screens/RowClub.tsx. */
   | { kind: "club" }
+  /* ONE ROWER, WATCHED LIVE (owner, 2026-11-29): screens/Watch.tsx. */
+  | { kind: "watch"; num: number }
 );
 type Push = Over extends infer O ? (O extends { k: number } ? Omit<O, "k"> : never) : never;
 
@@ -166,6 +170,9 @@ function Root({ dark }: { dark: boolean }) {
   useLiveRaceFeed(erg);
   /* Row Club's lobby: whether this PM5 is warming up, for its boat (src/club.ts). */
   useClubWarmFeed(erg);
+  /* Where this rower is, for whoever is watching them (src/live/watch.ts). */
+  const { me } = useSession();
+  useLiveBeat(erg, !!me.me);
   const nav = useRef<Nav>({ tab: "board", stack: [] });
   const keep = useRef((n: Nav) => {
     nav.current = n;
@@ -326,6 +333,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
    * button does"). */
   const tapPlus = !rowing && clubOpen ? () => push({ kind: "club" }) : openLog;
   const openRower = (num: number) => push({ kind: "rower", num });
+  const openWatch = (num: number) => push({ kind: "watch", num });
   const openRow = (id: string, talk?: boolean) => push({ kind: "row", id, talk });
   const openPeople = (list: PeopleList, num?: number) => push({ kind: "people", list, num });
   const openMetric = (id: MetricId, mine: RowMeasure) => push({ kind: "metric", id, mine });
@@ -495,7 +503,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   ).current;
   const pane = (t: Tab): ReactNode =>
     t === "feed" ? (
-      <FeedScreen onRower={openRower} onRow={openRow} onLog={tapPlus} stamp={stamp} onScrollDir={setAway} />
+      <FeedScreen onRower={openRower} onRow={openRow} onLog={tapPlus} stamp={stamp} onScrollDir={setAway} onWatch={openWatch} inView={!over && tab === "feed"} />
     ) : t === "search" ? (
       <SearchScreen text={find} onRower={openRower} onRow={openRow} onScrollDir={setAway} />
     ) : t === "board" ? (
@@ -507,7 +515,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
     ) : t === "stats" ? (
       <StatsScreen onRower={openRower} onRow={openRow} onRankings={(period, rec) => push({ kind: "rankings", period, rec })} onScrollDir={setAway} onShareables={(t) => push({ kind: "monthshare", ...t })} />
     ) : (
-      <ProfileScreen key={stamp} onPosters={() => push({ kind: "posters" })} onLocker={() => push({ kind: "locker" })} onM2dFaq={() => push({ kind: "m2dfaq" })} onPlus={onPlus} onEdit={() => push({ kind: "settings", page: "account" })} onRow={openRow} onPeople={openPeople} onErg={(id) => push({ kind: "erg", id })} onBest={(num, best) => push({ kind: "bests", num, best })} onScrollDir={setAway} />
+      <ProfileScreen key={stamp} onPosters={() => push({ kind: "posters" })} onLocker={() => push({ kind: "locker" })} onM2dFaq={() => push({ kind: "m2dfaq" })} onPlus={onPlus} onEdit={() => push({ kind: "settings", page: "account" })} onRow={openRow} onPeople={openPeople} onErg={(id) => push({ kind: "erg", id })} onBest={(num, best) => push({ kind: "bests", num, best })} onScrollDir={setAway} onWatch={openWatch} />
     );
 
   /* A ROW LOGGED lands on its own page, with what the totals were a moment
@@ -583,8 +591,11 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   /* Every screen's name is set in the mark's own face with one letter in
    * the blue (owner, 2026-11-22: "let's try and have that always have one
    * item blue in it ... and we should also retain that same font"). */
-  if (top && !mark) mark = (top.kind === "news" ? "Notifications" : top.kind === "settings" ? (top.page === "planner" ? "Exposure" : top.page === "return" ? "M2D return" : top.page === "m2d" ? "M2D" : top.page === "usage" ? "App usage" : top.page === "analytics" ? "Analytics" : top.page === "costs" ? "Costs" : top.page === "churn" ? "Churn" : top.page === "concept2" ? "Concept2" : top.page === "plan" ? "Planner" : (top.page ?? "Settings")) : top.kind === "stories" || top.kind === "story" || top.kind === "metric" ? "FAQs" : top.kind === "people" ? PEOPLE[top.list] : top.kind === "rankings" ? "Rankings" : top.kind === "erg" || top.kind === "demo" ? "Telemetry" : top.kind === "bests" ? "Bests" : top.kind === "club" ? "Row Club" : top.kind === "wiki" ? "Wiki" : top.kind === "locker" ? "Locker" : top.kind === "m2dfaq" ? "M2D" : top.kind === "m2dshare" || top.kind === "monthshare" ? "Stickers" : top.kind === "posters" ? "Posters" : "Row").toUpperCase();
+  if (top && !mark) mark = (top.kind === "news" ? "Notifications" : top.kind === "settings" ? (top.page === "planner" ? "Exposure" : top.page === "return" ? "M2D return" : top.page === "m2d" ? "M2D" : top.page === "usage" ? "App usage" : top.page === "analytics" ? "Analytics" : top.page === "costs" ? "Costs" : top.page === "churn" ? "Churn" : top.page === "concept2" ? "Concept2" : top.page === "plan" ? "Planner" : (top.page ?? "Settings")) : top.kind === "stories" || top.kind === "story" || top.kind === "metric" ? "FAQs" : top.kind === "people" ? PEOPLE[top.list] : top.kind === "rankings" ? "Rankings" : top.kind === "erg" || top.kind === "demo" ? "Telemetry" : top.kind === "bests" ? "Bests" : top.kind === "club" ? "Row Club" : top.kind === "watch" ? "Live" : top.kind === "wiki" ? "Wiki" : top.kind === "locker" ? "Locker" : top.kind === "m2dfaq" ? "M2D" : top.kind === "m2dshare" || top.kind === "monthshare" ? "Stickers" : top.kind === "posters" ? "Posters" : "Row").toUpperCase();
   const searchBar = !over && tab === "search";
+  /* WATCHING A ROWER takes the screen's whole width: on an iPad on its side
+   * the numbers are for the room, not a column (screens/Watch.tsx). */
+  const watching = top?.kind === "watch";
   const wide = win.width > win.height;
   const side = { width: 64, height: 54, justifyContent: "center" as const };
   const press = ({ pressed }: { pressed: boolean }) => ({ width: 44, height: 44, alignItems: "center" as const, justifyContent: "center" as const, opacity: pressed ? 0.5 : 1 });
@@ -592,7 +603,9 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
 
   const screen = (o: Over): ReactNode =>
     o.kind === "rower" ? (
-      <ProfileScreen num={o.num} startSub={o.sub} onPosters={() => push({ kind: "posters" })} onM2dFaq={() => push({ kind: "m2dfaq" })} onPlus={onPlus} onRow={openRow} onPeople={openPeople} onSettings={(page) => push({ kind: "settings", page })} menu={menu && top === o} onMenu={setMenu} onGone={drop} onErg={(id) => push({ kind: "erg", id })} onBest={(num, best) => push({ kind: "bests", num, best })} onScrollDir={setAway} />
+      <ProfileScreen num={o.num} startSub={o.sub} onPosters={() => push({ kind: "posters" })} onM2dFaq={() => push({ kind: "m2dfaq" })} onPlus={onPlus} onRow={openRow} onPeople={openPeople} onSettings={(page) => push({ kind: "settings", page })} menu={menu && top === o} onMenu={setMenu} onGone={drop} onErg={(id) => push({ kind: "erg", id })} onBest={(num, best) => push({ kind: "bests", num, best })} onScrollDir={setAway} onWatch={openWatch} />
+    ) : o.kind === "watch" ? (
+      <WatchScreen num={o.num} onRower={openRower} />
     ) : o.kind === "people" ? (
       <PeopleScreen list={o.list} num={o.num} onRower={openRower} />
     ) : o.kind === "bests" ? (
@@ -644,7 +657,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
       <StatusBar style={dark ? "light" : "dark"} hidden={monitor && wide} />
       <Padded>
       <View
-        style={{ flex: 1, width: "100%", maxWidth: monitor ? undefined : paneW, alignSelf: "center", paddingTop: 0 }}
+        style={{ flex: 1, width: "100%", maxWidth: monitor || watching ? undefined : paneW, alignSelf: "center", paddingTop: 0 }}
         /* EVERY TOUCH STARTS CLEAN; a chart under it then says if it is the
            chart's (ui.tsx scrub). Here, over the whole app, and not on the
            tabs alone (owner, 2026-11-23: "if I'm on the stats part of the
@@ -791,7 +804,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
               key={o.k}
               top={i === stack.length - 1 && !logOn}
               still={settled.has(o.k)}
-              width={paneW}
+              width={o.kind === "watch" ? win.width : paneW}
               onGone={drop}
               hand={(f) => {
                 if (i === stack.length - 1) leave.current = f;

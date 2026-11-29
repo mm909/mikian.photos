@@ -1901,6 +1901,17 @@ model RowLive {
   ended         Boolean  @default(false)
   startedAt     DateTime
   updatedAt     DateTime @default(now())
+  /// WATCHING A ROWER LIVE (owner, 2026-11-29: tap a rower who is rowing
+  /// and see their live numbers and where they are in the game, on an iPad
+  /// passed around). Written by api/row100k/app/live/beat every two seconds
+  /// while the phone's PM5 is rowing; null on a line only the race or Row
+  /// Club wrote. `pace` is the monitor's current split, seconds a 500 m.
+  /// `view` is the page in front of the rower and the game's summary (the
+  /// race's place, the crawler's floor, Row Club's place). Additive.
+  watts         Int?
+  pace          Float?
+  hr            Int?
+  view          Json?
 
   @@index([challenge, meters, updatedAt])
 }
