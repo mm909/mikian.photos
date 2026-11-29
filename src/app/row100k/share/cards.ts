@@ -3514,7 +3514,10 @@ const m2dReceipt: ShareCard = {
     const m = data.m2d?.row;
     if (!row || !m) return;
     drawMark(ctx, [{ text: MARK }], { cx: this.width / 2, cy: 120, size: 96, fontFamily: fonts.black });
-    const lines = receiptLines(row);
+    /* No watts and no strokes a minute on this one (owner, 2026-11-29: "I
+     * need to drop the watts and strokes"): meters, dollars, pace, time and
+     * the day, as the receipt the rower asked after. */
+    const lines = receiptLines(row).filter(([k]) => k !== "WATTS" && k !== "STROKES /MIN");
     lines.splice(1, 0, ["DOLLARS", usd(m.dollars)]);
     const step = Math.min(104, (this.height - 450) / (lines.length - 1));
     lines.forEach(([k, v], i) => dottedLine(ctx, k, v, 90, this.width - 90, 300 + i * step, 50, fonts));
