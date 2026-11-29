@@ -49,7 +49,8 @@
     "check:sandbox": "tsx scripts/sandbox-check.ts",
     "check:social": "tsx scripts/social-check.ts",
     "check:notify": "tsx scripts/notify-check.ts",
-    "check:field": "tsx scripts/field-check.ts"
+    "check:field": "tsx scripts/field-check.ts",
+    "check:coach": "tsx scripts/coach-check.ts"
   },
   "private": true
 }

@@ -11,6 +11,7 @@ import { Chip, Ctl, Dash, Eye, mono } from "../site";
 import { asSaved, loadDoc, type Row } from "../store";
 import { C, F, fmtInt } from "../theme";
 import { Skel, sideways } from "../ui";
+import { coachOf, rateWords, steadyWords } from "../erg/coach";
 import { useSession } from "../session";
 import { Ask, FIELD_PATH, fieldHas, Flip, PaceField, ratePages, smallField, steadyPages, workPages, type FieldAnswer, type FieldForce, type MetricId } from "./Field";
 import { Pages } from "./Pages";
@@ -242,25 +243,9 @@ export function Review({ row, rows, doc: given, onMetric, own = false }: { row: 
     const halves = a.halves ? (a.halves.level ? "The two halves came in level." : a.halves.negative ? `The second half was ${fmtGap(Math.abs(a.halves.deltaTenths))} a 500 quicker than the first: a negative split.` : `The second half was ${fmtGap(Math.abs(a.halves.deltaTenths))} a 500 slower than the first: it went out harder than it could hold.`) : "";
     paceSay = `Quickest around ${fmtInt(Math.round(quick.x / 50) * 50)} m (${paceFmt(quick.y)}), slowest around ${fmtInt(Math.round(slow.x / 50) * 50)} m (${paceFmt(slow.y)}). ${halves}`.trim();
   }
-  let rateSay: string | null = null;
-  if (!range && a.rateTrend && a.mpsTrend) {
-    const dSpm = a.rateTrend.last - a.rateTrend.first;
-    const dMps = a.mpsTrend.last - a.mpsTrend.first;
-    const r0 = a.rateTrend.first.toFixed(0);
-    const m0 = a.mpsTrend.first.toFixed(1);
-    /* What happened, and then what to do about it (owner, 2026-11-21:
-     * "when we say rate climbed and stroke dropped, then like let's maybe
-     * give a suggestion"). */
-    rateSay =
-      Math.abs(dSpm) < 1 && Math.abs(dMps) < 0.1
-        ? `Rate and length both held: about ${a.rateTrend.mean.toFixed(0)} strokes a minute at ${a.mpsTrend.mean.toFixed(1)} m a stroke from start to finish. For a faster time: the same stroke, a beat higher.`
-        : dSpm >= 1 && dMps <= -0.1
-          ? `The rate climbed (${r0} to ${a.rateTrend.last.toFixed(0)}) while each stroke got shorter (${m0} m to ${a.mpsTrend.last.toFixed(1)} m): the speed was kept by taking more strokes, not longer ones. For the same speed on less effort: hold ${r0} strokes a minute and, when it bites, push harder with the legs instead of rating up.`
-          : dSpm <= -1 && dMps >= 0.1
-            ? `The rate came down (${r0} to ${a.rateTrend.last.toFixed(0)}) and each stroke went further (${m0} m to ${a.mpsTrend.last.toFixed(1)} m): longer, slower strokes as it went on. For a faster time: keep that length and bring the rate back to ${r0} for the last third.`
-            : `Rate went ${r0} to ${a.rateTrend.last.toFixed(0)} strokes a minute, and the stroke ${m0} m to ${a.mpsTrend.last.toFixed(1)} m.`;
-  }
-  const steadySay = craft.steady !== null ? `${Math.round(craft.within1 * 100)}% of the piece was rowed within a second of the average split, ${paceFmt(craft.paceMean)}.` : null;
+  /* The words under rate and length and under how steady (erg/coach.ts). */
+  const rateSay = range ? null : rateWords(a);
+  const steadySay = steadyWords(craft);
 
   /* COACHING is about the whole piece, whichever split is showing. */
   const allWork = range ? smooth(trimEnds(counted.filter((s) => num(s.workJ)).map((s) => ({ x: s.n, y: s.workJ as number }))), windowOf(counted.length)) : smooth(workRaw, win);
@@ -444,125 +429,7 @@ export function Review({ row, rows, doc: given, onMetric, own = false }: { row: 
   );
 }
 
-/* ---- coaching ----------------------------------------------------------- */
-
-/* WHAT TO DO NEXT ROW, at most four things, each read off this row's own
- * numbers and nothing else: how it was paced, what the rate and the length
- * did, where the work per stroke peaked (a piece whose strongest strokes
- * come a thousand meters in wanted a warm-up: owner, 2026-11-21, "I reach
- * a peak work per stroke at like 110 strokes in. So maybe I should warm up
- * for 1,000 before doing a fast 5K"), and where the push peaks against
- * everybody's. When the pacing needs nothing, the steady score is the
- * reason given ("let's support that by saying like what my consistency
- * is"). */
-/* EVERY CUE IS FOR A GOAL (owner, 2026-11-23: "it says start 1.8 seconds
- * quicker. Maybe there's something here that says like if you want a faster
- * time ... I'm trying to row a 5K a day at 1:59 pace the entire month. And
- * so like I'm not going to start faster ... if someone gets advice that they
- * know doesn't apply to them, then they might feel a little silly. But if we
- * say, hey, if you want a faster time, or if you want to be more consistent,
- * or if you want to try and lower your heart rate, or if you want to try and
- * not burn out, then here are the things that you can do"). `goal` is what
- * the cue is for, said first: the goal a tip honestly serves, two when it
- * serves two. Nothing here reads the heart rate, so no cue claims it. */
-type Cue = { goal: string; act: string; why: string };
-const FASTER = "For a faster time";
-const ONE_PACE = "To hold one pace";
-/* TWO MORE GOALS (owner, 2026-11-26: "Let's do hit your month and row more
- * meters"), first in the list when they apply.
- *
- * TO ROW MORE METERS: the next distance up from this one, at the split a
- * rower usually holds for it. A distance twice as long is held about five
- * seconds a 500 slower (Paul's law), so the target is this row's average
- * plus 5 s for each doubling.
- *
- * TO HIT YOUR MONTH: on the viewer's own row only, the meters a day left
- * to the month's goal, and how long a day that is at this row's split. */
-const LADDER = [1000, 2000, 3000, 5000, 6000, 8000, 10_000, 15_000, 21_097, 30_000, 42_195];
-type MonthNow = { meters: number; goal: number; key: string; label: string };
-function moreCue(a: ErgAnalysis): Cue | null {
-  if (!(a.meters >= 500) || !num(a.avgPaceTenths) || (a.avgPaceTenths as number) <= 0) return null;
-  const next = LADDER.find((d) => d >= a.meters * 1.15);
-  if (!next) return null;
-  const avg = a.avgPaceTenths as number;
-  const slower = Math.round(50 * Math.log2(next / a.meters));
-  const name = next === 21_097 ? "a half marathon" : next === 42_195 ? "a marathon" : `${fmtInt(next)} m`;
-  return {
-    goal: "To row more meters",
-    act: `try ${name} at ${split(avg + slower)}.`,
-    why: `This one was ${fmtInt(a.meters)} m at ${split(avg)}. A piece that much longer is usually held about ${fmtGap(slower)} a 500 slower: start at ${split(avg + slower)} and hold it, and the distance comes.`,
-  };
-}
-function monthCue(a: ErgAnalysis, m: MonthNow | null): Cue | null {
-  if (!m || !(m.goal > 0)) return null;
-  const left = m.goal - m.meters;
-  if (left <= 0) return null;
-  const [y, mo] = m.key.split("-").map(Number);
-  if (!y || !mo) return null;
-  const days = new Date(y, mo, 0).getDate();
-  const now = new Date();
-  if (now.getFullYear() !== y || now.getMonth() + 1 !== mo) return null;
-  const daysLeft = days - now.getDate() + 1;
-  const perDay = Math.ceil(left / daysLeft / 100) * 100;
-  const pace = num(a.avgPaceTenths) && (a.avgPaceTenths as number) > 0 ? (a.avgPaceTenths as number) : null;
-  const mins = pace ? Math.max(1, Math.round(((perDay / 500) * pace) / 600)) : null;
-  return {
-    goal: "To hit your month",
-    act: `row ${fmtInt(perDay)} m a day.`,
-    why: `${fmtInt(left)} m to go to ${fmtInt(m.goal)} in ${m.label}, with ${daysLeft} ${daysLeft === 1 ? "day" : "days"} left, today counted.${mins ? ` At this row's ${split(pace)} split that is about ${mins} minutes a day.` : ""}`,
-  };
-}
-function coachOf(a: ErgAnalysis, c: Craft, work: XY[], metersAt: Map<number, number>, field: FieldForce | null, month: MonthNow | null = null): Cue[] {
-  const out: Cue[] = [];
-  const mc = monthCue(a, month);
-  if (mc) out.push(mc);
-  const more = moreCue(a);
-  if (more) out.push(more);
-  const h = a.halves;
-  if (h) {
-    const score = c.steady !== null ? `Steady pace ${c.steady} out of 100: ${Math.round(c.within1 * 100)}% of the strokes within a second of ${paceFmt(c.paceMean)}. ` : "";
-    if (h.level) out.push({ goal: ONE_PACE, act: "pace the next one the same way.", why: `${score}The two halves came in level, so pacing is not the thing to work on here: for a faster time, the time is in the boat speed.` });
-    else if (h.negative) out.push({ goal: FASTER, act: `start ${fmtGap(Math.abs(h.deltaTenths) / 2)} a 500 quicker.`, why: `The second half was ${fmtGap(Math.abs(h.deltaTenths))} a 500 faster than the first, so the front half had room. ${score}`.trim() });
-    else out.push({ goal: `${FASTER}, or to hold one pace`, act: `take the first half out ${fmtGap(h.deltaTenths / 2)} a 500 slower.`, why: `This one gave back ${fmtGap(h.deltaTenths)} a 500 over the second half. ${score}`.trim() });
-  }
-  /* WHAT TO DO IS WHAT THE ROWER CAN WORK FROM THE SEAT (owner,
-   * 2026-11-28: "I can't really control how many meters a stroke I get at
-   * the end ... Whereas my pace and my stroke rate is, and ... if I push
-   * with my legs"): the cue names a split, a rate or the legs; meters a
-   * stroke stays in the why, as what happened. */
-  const r = a.rateTrend;
-  const m = a.mpsTrend;
-  if (r && m) {
-    const dS = r.last - r.first;
-    const dM = m.last - m.first;
-    if (dS >= 1 && dM <= -0.05) out.push({ goal: "For the same speed on less effort", act: `hold ${r.first.toFixed(0)} strokes a minute, and when it bites, push harder with the legs instead of rating up.`, why: `The rate climbed ${r.first.toFixed(0)} to ${r.last.toFixed(0)} while the stroke shortened ${m.first.toFixed(2)} m to ${m.last.toFixed(2)} m. When it starts to bite, finish the legs before the arms bend and take the recovery slower than the drive: the same speed for less work.` });
-    else if (dM <= -0.05) out.push({ goal: "To not fade at the end", act: `hold the ${paceFmt(c.paceMean)} split through the last third at ${r.mean.toFixed(0)} strokes a minute, with a harder leg drive.`, why: `The stroke shortened ${m.first.toFixed(2)} m to ${m.last.toFixed(2)} m at much the same rate, so the split slipped. In the last third, reach the same catch and drive the legs down before the arms bend.` });
-    else if (dS <= -1 && dM >= 0) out.push({ goal: FASTER, act: `bring the rate back to ${r.first.toFixed(0)} for the last third.`, why: `The rate came down ${r.first.toFixed(0)} to ${r.last.toFixed(0)} and the stroke held at ${m.last.toFixed(2)} m, so the length is there to rate up on.` });
-    else out.push({ goal: FASTER, act: `row the next one a beat higher, ${(r.mean + 1).toFixed(0)} strokes a minute.`, why: "Rate and stroke length both held inside a few percent from start to finish, so there is nothing to fix there: to row it the same again, the same rate does it." });
-  }
-  if (work.length >= 30) {
-    const top = work.reduce((b, p) => (p.y > b.y ? p : b), work[0]);
-    const at = work.indexOf(top) / (work.length - 1);
-    const open = meanOf(work.slice(0, Math.max(3, Math.round(work.length * 0.06))).map((p) => p.y));
-    const dist = metersAt.get(top.x) ?? 0;
-    const third = Math.floor(work.length / 3);
-    const first = meanOf(work.slice(0, third).map((p) => p.y));
-    const last = meanOf(work.slice(-third).map((p) => p.y));
-    if (at >= 0.06 && at <= 0.6 && dist >= 300 && open > 0 && open < top.y * 0.96) {
-      const warm = Math.max(500, Math.round(dist / 250) * 250);
-      out.push({ goal: FASTER, act: `warm up for ${fmtInt(warm)} m before a fast one.`, why: `Work per stroke peaked around stroke ${Math.round(top.x)}, about ${fmtInt(Math.round(dist / 50) * 50)} m in, ${Math.round((top.y / open - 1) * 100)}% over the opening strokes. Row that far easy first and the piece starts where this one peaked.` });
-    } else if (first > 0 && last < first * 0.95) {
-      out.push({ goal: "To not fade or burn out", act: "open a little lighter.", why: `Each stroke did ${Math.round((1 - last / first) * 100)}% less work in the last third than in the first. A lighter first 500 leaves that push for the end.` });
-    }
-  }
-  if (a.force) {
-    const p = a.force.peakPct;
-    if (field ? p - field.peakPct >= 5 : p > 50) out.push({ goal: "For more speed from each stroke", act: "push with the legs before you pull.", why: `Peak force comes at ${p.toFixed(0)}% of the drive${field ? `; the average stroke of ${fmtInt(field.rowers)} ${field.rowers === 1 ? "rower" : "rowers"} peaks at ${field.peakPct}%` : ""}. Squeeze the legs down off the catch with the arms still long, and the peak moves forward.` });
-    else if (field ? field.peakPct - p >= 8 : p < 30) out.push({ goal: "For more speed from each stroke", act: "hold the pressure on through the back.", why: `Peak force comes early, at ${p.toFixed(0)}% of the drive${field ? ` against ${field.peakPct}% for the field` : ""}: a hard hit off the catch that falls away. Keep pushing as the back opens and the rest of the curve fills in.` });
-  }
-  if (c.same !== null && c.same < 70) out.push({ goal: "To be more consistent", act: "make every stroke the same stroke.", why: `Same stroke ${c.same} out of 100: the shape of the push kept changing. For the first 1,000 m think only of repeating the stroke before.` });
-  return out.slice(0, 5);
-}
+/* ---- coaching: erg/coach.ts --------------------------------------------- */
 
 /* ---- the head ----------------------------------------------------------- */
 

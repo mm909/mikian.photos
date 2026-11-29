@@ -245,6 +245,27 @@ export function fmtSplit(tenths: number | null | undefined): string {
   return num(tenths) && tenths > 0 ? fmtTenths(Math.round(tenths)) : "—";
 }
 
+/* A SPLIT TO HOLD (owner, 2026-11-28: "When we're giving paces, we should
+ * give paces in whole numbers ... unless we're giving, like, you rowed
+ * this"; "it's impossible for me to hold a 1:58.4 because I'm going to be
+ * looking at the monitor at 1:58"; "we shouldn't say we recommend you
+ * holding a 1:57 when they held a 1:57"). What a rower did keeps its
+ * tenths; what we tell them to hold is the whole second the monitor shows
+ * while they hold it, and it is never the second they already held: a
+ * quicker target is at least a second under it, a slower one at least a
+ * second over. Seconds per 500 m. */
+export function holdSplitS(targetTenths: number, heldTenths: number): number {
+  const s = Math.floor(targetTenths / 10);
+  const held = Math.floor(heldTenths / 10);
+  return targetTenths < heldTenths ? Math.min(s, held - 1) : Math.max(s, held + 1);
+}
+
+/* That split as the monitor shows it, "1:58". */
+export function fmtHold(targetTenths: number, heldTenths: number): string {
+  const s = holdSplitS(targetTenths, heldTenths);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
 export function fmtDay(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "—";
@@ -595,18 +616,23 @@ function movedSentence(a: Omit<ErgAnalysis, "read" | "next">): string | null {
 
 /* WHAT NEXT: pacing, rate against length, and how steady it was. Read off
  * the same numbers as THE READ — no plan, no week, nothing the piece did
- * not show. */
-function nextSentences(a: Omit<ErgAnalysis, "read" | "next">): string[] {
+ * not show. Exported for mobile/scripts/coach-check.ts. */
+export function nextSentences(a: Omit<ErgAnalysis, "read" | "next">): string[] {
   const out: string[] = [];
+  const h = a.halves;
+  const avg = num(a.avgPaceTenths) && a.avgPaceTenths > 0 ? a.avgPaceTenths : null;
 
-  if (!a.halves) {
-    out.push("There is not enough of this piece recorded to say how it was paced — connect before the first stroke and the next one will have it.");
-  } else if (a.halves.level) {
-    out.push("Pacing is not the thing to work on here: the halves came in level, so the time is in the boat speed, not in how it was spent.");
-  } else if (a.halves.negative) {
-    out.push(`The negative split says the front half had room. Start ${fmtGap(a.halves.deltaTenths / 2)} per 500 m nearer the average and the same finish is a faster piece.`);
+  /* WHAT IS GOING WELL IS SAID SO (owner, 2026-11-28: "You're really good
+   * at pacing. The way to get faster isn't to work on pacing. It's instead
+   * to work on just raw speed"). */
+  if (!h) {
+    out.push("Not enough of this piece was recorded to say how it was paced. Connect before the first stroke next time.");
+  } else if (h.level) {
+    out.push("You're really good at holding one pace: the halves came in level. The way to get faster isn't pacing, it's raw speed.");
+  } else if (h.negative) {
+    out.push(`The front half had room: you came home at ${fmtSplit(h.secondPaceTenths)}. Hold ${fmtHold(h.secondPaceTenths, avg ?? h.firstPaceTenths)} from the first stroke.`);
   } else {
-    out.push(`Take the first half out ${fmtGap(a.halves.deltaTenths / 2)} per 500 m slower. This one gave back ${fmtGap(a.halves.deltaTenths)} per 500 m over the second half, which is the cheapest time on the board.`);
+    out.push(`Open at ${fmtHold(avg ?? h.firstPaceTenths + h.deltaTenths / 2, avg ?? h.firstPaceTenths)} and hold it. This one went out at ${fmtSplit(h.firstPaceTenths)} and came home at ${fmtSplit(h.secondPaceTenths)}.`);
   }
 
   const r = a.rateTrend;
@@ -614,13 +640,13 @@ function nextSentences(a: Omit<ErgAnalysis, "read" | "next">): string[] {
   const dSpm = r ? r.last - r.first : 0;
   const dMps = m ? m.last - m.first : 0;
   if (r && m && dSpm >= 1 && dMps <= -0.05) {
-    out.push(`Rate climbed ${r.first.toFixed(1)} to ${r.last.toFixed(1)} while the stroke went ${m.first.toFixed(2)} m to ${m.last.toFixed(2)} m. Holding the rate where it started and rowing the length back is the same speed for less work.`);
+    out.push(`Rate climbed ${r.first.toFixed(1)} to ${r.last.toFixed(1)} while the stroke went ${m.first.toFixed(2)} m to ${m.last.toFixed(2)} m. Hold ${Math.round(r.first)} and push harder with the legs instead: the same speed for less work.`);
   } else if (m && dMps <= -0.05) {
-    out.push(`The stroke shortened ${m.first.toFixed(2)} m to ${m.last.toFixed(2)} m at much the same rate — length is what slipped, and it is what to hold next time.`);
+    out.push(`The stroke shortened ${m.first.toFixed(2)} m to ${m.last.toFixed(2)} m at much the same rate. Drive the legs harder in the last third.`);
   } else if (r && m && dSpm <= -1 && dMps >= 0) {
-    out.push(`Rate came down ${r.first.toFixed(1)} to ${r.last.toFixed(1)} and the stroke held at ${m.last.toFixed(2)} m, so the length is there to rate up on.`);
-  } else if (r || m) {
-    out.push("Rate and stroke length both held inside a few percent, so there is nothing to chase there — the next piece can go at it a beat higher.");
+    out.push(`Rate came down ${r.first.toFixed(1)} to ${r.last.toFixed(1)} and the stroke held, so the length is there to rate up on: back to ${Math.round(r.first)} for the last third.`);
+  } else if (r && m) {
+    out.push(`You're really good at holding rate and length. For a faster time, the same stroke at ${Math.round(r.mean) + 1} strokes a minute.`);
   } else {
     out.push("There are not enough strokes on this one to say anything about rate or stroke length.");
   }
@@ -631,9 +657,9 @@ function nextSentences(a: Omit<ErgAnalysis, "read" | "next">): string[] {
     out.push("Too few strokes came through to measure how steady it was.");
   } else {
     const settle = a.steady.settle;
-    const tail = settle === null ? "and it never settled inside that band" : settle.count === 0 ? "and it was inside that band from the first stroke" : `and it took ${settle.count} strokes to settle inside it`;
-    const verdict = sd <= 15 ? " That is steady rowing." : sd >= 40 ? " That is a wide band — the split is worth watching stroke to stroke." : "";
-    out.push(`Stroke to stroke the split moved ${fmtGap(sd)} either side of ${fmtSplit(Math.round(mean))}, ${tail}.${verdict}`);
+    const tail = settle === null ? ", and it never settled inside that band" : settle.count === 0 ? "" : `, settled after ${settle.count} strokes`;
+    const band = `the split moved ${fmtGap(sd)} either side of ${fmtSplit(Math.round(mean))}${tail}.`;
+    out.push(sd <= 15 ? `You're really good at holding one pace: ${band}` : sd >= 40 ? `Stroke to stroke ${band} Keep the monitor on one number.` : `Stroke to stroke ${band}`);
   }
   return out;
 }
