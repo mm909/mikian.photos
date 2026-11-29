@@ -315,6 +315,8 @@ export type Stats = {
   community: { meters: number; rowers: number; sessions: number };
   communityByDay: Record<string, number>;
   hourGrid: number[][];
+  /* All time: sessions by Pacific weekday (Sunday first) and hour. Absent from an older site. */
+  weekHours?: number[][];
   gridDayCount: number;
   field: FieldModel | null;
   hours: { counts: number[]; start: number; yMax: number } | null;

@@ -88,6 +88,10 @@ export type StatsPayload = {
   yearMonths: { key: string; label: string; short: string; days: number; elapsed: number }[];
   curve: { day: string; cum: number }[];
   hourGrid: number[][];
+  /* ALL TIME's grid of hours (owner, 2026-11-29): sessions by Pacific
+   * weekday, Sunday first, and hour, over every row of the period; sessions
+   * and not meters, as hourGrid. Empty for a month. */
+  weekHours: number[][];
   /* Days of `month` that have happened — every chart stops here. */
   gridDayCount: number;
   thresholds: [number, number, number];
@@ -155,6 +159,8 @@ export async function buildStatsPayload(viewer: Viewer, period: Period): Promise
   let gridEntries: { meters: number; createdAt: Date }[] = [];
   let fieldEntries: FieldEntry[] = [];
   const loggedHours: number[] = [];
+  /* Sessions by Pacific weekday (Sunday first) and hour, all time only. */
+  const weekHours: number[][] = period.kind === "all" ? Array.from({ length: 7 }, () => Array(24).fill(0) as number[]) : [];
   const emptyTotals = (n: number): PeriodTotal[] =>
     Array.from({ length: n }, () => ({ meters: 0, sessions: 0, rowers: 0 }));
   const dayTotals: PeriodTotal[] = emptyTotals(pm.days);
@@ -183,12 +189,17 @@ export async function buildStatsPayload(viewer: Viewer, period: Period): Promise
     fieldEntries = entries
       .filter((e) => known.has(e.participantId))
       .map((e) => ({ participantId: e.participantId, meters: e.meters, seconds: e.seconds }));
-    for (const e of monthEntries) {
+    /* ALL TIME COUNTS ALL OF ITS ROWS for the hours (owner, 2026-11-29: "I
+     * want the hours charts on the all time still"): every row of the
+     * period, not this month's, and a weekday-by-hour grid of them. */
+    const allTime = period.kind === "all";
+    for (const e of allTime ? entries : monthEntries) {
       if (!known.has(e.participantId)) continue;
       const west = new Date(e.createdAt.getTime() - pacificShiftMs(e.createdAt.getTime()));
       const westDay = west.toISOString().slice(0, 10);
-      if (westDay < pm.firstDay || westDay > pm.lastDay) continue;
+      if (!allTime && (westDay < pm.firstDay || westDay > pm.lastDay)) continue;
       loggedHours.push(west.getUTCHours() + west.getUTCMinutes() / 60);
+      if (allTime) weekHours[west.getUTCDay()][west.getUTCHours()] += 1;
     }
 
     /* The ledger totals under each board: the same buckets computeDaily /
@@ -343,6 +354,7 @@ export async function buildStatsPayload(viewer: Viewer, period: Period): Promise
         : [],
     curve: boards.daily,
     hourGrid,
+    weekHours,
     gridDayCount,
     thresholds,
     field,
