@@ -201,6 +201,7 @@ export const monthReels = (monthKey: string): ReelSource => ({
   clips: [
     { id: "m", label: "The month's meters" },
     { id: "m-rowers", label: "Meters + rowers" },
+    { id: "calendar", label: "The month calendar" },
   ],
   url: (clip, bg, len, still) => `${API}/api/row100k/app/month-reel?m=${monthKey}&clip=${clip}&bg=${bg}&len=${len}${still ? "&still=1" : ""}`,
 });

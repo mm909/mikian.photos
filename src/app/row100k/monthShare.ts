@@ -1,7 +1,8 @@
-import { createCanvas, type SKRSContext2D } from "@napi-rs/canvas";
+import { createCanvas, type Canvas, type SKRSContext2D } from "@napi-rs/canvas";
 import type { Painter } from "@/app/erg/reel/serverReel";
 import { loadFaces } from "./share/faces";
 import { LOOKS, fitSize, line, mFig, rolled } from "./m2dReel";
+import { calendarSize, filledCells, monthCalendarPainter, paintCalendar, type CalData, type CalLook } from "./monthCalendar";
 import type { MonthClip, MonthStats } from "./monthStats";
 
 /* THE MONTH SHAREABLES, DRAWN (owner, 2026-11-28: "I need stickers and
@@ -18,7 +19,22 @@ import type { MonthClip, MonthStats } from "./monthStats";
  * blackout: no total, no meters sticker and no reel while it is masked.
  * SERVER ONLY. */
 
-export type MonthSticker = { id: string; label: string; width: number; height: number; big: string; line?: string };
+export type MonthSticker = {
+  id: string;
+  label: string;
+  width: number;
+  height: number;
+  big: string;
+  line?: string;
+  /* The calendar stickers (monthCalendar.ts): its numbers and its look. */
+  cal?: { data: CalData; look: CalLook };
+};
+
+/* The calendar's numbers, or null while the blackout hides the total. */
+export function calendarOf(s: MonthStats): CalData | null {
+  if (s.meters === null || !s.dayMeters) return null;
+  return { title: s.title, dayMeters: s.dayMeters, meters: s.meters, firstDow: s.firstDow, day: s.day, live: s.live };
+}
 
 const fig = (n: number) => Math.round(n).toLocaleString("en-US");
 
@@ -32,6 +48,14 @@ export function monthStickers(s: MonthStats): MonthSticker[] {
   if (s.rowers > 0) out.push({ id: "month-rowers", label: "Rowers", width: 1080, height: 470, big: fig(s.rowers), line: `${s.rowers === 1 ? "ROWER" : "ROWERS"} IN ${s.word}` });
   if (s.milestone) out.push({ id: "month-to-go", label: `To ${fig(s.milestone.target)}`, width: 1080, height: 470, big: mFig(s.milestone.toGo), line: `TO ${fig(s.milestone.target)}` });
   if (s.live) out.push({ id: "month-day", label: "Day of the month", width: 1080, height: 470, big: `DAY ${s.day}`, line: `OF ${s.days} · ${s.word}` });
+  /* THE MONTH CALENDAR (owner, 2026-11-28: "I want to be able to share the
+   * month graph that shows like, hey, we have 2 days left this month"):
+   * white on clear, and a cream card to post as it is. */
+  const cal = calendarOf(s);
+  if (cal) {
+    out.push({ id: "month-calendar", label: "Calendar", ...calendarSize(cal, "clear"), big: "", cal: { data: cal, look: "clear" } });
+    out.push({ id: "month-calendar-card", label: "Calendar card", ...calendarSize(cal, "card"), big: "", cal: { data: cal, look: "card" } });
+  }
   return out;
 }
 
@@ -49,6 +73,12 @@ export function renderMonthSticker(c: MonthSticker): Buffer {
   loadFaces();
   const flat = createCanvas(c.width, c.height);
   const f = flat.getContext("2d");
+  if (c.cal) {
+    paintCalendar(f as unknown as Parameters<Painter>[0], c.cal.data, c.cal.look);
+    /* The card is a post on its own ground: no shadow to cast. */
+    if (c.cal.look === "card") return flat.toBuffer("image/png");
+    return shadowed(flat, c.width, c.height, filledCells(c.cal.data, c.cal.look));
+  }
   const cx = c.width / 2;
   const maxW = c.width - 90;
   f.textAlign = "center";
@@ -60,12 +90,36 @@ export function renderMonthSticker(c: MonthSticker): Buffer {
     fitted(f, c.line, 72, 36, maxW);
     f.fillText(c.line, cx, 370, maxW);
   }
-  /* Laid down with the bib's shadow, cast from everything drawn. */
-  const canvas = createCanvas(c.width, c.height);
+  return shadowed(flat, c.width, c.height);
+}
+
+/* Laid down with the bib's shadow, cast from everything drawn. */
+function shadowed(flat: Canvas, width: number, height: number, holes: { x: number; y: number; w: number; h: number; r: number }[] = []): Buffer {
+  const canvas = createCanvas(width, height);
   const ctx = canvas.getContext("2d");
   ctx.shadowColor = "rgba(0,0,0,0.55)";
   ctx.shadowBlur = 16;
   ctx.shadowOffsetY = 3;
+  if (!holes.length) {
+    ctx.drawImage(flat, 0, 0);
+    return canvas.toBuffer("image/png");
+  }
+  /* The shadow alone (the drawing thrown off the sheet, its shadow cast
+   * back on), cut out under the half-clear fills so it does not grey them,
+   * then the drawing on top. */
+  const far = width * 4;
+  ctx.shadowOffsetX = far;
+  ctx.drawImage(flat, -far, 0);
+  ctx.shadowColor = "transparent";
+  ctx.shadowOffsetX = 0;
+  ctx.globalCompositeOperation = "destination-out";
+  ctx.fillStyle = "#000";
+  for (const h of holes) {
+    ctx.beginPath();
+    ctx.roundRect(h.x, h.y, h.w, h.h, h.r);
+    ctx.fill();
+  }
+  ctx.globalCompositeOperation = "source-over";
   ctx.drawImage(flat, 0, 0);
   return canvas.toBuffer("image/png");
 }
@@ -74,9 +128,15 @@ export function renderMonthSticker(c: MonthSticker): Buffer {
  *
  *   m         everyone's meters that month, then the month's title
  *   m-rowers  the meters, the rowers under them, then the title
+ *   calendar  the month calendar, its days filling one by one as the
+ *             meters climb (monthCalendar.ts); needs `cal`
  *
- * Both figures roll up from zero in step and hold on the real ones. */
-export function monthPainter(a: { clip: MonthClip; meters: number; rowers: number; title: string }): Painter {
+ * The figures roll up from zero in step and hold on the real ones. */
+export function monthPainter(a: { clip: MonthClip; meters: number; rowers: number; title: string; cal?: CalData | null }): Painter {
+  if (a.clip === "calendar") {
+    if (!a.cal) throw new Error("The calendar count-up needs the month's days.");
+    return monthCalendarPainter(a.cal);
+  }
   const meters = Math.max(0, Math.round(a.meters));
   const rowers = Math.max(0, Math.round(a.rowers));
   const who = (n: number) => `${fig(n)} ${rowers === 1 ? "ROWER" : "ROWERS"}`;

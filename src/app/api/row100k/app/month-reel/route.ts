@@ -4,14 +4,14 @@ import { resolveViewer } from "@/lib/row100kViewer";
 import type { BgId } from "@/app/erg/reel/paint";
 import { NoEncoder, REEL_FORMATS, REEL_GROUNDS, REEL_LENGTH_SAY, paintedGif, paintedMp4, paintedStill, paintedStrip, reelLength, type ReelFormat } from "@/app/erg/reel/serverReel";
 import { MONTH_CLIPS, monthStatsKept, shareMonth, type MonthClip } from "@/app/row100k/monthStats";
-import { monthPainter } from "@/app/row100k/monthShare";
+import { calendarOf, monthPainter } from "@/app/row100k/monthShare";
 
 /* THE MONTH'S COUNT-UP REELS for the phone app (owner, 2026-11-28: "can
  * the ones you give me be a GIF that's the meters rolling up"). The
  * painting is row100k/monthShare.ts, drawn as the M2D count-ups are; the
  * filming is the row reel's (erg/reel/serverReel.ts). GET
  *   ?m=2026-11  which month; nothing is this month
- *   &clip=m|m-rowers
+ *   &clip=m|m-rowers|calendar
  *   &bg=green|blue|black|ink|cream  &len=1..30 (whole s)  &format=phone|story|...
  *   &still=1  the last frame as a PNG     &strip=1  the preview, over the length
  *   &gif=1    no ground at all, an animated GIF cropped to the drawing
@@ -46,7 +46,9 @@ export async function GET(req: Request) {
     const lengthS = reelLength(q.get("len"));
     if (lengthS === null) return no(REEL_LENGTH_SAY, 400);
 
-    const paint = monthPainter({ clip, meters: stats.meters, rowers: stats.rowers, title: stats.title });
+    const cal = calendarOf(stats);
+    if (clip === "calendar" && !cal) return no("The month's days are hidden during the blackout.", 404);
+    const paint = monthPainter({ clip, meters: stats.meters, rowers: stats.rowers, title: stats.title, cal });
     const name = `${month.key}-${clip}-${bg}-${lengthS}s`;
     const cache = { "Cache-Control": "private, max-age=60" };
 

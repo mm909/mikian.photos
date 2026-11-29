@@ -54,7 +54,26 @@ export type MonthStats = {
   rowers: number;
   /* This month only, and only with a total to count from. */
   milestone: { target: number; toGo: number } | null;
+  /* Weekday of the 1st, 0 = Sunday. */
+  firstDow: number;
+  /* Everyone's meters on each day of the month (the calendar sticker), the
+   * same rows the total counts; null with the total, while the blackout
+   * hides anyone, since the days would add up to the hidden meters. */
+  dayMeters: number[] | null;
 };
+
+/* The board's running total per day (computeBoards' daily: everyone's
+ * meters, day by day, cumulative) back into each day's own meters. */
+export function dayMetersOf(daily: { day: string; cum: number }[], month: Month): number[] {
+  const out = new Array<number>(month.days).fill(0);
+  let prev = 0;
+  for (const d of daily) {
+    const i = Number(d.day.slice(8, 10)) - 1;
+    if (d.day.slice(0, 7) === month.key && i >= 0 && i < month.days) out[i] += Math.max(0, d.cum - prev);
+    prev = d.cum;
+  }
+  return out;
+}
 
 /* A month from Rowtember through this one, as the board route takes it;
  * nothing is this month. Anything else is null, never swapped for this
@@ -81,6 +100,8 @@ export async function monthStats(month: Month): Promise<MonthStats> {
     meters,
     rowers: monthRowersOf(boards.total),
     milestone: live && meters !== null ? milestoneOf(meters) : null,
+    firstDow: month.firstDow,
+    dayMeters: meters === null ? null : dayMetersOf(boards.daily, month),
   };
 }
 
@@ -98,6 +119,6 @@ export function monthStatsKept(month: Month): Promise<MonthStats> {
 
 /* The sticker ids and the count-up clips, here (no canvas) so the share
  * counter (api/row100k/share-event) can know the ids without drawing. */
-export const MONTH_CARD_IDS = ["month-m", "month-m-solo", "month-rowers", "month-to-go", "month-day"] as const;
-export const MONTH_CLIPS = ["m", "m-rowers"] as const;
+export const MONTH_CARD_IDS = ["month-m", "month-m-solo", "month-rowers", "month-to-go", "month-day", "month-calendar", "month-calendar-card"] as const;
+export const MONTH_CLIPS = ["m", "m-rowers", "calendar"] as const;
 export type MonthClip = (typeof MONTH_CLIPS)[number];

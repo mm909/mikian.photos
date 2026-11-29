@@ -2,7 +2,7 @@
  * "can the ones you give me be a GIF that's the meters rolling up").
  *
  *   npx tsx scripts/month-gif.ts --env <path to .env.local> [--month 2026-11]
- *     [--ground clear|green|blue|black|ink|cream] [--clip m|m-rowers]
+ *     [--ground clear|green|blue|black|ink|cream] [--clip m|m-rowers|calendar]
  *     [--len 1..30] [--out file.gif]
  *
  * Run from the repository root (the faces are read off
@@ -45,7 +45,7 @@ async function main() {
   /* Imported only now, so the database client is made with the env loaded. */
   const { REEL_GROUNDS, REEL_LENGTH_SAY, paintedGif, reelLength } = await import("../src/app/erg/reel/serverReel");
   const { MONTH_CLIPS, monthStats, shareMonth } = await import("../src/app/row100k/monthStats");
-  const { monthPainter } = await import("../src/app/row100k/monthShare");
+  const { calendarOf, monthPainter } = await import("../src/app/row100k/monthShare");
   const { db } = await import("../src/lib/db");
 
   try {
@@ -60,7 +60,9 @@ async function main() {
 
     const stats = await monthStats(month);
     if (stats.meters === null) throw new Error(`${stats.title}: the meters are hidden during the blackout, so there is no total to count.`);
-    const paint = monthPainter({ clip: clip as (typeof MONTH_CLIPS)[number], meters: stats.meters, rowers: stats.rowers, title: stats.title });
+    const cal = calendarOf(stats);
+    if (clip === "calendar" && !cal) throw new Error(`${stats.title}: the days are hidden during the blackout.`);
+    const paint = monthPainter({ clip: clip as (typeof MONTH_CLIPS)[number], meters: stats.meters, rowers: stats.rowers, title: stats.title, cal });
     const gif = await paintedGif(paint, len, ground as BgId);
     const out = path.resolve(arg("out") ?? `month-${month.key}-${clip}-${ground}-${len}s.gif`);
     writeFileSync(out, gif);
