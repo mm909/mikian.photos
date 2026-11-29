@@ -23,14 +23,30 @@ export const LOGO_ASPECT = 54 / 90;
 
 const APath = Animated.createAnimatedComponent(Path);
 
+/* The view box round the curve (x 12 to 90, y 28.57 to 70) and its round
+ * caps, half the stroke and a hair each side. */
+export function boxFor(sw: number): { box: string; aspect: number } {
+  const pad = sw / 2 + 0.6;
+  const x = 12 - pad;
+  const y = 28.57 - pad;
+  const w = 78 + 2 * pad;
+  const h = 70 - 28.57 + 2 * pad;
+  return { box: `${x.toFixed(2)} ${y.toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)}`, aspect: h / w };
+}
+
 /* `draw`, when given, runs 0 → 1 and lays the line down from the catch to
  * the finish, left to right, as the round-6 splash did. Without it the
  * mark is simply there. */
 export function Logo({ size = 120, color, strokeWidth, draw }: { size?: number; color?: string; strokeWidth?: number; draw?: Animated.Value }) {
   const sw = strokeWidth ?? (size <= 64 ? LOGO_SMALL_STROKE : LOGO_STROKE);
   const col = color ?? C.accent;
+  /* THE BOX FITS THE STROKE (owner, 2026-11-29: "the top of the curve looks
+   * like it's a little cut off ... it's in a box that's maybe a little too
+   * small for it"): the fixed box held the 10-wide line, and the 15.5 one
+   * drawn at small sizes ran past it at the crest and both ends. */
+  const vb = boxFor(sw);
   return (
-    <Svg width={size} height={size * LOGO_ASPECT} viewBox={LOGO_VIEWBOX} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+    <Svg width={size} height={size * vb.aspect} viewBox={vb.box} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {draw ? (
         <APath
           d={LOGO_PATH}

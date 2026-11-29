@@ -9,7 +9,7 @@ import { MonsterG } from "../arcade/Monster";
 import { useBoat } from "../arcade/boat";
 import { useLocker } from "../arcade/locker";
 import { FILL_S, type MShot } from "../arcade/match";
-import { CHASE_M, ENTER_S, ITEMS, ITEM_SLOTS, KIT, RUN_FLOORS, SKILL_COLOR, TARGET, artOf, artSetOf, dungeonDone, easeOf, floorOf, isBoss, skillAt, type ItemKind, type SkillView } from "../arcade/pve";
+import { CHASE_M, ENTER_S, FAST_S, ITEMS, ITEM_SLOTS, KIT, LEVEL_M, LEVEL_MAX, RUN_FLOORS, SKILL_COLOR, TARGET, artOf, artSetOf, dungeonDone, easeOf, floorOf, isBoss, skillAt, type Duel, type ItemKind, type PullKind, type SkillView } from "../arcade/pve";
 import { routeFor, type RouteSource } from "../arcade/route";
 import { Waterway, toScreen, type Cam } from "../arcade/Waterway";
 import { useRun } from "../arcade/run";
@@ -1090,6 +1090,76 @@ function SkillBar({ s, k, width, live, center = false, wall = 0 }: { s: SkillVie
     </View>
   );
 }
+/* ---- THE DUEL ON THE SCREEN (owner, 2026-11-29: "We need to just have
+ * them have 1 bubble"; "show the dots that the enemy would be casting, and
+ * that way we can anticipate what we want to cast"). ---- */
+const PULL_COLOR: Record<PullKind, string> = { miss: "#9AA0A6", normal: SKILL_COLOR[1], fast: "#F2A900" };
+const ACT_WORD = { none: "MISS", attack: "ATTACK", shield: "SHIELD UP", frost: "FROST" } as const;
+
+/* YOURS: the one bubble (the last pull, its colour what it was), what it
+ * did, the level, and the paces that do what. */
+function DuelYou({ d, base, width, height, age, myM }: { d: Duel; base: number; width: number; height: number; /* Seconds since the last pull. */ age: number; myM: number }) {
+  const last = d.last;
+  const R0 = Math.round(Math.min(height * 0.32, 30));
+  const pulse = last && age < 0.45 ? 1 + 0.25 * (1 - age / 0.45) : 1;
+  const col = last ? PULL_COLOR[last.kind] : C.line;
+  const word = last ? `${ACT_WORD[last.act]}${last.act === "attack" && last.dmg ? ` ${last.dmg}` : ""}` : "PULL TO START";
+  const toNext = d.level < LEVEL_MAX ? Math.max(0, LEVEL_M * d.level - myM) : 0;
+  const line = (pace: string, what: string, on: boolean, c: string) => (
+    <View style={{ flexDirection: "row", alignItems: "center", columnGap: 6 }}>
+      <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: on ? c : "transparent", borderWidth: 2, borderColor: c }} />
+      <Text numberOfLines={1} style={{ fontFamily: F.monoBold, fontSize: 12, letterSpacing: 0.6, color: on ? C.ink : C.gray }}>
+        {pace} {what}
+      </Text>
+    </View>
+  );
+  return (
+    <View style={{ width, height, flexDirection: "row", alignItems: "center", columnGap: 12, paddingHorizontal: 10, backgroundColor: C.paper, borderRadius: 12, borderWidth: 2, borderColor: C.ink }}>
+      <Svg width={R0 * 2 + 8} height={R0 * 2 + 8}>
+        <Circle cx={R0 + 4} cy={R0 + 4} r={R0 * pulse * 0.92} fill={last && last.kind !== "miss" ? col : C.paper} stroke={col} strokeWidth={3} />
+        {d.shield ? <Circle cx={R0 + 4} cy={R0 + 4} r={R0 + 2} fill="none" stroke="#F2A900" strokeWidth={2} strokeDasharray="4 3" /> : null}
+      </Svg>
+      <View style={{ flex: 1, minWidth: 0, rowGap: 3 }}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" }}>
+          <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: 18, color: last ? (last.kind === "miss" ? C.gray : C.ink) : C.gray }}>
+            {word}
+          </Text>
+          <Text style={{ fontFamily: F.monoBold, fontSize: 11, letterSpacing: 1, color: C.gray }}>{`LV ${d.level}`}</Text>
+        </View>
+        {line(whole(base), "ATTACK", true, PULL_COLOR.normal)}
+        {line(whole(base - FAST_S), d.level >= 2 ? (d.level >= 3 ? "SHIELD, THEN FROST" : "SHIELD") : `SHIELD IN ${fmtInt(Math.ceil(toNext))} M`, d.level >= 2, PULL_COLOR.fast)}
+      </View>
+    </View>
+  );
+}
+
+/* THEIRS: the move it is charging, its dots filling on your pulls, a
+ * missed try marked, and what landed. Under its health bar. */
+function DuelFoe({ d, size, ageLanded, ageTry }: { d: Duel; size: number; ageLanded: number; ageTry: number }) {
+  const f = d.foe;
+  if (!f) return null;
+  const slam = f.move === "slam";
+  const c = slam ? BEST : C.ink;
+  const dot = Math.round(size * 0.55);
+  const failed = f.tries.length > 0 && f.tries[f.tries.length - 1] === 0 && ageTry < 1.2;
+  const landed = d.landed && ageLanded < 1.4 ? d.landed : null;
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", columnGap: 8, marginTop: 4, paddingHorizontal: 8, paddingVertical: 3, backgroundColor: C.paper, borderRadius: 8, borderWidth: 2, borderColor: c }}>
+      <Text style={{ fontFamily: F.black, fontSize: Math.round(size * 0.62), color: c }}>{slam ? "SLAM" : "JAB"}</Text>
+      <View style={{ flexDirection: "row", columnGap: 4 }}>
+        {Array.from({ length: f.need }, (_, j) => (
+          <View key={j} style={{ width: dot, height: dot, borderRadius: dot / 2, borderWidth: 2, borderColor: c, backgroundColor: j < f.dots ? c : "transparent" }} />
+        ))}
+      </View>
+      {landed ? (
+        <Text style={{ fontFamily: F.monoBold, fontSize: 12, letterSpacing: 1, color: landed.blocked ? "#F2A900" : BEST }}>{landed.blocked ? "BLOCKED" : `HIT ${Math.round(landed.dmg)}`}</Text>
+      ) : failed ? (
+        <Text style={{ fontFamily: F.monoBold, fontSize: 12, letterSpacing: 1, color: C.gray }}>MISSED</Text>
+      ) : null}
+    </View>
+  );
+}
+
 /* A skill's sizes by its width, and its whole height. */
 const skillDims = (width: number) => {
   const head = Math.round(Math.min(36, width * 0.2));
@@ -1160,7 +1230,7 @@ function Battle(p: P) {
   /* THE MONSTER'S BAR, fixed over the map (it moves; its bar does not). */
   const nameSize = Math.round(Math.min(28, Math.max(18, (g.W - SIDE_L - SIDE_R) / 18)));
   const MOB_H = 32;
-  const BAND = Math.round(nameSize * 1.3) + MOB_H + 14;
+  const BAND = Math.round(nameSize * 1.3) + MOB_H + 14 + (b.duel ? Math.round(nameSize * 0.9) + 12 : 0);
   const bandW = Math.min(g.W - SIDE_L - SIDE_R - PAD * 2, 460);
   const bandTop = TOP + (wide ? PAD : 0);
   /* The map's own room: what is left between the bands. Its middle is the
@@ -1325,7 +1395,10 @@ function Battle(p: P) {
   const done = dungeonDone(b.at % RUN_FLOORS, b.left, b.course, b.run);
   const inE = ease((wall - v.sinceWall) / 1.1);
   const inBars = ease((wall - v.sinceWall - 0.7) / 0.6);
-  const skillsUi = (
+  const duel = b.duel;
+  const skillsUi = duel ? (
+    <DuelYou d={duel} base={b.floorPace} width={wide ? skillW : width - PAD * 2} height={skillH} age={duel.last ? wall - wallAt(duel.last.at) : 99} myM={myM} />
+  ) : (
     <View style={{ flexDirection: wide ? "column" : "row", columnGap: PAD, rowGap: 14 }}>
       {b.skills.map((s) => (
         <SkillBar key={s.def.id} s={s} k={shown(s)} width={skillW} live={!!m} center={!wide} wall={wall} />
@@ -1354,6 +1427,7 @@ function Battle(p: P) {
         <TokenG paint={paint} uid="rivme" t={wall} look={clamp(bq.dx * 1.4, -1, 1)} hop={hop} wobble={wobble} orb={!firing} lw={lwOf(unit)} />
       </G>
       <Label x={bs.x} y={ty + (2 - headOf(paint)) * k - 4} text={tag} mine />
+      {b.duel?.shield ? <Circle cx={bs.x} cy={bs.y - 6 * k} r={unit * 0.62} fill="rgba(242,169,0,0.12)" stroke="#F2A900" strokeWidth={3} strokeDasharray="6 4" /> : null}
     </G>
   );
   /* Who is drawn over whom: the lower on the screen, the nearer. */
@@ -1375,6 +1449,7 @@ function Battle(p: P) {
           <View style={{ alignItems: "center", opacity: enter }}>
             <LifeBar name={m.name} nameColor={m.boss ? BEST : C.ink} size={nameSize} nameW={bandW} h={Math.ceil(hp)} max={m.max} color={m.boss ? BEST : C.gray} width={Math.min(bandW, 320)} height={MOB_H} />
             {b.overtime ? <Text style={{ fontFamily: F.black, fontSize: Math.round(nameSize * 0.7), color: BEST }}>OVERTIME</Text> : null}
+            {duel && !b.overtime ? <DuelFoe d={duel} size={nameSize} ageLanded={duel.landed ? wall - wallAt(duel.landed.at) : 99} ageTry={duel.last ? wall - wallAt(duel.last.at) : 99} /> : null}
           </View>
         ) : word ? (
           <View style={{ alignItems: "center", paddingHorizontal: 10, paddingVertical: 4, backgroundColor: C.paper, borderRadius: 8, borderWidth: 2.5, borderColor: word.c }}>

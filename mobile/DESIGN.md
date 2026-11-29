@@ -1295,3 +1295,21 @@ His voice note: "Let's lean into the achievements ... collecting X number of sub
   - An iPad turns everywhere; a phone is held upright as before.
   - A phone draws exactly what it drew.
 - How to ship it, and the App Store's iPad screenshots: `IPAD.md`.
+
+## Round 75 (2026-11-29): the arcade is a duel, a turn a pull
+
+His voice notes: "a game of rock, paper, scissors ... like For Honor"; "every pull is a turn"; "We need to just have them have 1 bubble"; "the very first skill we learn is how to prevent damage"; "During the demo or during our testing, have every 2,500 meters ... add a skill"; "I want the enemies to telegraph their attack ... charge up on my pull."
+
+- **Every catch is a turn** (`turn` in `arcade/pve.ts`, whenever the monitor counts strokes). The pull is read by the pace:
+  - **Miss:** slower than your pace. Nothing happens.
+  - **Normal:** at your pace. The basic attack, the pull's meters in damage.
+  - **Fast:** 2 s or more under your pace. From level 2 it is the SHIELD (the next enemy hit does nothing). From level 3, with the shield already up, it is FROST (the enemy's charge loses 2 dots). Below level 2 a fast pull is a basic attack.
+- **Levels by the row's meters:** level 1 from the start, level 2 at 2,500 m, level 3 at 5,000 m. In a 5K, level 3 only comes in the last meters or past the kick-out. This is for testing, before levels are earned row to row.
+- **The enemy charges on your pulls,** shown under its health bar:
+  - A JAB is 1 dot. A SLAM is 3 dots and a third heavier than three jabs: the one to shield.
+  - It can fail a try (MISSED), a boss less often.
+  - Bosses and every other monster kind slam; the rest only jab.
+  - BLOCKED or HIT shows as it lands.
+- **The foot is one card in place of the two skill bars:** the one bubble (blue normal, gold fast, grey miss, pulsing on each pull), what it did, LV n, and the two paces with what they do. The shield is a gold ring round the boat.
+- **Balance** (simulated rows): at your own pace you clear both bosses with about 7 to 37% hull left. 1.5 s slower loses the run. Shielding blind every 4th pull costs kills, which is the trade.
+- **Open:** the third skill's input; levels earned row to row (one 5K a level); the tutorial; how it looks on a phone.

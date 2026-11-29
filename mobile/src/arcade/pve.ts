@@ -197,6 +197,60 @@ export const killXp = (i: number, boss: boolean): number => (boss ? 80 : 25) + 5
 export const clearXp = (stage: number): number => 100 + 50 * stage;
 export const RUN_XP = 500;
 
+/* ---- THE DUEL (owner, 2026-11-29): "We're going to kind of play a game
+ * of rock, paper, scissors ... like For Honor"; "every pull is a turn ...
+ * like a turn of a little cog"; "I want the enemies to telegraph their
+ * attack. I want them to also charge up on my pull ... We're on the same
+ * clock, and that clock is the speed that I pulled"; "at first we just have
+ * 2 options. We do nothing because we didn't meet our pace ... or we have
+ * our basic attack"; "the very first skill we learn is how to prevent
+ * damage" (a PERSONAL, in WoW's word); "During the demo or during our
+ * testing, have every 2,500 meters ... add a skill" (levels 1, 2, 3).
+ *
+ * With the monitor's stroke count (every real row and the demo), each
+ * catch is a TURN. The pull is read by the pace (the last few seconds):
+ *   MISS    slower than the rower's pace (+ half a second): nothing.
+ *   NORMAL  at the pace: the BASIC ATTACK, the meters of the pull in damage.
+ *   FAST    FAST_S or more under it: from level 2 the SHIELD (the
+ *           personal: the next enemy hit does nothing); from level 3, with
+ *           the shield already up, FROST (the enemy's charge loses
+ *           FROST_DOTS). Below its level a fast pull is a basic attack.
+ * The enemy takes its turn on the same pull: it adds a DOT to the move it
+ * is charging, or FAILS the try (FOE_FAIL, a boss less often). The move is
+ * shown before it lands, its dots filling: a JAB (1 dot) or a SLAM (3 dots,
+ * heavier than three jabs: the one to shield). A monster's kind decides
+ * whether it slams at all; a boss always can. Without a stroke count the
+ * old fill-and-throw skills play on. ---- */
+export type PullKind = "miss" | "normal" | "fast";
+export type DuelAct = "none" | "attack" | "shield" | "frost";
+export type FoeMove = "jab" | "slam";
+export const LEVEL_M = 2500;
+export const LEVEL_MAX = 3;
+export const FAST_S = 2;
+export const FOE_FAIL = 0.22;
+export const BOSS_FAIL = 0.12;
+export const FROST_DOTS = 2;
+/* A pull's seconds, for the enemy's hits against the old clock. */
+export const TURN_S = 2.4;
+export const FOE_NEED: Record<FoeMove, number> = { jab: 1, slam: 3 };
+/* A slam is a third heavier than the three jabs its dots would be. */
+export const SLAM_X = 1.35;
+/* The duel's hits against the old clock's, tuned in scripts/pve-check.ts. */
+export const DUEL_HURT = 0.6;
+export const levelAt = (rowed: number): number => Math.min(LEVEL_MAX, 1 + Math.floor(Math.max(0, rowed) / LEVEL_M));
+export type Duel = {
+  level: number;
+  shield: boolean;
+  /* The last pull: what it was, what it did, when (the row's seconds). */
+  last: { kind: PullKind; act: DuelAct; at: number; dmg: number } | null;
+  /* The enemy's move being charged, its dots, and its last tries (1 a dot,
+   * 0 a fail), newest last. */
+  foe: { move: FoeMove; need: number; dots: number; tries: number[]; at: number } | null;
+  /* The enemy's last move to land: blocked or not, and when. */
+  landed: { move: FoeMove; at: number; dmg: number; blocked: boolean } | null;
+  turns: number;
+};
+
 /* ---- the skills ---- */
 export type SkillDef = {
   id: string;
@@ -274,6 +328,8 @@ export const isBoss = (i: number): boolean => i % PER_STAGE === PER_STAGE - 1;
 export const floorOf = (i: number, run = 0): number => run * RUN_FLOORS + i + 1;
 /* The kinds go on run to run: a run is one kind. */
 const kindOf = (_i: number, run: number): number => run % KINDS.length;
+/* Which kinds slam (the duel): every other one; the rest only jab. */
+const KINDS_SLAM: boolean[] = KINDS.map((_, j) => j % 2 === 0);
 export const nameOf = (i: number, run = 0): string => {
   const k = KINDS[kindOf(i, run)];
   const st = stageOf(i);
@@ -332,7 +388,7 @@ export type PShot = { n: number; at: number; from: string; slot: number; dmg: nu
  * it does when the monster gets there. */
 export type Mine = { n: number; m: number; at: number; dmg: number; monster: number };
 /* A monster's hit on the hull (`dot`: the overtime's drain, no throw). */
-export type PHit = { n: number; at: number; dmg: number; boss: boolean; dot?: boolean };
+export type PHit = { n: number; at: number; dmg: number; boss: boolean; dot?: boolean; /* The shield took it. */ blocked?: boolean };
 export type Ko = { i: number; n: number; name: string; boss: boolean; seed: number; at: number; xp: number; floor: number; /* The item it dropped, and the one that pushed out. */ item?: ItemKind; out?: ItemKind };
 /* A floor beaten, a boss beaten (clear), the run done, the run lost. */
 export type PEvent = { kind: "floor" | "clear" | "run" | "wreck"; at: number; stage: number; floor: number };
@@ -389,6 +445,8 @@ export type PveView = {
   left: number;
   /* The dungeon's seed, for its rooms (roomOf, dungeonDone). */
   course: number;
+  /* THE DUEL, once the monitor counts strokes; null before. */
+  duel: Duel | null;
 };
 
 export type Pve = {
@@ -500,8 +558,63 @@ export function createPve({ t0, m0 = 0, seed, own = TARGET, boat = NO_UPGRADES, 
     mines: [],
     left: 1,
     course,
+    duel: null,
   };
   v.monster = spawn(at0, from.run, t0, from.hp ?? 1);
+  /* THE DUEL's own state: the meters of the last turn. */
+  let turnM = m0;
+  /* Whether a monster slams at all: a boss does, and every other kind. */
+  const slams = (mo: Monster) => mo.boss || KINDS_SLAM[kindOf(mo.i, v.run)];
+  const nextMove = (mo: Monster): FoeMove => (slams(mo) && rnd() < (mo.boss ? 0.5 : 0.4) ? "slam" : "jab");
+  const freshFoe = (mo: Monster, at: number) => {
+    const move = nextMove(mo);
+    return { move, need: FOE_NEED[move], dots: 0, tries: [] as number[], at };
+  };
+  /* ONE TURN, on a catch: the rower's pull, then the enemy's. */
+  const turn = (at: number, m: number, pace: number) => {
+    const d = v.duel;
+    const mo = v.monster;
+    if (!d || !mo || at < mo.born + ENTER_S) {
+      turnM = m;
+      return;
+    }
+    d.turns++;
+    const target = base + (has("oar") ? 1 : 0);
+    const kind: PullKind = !(pace > 40) || pace > target + 0.5 ? "miss" : pace <= target - FAST_S ? "fast" : "normal";
+    let act: DuelAct = kind === "miss" ? "none" : "attack";
+    if (kind === "fast" && d.level >= 2) act = !d.shield ? "shield" : d.level >= 3 && d.foe && d.foe.dots > 0 ? "frost" : "attack";
+    const pullM = Math.max(0, Math.min(30, m - turnM));
+    turnM = m;
+    let dmg = 0;
+    if (act === "attack") {
+      dmg = pullM * dpm * v.power * mightOf();
+      deal(at, m, dmg, "me", 1, 1);
+      if (has("pet") && v.monster) deal(at + 0.15, m, dmg * PET_SHARE, "pet", 0, 1);
+    } else if (act === "shield") d.shield = true;
+    else if (act === "frost" && d.foe) d.foe = { ...d.foe, dots: Math.max(0, d.foe.dots - FROST_DOTS) };
+    d.last = { kind, act, at, dmg: Math.round(dmg) };
+    /* The enemy's turn, if it still stands. */
+    const mm = v.monster;
+    if (!mm || !d.foe) return;
+    const ok = rnd() >= (mm.boss ? BOSS_FAIL : FOE_FAIL);
+    const foe = { ...d.foe, tries: [...d.foe.tries.slice(-7), ok ? 1 : 0] };
+    if (ok) foe.dots++;
+    d.foe = foe;
+    if (foe.dots < foe.need) return;
+    /* IT LANDS: a dot's worth is the old clock's hit over a pull's seconds. */
+    const perDot = (mm.atk * TURN_S) / ATK_S / (1 - (mm.boss ? BOSS_FAIL : FOE_FAIL));
+    const hit = DUEL_HURT * perDot * foe.need * (foe.move === "slam" ? SLAM_X : 1) * hurtOf();
+    const blocked = d.shield;
+    d.shield = false;
+    d.landed = { move: foe.move, at, dmg: blocked ? 0 : hit, blocked };
+    v.hits.push({ n: (v.hits[v.hits.length - 1]?.n ?? 0) + 1, at, dmg: blocked ? 0 : hit, boss: mm.boss, blocked });
+    if (v.hits.length > 30) v.hits = v.hits.slice(-20);
+    d.foe = freshFoe(mm, at);
+    if (!blocked) {
+      v.hull = Math.max(0, v.hull - hit);
+      if (v.hull <= 1e-6) wreck(at, m);
+    }
+  };
   /* The stroke count last seen, when a stroke last came, and the last
    * stroke taken for one when none come. */
   let strokes0 = -1;
@@ -628,7 +741,12 @@ export function createPve({ t0, m0 = 0, seed, own = TARGET, boat = NO_UPGRADES, 
       last = Math.max(last, t);
     },
     step(t, pace, m, strokes) {
-      v = { ...v, monster: v.monster ? { ...v.monster } : null, shots: [...v.shots], hits: [...v.hits], skills: v.skills.map((s) => ({ ...s })), mines: [...v.mines] };
+      v = { ...v, monster: v.monster ? { ...v.monster } : null, shots: [...v.shots], hits: [...v.hits], skills: v.skills.map((s) => ({ ...s })), mines: [...v.mines], duel: v.duel ? { ...v.duel } : null };
+      /* THE DUEL is on once the monitor counts strokes. */
+      const duelOn = strokes !== undefined;
+      if (duelOn && !v.duel) v.duel = { level: 1, shield: false, last: null, foe: v.monster ? freshFoe(v.monster, t) : null, landed: null, turns: 0 };
+      /* The level by the row's own meters: 2 at 2,500 m, 3 at 5,000 m. */
+      if (v.duel) v.duel.level = levelAt(m);
       /* THE CATCHES since the last tick: the monitor's new strokes, or, with
        * none coming while the boat moves, one every STROKE_GUESS_S. -1: no
        * count at all, a full skill goes off at once. */
@@ -660,6 +778,7 @@ export function createPve({ t0, m0 = 0, seed, own = TARGET, boat = NO_UPGRADES, 
         v.monster = spawn(v.at, v.run, t);
         v.restFrom = 0;
         v.restTo = 0;
+        if (v.duel) v.duel = { ...v.duel, shield: false, foe: freshFoe(v.monster, t) };
       }
       qs();
       const settle = () => {
@@ -674,19 +793,19 @@ export function createPve({ t0, m0 = 0, seed, own = TARGET, boat = NO_UPGRADES, 
       while (dt > 1e-9 && v.monster) {
         const mo = v.monster;
         let step = dt;
-        for (const s of v.skills) {
+        for (const s of duelOn ? [] : v.skills) {
           const rate = (s.q * mps * fillQuick()) / (s.def.fillM * fillMul);
           /* With no stroke count, a skill goes off the moment it is full. */
           if (rate > 0 && catches < 0 && s.charge < 1) step = Math.min(step, (1 - s.charge) / rate);
         }
         /* The bombs: the monster gets to one CHASE_M after it went in. */
         if (mps > 0) for (const bm of v.mines) step = Math.min(step, Math.max(0, (bm.m + CHASE_M - (m - dt * mps)) / mps));
-        if (!v.overtime) step = Math.min(step, Math.max(0, mo.atkAt - now));
+        if (!v.overtime && !duelOn) step = Math.min(step, Math.max(0, mo.atkAt - now));
         step = Math.max(step, 1e-6);
         now += step;
         dt -= step;
         const mNow = m - dt * mps;
-        for (const s of v.skills) {
+        for (const s of duelOn ? [] : v.skills) {
           s.charge = Math.min(CHARGE_CAP, s.charge + ((s.q * mps * fillQuick()) / (s.def.fillM * fillMul)) * step);
           if (catches < 0 && s.charge >= 1 - 1e-9 && v.monster) {
             release(now, mNow, s);
@@ -720,7 +839,7 @@ export function createPve({ t0, m0 = 0, seed, own = TARGET, boat = NO_UPGRADES, 
             v.overtime = false;
             v.left = keptLeft;
           }
-        } else if (now >= mm.atkAt - 1e-9) {
+        } else if (!duelOn && now >= mm.atkAt - 1e-9) {
           const hit = mm.atk * hurtOf();
           v.hull = Math.max(0, v.hull - hit);
           v.hits.push({ n: (v.hits[v.hits.length - 1]?.n ?? 0) + 1, at: now, dmg: hit, boss: mm.boss });
@@ -728,6 +847,13 @@ export function createPve({ t0, m0 = 0, seed, own = TARGET, boat = NO_UPGRADES, 
           mm.atkAt += ATK_S;
           if (v.hull <= 1e-6) wreck(now, mNow);
         }
+      }
+      /* THE DUEL: a turn a catch. */
+      if (duelOn) {
+        for (let c = 0; c < catches; c++) turn(t, m, pace);
+        if (catches <= 0 && !v.monster) turnM = m;
+        qs();
+        return settle();
       }
       /* THE CATCH: one skill off a stroke, the heavy one first. */
       for (let c = 0; c < catches && v.monster; c++) {
