@@ -1338,3 +1338,14 @@ Owner, Nov 29, by voice: "it needs to be shareables"; "we want to make sure it's
 - The telemetry tag is the ROW mark and TELEMETRY in white on a black pill (white outline in dark).
 - The account page saves itself (pause in typing, leaving, backgrounding); no SAVE button.
 - Usage "today" is the last 24 hours; live-erg panel minutes count from Nov 29 (older rows kept, not shown).
+
+## Round 78 (2026-11-29): the stats head, bests, the telemetry log
+
+Owner, Nov 29: "Let's take inspiration from how we did the bests and add that into the stats at the beginning"; "the bests should be above ... the field"; "show like maybe 3 of them and then have a button that says like view log"; "Why do we have lifetime meters when we filter to just November?".
+
+- The stats tab opens with the time-frame menu and total meters in one tile, then sessions, time rowed and avg split as tiles, in the bests' look.
+- Sections run: pace, bests, field, calendar, telemetry log (newest three, then View log, its own page), monitors.
+- Bests bars show every row against the best, from a baseline under the shortest; on a tie the most recent wins (also on the site's record boards, row100k.ts computeBoards). The Bests page has a rower switcher and the rankings link at its head.
+- Telemetry log cards chart the split with a band one spread either side; no stroke rate or watts.
+- Stats: lifetime meters only on All time; All time gets "Every day", a compact heat map with no figures, then hours by weekday and hour.
+- Monitors count only the rower's own recordings (checked: 32 of the 57 under the owner's account are his).

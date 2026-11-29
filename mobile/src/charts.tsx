@@ -915,7 +915,7 @@ export function MonthGrid({ month, byDay, today, marks }: { month: { key: string
  * the month down the left, the first and every fifth. */
 const hourWord = (h: number) => (h === 0 ? "12 AM" : h === 12 ? "NOON" : h < 12 ? `${h} AM` : `${h - 12} PM`);
 
-export function HourGrid({ grid, start = 3, dayLabels = true }: { grid: number[][]; start?: number; dayLabels?: boolean }) {
+export function HourGrid({ grid, start = 3, dayLabels = true, rowLabels }: { grid: number[][]; start?: number; dayLabels?: boolean; /* A word a row in place of the day numbers (all time: the weekdays), every row labelled. */ rowLabels?: string[] }) {
   const [w, onLayout] = useWidth();
   const max = Math.max(1, ...grid.flat());
   const gutter = dayLabels ? 20 : 0;
@@ -939,9 +939,9 @@ export function HourGrid({ grid, start = 3, dayLabels = true }: { grid: number[]
             {dayLabels ? (
               <View style={{ width: gutter, height: grid.length * side }}>
                 {grid.map((_, r) =>
-                  r === 0 || (r + 1) % 5 === 0 ? (
+                  rowLabels || r === 0 || (r + 1) % 5 === 0 ? (
                     <Text key={r} numberOfLines={1} style={[small(), { position: "absolute", right: 5, top: r * side + (side - 12) / 2, lineHeight: 12, letterSpacing: 0 }]}>
-                      {r + 1}
+                      {rowLabels ? rowLabels[r] : r + 1}
                     </Text>
                   ) : null,
                 )}

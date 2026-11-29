@@ -21,6 +21,7 @@ import { M2dFaqPage, M2dScreen } from "./src/screens/M2D";
 import { ShareModal, type ShareMenuProps } from "./src/screens/ShareMenu";
 import { FeedScreen } from "./src/screens/Feed";
 import { BestsScreen, ProfileScreen } from "./src/screens/Profile";
+import { TelemetryLogScreen } from "./src/screens/profileCards";
 import { DemoPage, ErgPage, RowPage, type Fresh } from "./src/screens/RowPage";
 import type { TelemetryDoc } from "./src/pm5/session";
 import { RowScreen, type Faked, type Logged } from "./src/screens/RowScreen";
@@ -117,6 +118,9 @@ type Over = { k: number } & (
   | { kind: "rankings"; period: string; rec: string }
   | { kind: "erg"; id: string }
   | { kind: "bests"; num: number; best: string }
+  /* THE WHOLE TELEMETRY LOG (owner, 2026-11-29: "a button that says like
+   * view log and take me to another page that shows the whole log"). */
+  | { kind: "telemetrylog"; num: number }
   /* ROW CLUB'S LOBBY (owner, 2026-11-28): screens/RowClub.tsx. */
   | { kind: "club" }
   /* ONE ROWER, WATCHED LIVE (owner, 2026-11-29): screens/Watch.tsx. */
@@ -514,7 +518,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
     ) : t === "stats" ? (
       <StatsScreen onRower={openRower} onRow={openRow} onRankings={(period, rec) => push({ kind: "rankings", period, rec })} onScrollDir={setAway} onShareables={monthShareables} />
     ) : (
-      <ProfileScreen key={stamp} onLocker={() => push({ kind: "locker" })} onM2dFaq={() => push({ kind: "m2dfaq" })} onPlus={onPlus} onEdit={() => push({ kind: "settings", page: "account" })} onRow={openRow} onPeople={openPeople} onErg={(id) => push({ kind: "erg", id })} onBest={(num, best) => push({ kind: "bests", num, best })} onScrollDir={setAway} onWatch={openWatch} />
+      <ProfileScreen key={stamp} onLocker={() => push({ kind: "locker" })} onM2dFaq={() => push({ kind: "m2dfaq" })} onPlus={onPlus} onEdit={() => push({ kind: "settings", page: "account" })} onRow={openRow} onPeople={openPeople} onErg={(id) => push({ kind: "erg", id })} onBest={(num, best) => push({ kind: "bests", num, best })} onTelemetryLog={(num) => push({ kind: "telemetrylog", num })} onScrollDir={setAway} onWatch={openWatch} />
     );
 
   /* A ROW LOGGED lands on its own page, with what the totals were a moment
@@ -590,7 +594,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   /* Every screen's name is set in the mark's own face with one letter in
    * the blue (owner, 2026-11-22: "let's try and have that always have one
    * item blue in it ... and we should also retain that same font"). */
-  if (top && !mark) mark = (top.kind === "news" ? "Notifications" : top.kind === "settings" ? (top.page === "planner" ? "Exposure" : top.page === "return" ? "M2D return" : top.page === "m2d" ? "M2D" : top.page === "usage" ? "App usage" : top.page === "analytics" ? "Analytics" : top.page === "costs" ? "Costs" : top.page === "churn" ? "Churn" : top.page === "concept2" ? "Concept2" : top.page === "plan" ? "Planner" : (top.page ?? "Settings")) : top.kind === "stories" || top.kind === "story" || top.kind === "metric" ? "FAQs" : top.kind === "people" ? PEOPLE[top.list] : top.kind === "rankings" ? "Rankings" : top.kind === "erg" || top.kind === "demo" ? "Telemetry" : top.kind === "bests" ? "Bests" : top.kind === "club" ? "Row Club" : top.kind === "watch" ? "Live" : top.kind === "wiki" ? "Wiki" : top.kind === "locker" ? "Locker" : top.kind === "m2dfaq" ? "M2D" : "Row").toUpperCase();
+  if (top && !mark) mark = (top.kind === "news" ? "Notifications" : top.kind === "settings" ? (top.page === "planner" ? "Exposure" : top.page === "return" ? "M2D return" : top.page === "m2d" ? "M2D" : top.page === "usage" ? "App usage" : top.page === "analytics" ? "Analytics" : top.page === "costs" ? "Costs" : top.page === "churn" ? "Churn" : top.page === "concept2" ? "Concept2" : top.page === "plan" ? "Planner" : (top.page ?? "Settings")) : top.kind === "stories" || top.kind === "story" || top.kind === "metric" ? "FAQs" : top.kind === "people" ? PEOPLE[top.list] : top.kind === "rankings" ? "Rankings" : top.kind === "erg" || top.kind === "demo" || top.kind === "telemetrylog" ? "Telemetry" : top.kind === "bests" ? "Bests" : top.kind === "club" ? "Row Club" : top.kind === "watch" ? "Live" : top.kind === "wiki" ? "Wiki" : top.kind === "locker" ? "Locker" : top.kind === "m2dfaq" ? "M2D" : "Row").toUpperCase();
   const searchBar = !over && tab === "search";
   /* WATCHING A ROWER takes the screen's whole width: on an iPad on its side
    * the numbers are for the room, not a column (screens/Watch.tsx). */
@@ -602,13 +606,15 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
 
   const screen = (o: Over): ReactNode =>
     o.kind === "rower" ? (
-      <ProfileScreen num={o.num} startSub={o.sub} onM2dFaq={() => push({ kind: "m2dfaq" })} onPlus={onPlus} onRow={openRow} onPeople={openPeople} onSettings={(page) => push({ kind: "settings", page })} menu={menu && top === o} onMenu={setMenu} onGone={drop} onErg={(id) => push({ kind: "erg", id })} onBest={(num, best) => push({ kind: "bests", num, best })} onScrollDir={setAway} onWatch={openWatch} />
+      <ProfileScreen num={o.num} startSub={o.sub} onM2dFaq={() => push({ kind: "m2dfaq" })} onPlus={onPlus} onRow={openRow} onPeople={openPeople} onSettings={(page) => push({ kind: "settings", page })} menu={menu && top === o} onMenu={setMenu} onGone={drop} onErg={(id) => push({ kind: "erg", id })} onBest={(num, best) => push({ kind: "bests", num, best })} onTelemetryLog={(num) => push({ kind: "telemetrylog", num })} onScrollDir={setAway} onWatch={openWatch} />
     ) : o.kind === "watch" ? (
       <WatchScreen num={o.num} onRower={openRower} />
     ) : o.kind === "people" ? (
       <PeopleScreen list={o.list} num={o.num} onRower={openRower} />
     ) : o.kind === "bests" ? (
       <BestsScreen num={o.num} best={o.best} onRow={openRow} onRower={openRower} onRankings={(period, rec) => push({ kind: "rankings", period, rec })} />
+    ) : o.kind === "telemetrylog" ? (
+      <TelemetryLogScreen num={o.num} onRow={openRow} onErg={(id) => push({ kind: "erg", id })} />
     ) : o.kind === "erg" ? (
       <ErgPage id={o.id} rows={rows} onMetric={openMetric} />
     ) : o.kind === "rankings" ? (

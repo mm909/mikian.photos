@@ -8,6 +8,7 @@ import { useSession } from "../session";
 import { Cols, Dash, Dot, Eye, Fig, Lead, TableHead, Tr, WordMenu, mono, Ctl, Chip } from "../site";
 import { C, F, MONTHS, fmtClock, fmtInt } from "../theme";
 import { Blocks, Waiting, scrub, useLoad, useScrollDir } from "../ui";
+import { pacificToday } from "../pacific";
 import { Flip } from "./Field";
 import { Box } from "./reviewBits";
 import { M2dStatsView } from "./M2D";
@@ -171,6 +172,7 @@ export function StatsScreen({ onRower, onRow, onRankings, onScrollDir, onShareab
   /* ROWS BY HOUR OF THE DAY, drawn under the grid of hours when there is
    * one (owner, 2026-11-21: "let's put the hours and rows by hour of day
    * charts close to each other"). */
+  const weekHoursOn = !month && !!s.weekHours?.some((r) => r.some((v) => v > 0));
   const hoursOfDay = s.hours ? (
     <>
       <ChartHead>Rows by hour of the day</ChartHead>
@@ -197,24 +199,51 @@ export function StatsScreen({ onRower, onRow, onRankings, onScrollDir, onShareab
           (owner, 2026-11-23: "the time frame is like kind of off the
           corner ... we just need to center it, or ... put the time frame
           somewhere where ... it's clear that users can change it"). */}
-      <View style={{ flexDirection: "row", justifyContent: "center", flexWrap: "wrap", gap: 10, marginTop: 20 }}>
+      <View style={{ flexDirection: "row", justifyContent: "center", alignItems: "center", flexWrap: "wrap", gap: 10, marginTop: 20 }}>
         {monthWord(C.ink, 12, true, true)}
         {statWord}
+        {/* THE MONTH'S SHAREABLES FROM STATS TOO (owner, 2026-11-28: "Where
+            do I go for shareables on the stats? When I want to share the
+            month."): the board's link, to the same page (Board.tsx
+            MonthSharePage), for the month shown; signed in, a month only.
+            In the row of the two choices, out of the big figure (owner,
+            2026-11-29: "I don't like where the stickers link is sitting on
+            the stats page. Like it's above in the middle of the 233 or
+            223,000 meters for Anthony"). */}
+        {month && !m2d && me.signedIn && onShareables ? (
+          <Pressable accessibilityRole="link" accessibilityLabel={`Shareables for ${s.month.label}`} hitSlop={10} onPress={() => onShareables({ month: s.month.key, label: s.month.label, hidden: !!s.blackout?.active })} style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}>
+            <Text style={[mono(10, true, C.accent, 0.12), { textDecorationLine: "underline" }]}>Shareables ↗</Text>
+          </Pressable>
+        ) : null}
       </View>
-      {/* THE MONTH'S SHAREABLES FROM STATS TOO (owner, 2026-11-28: "Where do
-          I go for shareables on the stats? When I want to share the
-          month."): the board's link, to the same page (Board.tsx
-          MonthSharePage), for the month shown; signed in, a month only. */}
-      {month && !m2d && me.signedIn && onShareables ? (
-        <Pressable accessibilityRole="link" accessibilityLabel={`Shareables for ${s.month.label}`} hitSlop={10} onPress={() => onShareables({ month: s.month.key, label: s.month.label, hidden: !!s.blackout?.active })} style={({ pressed }) => ({ alignSelf: "center", marginTop: 12, opacity: pressed ? 0.5 : 1 })}>
-          <Text style={[mono(10, true, C.accent, 0.12), { textDecorationLine: "underline" }]}>Shareables ↗</Text>
-        </Pressable>
-      ) : null}
 
       {m2d ? <M2dStatsView onRower={onRower} /> : null}
       {m2d ? null : rec ? <Records key={rec.key} s={s} rec={rec} onRower={onRower} onRow={onRow} onAll={onRankings ? () => onRankings(period || s.period.key, rec.key) : undefined} /> : <ByPeriod s={s} mode={key as "day" | "week"} slot={slot} onSlot={setSlot} onMode={setStat} onRower={onRower} />}
 
-      {m2d || (s.period.key === "all" && key === "total") ? null : <Lifetime meId={s.meId} onRower={onRower} onAll={onRankings ? () => onRankings("all", "total") : undefined} />}
+      {/* LIFETIME METERS ONLY ON ALL TIME (owner, 2026-11-29: "Why do we have
+          lifetime meters when we filter to just November? ... Probably
+          remove that"), and not under the all-time total, which is it. */}
+      {m2d || month || key === "total" ? null : <Lifetime meId={s.meId} onRower={onRower} onAll={onRankings ? () => onRankings("all", "total") : undefined} />}
+
+      {/* ALL TIME HAS ITS CALENDAR AND ITS HOURS (owner, 2026-11-29: "there
+          is a way that we could do the month charts, but just like it
+          doesn't need to be one box per date ... show this sort of calendar
+          view of people rowing"; "I want the hours charts on the all time
+          still"): every day as a small square, a column a week, shaded by
+          the meters rowed, no figures; then the hours by weekday. */}
+      {!month && !m2d ? (
+        <>
+          <Eye left="Every day" right="Meters rowed" />
+          <YearHeat byDay={s.communityByDay} />
+          {weekHoursOn && s.weekHours ? (
+            <>
+              <Eye left="The hours" right="All time" />
+              <HourGrid grid={s.weekHours} rowLabels={["S", "M", "T", "W", "T", "F", "S"]} />
+              {hoursOfDay}
+            </>
+          ) : null}
+        </>
+      ) : null}
 
       {month && !m2d ? (
         <>
@@ -260,7 +289,7 @@ export function StatsScreen({ onRower, onRow, onRankings, onScrollDir, onShareab
                 })}
             />
           </View>
-          {month && s.hourGrid.length ? null : hoursOfDay}
+          {(month && s.hourGrid.length) || weekHoursOn ? null : hoursOfDay}
         </>
       ) : null}
 
@@ -307,6 +336,54 @@ function Lifetime({ meId, onRower, onAll }: { meId: string | null; onRower: (n: 
         </View>
       ) : null}
     </>
+  );
+}
+
+/* EVERY DAY ON ONE SMALL CALENDAR (owner, 2026-11-29: "it doesn't need to
+ * be one box per date ... They don't have to be big, you don't have to see
+ * the numbers in them even"): a square a day from the first month anybody
+ * rowed to today (Pacific), a column a week, Sunday at the top, the month's
+ * three letters over the column it starts in. Empty days are the pale
+ * square; a rowed day is the blue in four steps of its meters against the
+ * biggest day. */
+function YearHeat({ byDay }: { byDay: Record<string, number> }) {
+  const [w, setW] = useState(0);
+  const days = Object.keys(byDay)
+    .filter((d) => (byDay[d] ?? 0) > 0)
+    .sort();
+  if (!days.length) return null;
+  const DAY = 86_400_000;
+  const at = (d: string) => Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10)));
+  const first = at(`${days[0].slice(0, 7)}-01`);
+  const last = at(pacificToday());
+  const lead = new Date(first).getUTCDay();
+  const n = Math.round((last - first) / DAY) + 1;
+  const weeks = Math.ceil((lead + n) / 7);
+  const gap = 3;
+  const cell = w > 0 ? Math.max(4, Math.min(14, Math.floor((w - gap * (weeks - 1)) / weeks))) : 0;
+  const max = Math.max(1, ...Object.values(byDay));
+  const tone = (v: number) => (v <= 0 ? null : v >= max * 0.75 ? 1 : v >= max * 0.5 ? 0.75 : v >= max * 0.25 ? 0.5 : 0.28);
+  const cells: ReactNode[] = [];
+  const heads: ReactNode[] = [];
+  for (let i = 0; i < n; i++) {
+    const t = first + i * DAY;
+    const iso = new Date(t).toISOString().slice(0, 10);
+    const col = Math.floor((lead + i) / 7);
+    const row = (lead + i) % 7;
+    const o = tone(byDay[iso] ?? 0);
+    cells.push(<View key={iso} style={{ position: "absolute", left: col * (cell + gap), top: 16 + row * (cell + gap), width: cell, height: cell, borderRadius: 2, backgroundColor: o === null ? C.pale : C.accent, opacity: o ?? 1 }} />);
+    if (iso.endsWith("-01"))
+      heads.push(
+        <Text key={`m${iso}`} style={[mono(9, false, C.gray, 0.08), { position: "absolute", left: col * (cell + gap), top: 0 }]}>
+          {MONTHS[Number(iso.slice(5, 7)) - 1].slice(0, 3)}
+        </Text>,
+      );
+  }
+  return (
+    <View onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))} accessibilityLabel={`${days.length} days rowed`} style={{ height: cell ? 16 + 7 * (cell + gap) : 0 }}>
+      {cell ? heads : null}
+      {cell ? cells : null}
+    </View>
   );
 }
 
