@@ -46,13 +46,17 @@ const DISTANCES: { m: number; label: string }[] = [
   { m: 21_097, label: "half marathon" },
   { m: 42_195, label: "marathon" },
 ];
-/* The time bands of a collection, fastest last, in seconds. */
+/* The time bands of a collection, fastest last, in seconds. EVERY ONE A
+ * WHOLE MINUTE (owner, 2026-11-29: "When we say 5K under 22:30 ... these
+ * should be minutes increments ... not 22:30, not 19:30. It's like it's sub
+ * 20s"): the round numbers rowers chase, a minute apart where most rowers
+ * row and wider at the slow end. */
 const BANDS: Record<number, number[]> = {
-  1000: [240, 225, 210],
-  2000: [540, 510, 480, 450, 420],
-  5000: [1500, 1440, 1350, 1260, 1200, 1140],
-  6000: [1800, 1680, 1560, 1440],
-  10_000: [3000, 2700, 2520, 2400],
+  1000: [300, 240, 180],
+  2000: [600, 540, 480, 420, 360],
+  5000: [1800, 1500, 1440, 1380, 1320, 1260, 1200, 1140, 1080],
+  6000: [2100, 1800, 1680, 1560, 1500, 1440, 1380],
+  10_000: [3600, 3000, 2700, 2580, 2520, 2460, 2400],
 };
 const ROUND = new Set([10, 25, 50, 100, 250, 500]);
 

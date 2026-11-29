@@ -8,7 +8,7 @@
 import { createLive } from "../src/erg/model";
 import { coachOf, MAX_CUES, moreCue, planCues, rateWords, steadyWords, type Cue, type PlanNow } from "../src/erg/coach";
 import { highlightFacts, highlightsOf, type HistRow } from "../src/erg/highlights";
-import { cornerOf, gradeOf } from "../src/erg/grades";
+import { cornerOf, gradeCuts, gradeOf } from "../src/erg/grades";
 import type { MPlan, Rowed } from "../src/planner";
 import { analyseSession, holdSplitS, nextSentences, type ErgAnalysis } from "../src/pm5/analysis";
 import { craftOf, type Craft } from "../src/pm5/craft";
@@ -221,6 +221,17 @@ ok("the widest spread is an F", gradeOf(field, 6, "low")?.letter === "F", gradeO
 ok("the middle is a C", gradeOf(field, 1.7, "low")?.letter === "C", gradeOf(field, 1.7, "low"));
 ok("a high score grades the other way", gradeOf([60, 65, 70, 75, 80, 85], 90, "high")?.letter === "A");
 ok("under five rowers, no grade", gradeOf([1, 2, 3, 4], 1, "low") === null);
+/* What each letter takes: a figure on a cut earns that letter, a hair past it the next. */
+for (const [vals, better, tie] of [[field, "low", 0.05], [[60, 65, 70, 75, 80, 85, 88, 90, 93], "high", 0.5]] as const) {
+  const cuts = gradeCuts([...vals], better, tie);
+  const past = better === "low" ? 0.02 : -0.02;
+  for (const L of ["A", "B", "C", "D"] as const) {
+    const c = cuts?.[L];
+    const at = c === undefined ? null : gradeOf([...vals], c, better, tie)?.letter;
+    const beyond = c === undefined ? null : gradeOf([...vals], c + past, better, tie)?.letter;
+    ok(`the ${better} ${L} cut earns ${L}, a hair past it does not`, !!at && !!beyond && "ABCDF".indexOf(at) <= "ABCDF".indexOf(L) && "ABCDF".indexOf(beyond) > "ABCDF".indexOf(L), { L, c, at, beyond });
+  }
+}
 
 const pairs: [number, number][] = [[20, 10.5], [21, 10.8], [24, 9.6], [26, 9.2], [28, 9.0], [22, 10.0], [30, 8.6], [25, 9.9], [19, 11.0]];
 const longLow = cornerOf({ rate: 20, length: 10.9 }, pairs);

@@ -35,14 +35,49 @@ export function gradeOf(vals: number[], mine: number | null, better: "low" | "hi
   return { letter, pct, n: list.length };
 }
 
+/* WHAT EACH LETTER TAKES (owner, 2026-11-29: "that was what got me a C.
+ * What would got me a B or an A"): for A, B, C and D, the loosest figure
+ * that still earns it against this field, found by asking gradeOf itself at
+ * every place the answer can change, so the ladder and the letter can never
+ * disagree. "low": a figure at or under the cut earns it; "high": at or
+ * over. F is anything past the D cut. */
+export const LETTERS: Letter[] = ["A", "B", "C", "D", "F"];
+export function gradeCuts(vals: number[], better: "low" | "high", tie = 0): Partial<Record<Letter, number>> | null {
+  const list = vals.filter((v) => Number.isFinite(v));
+  if (list.length < GRADE_MIN) return null;
+  const e = Math.max(1e-6, tie * 0.01);
+  const lo = Math.min(...list);
+  const hi = Math.max(...list);
+  const span = Math.max(1, hi - lo);
+  const at = new Set<number>([lo - span, hi + span]);
+  for (const v of list) for (const d of [-tie - e, -tie + e, 0, tie - e, tie + e]) at.add(v + d);
+  const order = [...at].sort((a, b) => (better === "low" ? b - a : a - b));
+  const out: Partial<Record<Letter, number>> = {};
+  for (const L of LETTERS.slice(0, 4)) {
+    const rank = LETTERS.indexOf(L);
+    /* The loosest first: the first place that earns this letter or better. */
+    const cut = order.find((x) => LETTERS.indexOf(gradeOf(list, x, better, tie)!.letter) <= rank);
+    if (cut !== undefined) out[L] = cut;
+  }
+  return out;
+}
+
+/* WHERE THE ROWER SITS AND WHAT IT MEANS, NOT A NAME FOR EACH CORNER
+ * (owner, 2026-11-29: "I don't think we need to necessarily label this
+ * quadrant as long and low ... We just want to tell them, hey, like, this
+ * is where you're at on the chart, and this is what it means"): `where` is
+ * the rower against most rowers and what that does, `act` the one thing to
+ * do. The name stays for the check script and the screen reader. */
 export type CornerId = "longLow" | "longHigh" | "shortHigh" | "shortLow";
-export const CORNERS: Record<CornerId, { name: string; say: string }> = {
-  longLow: { name: "Long & low", say: "Fewer, longer strokes: the cheap way to speed. You have rate in hand to go faster." },
-  longHigh: { name: "Long & high", say: "Long strokes and plenty of them: the fast corner. Keeping the length late is the work." },
-  shortHigh: { name: "Short & high", say: "Speed from the count: more effort for every meter. Length is your next gain." },
-  shortLow: { name: "Short & low", say: "An easy stroke with room in it. Find length first, then add rate." },
+export const CORNERS: Record<CornerId, { name: string; where: string; act: string }> = {
+  longLow: { name: "Long & low", where: "fewer, longer strokes than most rowers: each one carries you far", act: "To go faster, add two strokes a minute and keep them this long." },
+  longHigh: { name: "Long & high", where: "longer strokes, and more of them, than most rowers: where the fastest rowers sit", act: "To go faster, keep the length when you tire." },
+  shortHigh: { name: "Short & high", where: "shorter strokes, and more of them, than most rowers: more effort for every meter", act: "To go faster for less, push longer with the legs and take fewer strokes." },
+  shortLow: { name: "Short & low", where: "shorter strokes, and fewer of them, than most rowers: there is speed left in both", act: "To go faster, make each stroke longer first, then add strokes." },
 };
-export type Corner = { id: CornerId; name: string; say: string; share: number; count: number; n: number; rare: "rare" | "common" | "usual"; mid: { rate: number; length: number } };
+/* The line under the chart: "You take ..." or "Abe takes ...". */
+export const cornerSay = (id: CornerId, who: string) => `${who === "You" ? "You take" : `${who} takes`} ${CORNERS[id].where}. ${CORNERS[id].act}`;
+export type Corner = { id: CornerId; name: string; where: string; act: string; share: number; count: number; n: number; rare: "rare" | "common" | "usual"; mid: { rate: number; length: number } };
 
 const cornerAt = (rate: number, length: number, mid: { rate: number; length: number }): CornerId => (length >= mid.length ? (rate < mid.rate ? "longLow" : "longHigh") : rate < mid.rate ? "shortLow" : "shortHigh");
 

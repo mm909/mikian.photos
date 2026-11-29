@@ -4,7 +4,7 @@ import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from "react-native-
 import { along, blocks500, computePlot, computeSpread, densityAt, fmtNum, FORCE_GRID, lastAtOrBefore, nearestByX, pieceTicks, resample, spreadWords, stepOf, thinPoints, ticks, type Block, type Pad, type Plot, type Series, type Spread, type Tick, type XY } from "../erg/reviewGeom";
 import { api } from "../api";
 import { analyseSession, comparableRows, fmtGap, fmtSplit, fmtWhen, type AnalysisForce, type AnalysisSplit, type AnalysisTrend, type ErgAnalysis } from "../pm5/analysis";
-import { craftOf, meanOf, measureOf, smooth, trimEnds, windowOf, type Craft, type RowMeasure } from "../pm5/craft";
+import { craftOf, meanOf, measureOf, sdOf, smooth, trimEnds, windowOf, type Craft, type RowMeasure } from "../pm5/craft";
 import { fmtClock, fmtMeters, fmtPace, lbfToNewtons } from "../pm5/pm5";
 import { fmtTenthsClock, type TelemetryDoc } from "../pm5/session";
 import { Chip, Ctl, Dash, Eye, mono } from "../site";
@@ -205,7 +205,7 @@ export function Review({
           if (pts.length < 20) continue;
           const sm = smooth(pts, windowOf(pts.length)).map((p) => p.y);
           const avg = num(an.avgPaceTenths) ? an.avgPaceTenths / 10 : meanOf(sm);
-          out.push({ id: r.id, day: r.day, lo: Math.min(...sm), hi: Math.max(...sm), avg });
+          out.push({ id: r.id, day: r.day, lo: Math.min(...sm), hi: Math.max(...sm), avg, sd: num(an.steady.paceSdTenths) ? an.steady.paceSdTenths / 10 : null });
         } catch {
           /* A recording that will not read is left off the chart. */
         }
@@ -247,16 +247,16 @@ export function Review({
   /* A PRESS ON A NUMBER opens its sheet (owner, 2026-11-29: "I do wish that
    * I could click on [the numbers] and then be given like an FAQ page about
    * them"): what it is, everybody's with this row on it, one tip. */
-  const numbers: CellData[] = [
+  const numbers = ([
     num(a.avgPaceTenths) ? { k: "Average split", v: wholePace(a.avgPaceTenths / 10), u: "per 500 m", on: { id: "pace", v: a.avgPaceTenths / 10 } } : null,
     num(a.avgSpm) ? { k: "Rate", v: a.avgSpm.toFixed(0), u: "strokes a minute", on: { id: "rate", v: a.avgSpm } } : null,
     num(a.metresPerStroke) ? { k: "Meters a stroke", v: a.metresPerStroke.toFixed(2), u: "distance per stroke", on: { id: "length", v: a.metresPerStroke } } : null,
     num(a.avgWatts) ? { k: "Watts", v: fmtInt(a.avgWatts), u: "average power", on: { id: "watts", v: a.avgWatts } } : null,
-    num(a.workPerStrokeJ) ? { k: "Work a stroke", v: fmtInt(a.workPerStrokeJ), u: "joules" } : null,
-    dr && num(dr.ratio) ? { k: "Drive to recovery", v: `1 : ${dr.ratio.toFixed(1)}`, u: `${dr.driveS.toFixed(2)} s drive` } : null,
-    num(a.dragFactor) ? { k: "Drag factor", v: fmtInt(a.dragFactor), u: "the damper" } : null,
-    a.strokes > 0 ? { k: "Strokes", v: fmtInt(a.strokes), u: "in the piece" } : null,
-  ].filter((c): c is Exclude<CellData, null> => c !== null);
+    num(a.workPerStrokeJ) ? { k: "Work a stroke", v: fmtInt(a.workPerStrokeJ), u: "joules", on: { id: "work", v: a.workPerStrokeJ } } : null,
+    dr && num(dr.ratio) ? { k: "Drive to recovery", v: `1 : ${dr.ratio.toFixed(1)}`, u: `${dr.driveS.toFixed(2)} s drive`, on: { id: "ratio", v: dr.ratio } } : null,
+    num(a.dragFactor) ? { k: "Drag factor", v: fmtInt(a.dragFactor), u: "the damper", on: { id: "drag", v: a.dragFactor } } : null,
+    a.strokes > 0 ? { k: "Strokes", v: fmtInt(a.strokes), u: "in the piece", on: { id: "strokes", v: a.strokes } } : null,
+  ] as CellData[]).filter((c): c is Exclude<CellData, null> => c !== null);
 
   const st = a.steady;
   const own0 = craftOf(a, doc);
@@ -321,6 +321,21 @@ export function Review({
   const avgS = range ? meanOf(paceRaw.map((p) => p.y)) : num(a.avgPaceTenths) ? a.avgPaceTenths / 10 : meanOf(paceRaw.map((p) => p.y));
   const only = sel && range ? `Split ${sel.n} · ${fmtInt(range.from)} to ${fmtInt(range.to)} m` : "";
 
+  /* HOW STEADY FOLLOWS A PRESSED SPLIT (owner, 2026-11-29: "I don't think
+   * the how steady changes when I click a 500 meter section"): its scores,
+   * its spread and the picture of where its strokes fell come from that
+   * split's strokes alone. The grades are the whole piece against
+   * everyone's whole pieces, so they step aside while a split shows. */
+  const inSplit = range ? new Set(shown.map((s) => s.n)) : null;
+  const craftNow = inSplit ? { ...craftOf({ ...a, series: shown }, { ...doc, forceCurves: (doc.forceCurves ?? []).filter((c) => inSplit.has(c.n)) }), lessSteady: craft.lessSteady } : craft;
+  const splitPaces = inSplit ? shown.filter((s) => num(s.paceTenths) && (s.paceTenths as number) > 0).map((s) => (s.paceTenths as number) / 10) : [];
+  const steadyNow: CellData[] = inSplit
+    ? [
+        splitPaces.length >= 5 ? { k: "Split spread", v: `± ${fmtGap(Math.round(sdOf(splitPaces) * 10))}`, u: `around ${wholePace(meanOf(splitPaces))}` } : null,
+        craftNow.rateSd !== null ? { k: "Rate held", v: `± ${craftNow.rateSd.toFixed(1)}`, u: "strokes a minute" } : null,
+      ].filter((c): c is Exclude<CellData, null> => c !== null)
+    : steady;
+
   /* What each picture says. With one split showing, the sentences about
    * the whole piece are left off: they would not be about the picture. */
   let paceSay: string | null = null;
@@ -335,7 +350,7 @@ export function Review({
   }
   /* The words under rate and length and under how steady (erg/coach.ts). */
   const rateSay = range ? null : rateWords(a);
-  const steadySay = steadyWords(craft);
+  const steadySay = steadyWords(craftNow);
 
   /* COACHING is about the whole piece, whichever split is showing. */
   const allWork = range ? smooth(trimEnds(counted.filter((s) => num(s.workJ)).map((s) => ({ x: s.n, y: s.workJ as number }))), windowOf(counted.length)) : smooth(workRaw, win);
@@ -451,24 +466,25 @@ export function Review({
         ? deck(
             "steadiness",
             (fill) => (
-            <Box fill={fill} title="How steady" say={steadySay} foot={versus("steady") ? undefined : ask("steady")}>
-              {/* GRADES, BIG, when there is a field to grade against; the
-                  scores out of a hundred small under them. */}
-              {paceGrade || strokeGrade ? (
+            <Box fill={fill} title="How steady" note={only || undefined} say={steadySay} foot={versus("steady") ? undefined : ask("steady")}>
+              {/* GRADES, BIG, when there is a field to grade against and the
+                  whole piece is showing; the scores out of a hundred small
+                  under them. A press on a grade says what each letter takes. */}
+              {!inSplit && (paceGrade || strokeGrade) ? (
                 <View style={{ flexDirection: "row", gap: 18, marginBottom: 14 }}>
-                  {paceGrade ? <GradeTile title="Pace steadiness" grade={paceGrade} score={craft.steady} /> : craft.steady !== null ? <Score k="Steady pace" v={craft.steady} word={stand ? stand.text : steadyWord(craft.steady)} /> : null}
-                  {strokeGrade ? <GradeTile title="Stroke consistency" grade={strokeGrade} score={craft.same} /> : craft.same !== null ? <Score k="Same stroke" v={craft.same} word={craft.same >= 85 ? "One stroke, repeated" : craft.same >= 70 ? "Mostly the same stroke" : "The stroke kept changing"} /> : null}
+                  {paceGrade ? <GradeTile title="Pace steadiness" grade={paceGrade} score={craft.steady} ladder={stats && mine.spread !== null ? { vals: stats.spread, mine: mine.spread, better: "low", tie: 0.05, kind: "spread" } : null} /> : craft.steady !== null ? <Score k="Steady pace" v={craft.steady} word={stand ? stand.text : steadyWord(craft.steady)} /> : null}
+                  {strokeGrade ? <GradeTile title="Stroke consistency" grade={strokeGrade} score={craft.same} ladder={stats && mine.same !== null ? { vals: stats.same, mine: mine.same, better: "high", tie: 0.5, kind: "score" } : null} /> : craft.same !== null ? <Score k="Same stroke" v={craft.same} word={craft.same >= 85 ? "One stroke, repeated" : craft.same >= 70 ? "Mostly the same stroke" : "The stroke kept changing"} /> : null}
                 </View>
-              ) : craft.steady !== null || craft.same !== null ? (
+              ) : craftNow.steady !== null || craftNow.same !== null ? (
                 <View style={{ flexDirection: "row", gap: 18, marginBottom: 14 }}>
-                  {craft.steady !== null ? <Score k="Steady pace" v={craft.steady} word={stand ? stand.text : steadyWord(craft.steady)} /> : null}
-                  {craft.same !== null ? <Score k="Same stroke" v={craft.same} word={craft.same >= 85 ? "One stroke, repeated" : craft.same >= 70 ? "Mostly the same stroke" : "The stroke kept changing"} /> : null}
+                  {craftNow.steady !== null ? <Score k="Steady pace" v={craftNow.steady} word={stand && !inSplit ? stand.text : steadyWord(craftNow.steady)} /> : null}
+                  {craftNow.same !== null ? <Score k="Same stroke" v={craftNow.same} word={craftNow.same >= 85 ? "One stroke, repeated" : craftNow.same >= 70 ? "Mostly the same stroke" : "The stroke kept changing"} /> : null}
                 </View>
               ) : null}
-              <PaceSpread c={craft} w={cw} />
-              {steady.length ? (
+              <PaceSpread c={craftNow} w={cw} />
+              {steadyNow.length ? (
                 <View style={{ marginTop: 10 }}>
-                  <Cells cells={steady} />
+                  <Cells cells={steadyNow} />
                 </View>
               ) : null}
             </Box>
@@ -476,6 +492,15 @@ export function Review({
             versus("steady") && stats ? steadyPages(mine, stats, cw, ask("steady")) : null,
           )
         : null}
+
+      {/* EVERY RECORDED ROW, ITS RANGE, on the viewer's own row, right after
+          how steady (owner, 2026-11-29: "should probably come after how
+          steady"); the stats page is another agent's today, so it is here. */}
+      {w > 0 && ranges && ranges.length >= 3 ? (
+        <Box title="Every recorded row" note="Fastest to slowest stretch · tick: average">
+          <RangeChart rows={ranges} me={row.id} w={cw} />
+        </Box>
+      ) : null}
 
       {/* The second card of each is the WHOLE piece against everyone,
           whichever split the first is showing. */}
@@ -528,14 +553,6 @@ export function Review({
             versus("work") && stats ? workPages(mine, stats, cw, ask("work")) : null,
           )
         : null}
-
-      {/* EVERY RECORDED ROW, ITS RANGE, on the viewer's own row (the
-          stats page is another agent's today, so it is here). */}
-      {w > 0 && ranges && ranges.length >= 3 ? (
-        <Box title="Every recorded row" note="Fastest to slowest stretch · tick: average">
-          <RangeChart rows={ranges} me={row.id} w={cw} />
-        </Box>
-      ) : null}
 
       {/* The splits as the monitor recorded them, or cut out of the tick
           stream and said so when the monitor sent none. A press on one

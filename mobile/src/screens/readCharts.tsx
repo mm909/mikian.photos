@@ -1,7 +1,8 @@
-import { ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { useState } from "react";
+import { Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import Svg, { Circle, Line, Path, Rect } from "react-native-svg";
 import { ticks } from "../erg/reviewGeom";
-import { CORNERS, cornerIdAt, type Corner, type CornerId, type Grade } from "../erg/grades";
+import { cornerIdAt, cornerSay, gradeCuts, LETTERS, type Corner, type CornerId, type Grade, type Letter } from "../erg/grades";
 import type { Highlight, HiPoint, HiRule } from "../erg/highlights";
 import { termOf } from "../glossary";
 import { medianOf, type FieldStats } from "../pm5/craft";
@@ -166,9 +167,12 @@ function Halves({ h, w }: { h: AnalysisHalves; w: number }) {
 const CORNER_AT: Record<CornerId, { x: "l" | "r"; y: "t" | "b" }> = { longLow: { x: "l", y: "t" }, longHigh: { x: "r", y: "t" }, shortHigh: { x: "r", y: "b" }, shortLow: { x: "l", y: "b" } };
 
 /* RATE ACROSS, LENGTH UP, A DOT A ROWER: the rules cross at the field's
- * middle rate and middle length, the four corners named, the rower's own
- * corner washed in the blue and the rower the blue dot. Under it the share
- * of rowers in that corner, and one plain line. */
+ * middle rate and middle length, the rower's own corner washed in the blue
+ * and the rower the blue dot. The corners carry no names (owner,
+ * 2026-11-29: "people are only ever in 2 quadrants. Like, do we care about
+ * labeling these other 2 quadrants?"): under the chart, the share of rowers
+ * who row like this one, then one line on where they sit, what it means and
+ * the one thing to do (erg/grades.ts cornerSay). */
 export function Quadrant({ me, f, corner, w, who }: { me: { rate: number; length: number }; f: FieldStats; corner: Corner; w: number; who: string }) {
   const H = 230;
   const pad = { l: 32, r: 8, t: 8, b: 26 };
@@ -198,7 +202,7 @@ export function Quadrant({ me, f, corner, w, who }: { me: { rate: number; length
   const iy = sy(me.length);
   return (
     <>
-      <Svg width={w} height={H} accessibilityLabel={`${who}: ${corner.name}, ${corner.share}% of rowers`}>
+      <Svg width={w} height={H} accessibilityLabel={`${who}: ${corner.name.toLowerCase()}, like ${corner.share}% of rowers`}>
         <Rect x={wash.x} y={wash.y} width={Math.max(0, wash.w)} height={Math.max(0, wash.h)} fill={C.accent} opacity={0.1} />
         <Axes W={w} H={H} pad={pad} ys={ticks(yb.lo, yb.hi, 4)} sy={sy} fmt={(v) => v.toFixed(1)} />
         <Line x1={mx} x2={mx} y1={pad.t} y2={H - pad.b} stroke={C.ink} strokeWidth={1} strokeDasharray="4 3" />
@@ -206,15 +210,6 @@ export function Quadrant({ me, f, corner, w, who }: { me: { rate: number; length
         {f.pairs.map((p, i) => {
           const mine = cornerIdAt(p[0], p[1], corner.mid) === corner.id;
           return <Circle key={i} cx={sx(p[0])} cy={sy(p[1])} r={3} fill={mine ? C.ink : C.gray} opacity={mine ? 0.55 : 0.4} />;
-        })}
-        {(Object.keys(CORNER_AT) as CornerId[]).map((id) => {
-          const c = CORNER_AT[id];
-          const on = id === corner.id;
-          return (
-            <Lab key={id} x={c.x === "l" ? pad.l + 4 : w - pad.r - 4} y={c.y === "t" ? pad.t + 11 : H - pad.b - 5} anchor={c.x === "l" ? "start" : "end"} size={8} bold={on} color={on ? C.accent : C.gray}>
-              {CORNERS[id].name.toUpperCase()}
-            </Lab>
-          );
         })}
         <Circle cx={ix} cy={iy} r={6.5} fill={C.accent} stroke={C.card} strokeWidth={2} />
         <Lab x={ix} y={iy - 10 < pad.t + 14 ? iy + 19 : iy - 10} anchor={ix > w * 0.72 ? "end" : ix < w * 0.28 ? "start" : "middle"} color={C.accent} bold>
@@ -235,12 +230,12 @@ export function Quadrant({ me, f, corner, w, who }: { me: { rate: number; length
       <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 12, marginTop: 10 }}>
         <Text style={{ fontFamily: F.black, fontSize: 44, lineHeight: 46, color: C.accent, fontVariant: ["tabular-nums"] }}>{corner.share}%</Text>
         <View style={{ flex: 1, paddingBottom: 4 }}>
-          <Text style={mono(10, true, C.ink, 0.1)}>{`OF ${fmtInt(corner.n)} ROWERS ROW ${corner.name.toUpperCase()}`}</Text>
+          <Text style={mono(10, true, C.ink, 0.1)}>{`OF ${fmtInt(corner.n)} ROWERS ROW LIKE ${who === "You" ? "YOU" : who.toUpperCase()}`}</Text>
           <Text style={[mono(10, true, corner.rare === "rare" ? C.accent : C.gray, 0.1), { marginTop: 3 }]}>{corner.rare === "rare" ? "RARE" : corner.rare === "common" ? "COMMON" : "NEITHER RARE NOR COMMON"}</Text>
         </View>
       </View>
       <Text style={{ fontFamily: F.sans, fontSize: 15, lineHeight: 21, color: C.soft, marginTop: 8 }}>
-        <Glossed text={corner.say} />
+        <Glossed text={cornerSay(corner.id, who)} />
       </Text>
     </>
   );
@@ -248,12 +243,34 @@ export function Quadrant({ me, f, corner, w, who }: { me: { rate: number; length
 
 /* ---- GRADES -------------------------------------------------------------- */
 
+/* What a grade was given for: everybody's figures, this row's, which side
+ * is better, the tie, and whether it is a split spread (seconds) or a score
+ * out of a hundred. */
+export type GradeLadder = { vals: number[]; mine: number; better: "low" | "high"; tie: number; kind: "spread" | "score" };
+
 /* One grade, big: the letter, what it grades, where it stands, and the
- * score out of a hundred small under it. */
-export function GradeTile({ title, grade, score }: { title: string; grade: Grade; score: number | null }) {
+ * score out of a hundred small under it. A press opens what each letter
+ * takes (GradeSheet). */
+export function GradeTile({ title, grade, score, ladder }: { title: string; grade: Grade; score: number | null; ladder?: GradeLadder | null }) {
+  const [open, setOpen] = useState(false);
+  if (!ladder) return <GradeFace title={title} grade={grade} score={score} />;
+  return (
+    <>
+      <Pressable accessibilityRole="button" accessibilityHint="What each grade takes" onPress={() => setOpen(true)} style={({ pressed }) => ({ flex: 1, opacity: pressed ? 0.6 : 1 })}>
+        <GradeFace title={title} grade={grade} score={score} more />
+      </Pressable>
+      {open ? <GradeSheet title={title} grade={grade} ladder={ladder} onClose={() => setOpen(false)} /> : null}
+    </>
+  );
+}
+
+function GradeFace({ title, grade, score, more }: { title: string; grade: Grade; score: number | null; more?: boolean }) {
   return (
     <View style={{ flex: 1 }} accessibilityLabel={`${title}: grade ${grade.letter}, better than ${grade.pct}% of rowers`}>
-      <Text style={mono(10, false, C.gray)}>{title}</Text>
+      <Text style={mono(10, false, C.gray)}>
+        {title}
+        {more ? <Text style={{ color: C.accent }}> ›</Text> : null}
+      </Text>
       <Text style={{ fontFamily: F.black, fontSize: 76, lineHeight: 80, color: grade.letter === "A" || grade.letter === "B" ? C.accent : C.ink }}>{grade.letter}</Text>
       <View style={{ height: 6, backgroundColor: C.pale }}>
         <View style={{ height: 6, width: `${Math.max(2, grade.pct)}%`, backgroundColor: C.accent }} />
@@ -264,6 +281,55 @@ export function GradeTile({ title, grade, score }: { title: string; grade: Grade
   );
 }
 
+/* WHAT EACH LETTER TAKES (owner, 2026-11-29: "I need like on an info page
+ * ... that was what got me a C. What would got me a B or an A"): the
+ * letter, this row's figure, and a line a letter with the figure that earns
+ * it against today's field, this row's line in the blue. A cut is rounded
+ * the safe way (a spread down, a score up), so a figure on the line still
+ * earns it. */
+function GradeSheet({ title, grade, ladder, onClose }: { title: string; grade: Grade; ladder: GradeLadder; onClose: () => void }) {
+  const win = useWindowDimensions();
+  const cuts = gradeCuts(ladder.vals, ladder.better, ladder.tie) ?? {};
+  const spread = ladder.kind === "spread";
+  const step = spread ? 10 : 1;
+  const safe = (v: number) => (ladder.better === "low" ? Math.floor(v * step + 1e-9) : Math.ceil(v * step - 1e-9)) / step;
+  const fmt = (v: number) => (spread ? `± ${v.toFixed(1)} s` : String(Math.round(v)));
+  const line = (L: Letter) => {
+    const cut = L === "F" ? cuts.D : cuts[L];
+    if (cut === undefined) return "--";
+    const v = safe(cut);
+    if (L === "F") return ladder.better === "low" ? `over ${fmt(v)}` : `under ${fmt(v)}`;
+    return ladder.better === "low" ? `${fmt(v)} or less` : `${fmt(v)} or more`;
+  };
+  const what = spread ? (termOf("spread")?.say ?? "") : "How alike your strokes were in shape, out of 100. Pulling harder does not count against it, only pulling differently.";
+  return (
+    <Sheet title={title} right={`${fmtInt(grade.n)} rowers`} onClose={onClose}>
+      <ScrollView style={{ maxHeight: win.height * 0.72 }}>
+        <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 14, marginTop: 10 }}>
+          <Text style={{ fontFamily: F.black, fontSize: 64, lineHeight: 68, color: C.accent }}>{grade.letter}</Text>
+          <View style={{ flex: 1, paddingBottom: 8 }}>
+            <Text style={mono(10, false, C.gray, 0.1)}>{spread ? "YOUR SPLIT SPREAD" : "YOUR SCORE"}</Text>
+            <Text style={{ fontFamily: F.black, fontSize: 24, lineHeight: 28, color: C.ink, fontVariant: ["tabular-nums"] }}>{fmt(ladder.mine)}</Text>
+          </View>
+        </View>
+        <Text style={{ fontFamily: F.sans, fontSize: 15, lineHeight: 21, color: C.soft, marginTop: 6 }}>{what}</Text>
+        <View style={{ marginTop: 14, borderTopWidth: 1, borderColor: C.ink }}>
+          {LETTERS.map((L) => {
+            const on = L === grade.letter;
+            return (
+              <View key={L} accessibilityLabel={`${L}: ${line(L)}${on ? ", this row" : ""}`} style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 9, paddingHorizontal: 8, borderBottomWidth: 1, borderColor: C.line, backgroundColor: on ? C.pale : "transparent" }}>
+                <Text style={{ width: 26, fontFamily: F.black, fontSize: 22, lineHeight: 26, color: on ? C.accent : C.ink }}>{L}</Text>
+                <Text style={{ flex: 1, fontFamily: F.bold, fontSize: 16, lineHeight: 22, color: on ? C.accent : C.ink, fontVariant: ["tabular-nums"] }}>{line(L)}</Text>
+                {on ? <Text style={mono(10, true, C.accent, 0.1)}>YOU</Text> : null}
+              </View>
+            );
+          })}
+        </View>
+      </ScrollView>
+    </Sheet>
+  );
+}
+
 /* ---- A FIGURE'S SHEET ---------------------------------------------------- */
 
 /* A PRESS ON A NUMBER (owner, 2026-11-29: "I do wish that I could click on
@@ -271,8 +337,22 @@ export function GradeTile({ title, grade, score }: { title: string; grade: Grade
  * is, everybody's as a curve with this row on it, and one tip. Pace and
  * watts for everybody are worked out from each rower's rate and length
  * (speed is the two multiplied), so they are a mark and not a measurement. */
-export type NumId = "pace" | "rate" | "watts" | "length";
-const NUM_TERM: Record<NumId, string> = { pace: "split", rate: "rate", watts: "watts", length: "length" };
+export type NumId = "pace" | "rate" | "watts" | "length" | "work" | "ratio" | "drag" | "strokes";
+const NUM_TERM: Record<NumId, string> = { pace: "split", rate: "rate", watts: "watts", length: "length", work: "work", ratio: "ratio", drag: "drag", strokes: "strokes" };
+/* THE REST OF THE NUMBERS, A SHEET EACH (owner, 2026-11-29, of the average
+ * split's: "what we have on these ones is really good"): the work a stroke
+ * has everybody's curve; the drive to recovery, the drag and the strokes
+ * have no field kept, so their sheet is the figure, what it is, one tip. */
+const NUM_TITLE: Record<NumId, string> = { pace: "Average split", rate: "Rate", length: "Meters a stroke", watts: "Watts", work: "Work per stroke", ratio: "Drive to recovery", drag: "Drag factor", strokes: "Strokes" };
+const NUM_TIP: Partial<Record<NumId, string>> = {
+  pace: "Pick the split before the first stroke and hold it. Watch the average split on the monitor, not the one under it.",
+  rate: "Hold one rate the whole piece. Find length before you add rate.",
+  length: "Finish the legs before the arms bend, and come up the slide slower than you went down it.",
+  work: "More work a stroke at the same rate is more speed. Push harder with the legs before you add strokes.",
+  ratio: "Count it: one on the way out, two on the way back up.",
+  drag: "Set it once and leave it, so your rows compare. The monitor shows it under More Options, Display Drag Factor.",
+  strokes: "Next time at this distance, hold the split in fewer strokes.",
+};
 const speedOf = (p: [number, number]) => (p[0] * p[1]) / 60;
 const wattsAt = (paceS: number) => 2.8 / (paceS / 500) ** 3;
 
@@ -281,16 +361,41 @@ export function NumberSheet({ id, value, f, onClose }: { id: NumId; value: numbe
   const w = Math.min(520, win.width) - 40;
   const t = termOf(NUM_TERM[id]);
   const pairs = f?.pairs ?? [];
-  const vals = id === "rate" ? (f?.rate ?? []) : id === "length" ? (f?.length ?? []) : id === "pace" ? pairs.map((p) => 500 / speedOf(p)).filter((v) => v > 60 && v < 400) : pairs.map((p) => wattsAt(500 / speedOf(p))).filter((v) => v > 10 && v < 2000);
+  const vals =
+    id === "rate"
+      ? (f?.rate ?? [])
+      : id === "length"
+        ? (f?.length ?? [])
+        : id === "work"
+          ? (f?.work ?? [])
+          : id === "pace"
+            ? pairs.map((p) => 500 / speedOf(p)).filter((v) => v > 60 && v < 400)
+            : id === "watts"
+              ? pairs.map((p) => wattsAt(500 / speedOf(p))).filter((v) => v > 10 && v < 2000)
+              : [];
   const sorted = [...vals].sort((a, b) => a - b);
-  const fmt = id === "pace" ? wholePace : id === "rate" ? (v: number) => v.toFixed(0) : id === "length" ? (v: number) => `${v.toFixed(1)} m` : (v: number) => `${fmtInt(v)} W`;
-  const title = id === "pace" ? "Average split" : id === "rate" ? "Rate" : id === "length" ? "Meters a stroke" : "Watts";
-  const word = id === "pace" ? "Lower is faster" : id === "rate" ? "Neither way is better" : id === "length" ? "Longer goes further" : "Higher is more power";
+  const fmt =
+    id === "pace"
+      ? wholePace
+      : id === "rate"
+        ? (v: number) => v.toFixed(0)
+        : id === "length"
+          ? (v: number) => `${v.toFixed(1)} m`
+          : id === "work"
+            ? (v: number) => `${fmtInt(v)} J`
+            : id === "ratio"
+              ? (v: number) => `1 : ${v.toFixed(1)}`
+              : id === "watts"
+                ? (v: number) => `${fmtInt(v)} W`
+                : (v: number) => fmtInt(v);
+  const title = NUM_TITLE[id];
+  const word = id === "pace" ? "Lower is faster" : id === "rate" ? "Neither way is better" : id === "length" ? "Longer goes further" : id === "work" ? "Higher is a harder stroke" : "Higher is more power";
   const lowBetter = id === "pace";
   const above = sorted.filter((v) => v < value).length;
   const below = sorted.filter((v) => v > value).length;
   const n = sorted.length;
   const share = (c: number) => `${Math.max(1, Math.min(99, Math.round((100 * c) / Math.max(1, n))))}% of rowers`;
+  const more = id === "length" ? ["Longer", "Shorter"] : id === "work" ? ["More work a stroke", "Less work a stroke"] : ["More power", "Less power"];
   const stand =
     n === 0
       ? ""
@@ -303,16 +408,9 @@ export function NumberSheet({ id, value, f, onClose }: { id: NumId; value: numbe
             ? `Faster than ${share(below)}`
             : `Slower than ${share(above)}`
           : above >= below
-            ? `${id === "length" ? "Longer" : "More power"} than ${share(above)}`
-            : `${id === "length" ? "Shorter" : "Less power"} than ${share(below)}`;
-  const tip =
-    id === "pace"
-      ? "Pick the split before the first stroke and hold it. Watch the average split on the monitor, not the one under it."
-      : id === "rate"
-        ? "Hold one rate the whole piece. Find length before you add rate."
-        : id === "length"
-          ? "Finish the legs before the arms bend, and come up the slide slower than you went down it."
-          : `Watts go with the cube of speed: a second off a ${wholePace(500 * (2.8 / value) ** (1 / 3))} split is about ${Math.round(((1 / (1 - 1 / (500 * (2.8 / value) ** (1 / 3)))) ** 3 - 1) * 100)}% more watts.`;
+            ? `${more[0]} than ${share(above)}`
+            : `${more[1]} than ${share(below)}`;
+  const tip = id === "watts" ? `Watts go with the cube of speed: a second off a ${wholePace(500 * (2.8 / value) ** (1 / 3))} split is about ${Math.round(((1 / (1 - 1 / (500 * (2.8 / value) ** (1 / 3)))) ** 3 - 1) * 100)}% more watts.` : (NUM_TIP[id] ?? "");
   const big = fmt(value);
   return (
     <Sheet title={title} right={n ? `${fmtInt(n)} rowers` : undefined} onClose={onClose}>
@@ -322,16 +420,18 @@ export function NumberSheet({ id, value, f, onClose }: { id: NumId; value: numbe
           {t ? <Text style={{ fontFamily: F.sans, fontSize: 15, lineHeight: 21, color: C.soft, marginTop: 6 }}>{t.say}</Text> : null}
           {n ? (
             <View style={{ marginTop: 16 }}>
-              <FieldDensity name="Against everyone" word={word} vals={sorted} mine={value} fmt={fmt} beats={id === "rate" ? null : lowBetter ? "low" : "high"} stand={stand} w={w} height={130} />
+              <FieldDensity name="Against everyone" word={word} vals={sorted} mine={value} fmt={fmt} beats={id === "rate" || id === "work" ? null : lowBetter ? "low" : "high"} stand={stand} w={w} height={130} />
               {id === "pace" || id === "watts" ? <Text style={[mono(9, false, C.gray, 0.08), { marginTop: 4 }]}>Each rower's from their rate and length</Text> : null}
             </View>
           ) : null}
-          <View style={{ borderLeftWidth: 3, borderColor: C.accent, paddingLeft: 10, marginTop: 16, marginBottom: 6 }}>
-            <Text style={mono(9, true, C.ink, 0.1)}>ONE TIP</Text>
-            <Text style={{ fontFamily: F.sans, fontSize: 15, lineHeight: 21, color: C.ink, marginTop: 3 }}>
-              <Glossed text={tip} />
-            </Text>
-          </View>
+          {tip ? (
+            <View style={{ borderLeftWidth: 3, borderColor: C.accent, paddingLeft: 10, marginTop: 16, marginBottom: 6 }}>
+              <Text style={mono(9, true, C.ink, 0.1)}>ONE TIP</Text>
+              <Text style={{ fontFamily: F.sans, fontSize: 15, lineHeight: 21, color: C.ink, marginTop: 3 }}>
+                <Glossed text={tip} />
+              </Text>
+            </View>
+          ) : null}
         </ScrollView>
       </GlossScope>
     </Sheet>
@@ -343,12 +443,17 @@ export function NumberSheet({ id, value, f, onClose }: { id: NumId; value: numbe
 /* One recorded row: its slowest and fastest stretch (the moving average's
  * ends, the first and last strokes left off) and its average, in seconds a
  * 500. */
-export type RangeRow = { id: string; day: string; lo: number; hi: number; avg: number };
+export type RangeRow = { id: string; day: string; lo: number; hi: number; avg: number; sd?: number | null };
 
 /* EVERY RECORDED ROW (owner, 2026-11-29: "a graph that's all my telemetry
  * data ... my pace ... the highest, the lowest, intra row"): a band a row
  * from its fastest stretch to its slowest, the average a tick across it,
- * faster up, oldest at the left; this row in the blue. */
+ * faster up, oldest at the left; this row in the blue.
+ *
+ * THE STEADIEST ROW a small ring over its band (owner, 2026-11-29: "you
+ * could label ... my best steadiness score ... I don't want to over label
+ * the chart"): the smallest split spread, which is the best steadiness
+ * grade, as the grade follows the spread. */
 export function RangeChart({ rows, me, w }: { rows: RangeRow[]; me: string; w: number }) {
   const H = 200;
   const pad = { l: 40, r: 8, t: 14, b: 26 };
@@ -366,6 +471,7 @@ export function RangeChart({ rows, me, w }: { rows: RangeRow[]; me: string; w: n
   const cx = (i: number) => pad.l + slot * (i + 0.5);
   const at = rows.findIndex((r) => r.id === me);
   const mid = medianOf(rows.map((r) => r.avg).sort((a, b) => a - b));
+  const steadiest = rows.reduce((k, r, i) => (typeof r.sd === "number" && r.sd > 0 && (k < 0 || r.sd < (rows[k].sd as number)) ? i : k), -1);
   return (
     <Svg width={w} height={H}>
       <Axes W={w} H={H} pad={pad} ys={ticks(lo, hi, 4)} sy={sy} fmt={wholePace} />
@@ -379,6 +485,7 @@ export function RangeChart({ rows, me, w }: { rows: RangeRow[]; me: string; w: n
       {rows.map((r, i) => (
         <Line key={`a${r.id}`} x1={cx(i) - bw / 2 - 2} x2={cx(i) + bw / 2 + 2} y1={sy(r.avg)} y2={sy(r.avg)} stroke={i === at ? C.ink : C.soft} strokeWidth={2} />
       ))}
+      {steadiest >= 0 ? <Circle cx={cx(steadiest)} cy={sy(rows[steadiest].hi) + 7} r={3.5} fill="none" stroke={steadiest === at ? C.accent : C.ink} strokeWidth={1.5} /> : null}
       {at >= 0 ? (
         <Lab x={cx(at)} y={Math.max(9, sy(rows[at].lo) - 4)} anchor={cx(at) > w * 0.75 ? "end" : cx(at) < w * 0.25 ? "start" : "middle"} color={C.accent} bold>
           {`THIS ROW ${wholePace(rows[at].lo)}–${wholePace(rows[at].hi)}`}
@@ -394,7 +501,7 @@ export function RangeChart({ rows, me, w }: { rows: RangeRow[]; me: string; w: n
         {`${rows.length} RECORDED ROWS · FASTER UP`}
       </Lab>
       <Lab x={w - pad.r} y={H - 2} anchor="end" size={8}>
-        DASHED: YOUR MIDDLE
+        {steadiest >= 0 ? "○ STEADIEST · DASHED: YOUR MIDDLE" : "DASHED: YOUR MIDDLE"}
       </Lab>
     </Svg>
   );
