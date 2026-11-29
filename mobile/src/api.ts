@@ -244,8 +244,24 @@ export type TelemetryPiece = { id: string; entryId: string | null; device: strin
 /* One of a ROW'S ACHIEVEMENTS (GET /api/row100k/app/achievements,
  * 2026-11-29; lib/rowAchievements.ts). */
 export type Achievement = { key: string; kind: "best" | "longest" | "under" | "milestone"; rank?: number; count?: number; round?: boolean; name: string; line: string };
-/* One MILESTONE (GET /api/row100k/app/badges, 2026-11-29; lib/rowBadges.ts). */
-export type Badge = { key: string; name: string; line: string; group: "firsts" | "distance" | "count" | "meters" | "habit" | "speed"; earned: string | null; progress?: { have: number; need: number; unit: "rows" | "m" | "days" | "months" } };
+/* One BADGE (GET /api/row100k/app/badges, 2026-11-29; lib/rowBadges.ts):
+ * its family and its rung on the family's ladder; a month's badge names its
+ * month and whether it can still be earned. */
+export type BadgeFamily = "firsts" | "rows" | "meters" | "months" | "streaks" | "performance";
+export type Badge = {
+  key: string;
+  name: string;
+  line: string;
+  family: BadgeFamily;
+  ladder: string;
+  tier: number;
+  tiers: number;
+  group: "firsts" | "distance" | "count" | "meters" | "habit" | "speed";
+  earned: string | null;
+  progress?: { have: number; need: number; unit: "rows" | "m" | "days" | "weeks" | "months" };
+  month?: string;
+  open?: boolean;
+};
 export type LogRow = { id: string; day: string; dayStr: string; title: string; meters?: number; seconds?: number; metersStr: string; durationStr: string; splitStr: string; photos: Photo[]; masked: boolean; digits?: number; timeShape?: string };
 export type ErgRow = { id: string; when: string; device: string; simulated: boolean; meters: string; time: string; split: string; title: string; entryId?: string | null };
 

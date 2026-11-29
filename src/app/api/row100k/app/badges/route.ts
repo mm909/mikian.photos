@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
-import { db } from "@/lib/db";
 import { resolveViewer } from "@/lib/row100kViewer";
-import { hasTelemetry } from "@/lib/rowedAt";
-import { badgesOf, nextBadge, type BadgeRow } from "@/lib/rowBadges";
+import { badgesOf, closeBadges, nextBadge, type BadgeRow } from "@/lib/rowBadges";
 import { buildProfile } from "@/app/row100k/r/[num]/profileData";
 
-/* A ROWER'S MILESTONES for the phone app's profile (owner, 2026-11-29: "we
+/* A ROWER'S BADGES for the phone app's profile (owner, 2026-11-29: "we
  * need a badge system ... another tab on their profile"). GET ?num=7; with
- * no num, the viewer's own. Read only: every badge is reckoned from the
+ * no num, the viewer's own. Answers every badge (lib/rowBadges.ts), `close`
+ * (the keys of up to three within reach, closest first) and `next` (the
+ * one furthest along, for an app that has not taken the update). Read only: every badge is reckoned from the
  * rows already kept (lib/rowBadges.ts), nothing is written.
  *
  * WHO SEES WHAT is the profile's own rule (profileData.ts buildProfile,
@@ -33,26 +33,17 @@ export async function GET(req: Request) {
     const built = await buildProfile(num, "all");
     if (!built) return no("No such rower.", 404);
     const { view: v, rel } = built;
-    if (v.masked || rel.access !== "open") return NextResponse.json({ ok: true, badges: null, next: null }, { headers: NO_STORE });
+    if (v.masked || rel.access !== "open") return NextResponse.json({ ok: true, badges: null, next: null, close: [] }, { headers: NO_STORE });
 
     const rows: BadgeRow[] = v.logRows
       .filter((r) => !r.masked && typeof r.meters === "number")
       .map((r) => ({ id: r.id, day: r.day, meters: r.meters ?? 0, seconds: r.seconds ?? 0 }));
-    /* Which rows a real monitor recording is tied to: the one test of a
-     * row with telemetry (lib/rowedAt.ts). Fails open to none. */
-    const telemetryEntryIds = new Set<string>();
-    if (rows.length) {
-      const tied = await db.rowTelemetry
-        .findMany({ where: { entryId: { in: rows.map((r) => r.id) } }, select: { entryId: true, simulated: true, strokes: true } })
-        .catch(() => []);
-      for (const t of tied) if (t.entryId && hasTelemetry(t)) telemetryEntryIds.add(t.entryId);
-    }
-    const raceDay = v.bests.find((b) => b.key === "raceday")?.day ?? null;
-    const badges = badgesOf({ rows, telemetryEntryIds, raceDay });
+    const badges = badgesOf({ rows });
     const next = nextBadge(badges);
-    return NextResponse.json({ ok: true, badges, next: next?.key ?? null }, { headers: NO_STORE });
+    const close = closeBadges(badges).map((b) => b.key);
+    return NextResponse.json({ ok: true, badges, next: next?.key ?? null, close }, { headers: NO_STORE });
   } catch (err) {
-    console.error("row app: failed to reckon the milestones", err);
-    return no("The milestones could not be read just now.", 500);
+    console.error("row app: failed to reckon the badges", err);
+    return no("The badges could not be read just now.", 500);
   }
 }

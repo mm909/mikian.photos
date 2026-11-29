@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import Svg, { Circle, G, Line, Path, Rect } from "react-native-svg";
-import { api, type Badge, type Best, type ErgRow, type Profile, type TelemetryPiece } from "../api";
+import { api, type Best, type ErgRow, type Profile, type TelemetryPiece } from "../api";
 import { Eye, mono } from "../site";
 import { C, F, MONTHS, fmtClock, fmtInt } from "../theme";
 import { TelemetryMark, Waiting, useLoad } from "../ui";
@@ -431,155 +431,12 @@ function OldErgList({ rows, onRow, onErg }: { rows: ErgRow[]; onRow?: (id: strin
   );
 }
 
-/* ----------------------------------------------------------- milestones */
+/* ---------------------------------------------------------------- badges */
 
-const SHELVES: { group: Badge["group"]; label: string }[] = [
-  { group: "firsts", label: "Firsts" },
-  { group: "distance", label: "Distance" },
-  { group: "count", label: "Rows" },
-  { group: "meters", label: "Meters" },
-  { group: "habit", label: "Habits" },
-  { group: "speed", label: "Speed" },
-];
+/* The badges tab and the drawing of a badge live in badges.tsx. */
+export { BadgeArt, Badges, Badges as Milestones } from "./badges";
 
-const dateOf = (day: string) => `${MONTHS[Number(day.slice(5, 7)) - 1].slice(0, 3)} ${Number(day.slice(8, 10))}, ${day.slice(0, 4)}`;
-const amount = (v: number, unit: NonNullable<Badge["progress"]>["unit"]) => (unit === "m" ? `${fmtInt(v)} m` : `${fmtInt(v)} ${unit === "rows" ? (v === 1 ? "row" : "rows") : unit === "days" ? (v === 1 ? "day" : "days") : v === 1 ? "month" : "months"}`);
-
-/* MILESTONES, THE BADGES TAB (owner, 2026-11-29: "we definitely need
- * achievements and badges ... a badge for first 5K, 100th activity ...
- * Strava has a bunch ... another tab on their profile ... a way for us to
- * show [progress] ... but we don't call it an XP system"). How many are
- * earned, the next one and how far there is to go, then the shelves:
- * firsts, distance, rows, meters, habits, speed. An earned badge is a
- * filled medal with the day it was earned; a locked one is an outline, and
- * says how far along it is where there is something to count.
- *
- * Read from GET /api/row100k/app/badges (lib/rowBadges.ts), all time. */
-export function Milestones({ num }: { num: number }) {
-  const path = `/api/row100k/app/badges?num=${num}`;
-  const { data, error } = useLoad(() => api<{ badges: Badge[] | null; next: string | null }>(path), [path], path);
-  if (!data) return <Text style={[mono(11, false, C.gray), { paddingVertical: 24 }]}>{error ? "The milestones arrive with the next update of the site." : "Reading"}</Text>;
-  const badges = data.badges;
-  if (!badges) return <Text style={[mono(11, false, C.gray), { paddingVertical: 24 }]}>Nothing to show here.</Text>;
-  const got = badges.filter((b) => b.earned).length;
-  const next = badges.find((b) => b.key === data.next) ?? null;
-  return (
-    <View style={{ paddingTop: 18 }}>
-      <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" }}>
-        <Text style={{ fontFamily: F.black, fontSize: 28, color: C.ink, fontVariant: ["tabular-nums"] }}>
-          {got}
-          <Text style={{ fontFamily: F.bold, fontSize: 14, color: C.gray }}> of {badges.length}</Text>
-        </Text>
-        <Text style={mono(10, true, C.gray, 0.14)}>Milestones</Text>
-      </View>
-      <Meter f={badges.length ? got / badges.length : 0} />
-      {next && next.progress ? (
-        <View style={{ marginTop: 18, borderRadius: 14, borderCurve: "continuous", backgroundColor: C.tint, padding: 14, flexDirection: "row", gap: 14, alignItems: "center" }}>
-          <Medal b={next} size={52} />
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={mono(10, true, C.gray, 0.14)}>Next</Text>
-            <Text numberOfLines={1} style={{ fontFamily: F.bold, fontSize: 16, color: C.ink, marginTop: 2 }}>
-              {next.name}
-            </Text>
-            <Meter f={next.progress.have / next.progress.need} thin />
-            <Text style={[mono(10, false, C.gray, 0.06), { marginTop: 6 }]}>
-              {amount(next.progress.have, next.progress.unit)} of {amount(next.progress.need, next.progress.unit)} · {amount(next.progress.need - next.progress.have, next.progress.unit)} to go
-            </Text>
-          </View>
-        </View>
-      ) : null}
-      {SHELVES.map((s) => {
-        const on = badges.filter((b) => b.group === s.group);
-        if (!on.length) return null;
-        return (
-          <View key={s.group}>
-            <Eye left={s.label} right={`${on.filter((b) => b.earned).length} of ${on.length}`} style={{ marginTop: 30 }} />
-            <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: 18 }}>
-              {on.map((b) => (
-                <View key={b.key} accessible accessibilityLabel={`${b.name}. ${b.line}. ${b.earned ? `Earned ${dateOf(b.earned)}` : "Not yet"}`} style={{ width: "33.33%", alignItems: "center", paddingHorizontal: 4 }}>
-                  <Medal b={b} size={64} />
-                  <Text numberOfLines={2} style={{ fontFamily: F.semi, fontSize: 12.5, lineHeight: 16, color: b.earned ? C.ink : C.gray, textAlign: "center", marginTop: 8 }}>
-                    {b.name}
-                  </Text>
-                  <Text numberOfLines={1} style={[mono(9.5, false, C.gray, 0.04), { marginTop: 3, textAlign: "center" }]}>
-                    {b.earned ? dateOf(b.earned) : b.progress && b.progress.have > 0 ? `${Math.floor((b.progress.have / b.progress.need) * 100)}%` : b.line}
-                  </Text>
-                </View>
-              ))}
-            </View>
-          </View>
-        );
-      })}
-    </View>
-  );
-}
-
-function Meter({ f, thin }: { f: number; thin?: boolean }) {
-  const h = thin ? 5 : 8;
-  return (
-    <View style={{ height: h, borderRadius: h / 2, backgroundColor: C.pale, marginTop: thin ? 8 : 10, overflow: "hidden" }}>
-      <View style={{ width: `${Math.max(0, Math.min(1, f)) * 100}%`, height: h, borderRadius: h / 2, backgroundColor: C.accent }} />
-    </View>
-  );
-}
-
-/* A MEDAL: a round plate with its shelf's picture. Earned, the plate is
- * ink and the picture is the paper; locked, a dashed ring and a grey
- * picture. */
-export function Medal({ b, size }: { b: Badge; size: number }) {
-  const on = !!b.earned;
-  const fg = on ? C.paper : C.gray;
-  const glyph = { stroke: fg, strokeWidth: 2, fill: "none", strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
-  return (
-    <Svg width={size} height={size} viewBox="0 0 48 48">
-      {on ? (
-        <>
-          <Circle cx={24} cy={24} r={23} fill={C.ink} />
-          <Circle cx={24} cy={24} r={19.5} stroke={C.accent} strokeWidth={1.6} fill="none" />
-        </>
-      ) : (
-        <Circle cx={24} cy={24} r={22} stroke={C.line} strokeWidth={2} strokeDasharray="3 3" fill="none" />
-      )}
-      <G transform="translate(12 12)" opacity={on ? 1 : 0.7}>
-        {b.group === "firsts" ? (
-          /* a flag */
-          <>
-            <Line x1={6} y1={21} x2={6} y2={3} {...glyph} />
-            <Path d="M6 4 H18 L15 8.5 L18 13 H6" {...glyph} />
-          </>
-        ) : b.group === "distance" ? (
-          /* a road running away */
-          <>
-            <Path d="M8 21 L11 3 M16 21 L13 3" {...glyph} />
-            <Line x1={12} y1={14} x2={12} y2={16} {...glyph} />
-            <Line x1={12} y1={8} x2={12} y2={9.5} {...glyph} />
-          </>
-        ) : b.group === "count" ? (
-          /* a stack of rows */
-          <>
-            <Rect x={4} y={4} width={16} height={4} rx={1.5} {...glyph} />
-            <Rect x={4} y={10} width={16} height={4} rx={1.5} {...glyph} />
-            <Rect x={4} y={16} width={16} height={4} rx={1.5} {...glyph} />
-          </>
-        ) : b.group === "meters" ? (
-          /* water */
-          <>
-            <Path d="M3 9 C6 6 9 12 12 9 C15 6 18 12 21 9" {...glyph} />
-            <Path d="M3 15 C6 12 9 18 12 15 C15 12 18 18 21 15" {...glyph} />
-          </>
-        ) : b.group === "habit" ? (
-          /* a flame */
-          <Path d="M12 21 C7.5 21 5.5 17.5 6.5 14 C7.5 11 10 10 10 6.5 C13.5 8.5 14 11 13.5 13 C15 12.5 16 11 16 9.5 C18 11.5 18.5 14 18 16 C17.3 19 15 21 12 21 Z" {...glyph} />
-        ) : (
-          /* a bolt */
-          <Path d="M13.5 3 L6 13.5 H11.5 L10.5 21 L18 10.5 H12.5 Z" {...glyph} />
-        )}
-      </G>
-    </Svg>
-  );
-}
-
-/* THE MILESTONES TAB's picture: a medal on its ribbon, in one line. */
+/* THE BADGES TAB's picture: a medal on its ribbon, in one line. */
 export function MedalIcon({ color, size }: { color: string; size: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">

@@ -133,6 +133,8 @@ export function achievementsOf(rows: BadgeRow[], id: string, ctx: { telemetryEnt
     if (!b.earned || then.has(b.key) || b.earned !== row.day) continue;
     /* The race day badge is the race's, not this row's. */
     if (b.key === "race-day") continue;
+    /* A time badge is the row's "under" collection already (above). */
+    if (b.ladder.startsWith("time-")) continue;
     out.push({ key: `milestone-${b.key}`, kind: "milestone", name: b.name, line: b.line });
   }
   return out;
