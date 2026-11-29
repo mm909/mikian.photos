@@ -1176,3 +1176,10 @@ Open: not yet seen on a screen; the boss at his own pace now leaves 12–30% hul
 - KEPT ON THE PHONE (AsyncStorage `row.planner.<rower number>`): the site's plan keeps its own in the browser (row100k/plan/PlanTool.tsx), and nothing on the site stores a plan.
 - IN DEVELOPMENT: the Utilities row, the page and the route answer an admin only in production, until he says it goes live.
 - NOT SEEN on a phone: checked by type and by a script over the math only.
+
+## Round 66 (2026-11-28): the live row down to pace, race, arcade and the way out
+
+- HIS WORDS: "we don't need the rate watts and heart screen, and I also think we don't want the split chart ... the split chart and the splits I think can be removed"; "The pace screen is really good, actually ... The first page is the pace screen. Second page is the race screen"; "the race upright is just when the phone is vertical, and the race horizontal is when it's horizontal ... I don't want there to be 2 pages of the race"; "the arcade can still be the arcade, but obviously we're only showing that to us."
+- BUILT (`RowScreen.tsx` Monitor): the pages are PACE, RACE, then ARCADE for him (the arcade picked) or, for anybody else on a set distance, the produced row as before, then END THE ROW last. The same on its side and upright. The one race page draws the course up the page while the phone is upright and across it on its side (`GhostRace` `upright={!wide}`); turning the phone keeps the page.
+- GONE: the rate · watts · heart page, the split chart, the splits list and the second race page; their components (Big, PacePage, SplitsPage) had no other use and were deleted. The race-first-for-a-set-distance start and its jump back to the race went with them: every piece opens on the pace. The arcade still takes the pages to itself before the first stroke and as a match starts; PICK UP THE PHONE TO LOG is as it was.
+- NOT SEEN on a phone: checked by type only.

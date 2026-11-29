@@ -1,7 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { ActivityIndicator, Animated, Easing, Image, Modal, PanResponder, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewStyle } from "react-native";
 import { useKeepAwake } from "expo-keep-awake";
-import Svg, { Line, Path } from "react-native-svg";
 import { milestone, projectedMeters } from "../erg/milestone";
 import type { DemoCtl, Erg } from "../erg/useErg";
 import type { TelemetryDoc } from "../pm5/session";
@@ -13,7 +12,7 @@ import { ApiError, api, rowsChanged } from "../api";
 import { autoOf, onAuto, sendPiece, type Saved } from "../autolog";
 import { PENDING_MIN_M, dropPending, loadPending, loadPendingDoc, onPending, type Pending } from "../store";
 import { C, F, MONTHS, fmtClock, fmtInt, fmtPace, onLook } from "../theme";
-import { Btn, Eyebrow, Num, styles, sideways } from "../ui";
+import { Btn, Eyebrow, styles, sideways } from "../ui";
 import { FRAME, finishRow, logRow, pacificToday, pickPhoto, pickPhotos, shiftDay, type Picked, type Progress } from "../upload";
 import { SignIn } from "./Account";
 import { GhostRace, useRace } from "./GhostRace";
@@ -438,10 +437,9 @@ const IDLE_MS = 6000;
 /* How long the monitor has to have called a piece finished before the
  * buttons come up for it. */
 const END_HOLD_MS = 1200;
-/* The monitor's pages, in their order, are `order` in Monitor: the race and
- * the numbers (the race first when the piece is a set distance), the show,
- * upright the race up the page, the four figures, the split, the splits,
- * and the way out, which is the last. TITLE names each. */
+/* The monitor's pages, in their order, are `order` in Monitor: the pace,
+ * the race (up the page upright, across it on its side), the show, and the
+ * way out, which is the last. TITLE names each. */
 
 function Monitor({ erg, arcade, startPage, onPage, onLog, onAdd, onDone, onRead, onLeave }: { erg: Erg; /* The arcade was picked over a free row (RowScreen, `mode`); the owner's alone for now. */ arcade: boolean; /* The page to open on, when the monitor is drawn again mid-row (a demo scrubbed). */ startPage?: number; onPage: (n: number) => void; /* LOG, on a piece that has not logged itself. */ onLog: () => void | Promise<void>; /* The row is logged: on to the form for its photos, or straight to its page. */ onAdd: () => void; onDone: () => void; onRead: () => void; onLeave: () => void }) {
   const { live, name, error, demo, auto } = erg;
@@ -576,34 +574,27 @@ function Monitor({ erg, arcade, startPage, onPage, onLog, onAdd, onDone, onRead,
         {analytics}
       </View>
     );
-  /* THE RACE (GhostRace.tsx) IS THE FIRST PAGE of a set distance (owner,
-   * 2026-11-22: "let's have that be the main screen"), with the numbers one
-   * swipe on. A plain row or a set time has nobody to race, so there the
-   * numbers stay first and the race page, which says so, is the second.
-   * Drawn only while it is the page in view. */
+  /* THE PACE IS THE FIRST PAGE, THE RACE THE SECOND, FOR EVERY PIECE
+   * (owner, 2026-11-28: "The pace screen is really good, actually. That's
+   * probably the first page. The first page is the pace screen. Second page
+   * is the race screen"). The race used to be first for a set distance
+   * (2026-11-22, "let's have that be the main screen") and the pages jumped
+   * back to it as the monitor named its distance; with the pace first
+   * either way there is nothing to jump to. A plain row or a set time has
+   * nobody to race, and the race page says so. */
   const raceFirst = live.targetM > 0;
   const shared = useRace(live.targetM);
-  /* The monitor names its distance a moment after it connects, and the
-   * race page arrives ahead of the numbers when it does: the pages go back
-   * to the first, so the race is what the rower lands on. */
   const pages = useRef<ComponentRef<typeof ScrollView>>(null);
-  const raceWas = useRef(raceFirst);
-  useEffect(() => {
-    if (raceWas.current === raceFirst) return;
-    raceWas.current = raceFirst;
-    pages.current?.scrollTo({ x: 0, animated: false });
-    setPage(0);
-  }, [raceFirst]);
   /* Edge to edge: the lanes are the width of the page ("let's extend the
    * lanes to be the full width"), and the race page keeps its own margins
    * for its figures. */
-  /* THE SAME RACE UP THE PAGE is the page after it while the phone is
-   * upright (owner, 2026-11-22: "make a vertical option for when my phone
-   * is vertical ... the boat still goes side to side ... I do want another
-   * option. Like another slide on that thing for now can be the vertical
-   * version"). One race for the two (GhostRace.tsx useRace): the page in
-   * view moves it on and says who has a lane; the other draws the same
-   * boats. On its side the phone has the one page, across the screen. */
+  /* ONE RACE PAGE, THE WAY THE PHONE IS HELD (owner, 2026-11-28: "let's do
+   * the race upright is just when the phone is vertical, and the race
+   * horizontal is when it's horizontal ... I don't want there to be 2 pages
+   * of the race ... Vertical will go up and down, and horizontal will go
+   * left and right"). It was two pages upright, across and then up the page
+   * (2026-11-22); now the one page draws the course up the page while the
+   * phone is upright and across it on its side. */
   /* THE PRODUCED ROW is the page after the race (owner, 2026-11-23: "I want
    * to produce a screen that they're looking at ... like a 20-minute
    * television show"; Produced.tsx, and its director in erg/director.ts).
@@ -629,12 +620,14 @@ function Monitor({ erg, arcade, startPage, onPage, onLog, onAdd, onDone, onRead,
   /* THE PAGES IN THEIR ORDER, each with the name the top bar gives it
    * (owner, 2026-11-24: "I want the top of each one of these to show me the
    * title of the screen ... where that live 5000 is, let's show the name of
-   * the screen that I'm looking at"). */
+   * the screen that I'm looking at"). FOUR AT MOST (owner, 2026-11-28: "we
+   * don't need the rate watts and heart screen, and I also think we don't
+   * want the split chart ... the split chart and the splits I think can be
+   * removed"): the pace, the race, the show where there is one (the
+   * owner's arcade; for anybody else the produced row of a set distance,
+   * as it was), and the way out. */
   const prodOn = raceFirst || showOn;
-  const upOn = raceFirst && !wide;
-  const order: PageKey[] = raceFirst
-    ? ["race", ...(prodOn ? (["show"] as const) : []), ...(upOn ? (["up"] as const) : []), "pace", "figures", "chart", "splits", "end"]
-    : ["pace", ...(prodOn ? (["show"] as const) : []), "race", "figures", "chart", "splits", "end"];
+  const order: PageKey[] = ["pace", "race", ...(prodOn ? (["show"] as const) : []), "end"];
   /* THE PANEL LOOKED AT (owner, 2026-11-26: "which panel users are
    * spending their time on"), while a monitor is up (panelTime.ts). */
   const panelKey = erg.phase === "live" ? (order[page] ?? null) : null;
@@ -644,7 +637,6 @@ function Monitor({ erg, arcade, startPage, onPage, onLog, onAdd, onDone, onRead,
   }, [panelKey]);
   useEffect(() => () => panelOff(), []);
   const prodPage = order.indexOf("show");
-  const upPage = order.indexOf("up");
   const racePage = order.indexOf("race");
   const last = order.length - 1;
   /* A PHONE THAT IS TURNED KEEPS ITS PAGE. The pages are as wide as the
@@ -673,7 +665,7 @@ function Monitor({ erg, arcade, startPage, onPage, onLog, onAdd, onDone, onRead,
   };
   /* THE ARCADE PICKED, THE ARCADE IN VIEW: before the first stroke the
    * pages sit on it, again as the monitor names its distance and the pages
-   * are laid out anew (the effect above sends them to the first). */
+   * are laid out anew. */
   useEffect(() => {
     if (!showOn || startPage !== undefined || !w || prodPage < 0 || live.meters >= 1) return;
     pages.current?.scrollTo({ x: prodPage * w, animated: false });
@@ -722,9 +714,8 @@ function Monitor({ erg, arcade, startPage, onPage, onLog, onAdd, onDone, onRead,
   );
   /* The show has no race on it, so the race page keeps the race going while
    * the show is the page in view. */
-  const race = leaf(<GhostRace erg={erg} width={w} height={h} race={shared} drive={page !== upPage && (page !== prodPage || showOn)} active={page === racePage} />);
+  const race = leaf(<GhostRace erg={erg} width={w} height={h} race={shared} upright={!wide} drive={page !== prodPage || showOn} active={page === racePage} />);
   const produced = showOn ? leaf(<ShowPage showed={showed} erg={erg} width={w} height={h} active={page === prodPage} logIt={auto?.state === "saved" ? onAdd : null} />) : prodPage > 0 ? leaf(<Produced erg={erg} race={shared} directed={directed} width={w} height={h} active={page === prodPage} />) : null;
-  const raceUp = upPage > 0 ? leaf(<GhostRace erg={erg} width={w} height={h} race={shared} upright drive={page === upPage} active={page === upPage} />) : null;
   /* At the right of the bar, what is rowing: the demo, or the monitor by
    * its name; a monitor that has gone says so there, in the red. */
   const who = error ? "Disconnected" : demo ? "Demo" : live.awake ? name || "PM5" : "Waiting";
@@ -732,25 +723,7 @@ function Monitor({ erg, arcade, startPage, onPage, onLog, onAdd, onDone, onRead,
   const node: Record<PageKey, ReactNode> = {
     race,
     show: produced,
-    up: raceUp,
     pace: leaf(<Main erg={erg} wide={wide} width={w - padX * 2} />, { paddingHorizontal: padX }),
-    figures: leaf(
-      <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
-        <Big k="Strokes a minute" v={live.spm > 0 ? `${live.spm}` : "--"} wide={wide} />
-        <Big k="Watts" v={live.watts > 0 ? fmtInt(live.watts) : "---"} wide={wide} />
-        <Big k="Heart rate" v={live.hr ? `${live.hr}` : "--"} wide={wide} />
-        <Big k="Drag factor" v={live.drag > 0 ? `${live.drag}` : "--"} wide={wide} />
-      </View>,
-      { paddingHorizontal: padX, justifyContent: "center" },
-    ),
-    chart: leaf(<PacePage erg={erg} width={w - padX * 2} height={Math.max(80, Math.min(260, h - (wide ? 96 : 70)))} />, { paddingHorizontal: padX, justifyContent: "center" }),
-    splits: (
-      <ScrollView style={{ width: w, height: h }} contentContainerStyle={{ minHeight: h }}>
-        <Pressable accessible={false} onPress={next} style={[{ flex: 1, minHeight: h, paddingHorizontal: padX, paddingTop: 10 }, plain]}>
-          <SplitsPage erg={erg} />
-        </Pressable>
-      </ScrollView>
-    ),
     /* THE LAST PAGE: the way out, always a swipe away. Its name is in the
      * bar now; on its side the words and buttons keep to a column. */
     end: leaf(
@@ -837,16 +810,12 @@ function Monitor({ erg, arcade, startPage, onPage, onLog, onAdd, onDone, onRead,
 }
 
 /* What each page is called in the bar. */
-type PageKey = "race" | "show" | "up" | "pace" | "figures" | "chart" | "splits" | "end";
+type PageKey = "race" | "show" | "pace" | "end";
 const TITLE: Record<PageKey, string> = {
   race: "Race",
   /* The owner's arcade; for a free row, or anybody else, the produced row (Produced.tsx), called SHOW in the bar. */
   show: "Arcade",
-  up: "Race, upright",
   pace: "Pace",
-  figures: "Rate · watts · heart",
-  chart: "Split chart",
-  splits: "Splits",
   end: "End the row",
 };
 
@@ -1034,101 +1003,6 @@ function Main({ erg, wide, width }: { erg: Erg; wide: boolean; width: number }) 
     <View style={{ flex: 1, flexDirection: wide ? "row" : "column", justifyContent: "center" }}>
       {avg}
       {three}
-    </View>
-  );
-}
-
-function Big({ k, v, wide }: { k: string; v: string; wide: boolean }) {
-  return (
-    <View style={{ width: wide ? "25%" : "50%", paddingVertical: 14 }}>
-      <Eyebrow>{k}</Eyebrow>
-      <Num size={wide ? 56 : 64}>{v}</Num>
-    </View>
-  );
-}
-
-/* THE SPLIT ALONG THE PIECE (owner, 2026-11-20: "we only need to see +/- 5
- * seconds from where we are currently rowing, the pace doesn't change that
- * much"): the window is the average, five seconds either side, so a second
- * is a visible move. Faster is up. A stroke outside the window sits on its
- * edge. */
-function PacePage({ erg, width, height }: { erg: Erg; width: number; height: number }) {
-  const { live, trail } = erg;
-  const mid = live.avgPace > 0 ? live.avgPace : live.pace;
-  if (!(mid > 0) || trail.length < 2) return <Text style={styles.body}>The split draws here once you are rowing.</Text>;
-  const lo = mid - 5;
-  const hi = mid + 5;
-  const xMax = Math.max(live.targetM, trail[trail.length - 1].m, 500);
-  /* The plot gives up a strip at its left for the labels of the split. */
-  const AXIS = 44;
-  const plot = Math.max(60, width - AXIS);
-  const sx = (m: number) => (m / xMax) * plot;
-  const sy = (p: number) => ((Math.min(hi, Math.max(lo, p)) - lo) / (hi - lo)) * height;
-  /* The monitor's split jumps a second or two stroke to stroke; the line is
-   * the mean of the last ten readings (about 100 m), so it shows where the
-   * pace is going and not each stroke. */
-  let d = "";
-  let sum = 0;
-  const step = Math.max(1, Math.floor(trail.length / 400));
-  for (let i = 0; i < trail.length; i++) {
-    sum += trail[i].pace;
-    if (i >= 10) sum -= trail[i - 10].pace;
-    if (i % step === 0 || i === trail.length - 1) d += `${d ? "L" : "M"}${sx(trail[i].m).toFixed(1)} ${sy(sum / Math.min(i + 1, 10)).toFixed(1)}`;
-  }
-  /* THE AXES (owner, 2026-11-21: "we do need some x-axis labels and some
-   * y-axis labels for some of these graphs ... especially when I'm looking
-   * at the demo"). Down the left, the split at the top, the middle and the
-   * bottom of the window; along the foot, the meters. */
-  const tick = (v: string) => <Text style={{ fontFamily: F.mono, fontSize: 11, color: C.gray, fontVariant: ["tabular-nums"] }}>{v}</Text>;
-  const short = (p: number) => fmtClock(p, false);
-  return (
-    <View>
-      <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 6 }}>
-        <Eyebrow style={{ color: C.ink }}>Split /500 m along the piece</Eyebrow>
-        <Eyebrow>Faster is up</Eyebrow>
-      </View>
-      <View style={{ flexDirection: "row" }}>
-        <View style={{ width: AXIS, height, justifyContent: "space-between" }}>
-          {tick(short(lo))}
-          {tick(short(mid))}
-          {tick(short(hi))}
-        </View>
-        <Svg width={plot} height={height}>
-          <Line x1={0} y1={height / 2} x2={plot} y2={height / 2} stroke={C.gray} strokeWidth={1} strokeDasharray="4 4" />
-          <Path d={d} stroke={C.accent} strokeWidth={3} fill="none" strokeLinejoin="round" />
-          <Line x1={0} y1={height - 1} x2={plot} y2={height - 1} stroke={C.ink} strokeWidth={2} />
-          <Line x1={1} y1={0} x2={1} y2={height} stroke={C.ink} strokeWidth={2} />
-        </Svg>
-      </View>
-      <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 6, marginLeft: AXIS }}>
-        {tick("0 m")}
-        {tick(`${fmtInt(Math.round(xMax / 2))} m`)}
-        {tick(`${fmtInt(Math.round(xMax))} m`)}
-      </View>
-      <Eyebrow style={{ marginTop: 8, marginLeft: AXIS }}>- - The average, {fmtPace(mid)}</Eyebrow>
-    </View>
-  );
-}
-
-/* Every 500 m so far, the newest on top, the fastest named. */
-function SplitsPage({ erg }: { erg: Erg }) {
-  const rows = erg.marks.map((mk, i) => ({ m: mk.m, s: mk.t - (i ? erg.marks[i - 1].t : 0) }));
-  if (!rows.length) return <Text style={styles.body}>The 500 m splits list here as you pass each one.</Text>;
-  const best = Math.min(...rows.map((r) => r.s));
-  return (
-    <View>
-      <Eyebrow style={{ color: C.ink, marginBottom: 4 }}>500 m splits so far</Eyebrow>
-      {[...rows].reverse().map((r) => (
-        <View key={r.m} style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", borderBottomWidth: 1, borderColor: C.line, paddingVertical: 8 }}>
-          <Text style={{ fontFamily: F.mono, fontSize: 13, color: C.soft }}>{fmtInt(r.m)} m</Text>
-          <View style={{ flexDirection: "row", alignItems: "baseline", gap: 10 }}>
-            {r.s === best && rows.length > 1 ? <Text style={{ fontFamily: F.monoBold, fontSize: 10, letterSpacing: 1.6, color: C.accent }}>FASTEST</Text> : null}
-            <Num size={24} color={r.s === best && rows.length > 1 ? C.accent : C.ink}>
-              {fmtClock(r.s)}
-            </Num>
-          </View>
-        </View>
-      ))}
     </View>
   );
 }
