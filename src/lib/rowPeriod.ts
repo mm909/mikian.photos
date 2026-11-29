@@ -54,8 +54,12 @@ const LONG = ["January", "February", "March", "April", "May", "June", "July", "A
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
 /* "YYYY-MM-DD" on the challenge's fixed UTC-7 clock. */
+/* On the real Pacific clock (America/Los_Angeles), so the month turns at
+ * midnight in winter too, not at 11 PM (found 2026-11-28: a fixed UTC-7
+ * runs an hour ahead from November to March). */
+const PACIFIC_FMT = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" });
 export function pacificDayKey(atMs: number): string {
-  return new Date(atMs - PACIFIC_H * 3_600_000).toISOString().slice(0, 10);
+  return PACIFIC_FMT.format(new Date(atMs));
 }
 
 export function monthFromKey(key: string): Month | null {

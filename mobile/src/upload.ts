@@ -287,8 +287,24 @@ export async function finishRow(row: RowFinish, step: (p: Progress) => void): Pr
 
 /* The day the site calls today: Pacific, the fixed seven hours its boards
  * and its validation use. */
+/* THE DAY IN LAS VEGAS, on the real Pacific clock: UTC-8 in winter, UTC-7
+ * in summer (US rule: from 2 AM on the second Sunday of March to 2 AM on the
+ * first Sunday of November). A fixed UTC-7 filed rows logged between 11 PM
+ * and midnight in winter under tomorrow, which the server (real Pacific)
+ * refuses (found 2026-11-28 at 11 PM). Worked out by hand so it does not
+ * lean on the phone's time-zone data. */
+function pacificOffsetH(now: number): number {
+  const y = new Date(now).getUTCFullYear();
+  const nthSunday = (month: number, n: number) => {
+    const first = new Date(Date.UTC(y, month, 1)).getUTCDay();
+    return 1 + ((7 - first) % 7) + (n - 1) * 7;
+  };
+  const start = Date.UTC(y, 2, nthSunday(2, 2), 10); // 2 AM PST = 10:00 UTC
+  const end = Date.UTC(y, 10, nthSunday(10, 1), 9); // 2 AM PDT = 09:00 UTC
+  return now >= start && now < end ? 7 : 8;
+}
 export function pacificToday(now = Date.now()): string {
-  return new Date(now - 7 * 3600_000).toISOString().slice(0, 10);
+  return new Date(now - pacificOffsetH(now) * 3600_000).toISOString().slice(0, 10);
 }
 
 export function shiftDay(day: string, by: number): string {
