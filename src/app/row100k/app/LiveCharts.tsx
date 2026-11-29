@@ -1,32 +1,33 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { LIVE_CURVES, LIVE_MEAN, LIVE_PACE } from "./liveData";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { LIVE_CURVES, LIVE_MEAN } from "./liveData";
+import { READ } from "./readData";
 
-/* THE TWO CARDS DRAWN DURING A ROW (owner, 2026-11-28: "the pace along the
- * piece ... drawn live left to right as if the row is at the 1,000 m mark";
- * the force curve "animated ... each stroke, just like it does on the
- * screen"). Drawn here in the app's own card (white, a hairline border,
- * the title in Archivo Black, the labels in Space Mono, the line in the
- * app's blue), so they are as crisp as the app is, off the owner's real 5K
- * of 2026-11-27 (liveData.ts). They run while they are on the screen; with
- * reduced motion each is its last frame, still. */
+/* THE TWO CARDS DRAWN DURING A ROW (owner, 2026-11-28: the force curve
+ * "animated ... each stroke, just like it does on the screen"; on the
+ * fourth pass, of the pace: "it stops at 1,049 ... let's draw the whole
+ * chart ... finish it in like 5 seconds", and of the force curve, "I like
+ * the drawing"). Drawn here in the app's own card, off the owner's real 5K
+ * of 2026-11-27 (readData.ts, liveData.ts). They run while they are on the
+ * screen; with reduced motion each is its last frame, still. */
 
-const BLUE = "#0077B6";
-const INK = "#15171a";
-const GRAY = "#8a8d91";
-const RULE = "#E6E6E6";
+export const BLUE = "#0077B6";
+export const INK = "#15171a";
+export const GRAY = "#8a8d91";
+export const RULE = "#E6E6E6";
+export const FIELD = "#E4E5E7";
 const W = 340;
 const H = 250;
 
-const clock = (s: number) => {
+export const clock = (s: number, dp = 1) => {
   const m = Math.floor(s / 60);
   const r = s - m * 60;
-  return `${m}:${r.toFixed(1).padStart(4, "0")}`;
+  return dp ? `${m}:${r.toFixed(dp).padStart(3 + dp, "0")}` : `${m}:${String(Math.round(r)).padStart(2, "0")}`;
 };
 
 /* A frame clock that runs only while the card is in view. */
-function useRun(): [React.RefObject<HTMLDivElement>, number, boolean] {
+function useRun(): [RefObject<HTMLDivElement>, number, boolean] {
   const box = useRef<HTMLDivElement>(null);
   const [now, setNow] = useState(0);
   const [still, setStill] = useState(false);
@@ -57,57 +58,63 @@ function useRun(): [React.RefObject<HTMLDivElement>, number, boolean] {
   return [box, now, still];
 }
 
-function Card({ title, tag, children, box }: { title: string; tag: string; children: React.ReactNode; box: React.RefObject<HTMLDivElement> }) {
+/* THE CARD every chart on the page sits in: its title, one line of why it
+ * is worth a look, the chart, and a line under it when it has one. */
+export function ChartCard({ title, head, foot, children, box, className = "" }: { title: string; head: string; foot?: ReactNode; children: ReactNode; box?: RefObject<HTMLDivElement>; className?: string }) {
   return (
-    <div className="al-chart" ref={box}>
-      <div className="al-chart-top">
-        <b>{title}</b>
-        <span className="mono">{tag}</span>
-      </div>
-      {children}
+    <div className={`al-chart ${className}`} ref={box}>
+      <h3 className="al-chart-title">{title}</h3>
+      <p className="al-chart-head">{head}</p>
+      <div className="al-chart-body">{children}</div>
+      {foot ? <p className="al-chart-foot">{foot}</p> : null}
     </div>
   );
 }
 
-/* PACE ALONG THE PIECE, live: the line comes across to 1,000 m of 5,000,
- * holds there a beat, and rows it again. */
-const PL = { l: 46, r: 8, t: 22, b: 34 };
-const P_LO = 113;
-const P_HI = 121;
-const DRAW_MS = 7000;
+/* PACE ALONG THE PIECE, live: the whole 5,000 m drawn across in five
+ * seconds, held a beat, and rowed again. */
+const PL = { l: 46, r: 10, t: 22, b: 34 };
+const PACE = READ.pace;
+const P_LO = Math.floor(Math.min(...PACE.map((p) => p[1]))) - 0.5;
+const P_HI = Math.ceil(Math.max(...PACE.map((p) => p[1]))) + 0.5;
+const DRAW_MS = 5000;
 const HOLD_MS = 2600;
 export function PaceLive() {
   const [box, now, still] = useRun();
   const k = still ? 1 : Math.min(1, (now % (DRAW_MS + HOLD_MS)) / DRAW_MS);
-  const upTo = LIVE_PACE[0][0] + (LIVE_PACE[LIVE_PACE.length - 1][0] - LIVE_PACE[0][0]) * k;
+  const last = PACE[PACE.length - 1][0];
+  const upTo = PACE[0][0] + (last - PACE[0][0]) * k;
   const x = (m: number) => PL.l + (m / 5000) * (W - PL.l - PL.r);
   const y = (p: number) => PL.t + ((p - P_LO) / (P_HI - P_LO)) * (H - PL.t - PL.b);
-  const pts = LIVE_PACE.filter(([m]) => m <= upTo);
-  const head = pts[pts.length - 1] ?? LIVE_PACE[0];
+  const pts = PACE.filter(([m]) => m <= upTo);
+  const head = pts[pts.length - 1] ?? PACE[0];
   const d = pts.map(([m, p], i) => `${i ? "L" : "M"}${x(m).toFixed(1)},${y(p).toFixed(1)}`).join("");
-  const ticksY = [114, 116, 118, 120];
+  const ticksY: number[] = [];
+  for (let p = Math.ceil(P_LO); p <= P_HI; p += 2) ticksY.push(p);
+  const avg = READ.row.avgPace;
   return (
-    <Card box={box} title="Pace along the piece" tag="LIVE">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Pace along the piece, drawn stroke by stroke to the 1,000 m mark of a 5,000 m row">
+    <ChartCard box={box} title="Pace along the piece" head="See where you sped up and where you eased off.">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Pace along the piece, drawn stroke by stroke over a 5,000 m row averaging ${clock(avg)}`}>
         <text x={PL.l} y={12} className="al-ax">SPLIT PER 500 M · FASTER IS UP</text>
         {ticksY.map((p) => (
           <g key={p}>
             <line x1={PL.l} x2={W - PL.r} y1={y(p)} y2={y(p)} stroke={RULE} />
-            <text x={PL.l - 6} y={y(p) + 3.5} textAnchor="end" className="al-ax">{clock(p)}</text>
+            <text x={PL.l - 6} y={y(p) + 3.5} textAnchor="end" className="al-ax">{clock(p, 0)}</text>
           </g>
         ))}
+        <line x1={PL.l} x2={W - PL.r} y1={y(avg)} y2={y(avg)} stroke={GRAY} strokeDasharray="4 3" />
+        <text x={PL.l + 4} y={y(avg) + 12} className="al-ax">{`AVERAGE ${clock(avg)}`}</text>
         {[1000, 2000, 3000, 4000].map((m) => (
           <text key={m} x={x(m)} y={H - PL.b + 16} textAnchor="middle" className="al-ax">{m.toLocaleString("en-US")}</text>
         ))}
         <line x1={PL.l} x2={W - PL.r} y1={H - PL.b} y2={H - PL.b} stroke={INK} strokeWidth={1.5} />
         <line x1={PL.l} x2={PL.l} y1={PL.t - 6} y2={H - PL.b} stroke={INK} strokeWidth={1} />
-        <line x1={x(head[0])} x2={x(head[0])} y1={PL.t - 6} y2={H - PL.b} stroke={GRAY} strokeDasharray="3 3" />
         <path d={d} fill="none" stroke={BLUE} strokeWidth={2.4} strokeLinejoin="round" strokeLinecap="round" />
         <circle cx={x(head[0])} cy={y(head[1])} r={4} fill={BLUE} />
-        <text x={x(head[0]) + 8} y={y(head[1]) - 8} className="al-val">{clock(head[1])}</text>
+        <text x={Math.min(x(head[0]) + 8, W - PL.r - 44)} y={y(head[1]) + (head[1] > avg ? 16 : -8)} className="al-val">{clock(head[1])}</text>
         <text x={W - PL.r} y={H - 4} textAnchor="end" className="al-ax">{`${Math.round(head[0]).toLocaleString("en-US")} OF 5,000 M`}</text>
       </svg>
-    </Card>
+    </ChartCard>
   );
 }
 
@@ -118,7 +125,7 @@ const FL = { l: 40, r: 10, t: 22, b: 34 };
 const F_HI = 160;
 const STROKE_MS = 2400;
 const DRIVE_MS = 800;
-const resample = (p: number[], n = 48) =>
+export const resample = (p: readonly number[], n = 48) =>
   Array.from({ length: n }, (_, i) => {
     const at = (i / (n - 1)) * (p.length - 1);
     const a = Math.floor(at);
@@ -141,7 +148,7 @@ export function ForceLive() {
   const cur = LIVE_CURVES[n];
   const peak = Math.max(...cur);
   return (
-    <Card box={box} title="Force curve" tag="EVERY STROKE">
+    <ChartCard box={box} title="Force curve" head="The shape of each stroke as you pull it, over your average.">
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="The force curve of each stroke, drawn across the drive over the mean of the row so far">
         <text x={FL.l} y={12} className="al-ax">POUNDS OF FORCE</text>
         {[40, 80, 120, 160].map((v) => (
@@ -153,13 +160,13 @@ export function ForceLive() {
         {[0, 25, 50, 75, 100].map((f) => (
           <text key={f} x={x(f / 100)} y={H - FL.b + 16} textAnchor="middle" className="al-ax">{f}</text>
         ))}
-        <path d={meanFill} fill="#E4E5E7" />
+        <path d={meanFill} fill={FIELD} />
         <path d={mean} fill="none" stroke={GRAY} strokeWidth={1.5} />
         <path d={line(cur, k)} fill="none" stroke={BLUE} strokeWidth={2.6} strokeLinejoin="round" strokeLinecap="round" />
         <line x1={FL.l} x2={W - FL.r} y1={y(0)} y2={y(0)} stroke={INK} strokeWidth={1.5} />
         <text x={W - FL.r} y={FL.t - 6} textAnchor="end" className="al-val">{k >= 1 ? `PEAK ${peak} LBF` : " "}</text>
         <text x={W - FL.r} y={H - 4} textAnchor="end" className="al-ax">PERCENT OF THE DRIVE</text>
       </svg>
-    </Card>
+    </ChartCard>
   );
 }
