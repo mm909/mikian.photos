@@ -45,6 +45,11 @@ Testing the app and giving UX notes all day is work too. That happens anyway, so
 
 **The North Star:** "over a 4-week period we have 100 average weekly users" of the ROW app.
 
+**The waypoints** (voice note, Nov 29). These are milestones, not every step in between:
+1. **100 weekly active users.** That proves the marketing works and the app works. He might wait for 1,000 a week before deciding what goes behind a paywall; he hasn't decided.
+2. **1 paying customer, ideally a stranger:** "it's got to be someone I did not know." Collecting a payment at all is a big step.
+3. **Pay for itself.** Revenue covers what Rowtember costs, or at least an in-person Row Club (he may get the space for free).
+
 **Three reels a day, at most.** Each one is tied to a thing that's happening, so it's a series, not random posting (except the slop):
 
 1. **The row reel**: on the rower in the gym, straight after every row, 10 to 15 seconds. The script: "Hi, my name is Mikian, this is my rower. That was 5K number 26, bringing my total to 130,000 meters this month. See you tomorrow." He likes how short and drilled it is.
@@ -81,6 +86,20 @@ Testing the app and giving UX notes all day is work too. That happens anyway, so
   - ~~how long a row is (a set distance, a set time, or anything)~~ anything: each rower their own piece (Nov 28);
   - whether only he can post a time, or anyone can start a club row;
   - whether people who row later can race the recording (the ghosts already do this).
+
+## Next direction: achievements on every row (voice note, Nov 29; not started)
+
+"Lean into the achievements." Like Strava, which gives you an achievement on a run when you set a best on a segment. Here, a row can earn something:
+- **Bests:** the fastest, obviously (fastest 5K, fastest 1K split inside a row, and so on).
+- **Counts you collect:** "collecting X number of sub 25Ks", for example a 10th 5K under 25 minutes.
+- **Where it shows:** probably on the row itself, the way Strava puts them on an activity, not only once on the profile.
+- **Already built:** the profile's Milestones tab (Nov 29) has 22 one-time badges (first 5K, 100K month, streaks, sub-2:00 5K). This idea is the next step: things you can earn again and again.
+
+**Telemetry and the paywall** (same note, his thinking, not a decision):
+- His earlier thought was that a telemetry row should look like a verified row.
+- He wants free users to always be able to record telemetry: "we want users' data."
+- That data isn't exclusive to us, and we aren't a data company: "we're like an audience." So the data is not what people pay for.
+- What to charge for is decided after the 100-weekly-users waypoint.
 
 ## Later, not now: open water (voice note, Nov 28)
 
