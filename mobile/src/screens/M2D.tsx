@@ -606,7 +606,8 @@ export function M2dScreen({ onRower, onScrollDir, onShareables, onFaqPage, onCon
             the one M2D FAQ link under the board. */}
       </View>
 
-      <View style={{ marginHorizontal: 20, marginTop: 36, paddingBottom: 9, borderBottomWidth: 1, borderColor: C.ink, flexDirection: "row", alignItems: "baseline" }}>
+      <View style={{ marginHorizontal: 20, marginTop: 36, paddingBottom: 9, borderBottomWidth: 1, borderColor: C.ink, flexDirection: "row", alignItems: "center" }}>
+        {/* Centred, not on the baseline: the chip's text sat low against the heading (owner, 2026-11-30: "the board and shareables button isn't even"). */}
         <Text style={{ flex: 1, fontFamily: F.black, fontSize: 17, lineHeight: 18, color: C.ink, textTransform: "uppercase" }}>The board</Text>
         {/* ONE WAY TO SHARE (owner, 2026-11-26: "We already have 2 links for
             shareable, could prob condense"): the board's head opens the

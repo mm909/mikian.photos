@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { Animated, Easing, FlatList, Image, Pressable, RefreshControl, Text, View } from "react-native";
+import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { pulled } from "../buzz";
 import { useSession } from "../session";
 import { api, type Person, type Photo } from "../api";
@@ -97,7 +98,8 @@ function LatestCard({ it, onRow, onRower }: { it: Latest; onRow: (id: string) =>
  * as the dollars on the M2D page. And we probably want to center these").
  * One of the ten fills the card, a new one each Pacific day; the numbers sit
  * on a white panel in the middle of it, centred, the meters cut as M2D's
- * RAISED figure is (M2D.tsx Raised: F.black 64 on 70, in the accent). */
+ * RAISED figure is (M2D.tsx Raised: F.black 64 on 70, in the accent).
+ * The panel went the same day (CommunityCard, below): words on the photo. */
 const MONTH_PICS = [
   require("../../assets/months/m01.jpg"),
   require("../../assets/months/m02.jpg"),
@@ -112,27 +114,44 @@ const MONTH_PICS = [
 ];
 const picOfToday = () => MONTH_PICS[Math.floor(Date.parse(`${pacificToday()}T00:00:00Z`) / 86_400_000) % MONTH_PICS.length];
 
-function CommunityCard({ c }: { c: Community }) {
+/* THE PHOTO, ALL OF IT, AND THE WORDS ON IT (owner, 2026-11-30, of the
+ * white panel on his phone: "we prob need to see more of the image and
+ * don't need an opaque background for the text and there is some weird
+ * spacing happening"): the frame is 4:5, as the photos nearly are, and the
+ * photo is given the frame's own size (a percent left it short of the
+ * frame on the iPhone, a grey strip right and below). No panel: the words
+ * sit low on the photo in white, over a shade that darkens only the foot. */
+function CommunityCard({ c, w, h }: { c: Community; w: number; h: number }) {
   const left = daysLeftIn(c.monthKey);
+  const shadow = { textShadowColor: "rgba(0,0,0,0.45)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 6 } as const;
   const stat = (n: number, label: string) => (
     <View style={{ alignItems: "center" }}>
-      <Text style={{ fontFamily: F.bold, fontSize: 20, color: C.ink, fontVariant: ["tabular-nums"] }}>{fmtInt(n)}</Text>
-      <Text style={{ fontFamily: F.mono, fontSize: 10, letterSpacing: 1, color: C.gray }}>{label}</Text>
+      <Text style={[{ fontFamily: F.bold, fontSize: 20, color: "#FFFFFF", fontVariant: ["tabular-nums"] }, shadow]}>{fmtInt(n)}</Text>
+      <Text style={[{ fontFamily: F.mono, fontSize: 10, letterSpacing: 1, color: "rgba(255,255,255,0.85)" }, shadow]}>{label}</Text>
     </View>
   );
   return (
-    <View style={{ flex: 1, backgroundColor: C.pale, alignItems: "center", justifyContent: "center", paddingHorizontal: 28, paddingVertical: 28 }}>
-      <Image source={picOfToday()} resizeMode="cover" accessibilityIgnoresInvertColors style={{ position: "absolute", left: 0, top: 0, width: "100%", height: "100%" }} />
-      <View style={{ width: "100%", maxWidth: 380, backgroundColor: C.paper, borderRadius: 18, paddingHorizontal: 18, paddingVertical: 18, alignItems: "center" }}>
-        <Text style={{ fontFamily: F.monoBold, fontSize: 11, letterSpacing: 1.6, color: C.ink, textAlign: "center" }}>
+    <View style={{ width: w, height: h, backgroundColor: C.pale, overflow: "hidden" }}>
+      <Image source={picOfToday()} resizeMode="cover" accessibilityIgnoresInvertColors style={{ position: "absolute", left: 0, top: 0, width: w, height: h }} />
+      <Svg width={w} height={h} style={{ position: "absolute", left: 0, top: 0 }} pointerEvents="none">
+        <Defs>
+          <LinearGradient id="foot" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0.45" stopColor="#000" stopOpacity="0" />
+            <Stop offset="1" stopColor="#000" stopOpacity="0.62" />
+          </LinearGradient>
+        </Defs>
+        <Rect x="0" y="0" width={w} height={h} fill="url(#foot)" />
+      </Svg>
+      <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingBottom: 22, alignItems: "center" }}>
+        <Text style={[{ fontFamily: F.monoBold, fontSize: 11, letterSpacing: 1.6, color: "#FFFFFF", textAlign: "center" }, shadow]}>
           {c.month.toUpperCase()}
-          {left !== null ? <Text style={{ fontFamily: F.mono, color: C.gray }}>{` · ${left} ${left === 1 ? "DAY" : "DAYS"} LEFT`}</Text> : null}
+          {left !== null ? <Text style={{ fontFamily: F.mono, color: "rgba(255,255,255,0.85)" }}>{` · ${left} ${left === 1 ? "DAY" : "DAYS"} LEFT`}</Text> : null}
         </Text>
-        <Text accessibilityLabel={`${fmtInt(c.monthMeters)} meters`} adjustsFontSizeToFit numberOfLines={1} style={{ alignSelf: "stretch", textAlign: "center", fontFamily: F.black, fontSize: 64, lineHeight: 70, color: C.accent, fontVariant: ["tabular-nums"], marginTop: 8 }}>
+        <Text accessibilityLabel={`${fmtInt(c.monthMeters)} meters`} adjustsFontSizeToFit numberOfLines={1} style={[{ alignSelf: "stretch", textAlign: "center", fontFamily: F.black, fontSize: 64, lineHeight: 70, color: "#FFFFFF", fontVariant: ["tabular-nums"], marginTop: 4 }, shadow]}>
           {fmtInt(c.monthMeters)}
         </Text>
-        <Text style={{ fontFamily: F.mono, fontSize: 12, color: C.gray, textAlign: "center" }}>meters</Text>
-        <View style={{ flexDirection: "row", justifyContent: "center", gap: 28, marginTop: 14 }}>
+        <Text style={[{ fontFamily: F.mono, fontSize: 12, color: "rgba(255,255,255,0.85)", textAlign: "center" }, shadow]}>meters</Text>
+        <View style={{ flexDirection: "row", justifyContent: "center", gap: 28, marginTop: 12 }}>
           {stat(c.todayRowers, "ROWERS TODAY")}
           {stat(c.todayMeters, "METERS TODAY")}
         </View>
@@ -165,7 +184,8 @@ function Hero({ data, width, onRow, onRower }: { data: ExploreData; width: numbe
    * page on the search and not the blown up profile"): the last row's card
    * is kept below, unused, should he want it back. */
   void LatestCard;
-  cards.push(<CommunityCard key="community" c={data.community} />);
+  const tallH = Math.min(640, Math.round(width * 1.25));
+  cards.push(<CommunityCard key="community" c={data.community} w={width} h={tallH} />);
   const [at, setAt] = useState(0);
   const fade = useRef(new Animated.Value(1)).current;
   const n = cards.length;
@@ -182,7 +202,7 @@ function Hero({ data, width, onRow, onRower }: { data: ExploreData; width: numbe
   const shown = Math.min(at, n - 1);
   return (
     <View style={{ marginBottom: GAP }}>
-      <Animated.View style={{ width, height: Math.min(520, Math.round(width * 0.9)), opacity: fade }}>{cards[shown]}</Animated.View>
+      <Animated.View style={{ width, height: tallH, opacity: fade }}>{cards[shown]}</Animated.View>
       {n > 1 ? (
         <View style={{ position: "absolute", top: 12, right: 12, flexDirection: "row", gap: 6 }}>
           {cards.map((c, i) => (
