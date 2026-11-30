@@ -25,7 +25,7 @@ export const ZONES: Zone[] = [
 export const T = {
   floors: 5, // 5 floors × 3 rooms for a 5K
   diveM: 5000, // the dive the numbers below are tuned for; another distance scales legs and HP by distance / diveM
-  legM: 64, // meters of rowing per hallway walk (a long cutscene with the dive report)
+  legM: 76, // meters of rowing per hallway walk (64 until 2026-11-29: longer halls, run for longer) (a long cutscene with the dive report)
   stairM: 40, // boss room → stairs down
   descS: 0.9, // seconds she takes going down the stairs, once she stands on them
   combo: 3, // pulls of shuriken a "throw" of mob HP is worth (the rooms below are counted in throws)
@@ -44,7 +44,7 @@ export const T = {
    * row above, as when it had two rooms) is shared out over its rooms, times roomFit; a room with a
    * small share brings fewer mobs. */
   roomsBy: [3, 4, 5, 4, 5] as number[],
-  roomFit: 0.82,
+  roomFit: 0.64, // 0.82 until 2026-11-29: the longer halls take the meters, so the rooms are a little lighter
   boss: 7,
   adds: [1, 1], // boss HP in throws + its two adds
   hpMax: 100,

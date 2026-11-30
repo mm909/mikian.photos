@@ -502,6 +502,13 @@ function drawHero(k: Ctx, c: Crawler, look: Look) {
     oval(k, "wardg", h.x, h.y - 8 * HERO_Z, br + 2, br + 2, wc, 0.1);
     oval(k, "ward", h.x, h.y - 8 * HERO_Z, br, br, wc, 0.16);
     oval(k, "wardh", h.x - br * 0.4, h.y - 8 * HERO_Z - br * 0.45, br * 0.28, br * 0.18, "#ffffff", 0.45);
+    /* ITS TURNS LEFT, over the bubble (owner, 2026-11-29: "It's not super clear that it lasts 2
+     * turns ... I had to learn that"): a dot a pull it is still up, the spent ones hollow. */
+    const py = h.y - 8 * HERO_Z - br - 5;
+    for (let q = 0; q < T.shieldPulls; q++) {
+      const px = h.x + (q - (T.shieldPulls - 1) / 2) * 7;
+      oval(k, `wardp${q}`, px, py, 2.6, 2.6, q < G.ward ? wc : "rgba(0,0,0,0.25)", q < G.ward ? 1 : 0.6);
+    }
   }
   if (pose === "wind") skillItem(k, "herowind", "star", h.x + (dir === "l" ? 3 : dir === "r" ? -3 : 5) * HERO_Z, h.y - 21 * HERO_Z, look, G.t, 12 * HERO_Z);
 }
@@ -818,6 +825,14 @@ function HudLayer({ c, crawled, look, width, height, cam }: { c: Crawler; crawle
       <Slot d={slotD} ring={shieldUp ? actCol("ward", look) : a ? aCol : u.huddim} fill={a && aKind !== "none" ? aCol : u.track} scale={aPing} glow={shieldUp ? actCol("ward", look) : undefined}>
         {a ? <ActIcon kind={aKind} u={u} col={aKind === "none" ? u.huddim : u.track} /> : null}
       </Slot>
+      {/* The shield's turns left, as the enemy's charge shows its dots: one a pull it is still up. */}
+      {shieldUp ? (
+        <View style={{ flexDirection: "row", gap: 6 }}>
+          {Array.from({ length: T.shieldPulls }, (_, q) => (
+            <View key={q} style={{ width: 14 * z, height: 14 * z, borderRadius: 7 * z, borderWidth: 2, borderColor: actCol("ward", look), backgroundColor: q < G.ward ? actCol("ward", look) : u.track }} />
+          ))}
+        </View>
+      ) : null}
     </View>
   ) : null;
   /* THE ENEMY'S INTENT, mirrored in the HUD: the acting enemy's jab or slam and its charge */

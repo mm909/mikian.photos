@@ -1473,3 +1473,11 @@ Owner, Nov 29: "Let's go to 3 seconds now for the bands"; "I want the pace picke
 - GAME PACE is a scale from 1:35 to 2:45, set to the second: drag or tap the track, or − and + a second at a time; Mine is the rower's own median 5K (`src/crawler/PacePicker.tsx`). Plain views, no native slider, so no rebuild.
 - The demo buttons and the scale show while the log looks for monitors as it opens; a demo row stops the looking first.
 - Round 93, second push: she is drawn 1.4 times her sheet, feet where they were (`HERO_Z` in `src/crawler/Crawler.tsx`; owner: "maybe my character is a little bigger so I can see it a little easier"). Her shadow, the ward bubble, the thrown star in her hand and the camp z's grow with her; the world, the mobs and the hit numbers do not.
+
+## Round 94 (2026-11-29): longer halls, faster running; the shield's turns shown
+Owner, Nov 29, after a playtest ("really fun to play"): "the hallways should be longer and we should be kind of running for more time ... think fast paced. Even though we're on a turn cycle"; "It's not super clear that it lasts 2 turns".
+
+- Halls: a floor's cells are 58 by 44 tiles (were 36 by 27) and each room sits near its cell's middle, so a hall averages about 790 px (was about 510, shortest 290). A hall takes 76 m of rowing (was 64): she runs about 30% faster, for about 20% longer. The floors are repainted (`scripts/crawler-art.mts`; 375 chunks, the unused ones removed).
+- The meters for it come from the rooms between bosses (`roomFit` 0.64, was 0.82); the bosses keep their HP, so a boss can still be burnt down without the shield. crawler-check: holding the target clears a 5K at 4,720 m at 2:00 (4,693 at 1:45, 4,768 at 2:30); shielding every slam clears at 4,856.
+- The shield's turns left: a dot a pull it is still up, over her bubble and under the action slot, as the enemy's charge shows its dots.
+- Not changed: every pull is one turn, the first boss is pure damage, the shield comes after it and is optional.

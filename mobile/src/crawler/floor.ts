@@ -7,8 +7,11 @@ import { ZONES, type Foe } from "./tune";
 export const TS = 16; // world pixels a tile
 export const GC = 3;
 export const GR = 3;
-export const CW = 36;
-export const CH = 27;
+/* LONGER HALLS (owner, 2026-11-29: "the hallways should be longer and we should be kind of
+ * running for more time ... think fast paced"): cells 58 by 44 tiles, not 36 by 27, and a room
+ * sits near its cell's middle, so every hall between two rooms is long. */
+export const CW = 58;
+export const CH = 44;
 export const OFF = 1; // big cells = long hallways between rooms
 
 export type RoomSpec = { floor: number; kind: "mob" | "boss"; k: number; mobs: { type: Foe; stars: number }[] };
@@ -117,8 +120,8 @@ export function genFloor(zi: number, specs: { kind: "mob" | "boss" }[], seed: nu
     }
     const x0 = cell[0] * CW + OFF;
     const y0 = cell[1] * CH + OFF;
-    const x = x0 + 2 + Math.floor(R() * (CW - 4 - w + 1));
-    const y = y0 + 2 + Math.floor(R() * (CH - 4 - h + 1));
+    const x = x0 + 2 + Math.round((CW - 4 - w) / 2 + (R() - 0.5) * 6);
+    const y = y0 + 2 + Math.round((CH - 4 - h) / 2 + (R() - 0.5) * 6);
     const r: Room = { id: rooms.length, kind, spec, seq, cell, x, y, w, h, cx: (x + w / 2) * TS, cy: (y + h / 2) * TS, doors: [], torches: [], cleared: kind === "ante" || kind === "side", seen: false, lit: 0 };
     for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) {
       t[j * mw + i] = 1;
