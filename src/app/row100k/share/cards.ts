@@ -127,6 +127,9 @@ export type ShareData = {
      * (m2d.ts m2dSiteShare); m2dRowOf picks the shown row's. */
     rows?: Record<string, { meters: number; dollars: number; day: number }>;
   } | null;
+  /* Every meter the rower has logged, all months (2026-11-29): set by the
+   * app's deck only (serverCard.ts), for the ALL TIME sticker. */
+  lifetime?: { meters: number } | null;
   community?: {
     meters: number;
     rowers: number;
@@ -3942,6 +3945,44 @@ export const rowBibCard: ShareCard = {
     }
     drawCenteredText(ctx, ellipsize(ctx, name, maxW), { cx, baseline: 700, font: `${size}px ${fonts.black}`, color: "#ffffff" });
     ctx.restore();
+  },
+};
+
+/* MY METERS, ALL TIME (owner, 2026-11-29: "I need shareables for my
+ * lifetime meters"): every meter the rower has logged, every month, the
+ * total card's stage (1080 x 620: the figure, a word under it, the ROW
+ * mark). App only, as the bib is (serverCard.ts serverCards), and set only
+ * by the app's deck (data.lifetime). Out of the deck while the rower is
+ * masked: all time holds this month's hidden meters. No address, no
+ * handle. */
+export const rowLifetimeCard: ShareCard = {
+  id: "row-lifetime",
+  label: "All time",
+  width: 1080,
+  height: 620,
+  light: true,
+  available: (d) => !d.masked && !!d.lifetime && d.lifetime.meters > 0,
+  draw(ctx, data, fonts) {
+    const meters = data.lifetime?.meters ?? 0;
+    if (meters <= 0) return;
+    const cx = this.width / 2;
+    const text = meters.toLocaleString("en-US");
+    const maxW = this.width - 90;
+    let size = 210;
+    ctx.font = `${size}px ${fonts.black}`;
+    while (size > 110 && ctx.measureText(text).width > maxW) {
+      size -= 6;
+      ctx.font = `${size}px ${fonts.black}`;
+    }
+    drawCenteredText(ctx, text, { cx, baseline: 250, font: `${size}px ${fonts.black}`, color: "#ffffff" });
+    drawCenteredText(ctx, "METERS · ALL TIME", {
+      cx,
+      baseline: 318,
+      font: `38px ${fonts.mono}`,
+      color: "rgba(255,255,255,0.82)",
+      tracking: 9,
+    });
+    drawMark(ctx, [{ text: MARK }], { cx, cy: 470, size: 112, fontFamily: fonts.black });
   },
 };
 

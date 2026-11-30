@@ -47,11 +47,14 @@ export type CalData = {
 
 export type CalLook = "clear" | "card";
 
-/* "2 DAYS LEFT", "LAST DAY", or nothing for a month that is over. */
+/* "2 DAYS LEFT", "LAST DAY", or nothing for a month that is over. TODAY
+ * COUNTS AS A DAY LEFT (owner, 2026-11-29, on the 29th of a 30-day month,
+ * of "1 DAY LEFT": there are 2, today and tomorrow). `day` is the
+ * Pacific day of the month (monthStats.ts). */
 export function daysLeftLine(d: Pick<CalData, "live" | "day" | "dayMeters">): string | null {
   if (!d.live) return null;
-  const left = d.dayMeters.length - d.day;
-  if (left <= 0) return "LAST DAY";
+  const left = d.dayMeters.length - d.day + 1;
+  if (left <= 1) return "LAST DAY";
   return `${left} ${left === 1 ? "DAY" : "DAYS"} LEFT`;
 }
 
