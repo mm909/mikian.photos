@@ -1372,3 +1372,11 @@ Owner, Nov 29: "What do the stars mean? ... Let's drop the stars"; "a lot of the
 - Badges: no stars; a rung reads by metal and rings only. The four firsts are each a single gold badge. Every badge is drawn at 0.9 of its box so nothing clips.
 - A month's 100K is named plainly ("November 100K") and drawn as one American peak over still water, named only on the back ("Inspired by Whitney"): Sep Denali, Oct Rainier, Nov Whitney, Dec Shasta, Jan Grand Teton, Feb Half Dome, Mar Hood, Apr Longs Peak, May Washington, Jun Pikes Peak, Jul Mitchell, Aug Mauna Kea.
 - SHAREABLES: "You · Everyone", two words under the chips, on Month and M2D only. "All time" (every meter the rower has logged) is the month total's twin. The month total and calendar both show (the recommender no longer folds one into the other). Days left count today (Pacific).
+
+## Round 82 (2026-11-29): stories — live first, then you
+
+Owner, Nov 29: "Whenever there's a live rower, that live rower should show up in the stories. First of all, where's mine?"; "If I'm swiping left on the stories, then I'm pulling over the search tab."
+
+- The feed's stories run: rowers live now (ringed, LIVE, opens Watch), then you (your story, or your face with a + to log a row), then everyone else. The ROWING NOW line is folded into the strip.
+- The strip always takes its own sideways drag (`sideways` in `ui.tsx`), however few circles it holds.
+- The search page's month card reads the month and "N DAYS LEFT", counting today (Pacific), with no rower count.
