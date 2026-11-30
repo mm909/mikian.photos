@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { CHALLENGE } from "@/lib/row100k";
 import { clientIp, rateLimit } from "@/lib/rateLimit";
 import { resolveViewer } from "@/lib/row100kViewer";
-import { CARDS, rowBibCard } from "@/app/row100k/share/cards";
+import { CARDS, rowBibCard, rowLifetimeCard } from "@/app/row100k/share/cards";
 import { MONTH_CARD_IDS } from "@/app/row100k/monthStats";
 
 /* THE STICKER RECOMMENDER (owner, 2026-11-29: "the order of these lists
@@ -48,7 +48,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const NO_STORE = { "Cache-Control": "no-store, max-age=0" };
-const CARD_IDS = new Set<string>([...CARDS.map((c) => c.id), rowBibCard.id, ...MONTH_CARD_IDS]);
+const CARD_IDS = new Set<string>([...CARDS.map((c) => c.id), rowBibCard.id, rowLifetimeCard.id, ...MONTH_CARD_IDS]);
 const USES = ["share", "copy", "download"];
 const WINDOW_DAYS = 90;
 const PRIOR = 20;
@@ -57,14 +57,14 @@ const MAX_IDS = 80;
 
 /* NEAR-DUPLICATES, the best guess first (the one shown before there is
  * data). The prune list of the 11-29 pass: the three calendars of
- * everyone's month; the month total against "The month" (the rower's and
- * the month deck's); the receipt against the stack; this row against this
+ * everyone's month; the receipt against the stack; this row against this
  * row with the name; the two community-hours; the four pages of rowed
- * today / yesterday. */
+ * today / yesterday. The month TOTALS are no longer twinned with the month
+ * calendars (owner, 2026-11-29: "I need shareables for just the meters for
+ * just this month ... my meters for just this month"): the meters alone,
+ * mine (rowtember-total) and everyone's (month-m), are always offered. */
 const TWINS: string[][] = [
   ["month-grid-rowers", "month-calendar", "month-calendar-card"],
-  ["rowtember-month", "rowtember-total"],
-  ["month-m", "month-grid"],
   ["rowtember-receipt", "rowtember-stack"],
   ["rowtember-row", "rowtember-row-full"],
   ["rowtember-community-hours", "rowtember-community-hours-tall"],

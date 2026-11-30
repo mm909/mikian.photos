@@ -11,7 +11,7 @@ import { buildProfile } from "../r/[num]/profileData";
 import { m2dShare } from "../m2d";
 import { setCardAccent, setCardLifted } from "./accent";
 import { stillGif, withoutShadows } from "./stickerGif";
-import { RACE_CARD_IDS, RACE_TIME_CARD_IDS, availableCards, rowBibCard, type ShareCard, type ShareData, type ShareFonts } from "./cards";
+import { RACE_CARD_IDS, RACE_TIME_CARD_IDS, availableCards, rowBibCard, rowLifetimeCard, type ShareCard, type ShareData, type ShareFonts } from "./cards";
 
 /* A SHARE CARD, DRAWN ON THE SERVER (2026-11-20). The cards are canvases
  * (cards.ts), and until now only a browser drew them. The phone app has no
@@ -53,6 +53,12 @@ export async function serverCards(data: ShareData): Promise<ShareCard[]> {
       if (c.id.startsWith("m2d-")) at = i + 1;
     });
     list.splice(at, 0, rowBibCard);
+  }
+  /* ALL TIME (owner, 2026-11-29: "I need shareables for my lifetime
+   * meters"): the app's own, like the bib, after the month total. */
+  if (!off.has(rowLifetimeCard.id) && rowLifetimeCard.available?.(data) !== false) {
+    const total = list.findIndex((c) => c.id === "rowtember-total");
+    list.splice(total >= 0 ? total + 1 : list.length, 0, rowLifetimeCard);
   }
   return list;
 }
@@ -199,5 +205,5 @@ async function readShareData(viewer: Viewer, rowId: string | null): Promise<Shar
   } catch (err) {
     console.error("row app: M2D figures unreadable for the stickers", err);
   }
-  return { ...built.view.shareData, m2d, row: row ? { day: row.day, meters: row.meters, seconds: row.seconds, title: row.title, erg, splits } : null };
+  return { ...built.view.shareData, m2d, lifetime: { meters: built.lifetime.meters }, row: row ?{ day: row.day, meters: row.meters, seconds: row.seconds, title: row.title, erg, splits } : null };
 }

@@ -69,6 +69,30 @@ export type ShareMenuProps = {
 const notM2d = (id: string) => !id.startsWith("m2d-");
 const isM2d = (id: string) => id.startsWith("m2d-");
 const anyId = () => true;
+/* MY MONTH (owner, 2026-11-29: "my meters for just this month"): the
+ * month's figures off the rower's own deck: the total, the calendar, today.
+ * MY ALL TIME (row-lifetime) is in the rower's own deck, under ROW / YOU. */
+const MY_MONTH = new Set(["rowtember-total", "rowtember-month", "rowtember-today"]);
+const isMyMonth = (id: string) => MY_MONTH.has(id);
+const isM2dAll = (id: string) => id.startsWith("m2d-all");
+const isM2dMine = (id: string) => isM2d(id) && !isM2dAll(id);
+type Who = "me" | "all";
+
+/* The two words: the one on in ink, underlined; the other grey. */
+function WhoSwitch({ who, onWho }: { who: Who; onWho: (w: Who) => void }) {
+  const word = (w: Who, label: string) => (
+    <Pressable accessibilityRole="button" accessibilityState={{ selected: who === w }} accessibilityLabel={label} onPress={() => onWho(w)} hitSlop={8}>
+      <Text style={[mono(11, true, who === w ? C.ink : C.gray, 0.14), who === w ? { textDecorationLine: "underline" } : null]}>{label}</Text>
+    </Pressable>
+  );
+  return (
+    <View style={{ flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 14, paddingBottom: 6 }}>
+      {word("me", "You")}
+      <Text style={mono(11, false, C.gray)}>·</Text>
+      {word("all", "Everyone")}
+    </View>
+  );
+}
 
 /* A deck, cut to a kind and put in the recommender's order. */
 type Ranked = { cards: Sticker[]; rowerNumber?: number };
@@ -165,6 +189,18 @@ export function ShareMenu({ rowId, rowReel, month, monthLabel, hidden, cat: firs
   const [cat, setCat] = useState<ShareCat>(opened);
   const monthSrc = useMemo(() => monthReels(m), [m]);
   const posterStart: PosterSubject | undefined = opened === "m2d" ? "m2d" : opened === "month" ? "rowtember" : undefined;
+  /* YOU OR EVERYONE, on MONTH and M2D (owner, 2026-11-29: "maybe we need
+   * another control for everyone versus just you ... That feels like a lot.
+   * But maybe ... we can do it tastefully"). Two words under the chips,
+   * nothing more. MONTH opens on everyone's (the board's link is about the
+   * month), M2D on the rower's own; a sticker opened on picks its side. My
+   * month is the rower's own deck, which is the row's month or this one, so
+   * a past month seen off the board has everyone's only. */
+  const mineMonth = me.signedIn && (!!rowId || m === pacificToday().slice(0, 7));
+  const [who, setWho] = useState<{ month: Who; m2d: Who }>({
+    month: start && isMyMonth(start) ? "me" : "all",
+    m2d: start && isM2dAll(start) ? "all" : "me",
+  });
   /* Opened as a sheet everywhere now (ShareModal); with no way out of its
    * own it would sit under the tab bar, which floats over its foot. */
   return (
@@ -189,12 +225,17 @@ export function ShareMenu({ rowId, rowReel, month, monthLabel, hidden, cat: firs
           ))}
         </ScrollView>
       </View>
+      {(cat === "month" && mineMonth) || (cat === "m2d" && me.signedIn) ? (
+        <WhoSwitch who={who[cat]} onWho={(w) => setWho((o) => ({ ...o, [cat]: w }))} />
+      ) : null}
       {cat === "row" ? (
         <Pager key="row" deckKey={rowId} keep={notM2d} tag="row" start={opened === "row" ? start : undefined} empty={rowId ? "No stickers for this row." : "Log a row for your stickers."} />
+      ) : cat === "month" && mineMonth && who.month === "me" ? (
+        <Pager key={`month-me${m}`} deckKey={rowId} keep={isMyMonth} tag="month-me" start={opened === "month" ? start : undefined} empty={`Nothing of yours to share for ${monthLabel ?? "this month"} yet.`} />
       ) : cat === "month" ? (
         <Pager key={`month${m}`} deckKey={monthDeck(m)} keep={anyId} tag="month" start={opened === "month" ? start : undefined} empty={`Nothing to share for ${monthLabel ?? "this month"} yet.`} />
       ) : cat === "m2d" ? (
-        <Pager key="m2d" deckKey={rowId} keep={isM2d} tag="m2d" start={opened === "m2d" ? start : undefined} empty="The M2D stickers come with your first M2D meters." />
+        <Pager key={`m2d-${who.m2d}`} deckKey={rowId} keep={who.m2d === "all" ? isM2dAll : isM2dMine} tag={`m2d-${who.m2d}`} start={opened === "m2d" ? start : undefined} empty="The M2D stickers come with your first M2D meters." />
       ) : cat === "reels" ? (
         <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 60 }}>
           {rowReel ? <Reels src={rowReel} title="This row" /> : null}
