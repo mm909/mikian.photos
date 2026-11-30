@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
-import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Rect, Stop } from "react-native-svg";
+import { Text, View } from "react-native";
+import Svg, { Circle, Defs, Ellipse, G, Path, RadialGradient, Rect, Stop } from "react-native-svg";
 import { buzz } from "../buzz";
 import { DRIVE, ghostMeters, ghostSeconds, leadSeconds, oarAngle, phaseOf, rowerKey, type Ghost } from "../erg/ghosts";
 import type { Erg } from "../erg/useErg";
@@ -21,22 +21,29 @@ import { MID, type Race } from "./GhostRace";
  * monitor's drive and recovery, as on the race page.
  *
  * ONLY THE CLOSE BOATS TALK: a boat within 10 s carries its gap in whole seconds ("+3 s" ahead of
- * the rower, "-1 s" behind); further off a name and nothing else; a close boat off the screen is a
- * chip on the edge it is past. FOUR NUMBERS: place, time, meters to go, the pace of the stroke just
- * pulled in whole seconds. PASSING IS A MOMENT: stars off the rower's boat, the place jumps and the
- * boat passed is named; being passed is a quieter line.
+ * the rower, "-1 s" behind); further off, nothing; a close boat off the screen is a chip on the
+ * edge it is past. THREE NUMBERS: time, meters to go, the pace of the stroke just pulled in whole
+ * seconds. PASSING IS A MOMENT: stars off the rower's boat, a flash and a knock.
  *
- * ONE WORLD: the river runs through the crawler's ten zones, 500 m each, with its floors, torches
- * and three looks (Stone & torch, Moss & water, Ink & candle; the chip at the foot steps through
- * them). The rower is the crawler's hero in a scull. Drawn with react-native-svg only (no store
+ * ONE WORLD: the river runs through the crawler's ten zones, 500 m each, with its floors and
+ * torches, and its three looks are reaches of it that the rower rows through (owner, 2026-11-29:
+ * "instead of having the stone, moss, and ink be ... options for me to select, instead have this be
+ * different sections of the map that I like roll through"): Stone & torch, Moss & water, Ink &
+ * candle, a look a 500 m zone in that order, blended over 60 m at each seam.
+ *
+ * ROUND 2 (owner, 2026-11-29): the whole screen is the river (the monitor's bar and dots are off on
+ * this page, RowScreen.tsx); no dark bands behind the words, a tight outline on each instead ("the
+ * shadow ... is taking up too much of the screen"); no names, no place, no best line, no PASSED
+ * line ("That UI just gets really difficult"): a close boat carries its seconds and nothing else.
+ * The time, the meters to go and the current pace stay. Off the screen it draws nothing. The rower is the crawler's hero in a scull. Drawn with react-native-svg only (no store
  * build): the river is nine stroked lines of its middle, the sprites are pixel grids turned into
  * one path a colour, built once and kept. About 30 frames a second while the page is in view. */
 
 type Look = "stone" | "moss" | "ink";
 const LOOK_IDS: Look[] = ["stone", "moss", "ink"];
-const LOOK_NAME: Record<Look, string> = { stone: "Stone", moss: "Moss", ink: "Ink" };
-/* The look picked, kept while the app is open. */
-let lookKept: Look = "stone";
+/* Which look a zone of the river wears, and how far either side of a seam two looks blend. */
+const lookOf = (z: number): Look => LOOK_IDS[((z % 3) + 3) % 3];
+const BLEND = 30;
 
 /* ---------- helpers (the prototype's) ---------- */
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
@@ -75,7 +82,6 @@ const fmtPaceW = (s: number) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
 const fmtM = (m: number) => Math.max(0, Math.ceil(m - 1e-6)).toLocaleString("en-US");
-const ord = (n: number) => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : n % 10 === 1 ? "st" : n % 10 === 2 ? "nd" : n % 10 === 3 ? "rd" : "th");
 /* A plain hyphen: Archivo Black has no minus sign (DESIGN.md round 71). */
 const gapWord = (s: number) => {
   const a = Math.round(Math.abs(s));
@@ -133,6 +139,57 @@ function zonePal(look: Look, z: number): ZP {
   const out: ZP = { ...p, deep: mixHex(p.water, "#000000", look === "ink" ? 0.12 : 0.28), shal: mixHex(p.water, p.waterHi, 0.3) };
   ZPC.set(key, out);
   return out;
+}
+/* The seam a meter is near: the zones either side and how far across it (0 to 1), or null. */
+function seamAt(C: Course, m: number): { za: number; zb: number; t: number } | null {
+  const sx = Math.round(m / ZONE_M) * ZONE_M;
+  if (sx <= 0 || sx >= C.dist) return null;
+  const d = m - sx;
+  if (Math.abs(d) >= BLEND) return null;
+  return { za: zoneAt(C, sx - 1), zb: zoneAt(C, sx), t: (d + BLEND) / (2 * BLEND) };
+}
+const ZMIX = new Map<string, ZP>();
+/* The river's colours at a meter: its zone's, or two zones' mixed across a seam in eighths. */
+function palAt(C: Course, m: number): { key: string; P: ZP } {
+  const sm = seamAt(C, m);
+  const z = zoneAt(C, m);
+  if (!sm) return { key: `z${z}`, P: zonePal(lookOf(z), z) };
+  const q = Math.round(sm.t * 8) / 8;
+  if (q <= 0) return { key: `z${sm.za}`, P: zonePal(lookOf(sm.za), sm.za) };
+  if (q >= 1) return { key: `z${sm.zb}`, P: zonePal(lookOf(sm.zb), sm.zb) };
+  const key = `${sm.za}>${sm.zb}@${q}`;
+  let P = ZMIX.get(key);
+  if (!P) {
+    const A = zonePal(lookOf(sm.za), sm.za);
+    const B = zonePal(lookOf(sm.zb), sm.zb);
+    const mixed = {} as ZP;
+    for (const kk of Object.keys(A) as (keyof ZP)[]) mixed[kk] = mixHex(A[kk], B[kk], q);
+    P = mixed;
+    ZMIX.set(key, P);
+  }
+  return { key, P };
+}
+/* The light, the dark and the words' colours where the rower is, blended across a seam. */
+function airAt(C: Course | null, m: number): { L: (typeof LOOKS)[Look]; H: (typeof HUDC)[Look]; look: Look } {
+  if (!C) return { L: LOOKS.stone, H: HUDC.stone, look: "stone" };
+  const sm = seamAt(C, m);
+  if (!sm) {
+    const lk = lookOf(zoneAt(C, m));
+    return { L: LOOKS[lk], H: HUDC[lk], look: lk };
+  }
+  const a = lookOf(sm.za);
+  const b = lookOf(sm.zb);
+  const t = sm.t;
+  const la = LOOKS[a];
+  const lb = LOOKS[b];
+  const ha = HUDC[a];
+  const hb = HUDC[b];
+  const arr = (x: number[], y: number[]) => x.map((v, i) => Math.round(lerp(v, y[i], t)));
+  return {
+    L: { fog: arr(la.fog, lb.fog), light: arr(la.light, lb.light), route: mixHex(la.route, lb.route, t), k: mixHex(la.k, lb.k, t), dark: lerp(la.dark, lb.dark, t) },
+    H: { bg: arr(ha.bg, hb.bg), bgA: lerp(ha.bgA, hb.bgA, t), k: mixHex(ha.k, hb.k, t), dim: mixHex(ha.dim, hb.dim, t), good: mixHex(ha.good, hb.good, t), bad: mixHex(ha.bad, hb.bad, t), title: mixHex(ha.title, hb.title, t), glow: t < 0.5 ? ha.glow : hb.glow },
+    look: t < 0.5 ? a : b,
+  };
 }
 function objPal(look: Look): Record<string, string> {
   const k = LOOKS[look].k;
@@ -384,9 +441,8 @@ function pose(C: Course, m: number, lat: number): Pose {
 const zoneAt = (C: Course, m: number) => clamp(Math.floor(Math.max(0, Math.min(m, C.dist - 0.01)) / ZONE_M), 0, 99);
 
 /* ---------- the race as this page keeps it ---------- */
-type Boat = { id: string; name: string; g: Ghost | null; m: number; lat: number; phase: number; gap: number; ghost: boolean; pal: Pal; hull: string; palId: string; fin: number | null; spm: number };
+type Boat = { look: Look; id: string; name: string; g: Ghost | null; m: number; lat: number; phase: number; gap: number; ghost: boolean; pal: Pal; hull: string; palId: string; fin: number | null; spm: number };
 type Part = { x: number; y: number; z: number; vx: number; vy: number; vz: number; g: number; life: number; t: number; star: boolean; c: string };
-type Pop = { txt: string; good: boolean; at: number };
 type Title = { k: string; n: string; s: string; at: number; dur: number };
 
 export function RiverRace({ erg, width, height, active, race, k = 1 }: { erg: Erg; width: number; height: number; active: boolean; race: Race; k?: number }) {
@@ -394,11 +450,6 @@ export function RiverRace({ erg, width, height, active, race, k = 1 }: { erg: Er
   const { me } = useSession();
   const myName = (me.me?.displayName || "You").toUpperCase();
   const target = live.targetM;
-  const [look, setLookState] = useState<Look>(lookKept);
-  const setLook = (l: Look) => {
-    lookKept = l;
-    setLookState(l);
-  };
   const C = useMemo(() => (target > 0 ? buildCourse(Math.round(target)) : null), [target]);
 
   /* Thirty frames a second while this page is the one in view. */
@@ -431,7 +482,6 @@ export function RiverRace({ erg, width, height, active, race, k = 1 }: { erg: Er
     trails: new Map<string, { m: number; at: number }[]>(),
     trailAt: 0,
     parts: [] as Part[],
-    pops: [] as Pop[],
     passAt: 0,
     passGood: true,
     zone: -1,
@@ -448,7 +498,6 @@ export function RiverRace({ erg, width, height, active, race, k = 1 }: { erg: Er
       st.sides.clear();
       st.trails.clear();
       st.parts = [];
-      st.pops = [];
       st.zone = -1;
       st.title = null;
       st.lineAt = null;
@@ -486,11 +535,22 @@ export function RiverRace({ erg, width, height, active, race, k = 1 }: { erg: Er
   const myM = st.shown.m;
   /* The others row on to the line after the rower has crossed it. */
   const tb = t + (st.lineAt !== null && st.lineWall ? Math.min(900, ((now - st.lineWall) / 1000) * st.rate) : 0);
-  const H = HUDC[look];
+  const air = airAt(C, myM);
+  const H = air.H;
+  const look = air.look;
+  /* OFF THE SCREEN IT DRAWS NOTHING (owner, 2026-11-29: save the battery): the rower is still
+   * followed above, so the page comes back where the row is; nothing else is worked out. */
+  if (!active) {
+    st.shown = { at: now, t: wantT, m: wantM };
+    st.frameAt = 0;
+    st.sides.clear();
+    st.parts = [];
+    return <View style={{ width, height, backgroundColor: C ? palAt(C, wantM).P.wt : "#100d14" }} />;
+  }
 
   if (!(target > 0) || !C) {
     return (
-      <View style={{ width, height, justifyContent: "center", paddingHorizontal: 20, backgroundColor: rgba(LOOKS[look].fog, 1) }}>
+      <View style={{ width, height, justifyContent: "center", paddingHorizontal: 20, backgroundColor: rgba(air.L.fog, 1) }}>
         <Text style={{ fontFamily: F.monoBold, fontSize: 12 * k, letterSpacing: 2, color: H.dim, marginBottom: 6 }}>THE RIVER RACE</Text>
         <Text style={{ fontFamily: F.sans, fontSize: 16 * k, lineHeight: 23 * k, color: H.k }}>Set a distance on the monitor and the race goes down the river.</Text>
       </View>
@@ -509,7 +569,7 @@ export function RiverRace({ erg, width, height, active, race, k = 1 }: { erg: Er
   const who = (g: Ghost) => (g.kind === "pace" ? fmtClock(g.seconds, false) : g.kind === "me" ? myName : g.name || "Rower").toUpperCase();
   const myFin = st.lineAt;
   const boats: Boat[] = [
-    { id: "me", name: myName, g: null, m: myM, lat: 0, phase: st.myPhase, gap: 0, ghost: false, pal: palOf(look, HERO[look], false), palId: "me", hull: "#c9822e", fin: myFin, spm: 0 },
+    { look: lookOf(zoneAt(C, myM)), id: "me", name: myName, g: null, m: myM, lat: 0, phase: st.myPhase, gap: 0, ghost: false, pal: palOf(lookOf(zoneAt(C, myM)), HERO[lookOf(zoneAt(C, myM))], false), palId: "me", hull: "#c9822e", fin: myFin, spm: 0 },
   ];
   for (const r of race.rivals.current) {
     const g = r.g;
@@ -517,7 +577,8 @@ export function RiverRace({ erg, width, height, active, race, k = 1 }: { erg: Er
     const fin = ghostSeconds(g, target, target);
     const isGhost = g.kind === "me" || g.kind === "pace";
     const o = OTHERS[Math.floor(phaseOf(rowerKey(g) + "pal") * OTHERS.length) % OTHERS.length];
-    const base = g.kind === "me" ? HERO[look] : o.pal;
+    const lb = lookOf(zoneAt(C, m));
+    const base = g.kind === "me" ? HERO[lb] : o.pal;
     const spm = g.spm > 0 ? g.spm : 24;
     /* Its stroke: its own rate, kept to a pace an eye can follow however fast a demo runs. */
     const before = st.phases.get(g.id) ?? phaseOf(g.id);
@@ -525,24 +586,10 @@ export function RiverRace({ erg, width, height, active, race, k = 1 }: { erg: Er
     const ph = rowing ? (before + (dt * Math.min(st.rate, 2.5) * spm) / 60) % 1 : before;
     if (rowing && before < DRIVE && (ph >= DRIVE || ph < before)) st.puddles.push(...oarTips(C, m, (r.lane - MID) * LW, DRIVE + 0.01).map((p) => ({ ...p, at: now })));
     st.phases.set(g.id, ph);
-    boats.push({ id: g.id, name: who(g), g, m, lat: (r.lane - MID) * LW, phase: rowing ? ph : 0.6, gap: leadSeconds(g, target, t, myM), ghost: isGhost, pal: palOf(look, base, isGhost), palId: `${g.kind === "me" ? "me" : o.hull}${isGhost ? "g" : ""}`, hull: g.kind === "me" ? "#d8362a" : o.hull, fin, spm });
+    boats.push({ look: lb, id: g.id, name: who(g), g, m, lat: (r.lane - MID) * LW, phase: rowing ? ph : 0.6, gap: leadSeconds(g, target, t, myM), ghost: isGhost, pal: palOf(lb, base, isGhost), palId: `${g.kind === "me" ? "me" : o.hull}${isGhost ? "g" : ""}`, hull: g.kind === "me" ? "#d8362a" : o.hull, fin, spm });
   }
   const rivals = boats.slice(1);
-  /* The rower's best over the distance: a red line across the rower's own line, as on the race page. */
-  const ghosts = race.field?.ghosts ?? [];
-  const best = ghosts.filter((g) => g.kind === "me").sort((a, b) => a.seconds - b.seconds)[0] ?? null;
-  const bestM = best && t > 0 ? clamp(ghostMeters(best, target, tb), 0, target) : null;
-  const bestGap = best && t > 0 ? leadSeconds(best, target, t, myM) : 0;
-
-  /* PLACE: the boats ahead on the water, or over the line first. */
-  const place =
-    1 +
-    rivals.filter((b) => {
-      if (myFin !== null) return b.fin !== null && b.fin < myFin;
-      return b.m > myM + 0.01 || (b.m >= target && b.fin !== null && b.fin <= t);
-    }).length;
-
-  /* PASSING: stars off the rower's boat and the place jumps; being passed is one quieter line. */
+  /* PASSING: stars off the rower's boat, a flash and a knock; nothing is written (owner, 2026-11-29). */
   const meP = pose(C, myM, 0);
   for (const b of rivals) {
     const rel = b.m - myM;
@@ -554,7 +601,6 @@ export function RiverRace({ erg, width, height, active, race, k = 1 }: { erg: Er
     if (done || !(t > 1)) continue;
     if (was > 0 && rel < -0.4) {
       st.sides.set(b.id, -1);
-      st.pops.push({ txt: `Passed ${b.name}`, good: true, at: now });
       st.passAt = now;
       st.passGood = true;
       const O = objPal(look);
@@ -566,12 +612,10 @@ export function RiverRace({ erg, width, height, active, race, k = 1 }: { erg: Er
       if (active) buzz.tap();
     } else if (was < 0 && rel > 0.4) {
       st.sides.set(b.id, 1);
-      st.pops.push({ txt: `${b.name} passes`, good: false, at: now });
       st.passAt = now;
       st.passGood = false;
     }
   }
-  st.pops = st.pops.filter((p) => now - p.at < 1800).slice(-3);
   for (const p of st.parts) {
     p.t += dt;
     p.x += p.vx * dt;
@@ -629,30 +673,32 @@ export function RiverRace({ erg, width, height, active, race, k = 1 }: { erg: Er
   const safeT = Math.round((LAND ? 62 : 74) * k);
   const safeB = Math.round((LAND ? 78 : 98) * k);
 
-  const L = LOOKS[look];
+  const L = air.L;
   const O = objPal(look);
-  const Pz = zonePal(look, z);
+  const Pz = palAt(C, myM).P;
   const out: ReactNode[] = [];
 
   /* 1. THE RIVER: its middle as a line, stroked from the wall in to the deep water, a zone at a time. */
-  const segs: { z: number; d: string }[] = [];
+  const segs: { key: string; P: ZP; d: string }[] = [];
   {
-    let cur = -1;
+    let cur = "";
+    let curP: ZP | null = null;
     let d = "";
     let lastPt = "";
     for (let m = Math.floor(mLo / 2) * 2; m <= mHi + 2; m += 2) {
-      const zz = zoneAt(C, m);
+      const pa = palAt(C, m);
       const p = pose(C, m, 0);
       const [sx, sy] = toS(p.x, p.y);
       const pt = `${n1(sx)} ${n1(sy)}`;
-      if (zz !== cur) {
-        if (d) segs.push({ z: cur, d: d + `L${pt}` });
-        cur = zz;
+      if (pa.key !== cur) {
+        if (d && curP) segs.push({ key: cur, P: curP, d: d + `L${pt}` });
+        cur = pa.key;
+        curP = pa.P;
         d = lastPt ? `M${lastPt}L${pt}` : `M${pt}`;
       } else d += `L${pt}`;
       lastPt = pt;
     }
-    if (d) segs.push({ z: cur, d });
+    if (d && curP) segs.push({ key: cur, P: curP, d });
   }
   const LAYERS: [number, keyof ZP][] = [
     [RW + BANK + 9, "wf"],
@@ -666,7 +712,7 @@ export function RiverRace({ erg, width, height, active, race, k = 1 }: { erg: Er
     [RW * 0.385, "deep"],
   ];
   LAYERS.forEach(([hw, key], li) => {
-    for (const s of segs) out.push(<Path key={`r${li}:${s.z}`} d={s.d} stroke={zonePal(look, s.z)[key]} strokeWidth={hw * 2 * SC} strokeLinejoin="round" fill="none" />);
+    for (const s of segs) out.push(<Path key={`r${li}:${s.key}`} d={s.d} stroke={s.P[key]} strokeWidth={hw * 2 * SC} strokeLinejoin="round" fill="none" />);
   });
 
   /* 2. The towpath's stones and the zone's things on it, the water's glints. */
@@ -675,7 +721,7 @@ export function RiverRace({ erg, width, height, active, race, k = 1 }: { erg: Er
   const things: { y: number; d: ReactNode }[] = [];
   for (let m = Math.ceil(mLo / 3) * 3; m <= mHi; m += 3) {
     const zz = zoneAt(C, m);
-    const P = zonePal(look, zz);
+    const P = palAt(C, m).P;
     for (const side of [-1, 1]) {
       const h = hash2(m, side + 5, 7);
       const lat = side * (RW + 5 + h * (BANK - 8));
@@ -691,7 +737,7 @@ export function RiverRace({ erg, width, height, active, race, k = 1 }: { erg: Er
         const [dx, dy] = toS(dp.x, dp.y);
         const kinds = ZONES[zz % 10].deco;
         const kind = kinds[Math.floor(hash2(m, side, 23) * kinds.length) % kinds.length];
-        things.push({ y: dy, d: sprite(`dc${m}:${side}`, decoSpr(look, kind, zz), dx, dy, SC) });
+        things.push({ y: dy, d: sprite(`dc${m}:${side}`, decoSpr(lookOf(zz), kind, zz), dx, dy, SC) });
       }
     }
     /* Glints twinkle on the water. */
@@ -712,7 +758,7 @@ export function RiverRace({ erg, width, height, active, race, k = 1 }: { erg: Er
   /* The 500 m ropes and the finish, across the water. */
   for (const gt of C.gates) {
     if (gt.m < mLo - 10 || gt.m > mHi + 10) continue;
-    const P = zonePal(look, zoneAt(C, gt.m - 1));
+    const P = palAt(C, gt.m - 1).P;
     for (let lat = -RW - 2; lat <= RW + 2; lat += 1) {
       const sag = Math.round(5 * (1 - (lat / (RW + 2)) ** 2));
       const p = pose(C, gt.m + (sag / PXM) * 0.6, lat);
@@ -747,15 +793,6 @@ export function RiverRace({ erg, width, height, active, race, k = 1 }: { erg: Er
     }
     if (d) out.push(<Path key={`wk${b.id}`} d={d} fill={Pz.waterHi} opacity={b.ghost ? 0.3 : 0.5} />);
   }
-  /* The best: a red line across the rower's own line, where its bow is. */
-  if (bestM !== null && bestM > 0) {
-    const a = pose(C, bestM + 4.1, -LW / 2 + 2);
-    const b = pose(C, bestM + 4.1, LW / 2 - 2);
-    const [x1, y1] = toS(a.x, a.y);
-    const [x2, y2] = toS(b.x, b.y);
-    if (inView(x1, y1)) out.push(<Path key="best" d={`M${n1(x1)} ${n1(y1)}L${n1(x2)} ${n1(y2)}`} stroke="#D8362A" strokeWidth={2 * SC} strokeLinecap="square" />);
-  }
-
   /* 4. Torches, the gate pillars and the boats, back to front. */
   const lights: [number, number, number, number][] = [];
   for (const tc of C.torches) {
@@ -771,7 +808,7 @@ export function RiverRace({ erg, width, height, active, race, k = 1 }: { erg: Er
         <G key={`tc${tc.m}`}>
           <Rect x={Math.round(sx) - 2 * SC} y={Math.round(sy) - 8 * SC} width={4 * SC} height={9 * SC} fill={L.k} />
           <Rect x={Math.round(sx) - SC} y={Math.round(sy) - 7 * SC} width={2 * SC} height={8 * SC} fill={O.w} />
-          {sprite(`tf${tc.m}`, flameSpr(look, f), sx, sy - 7 * SC, SC)}
+          {sprite(`tf${tc.m}`, flameSpr(lookOf(zoneAt(C, tc.m)), f), sx, sy - 7 * SC, SC)}
         </G>
       ),
     });
@@ -782,7 +819,7 @@ export function RiverRace({ erg, width, height, active, race, k = 1 }: { erg: Er
       const p = pose(C, gt.m, s * (RW + 5));
       const [sx, sy] = toS(p.x, p.y);
       if (!inView(sx, sy)) continue;
-      things.push({ y: sy, d: <G key={`gp${gt.m}:${s}`}>{sprite(`gs${gt.m}:${s}`, pillarSpr(look, zoneAt(C, gt.m - 1), gt.fin), sx, sy + 2 * SC, SC)}{gt.fin ? sprite(`gf${gt.m}:${s}`, flameSpr(look, Math.floor((now / 1000) * 9 + s + 1) % 3), sx, sy - 19 * SC, SC) : null}</G> });
+      things.push({ y: sy, d: <G key={`gp${gt.m}:${s}`}>{sprite(`gs${gt.m}:${s}`, pillarSpr(lookOf(zoneAt(C, gt.m - 1)), zoneAt(C, gt.m - 1), gt.fin), sx, sy + 2 * SC, SC)}{gt.fin ? sprite(`gf${gt.m}:${s}`, flameSpr(lookOf(zoneAt(C, gt.m - 1)), Math.floor((now / 1000) * 9 + s + 1) % 3), sx, sy - 19 * SC, SC) : null}</G> });
       if (gt.fin) lights.push([sx, sy - 20 * SC, 70 * SC, 1]);
     }
   }
@@ -821,7 +858,7 @@ export function RiverRace({ erg, width, height, active, race, k = 1 }: { erg: Er
 
   function drawBoat(b: Boat, p: Pose, sx: number, sy: number, hx: number, hy: number): ReactNode {
     const a = b.ghost ? 0.72 : 1;
-    const hs = hullSpr(look, b.hull, b.ghost);
+    const hs = hullSpr(b.look, b.hull, b.ghost);
     const deg = scrDeg(p.th);
     const ph = b.fin !== null && b.m >= target ? 0.6 : b.phase;
     const { angle, wet } = oarAngle(ph);
@@ -839,13 +876,13 @@ export function RiverRace({ erg, width, height, active, race, k = 1 }: { erg: Er
       oars.push(
         <G key={`o${s}`}>
           <Path d={`M${n1(r0x)} ${n1(r0y)}L${n1(pnx)} ${n1(pny)}`} stroke={O.M} strokeWidth={SC} />
-          <Path d={`M${n1(lhx)} ${n1(lhy)}L${n1(bx)} ${n1(by)}`} stroke={look === "ink" ? "#8a7a62" : "#d8c8a0"} strokeWidth={SC} />
+          <Path d={`M${n1(lhx)} ${n1(lhy)}L${n1(bx)} ${n1(by)}`} stroke={b.look === "ink" ? "#8a7a62" : "#d8c8a0"} strokeWidth={SC} />
           <Path d={`M${n1(bx)} ${n1(by)}L${n1(tx)} ${n1(ty)}`} stroke={wet ? mixHex(b.hull, "#000000", 0.35) : b.hull} strokeWidth={2 * SC} strokeLinecap="round" />
           {wet ? <Rect x={Math.round(tx) - SC} y={Math.round(ty) + SC} width={3 * SC} height={SC} fill={Pz.waterHi} opacity={0.7} /> : null}
         </G>,
       );
     }
-    const hero = heroSpr(look, b.palId, b.pal, b.fin !== null && b.m >= target ? 3 : heroFrame(ph));
+    const hero = heroSpr(b.look, b.palId, b.pal, b.fin !== null && b.m >= target ? 3 : heroFrame(ph));
     return (
       <G key={`b${b.id}`} opacity={a}>
         <G transform={`translate(${n1(sx)} ${n1(sy)}) rotate(${n1(deg)}) scale(${SC}) translate(${-hs.w / 2} ${-hs.h / 2})`}>
@@ -860,42 +897,31 @@ export function RiverRace({ erg, width, height, active, race, k = 1 }: { erg: Er
   }
 
   /* ---------- the words over the game: names, gaps, the passing line, the edge chips ---------- */
-  const glow = { textShadowColor: H.glow, textShadowRadius: 6, textShadowOffset: { width: 0, height: 1 } };
+  /* A tight outline round each word, not a band behind it (owner, 2026-11-29). */
+  const glow = { textShadowColor: look === "ink" ? "rgba(244,239,228,1)" : "rgba(0,0,0,0.95)", textShadowRadius: 3, textShadowOffset: { width: 0, height: 0 } };
   const nameCol = look === "ink" ? "#1c1a17" : "#f3ead6";
   const gapCol = (g: number) => (Math.round(g) === 0 ? nameCol : g > 0 ? H.bad : H.good);
   const words: ReactNode[] = [];
+  /* Only a close boat says anything, and only its seconds (owner, 2026-11-29: no names). */
   for (const { b, sx, sy } of tags) {
-    if (sy < safeT + (LAND ? 24 * k : -10) || sy > height - safeB + (LAND ? -10 : 40)) continue;
+    if (sy < safeT + (LAND ? 16 * k : -10) || sy > height - safeB + (LAND ? -10 : 40)) continue;
     const near = b.id !== "me" && !done && Math.abs(b.gap) <= NEAR_S;
-    const op = b.id === "me" ? 0.8 : near ? 1 : 0.62;
-    const nm = b.id === "me" ? "YOU" : b.name;
-    if (LAND) {
-      words.push(
-        <View key={`t${b.id}`} pointerEvents="none" style={{ position: "absolute", left: sx + 13 * SC, top: sy - 5 * SC - 16 * k, height: 32 * k, flexDirection: "row", alignItems: "center", opacity: op }}>
-          <Text numberOfLines={1} style={[{ fontFamily: F.black, fontSize: 13 * k, color: nameCol, letterSpacing: 0.5 }, glow]}>{nm}</Text>
-          {near ? <Text style={[{ fontFamily: F.black, fontSize: 24 * k, color: gapCol(b.gap), marginLeft: 8 * k, fontVariant: ["tabular-nums"] }, glow]}>{gapWord(b.gap)}</Text> : null}
-        </View>,
-      );
-    } else {
-      const lift = Math.abs(Math.round(b.lat / LW)) % 2 ? 28 * k : 0;
-      const yTag = sy - 22 * SC - lift;
-      words.push(
-        <View key={`t${b.id}`} pointerEvents="none" style={{ position: "absolute", left: sx - 90 * k, width: 180 * k, top: yTag - (near ? 50 : 22) * k, alignItems: "center", opacity: op }}>
-          <Text numberOfLines={1} style={[{ fontFamily: F.black, fontSize: 13 * k, color: nameCol, letterSpacing: 0.5 }, glow]}>{nm}</Text>
-          {near ? <Text style={[{ fontFamily: F.black, fontSize: 24 * k, lineHeight: 28 * k, color: gapCol(b.gap), fontVariant: ["tabular-nums"] }, glow]}>{gapWord(b.gap)}</Text> : null}
-        </View>,
-      );
-    }
-  }
-  if (bestM !== null && bestM > 0 && Math.abs(bestGap) <= NEAR_S && !done) {
-    const p = pose(C, bestM + 4.1, LW / 2);
-    const [sx, sy] = toS(p.x, p.y);
-    if (inView(sx, sy, 0) && sy > safeT && sy < height - safeB)
-      words.push(
-        <Text key="bestw" pointerEvents="none" style={[{ position: "absolute", left: sx + 6 * k, top: sy - 10 * k, fontFamily: F.black, fontSize: 14 * k, color: "#ff6a5a" }, glow]}>
-          BEST {gapWord(bestGap)}
-        </Text>,
-      );
+    if (!near) continue;
+    const gs = 26 * k;
+    words.push(
+      <Text
+        key={`t${b.id}`}
+        pointerEvents="none"
+        numberOfLines={1}
+        style={[
+          { position: "absolute", fontFamily: F.black, fontSize: gs, lineHeight: gs * 1.15, color: gapCol(b.gap), fontVariant: ["tabular-nums"] },
+          LAND ? { left: sx + 13 * SC, top: sy - 5 * SC - gs * 0.6 } : { left: sx - 60 * k, width: 120 * k, textAlign: "center", top: sy - 22 * SC - (Math.abs(Math.round(b.lat / LW)) % 2 ? 22 * k : 0) - gs * 1.2 },
+          glow,
+        ]}
+      >
+        {gapWord(b.gap)}
+      </Text>,
+    );
   }
   chips.forEach(({ b, sx, sy }, i) => {
     const ahead = b.gap > 0;
@@ -905,41 +931,26 @@ export function RiverRace({ erg, width, height, active, race, k = 1 }: { erg: Er
     const tri = LAND ? (up ? "M0 0L8 5L0 10Z" : "M8 0L0 5L8 10Z") : up ? "M0 9L5 0L10 9Z" : "M0 0L10 0L5 9Z";
     const pos = LAND
       ? { top: clamp(sy - 17 * k, safeT + 4, height - safeB - 38 * k), ...(up ? { right: 8 } : { left: 8 }) }
-      : { left: clamp(sx - 80 * k, 6, width - 166 * k), ...(up ? { top: safeT + 6 + i * 4 } : { bottom: safeB + 6 + i * 4 }) };
+      : { left: clamp(sx - 45 * k, 6, width - 96 * k), ...(up ? { top: safeT + 6 + i * 4 } : { bottom: safeB + 6 + i * 4 }) };
     words.push(
       <View key={`c${b.id}`} pointerEvents="none" style={{ position: "absolute", ...pos, flexDirection: "row", alignItems: "center", gap: 7 * k, backgroundColor: bg, borderColor: fg, borderWidth: 2, borderRadius: 8, paddingHorizontal: 9 * k, height: 34 * k }}>
         <Svg width={10 * k} height={10 * k} viewBox="0 0 10 10">
           <Path d={tri} fill={fg} />
         </Svg>
         <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: 16 * k, color: fg }}>
-          {b.name} {gapWord(b.gap)}
+          {gapWord(b.gap)}
         </Text>
       </View>,
     );
   });
-  /* The passing line, just over the bottom bar. */
-  st.pops.forEach((p, i) => {
-    const kk = (now - p.at) / 1800;
-    const a = clamp(1 - kk * kk * kk, 0, 1);
-    const rise = Math.min(1, ((now - p.at) / 1000) * 6) * 8;
-    words.push(
-      <Text key={`p${p.at}`} pointerEvents="none" numberOfLines={1} style={[{ position: "absolute", left: 0, right: 0, textAlign: "center", bottom: safeB + 10 + (st.pops.length - 1 - i) * 32 * k + rise, fontFamily: F.black, fontSize: (p.good ? 26 : 20) * k, color: p.good ? H.good : H.bad, opacity: a }, glow]}>
-        {p.txt.toUpperCase()}
-      </Text>,
-    );
-  });
-
   /* ---------- the HUD: the same four numbers on any look ---------- */
-  const pingK = st.passAt ? clamp((now - st.passAt) / 500, 0, 1) : 1;
-  const placeScale = st.passGood ? 1 + 0.35 * (1 - pingK) : 1;
-  const placeCol = pingK < 1 ? (st.passGood ? H.good : H.bad) : H.k;
   const big = Math.round((LAND ? 32 : 31) * k);
-  const lab = { fontFamily: F.monoBold, fontSize: 12 * k, letterSpacing: 1.8, color: H.dim, marginTop: 4 * k };
-  const num = { fontFamily: F.black, fontSize: big, lineHeight: big * 1.1, color: H.k, fontVariant: ["tabular-nums" as const] };
+  const lab = { fontFamily: F.monoBold, fontSize: 12 * k, letterSpacing: 1.8, color: H.k, marginTop: 4 * k, ...glow };
+  const num = { fontFamily: F.black, fontSize: big, lineHeight: big * 1.1, color: H.k, fontVariant: ["tabular-nums" as const], ...glow };
   const clockS = myFin !== null ? myFin : t;
   /* Six or seven characters in a third of an upright phone: the meters to go shrink to fit, never cut. */
   const toGo = `${fmtM(target - myM)} m`;
-  const toGoSize = Math.min(big, Math.floor((width / 3 - 6 * k) / (toGo.length * 0.66)));
+  const toGoSize = Math.min(big, Math.floor((width / 2 - 20 * k) / (toGo.length * 0.66)));
   const paceNow = live.pace > 0 && live.pace < 600 ? fmtPaceW(live.pace) : "-:--";
   const endOn = done && st.lineWall > 0 && now - st.lineWall > 1400;
   const results = endOn
@@ -947,7 +958,6 @@ export function RiverRace({ erg, width, height, active, race, k = 1 }: { erg: Er
     : [];
   const hudBg = rgba(H.bg, H.bgA);
   const ck = k * clamp(height / 430, 0.5, 1);
-  const hudSolid = rgba(H.bg, 1);
 
   return (
     <View style={{ width, height, overflow: "hidden", backgroundColor: Pz.wt }}>
@@ -962,16 +972,6 @@ export function RiverRace({ erg, width, height, active, race, k = 1 }: { erg: Er
             <Stop offset="0" stopColor={rgba(L.light, 1)} stopOpacity={look === "ink" ? 0.16 : 0.3} />
             <Stop offset="1" stopColor={rgba(L.light, 1)} stopOpacity={0} />
           </RadialGradient>
-          <LinearGradient id="rrTop" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor={hudSolid} stopOpacity={H.bgA} />
-            <Stop offset="0.66" stopColor={hudSolid} stopOpacity={H.bgA} />
-            <Stop offset="1" stopColor={hudSolid} stopOpacity={0} />
-          </LinearGradient>
-          <LinearGradient id="rrBot" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor={hudSolid} stopOpacity={0} />
-            <Stop offset="0.4" stopColor={hudSolid} stopOpacity={H.bgA} />
-            <Stop offset="1" stopColor={hudSolid} stopOpacity={H.bgA} />
-          </LinearGradient>
         </Defs>
         {out}
         <Rect x={0} y={0} width={width} height={height} fill="url(#rrFog)" />
@@ -979,8 +979,6 @@ export function RiverRace({ erg, width, height, active, race, k = 1 }: { erg: Er
           <Circle key={`l${i}`} cx={x} cy={y} r={r} fill="url(#rrGlow)" />
         ))}
         {flash > 0 ? <Rect x={0} y={0} width={width} height={height} fill="#fff0c8" opacity={flash * 0.35} /> : null}
-        <Rect x={0} y={0} width={width} height={safeT + 22 * k} fill="url(#rrTop)" />
-        <Rect x={0} y={height - safeB - 26 * k} width={width} height={safeB + 26 * k} fill="url(#rrBot)" />
       </Svg>
 
       {words}
@@ -998,20 +996,13 @@ export function RiverRace({ erg, width, height, active, race, k = 1 }: { erg: Er
         ) : null}
       </View>
 
-      {/* Top: place, time, meters to go. */}
-      <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, flexDirection: "row", paddingHorizontal: 14 * k, paddingTop: (LAND ? 8 : 10) * k }}>
-        <View style={{ flex: 1 }}>
-          <View style={{ flexDirection: "row", alignItems: "baseline", transform: [{ scale: placeScale }], transformOrigin: "left center" }}>
-            <Text style={[num, { color: placeCol }]}>{ord(place)}</Text>
-            <Text style={{ fontFamily: F.black, fontSize: 16 * k, color: H.k, opacity: 0.7, marginLeft: 4 * k }}>of {boats.length}</Text>
-          </View>
-          <Text style={lab}>PLACE</Text>
-        </View>
-        <View style={{ flex: 1, alignItems: "center" }}>
+      {/* Top: the time and the meters to go. */}
+      <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 14 * k, paddingTop: (LAND ? 8 : 10) * k }}>
+        <View>
           <Text style={num}>{fmtClock(clockS, false)}</Text>
           <Text style={lab}>TIME</Text>
         </View>
-        <View style={{ flex: 1, alignItems: "flex-end" }}>
+        <View style={{ alignItems: "flex-end" }}>
           <Text numberOfLines={1} style={[num, { fontSize: toGoSize, lineHeight: big * 1.1 }]}>
             {toGo}
           </Text>
@@ -1019,26 +1010,21 @@ export function RiverRace({ erg, width, height, active, race, k = 1 }: { erg: Er
         </View>
       </View>
 
-      {/* Bottom: this stroke's pace, and the look. */}
-      <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", paddingHorizontal: 14 * k, paddingBottom: (LAND ? 10 : 14) * k }}>
-        <View pointerEvents="none">
-          <Text style={{ fontFamily: F.black, fontSize: (LAND ? 44 : 50) * k, lineHeight: (LAND ? 48 : 54) * k, color: H.k, fontVariant: ["tabular-nums"] }}>{paceNow}</Text>
-          <Text style={lab}>CURRENT PACE</Text>
-        </View>
-        <Pressable accessibilityRole="button" accessibilityLabel={`Look: ${LOOK_NAME[look]}. Tap for the next.`} onPress={() => setLook(LOOK_IDS[(LOOK_IDS.indexOf(look) + 1) % LOOK_IDS.length])} hitSlop={8} style={{ borderWidth: 2, borderColor: H.k, borderRadius: 999, paddingHorizontal: 14 * k, paddingVertical: 9 * k, marginBottom: 6 * k }}>
-          <Text style={{ fontFamily: F.monoBold, fontSize: 13 * k, letterSpacing: 1.6, color: H.k }}>{LOOK_NAME[look].toUpperCase()}</Text>
-        </Pressable>
+      {/* Bottom: this stroke's pace. */}
+      <View pointerEvents="none" style={{ position: "absolute", left: 0, bottom: 0, paddingHorizontal: 14 * k, paddingBottom: (LAND ? 10 : 14) * k }}>
+        <Text style={{ fontFamily: F.black, fontSize: (LAND ? 44 : 50) * k, lineHeight: (LAND ? 48 : 54) * k, color: H.k, fontVariant: ["tabular-nums"], ...glow }}>{paceNow}</Text>
+        <Text style={lab}>CURRENT PACE</Text>
       </View>
 
-      {/* The finish: the place, the time and the field in the order it finished; smaller on a short page (on its side, with the buttons up under it). */}
+      {/* The finish: the time and the field in the order it finished; smaller on a short page (on its side, with the buttons up under it). */}
       {endOn ? (
         <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, alignItems: "center", justifyContent: "center", backgroundColor: look === "ink" ? "rgba(244,239,228,0.6)" : "rgba(0,0,0,0.5)" }}>
           <View style={{ backgroundColor: hudBg, borderRadius: 12, borderWidth: 2, borderColor: look === "ink" ? "#1c1a17" : "#050407", paddingHorizontal: 24 * ck, paddingVertical: 18 * ck, maxWidth: "88%", minWidth: 260 * ck }}>
             <Text style={{ fontFamily: F.black, fontSize: 34 * ck, lineHeight: 40 * ck, color: H.k }}>
-              {ord(place)} of {boats.length}
+              {fmtClock(myFin ?? t)}
             </Text>
             <Text style={{ fontFamily: F.black, fontSize: 19 * ck, color: H.k, marginTop: 4 * ck, fontVariant: ["tabular-nums"] }}>
-              {fmtClock(myFin ?? t)} · {fmtPaceW((myFin ?? t) / (target / 500))} average
+              {fmtPaceW((myFin ?? t) / (target / 500))} average
             </Text>
             <View style={{ marginTop: 10 * ck }}>
               {results.map((r, i) => (

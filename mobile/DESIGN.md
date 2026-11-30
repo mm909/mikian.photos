@@ -1442,3 +1442,12 @@ Owner, Nov 29, playing the crawler on his side: "Just one bubble ... one turn pe
 - On its side the game runs edge to edge (`src/bleed.ts`), HUD inside the safe area; the walk's shade sits at the bottom only; no rowed time in the HUD; off its page the game is paused.
 - Five looks, each its own art style: Ink & candle, Stone & torch, Pocket, 1-bit, Blueprint. The profile's game tab shows the crawler.
 - Shareables: one soft shadow under every sticker, stamp included; long poster figures centred; Shareables sits right of Full rankings on stats; the sheet starts below the phone's top inset plus 16; stickers ordered by hand-set tiers (`PRIORITY` in `stickers.ts`), then usage; the "N rowers together" calendar is retired.
+
+## Round 90 (2026-11-29): River Race, round 2
+
+Owner, Nov 29: "instead have this be different sections of the map that I like roll through"; "the title of River Race and demo can come off ... the map needs to be extended"; "the shadow ... is taking up too much of the screen"; "we can hide their names and just use the distance to them".
+
+- The looks are stretches of the river in order (Stone, Moss, Ink, again), one per 500 m zone, blended over 60 m at each seam. No look chip.
+- Full page: the monitor's bar and page dots hide here as over the arcade; a demo's speed strip floats and fades. Numbers and labels carry a tight 3 px outline, no dark bands.
+- Close boats show only their seconds (inside 10 s); an off-screen close boat is an edge chip with an arrow. No names, YOU, place, best line or pass banner; a pass is stars, a flash and a buzz. The finish card leads with the time.
+- Out of view it draws nothing and keeps the rower's place; swiping back puts the boat where it belongs.

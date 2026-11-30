@@ -882,8 +882,11 @@ function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone
 
   /* NO DOTS UNDER THE ARCADE WHILE ROWING (owner, 2026-11-24: "hide the
    * page dots while rowing"): they come back as the row stops. */
-  const dotsOff = showOn && order[Math.min(page, last)] === "show" && !over;
-  /* ON ITS SIDE THE CRAWLER IS EDGE TO EDGE (owner, 2026-11-29; src/bleed.ts, App.tsx). */
+  /* Nor over the river race (owner, 2026-11-29: "the title of River Race and demo can come off ...
+   * all that stuff needs to not only disappear, but the map needs to be extended to that"). */
+  const onRiver = order[Math.min(page, last)] === "river";
+  const dotsOff = ((showOn && order[Math.min(page, last)] === "show") || onRiver) && !over;
+  /* ON ITS SIDE THE CRAWLER (AND THE RIVER) IS EDGE TO EDGE (owner, 2026-11-29; src/bleed.ts, App.tsx). */
   const bleed = dotsOff && wide;
   useEffect(() => {
     setBleed(bleed);
@@ -937,9 +940,9 @@ function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone
           "the demo bar is causing some issues here. I can't see the full
           screen"); it fades by itself a few seconds after a touch, and the
           crawler keeps nothing at its foot on its side. */}
-      {wide && erg.demoCtl && dotsOff ? (
+      {(wide || onRiver) && erg.demoCtl && dotsOff ? (
         <View style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}>
-          <DemoBar ctl={erg.demoCtl} meters={live.meters} wide padX={padX} />
+          <DemoBar ctl={erg.demoCtl} meters={live.meters} wide={wide} padX={padX} />
         </View>
       ) : wide && erg.demoCtl ? (
         <DemoBar ctl={erg.demoCtl} meters={live.meters} wide padX={padX} lead={dots} />
