@@ -37,7 +37,7 @@ import type { Crawled } from "./useCrawler";
  * tuning; owner, 2026-11-30): turned here they stay, for a real row too, until reset. Damage,
  * casting and the bands are live; health takes effect on a restart.
  *
- * On the web: the app's build at /row100k/app/?playtest (App.tsx); in the app: GAME OPTIONS on
+ * On the web: the app's build at /row100k/app/?playtest (App.tsx); in the app: Arcade on
  * the log, "Play without rowing". */
 
 const HALL_SPEEDS = [1, 2, 4, 8];

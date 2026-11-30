@@ -16,9 +16,11 @@ import { sheetLook, useWide } from "../layout";
  * the site's own poster engine draws each sheet on the server
  * (/api/row100k/app/poster) and it comes here as a PNG, the way a sticker
  * does. Pick whose (You, the month by its plain name, M2D), the time frame, the
- * colour and the size; the preview is the file that is shared. SHARE hands
- * it to the share sheet; SAVE does the same with the full print file for a
- * wall size (150 ppi), which the share sheet saves to Photos or Files. */
+ * colour and the size; the preview is the file that is shared. ONE BUTTON,
+ * SHARE (owner, 2026-11-30: "save and share is opening up the same window
+ * ... they do the same thing"): it hands the sheet to the share sheet,
+ * which saves to Photos or Files; a wall size goes as its full print file
+ * (150 ppi), as SAVE PRINT SIZE sent it. */
 
 export type PosterSubject = "rower" | "rowtember" | "m2d";
 type Opt = { key: string; label: string };
@@ -75,7 +77,7 @@ export function PostersScreen({ start, onScrollDir }: { start?: PosterSubject; o
   const [asOf, setAsOf] = useState<string | null>(null);
   const [uri, setUri] = useState("");
   const [bad, setBad] = useState("");
-  const [busy, setBusy] = useState<"" | "share" | "save">("");
+  const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const [picking, setPicking] = useState(false);
 
@@ -112,18 +114,18 @@ export function PostersScreen({ start, onScrollDir }: { start?: PosterSubject; o
 
   if (!o) return <Waiting error={error} onRetry={reload} />;
 
-  const run = async (what: "share" | "save") => {
-    setBusy(what);
+  const run = async () => {
+    setBusy(true);
     setNote("");
     try {
-      const full = what === "save" && fmt?.kind === "print";
+      const full = fmt?.kind === "print";
       const fq = full ? ask({ subject: subj, m: period, color, format, mine, full: true, asOf: day }) : q;
       const did = await shareFile(await poster(fq), nameOf(fq), "image/png", "public.png");
       if (did === "download") setNote("Saved to your downloads.");
     } catch (err) {
       setNote(err instanceof Error ? err.message : "That did not work.");
     }
-    setBusy("");
+    setBusy(false);
   };
 
   const row = (opts: Opt[], on: string, pick: (k: string) => void) => (
@@ -132,11 +134,6 @@ export function PostersScreen({ start, onScrollDir }: { start?: PosterSubject; o
         <Chip key={x.key} label={x.label} on={x.key === on} onPress={() => pick(x.key)} />
       ))}
     </ScrollView>
-  );
-  const pill = (label: string, what: "share" | "save", fill: boolean) => (
-    <Pressable accessibilityRole="button" disabled={busy !== "" || !uri} onPress={() => run(what)} style={({ pressed }) => ({ flex: 1, height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center", backgroundColor: fill ? C.accent : "transparent", borderWidth: fill ? 0 : 2, borderColor: C.ink, opacity: busy !== "" || !uri ? 0.5 : pressed ? 0.7 : 1 })}>
-      <Text style={mono(12, true, fill ? C.onAccent : C.ink, 0.14)}>{busy === what ? "Working" : label}</Text>
-    </Pressable>
   );
   const ratio = fmt ? fmt.w / fmt.h : 9 / 16;
 
@@ -155,10 +152,9 @@ export function PostersScreen({ start, onScrollDir }: { start?: PosterSubject; o
         </View>
       </View>
       <Text style={[mono(11, false, C.gray, 0.12), { textAlign: "center", marginTop: 10, minHeight: 16 }]}>{note}</Text>
-      <View style={{ flexDirection: "row", gap: 12, marginTop: 6 }}>
-        {pill("Share", "share", false)}
-        {pill(fmt?.kind === "print" ? "Save print size" : "Save", "save", true)}
-      </View>
+      <Pressable accessibilityRole="button" disabled={busy || !uri} onPress={run} style={({ pressed }) => ({ height: 50, borderRadius: 25, marginTop: 6, alignItems: "center", justifyContent: "center", backgroundColor: C.accent, opacity: busy || !uri ? 0.5 : pressed ? 0.7 : 1 })}>
+        <Text style={mono(12, true, C.onAccent, 0.14)}>{busy ? "Working" : "Share"}</Text>
+      </Pressable>
 
       <Eye left="Poster" right="Whose" />
       {row(o.subjects, subj, (k) => setSubject(k as PosterSubject))}

@@ -6,8 +6,7 @@ import { ErgStepArt } from "../ergSteps";
 import type { DemoCtl, Erg } from "../erg/useErg";
 import type { TelemetryDoc } from "../pm5/session";
 import { arcadeFor } from "../arcade/gate";
-import { PacePicker } from "../crawler/PacePicker";
-import { Playtest } from "../crawler/Playtest";
+import { ArcadeLink, ArcadePage } from "../crawler/ArcadeOptions";
 import { useSession } from "../session";
 import { panelOff, panelOn } from "../panelTime";
 import { liveView } from "../live/watch";
@@ -130,7 +129,7 @@ function useErgTallies(on: boolean): (name: string) => string {
 
 export function RowScreen({ erg, opened, shown = true, onLogged, onLeave, onDemoRead }: { erg: Erg; /* Counts each time the plus opens this screen (App.tsx). */ opened: number; /* The screen is the one in front (App.tsx logOn); it stays mounted behind. */ shown?: boolean; onLogged: (r: Logged) => void; onLeave: () => void; /* A demo row, finished or left: its analytics open, and nothing is logged. */ onDemoRead: (doc: TelemetryDoc, meters: number) => void }) {
   const { ready, me } = useSession();
-  const [playtest, setPlaytest] = useState(false);
+  const [arcadeOpen, setArcadeOpen] = useState(false);
   /* A demo's pretend title, the one the form gives it ("November #12"),
    * for a demo DONE from the monitor too (it had none). */
   const demoTitle = me.month && me.totals?.monthSessions !== undefined ? `${me.month.label.split(" ")[0]} #${me.totals.monthSessions + 1}` : "";
@@ -405,6 +404,26 @@ export function RowScreen({ erg, opened, shown = true, onLogged, onLeave, onDemo
     if (erg.phase === "scanning") erg.discard();
     erg.startDemo(DEMO_METERS, speed);
   };
+  /* THE ARCADE'S SCREEN, in place of the connect page (crawler/ArcadeOptions.tsx). The looking
+   * for monitors goes on behind it; a demo row stops it first. */
+  if (arcadeOpen && (me.isAdmin || me.isDev) && (erg.phase === "idle" || erg.phase === "scanning")) {
+    const demo = (speed: number) => () => {
+      setArcadeOpen(false);
+      demoGo(speed);
+    };
+    return (
+      <ArcadePage
+        admin={!!me.isAdmin}
+        onBack={() => setArcadeOpen(false)}
+        onDemo={{ fast: demo(DEMO_SPEED), real: demo(1) }}
+        pad={(children) => (
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 140 }} keyboardShouldPersistTaps="handled">
+            {children}
+          </ScrollView>
+        )}
+      />
+    );
+  }
   return (
     <View style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16 }} keyboardShouldPersistTaps="handled">
@@ -432,37 +451,17 @@ export function RowScreen({ erg, opened, shown = true, onLogged, onLeave, onDemo
             <ErgStepArt step={i as 0 | 1 | 2} height={66} />
           </View>
         ))}
-        {/* THE DEMO ROWS, FOR THE OWNER AND THE REVIEWER ONLY (owner,
-            2026-11-26: "Do normal users see no rowing machine here, run a
-            demo row real time? Because they probably shouldn't, right?"):
-            an admin, or the developer sign-in Apple's reviewer uses. */}
-        {/* AS BUTTONS (owner, 2026-11-29: "Can I get better demo buttons
-            instead of these like links?"): sped up and in real time, side
-            by side. */}
-        {/* Shown while the log looks for monitors as it opens, too (it does since 9a535c8): a
-            demo row stops the looking first. */}
+        {/* ARCADE IS ONE ROW (owner, 2026-11-30, of GAME OPTIONS here: "there
+            needs to be a button, a screen to take me to a thing with these
+            UI elements to change them, not just have them on the main
+            screen"): the game's pace, the game without a rower, the demo
+            rows and Game tuning are a press away (crawler/ArcadeOptions.tsx).
+            The gate GAME OPTIONS had: an admin, or the developer sign-in
+            Apple's reviewer uses (owner, 2026-11-26: "Do normal users see
+            ... run a demo row real time? Because they probably shouldn't"). */}
         {(erg.phase === "idle" || erg.phase === "scanning") && (me.isAdmin || me.isDev) ? (
-          /* GAME OPTIONS (owner, 2026-11-29: "Right now we have game pace,
-             normal hit. What we probably should do is have a game options"):
-             one section, the same gate as before, so a normal rower never
-             sees it: the demo rows, the game's pace, and what the game adds
-             next. */
-          <View style={{ marginTop: 18 }}>
-            <Text style={[mono(10, true, C.ink, 0.12), { marginBottom: 10 }]}>GAME OPTIONS</Text>
-            <Text style={[mono(10, false, C.gray), { marginBottom: 6 }]}>Demo row</Text>
-            <View style={[styles.row, { gap: 10 }]}>
-              <Btn label="Sped up" quiet onPress={() => demoGo(DEMO_SPEED)} style={{ flex: 1 }} />
-              <Btn label="Real time" quiet onPress={() => demoGo(1)} style={{ flex: 1 }} />
-            </View>
-            {/* THE GAME'S PACE, picked before the row while the game is in
-                development (crawler/pace.ts): a demo or a real row. */}
-            <Text style={[mono(10, false, C.gray), { marginTop: 14, marginBottom: 6 }]}>Game pace</Text>
-            <PacePicker />
-            {/* THE GAME WITHOUT A ROWER (crawler/Playtest.tsx): the turns from buttons, the numbers to turn. */}
-            <Btn label="Play without rowing" quiet onPress={() => setPlaytest(true)} style={{ marginTop: 14 }} />
-            <Modal visible={playtest} animationType="none" onRequestClose={() => setPlaytest(false)}>
-              <Playtest onClose={() => setPlaytest(false)} />
-            </Modal>
+          <View style={{ marginTop: 8 }}>
+            <ArcadeLink label="Arcade" onPress={() => setArcadeOpen(true)} />
           </View>
         ) : null}
         {erg.phase === "connecting" ? (
@@ -497,7 +496,19 @@ export function RowScreen({ erg, opened, shown = true, onLogged, onLeave, onDemo
       </ScrollView>
       {/* The foot, clear of the app's own bar. */}
       <View style={{ flexDirection: "row", gap: 10, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 92, borderTopWidth: 1, borderColor: C.line, backgroundColor: C.paper }}>
-        <Btn label="Log by hand" quiet onPress={() => setForm("manual")} disabled={erg.phase !== "idle"} style={{ flex: 1 }} />
+        {/* BY HAND WHILE IT LOOKS (owner, 2026-11-30: "When we're connecting, we should still allow
+            users to log by hand ... they shouldn't have to do stop looking and then log by hand"):
+            the press stops the looking itself. */}
+        <Btn
+          label="Log by hand"
+          quiet
+          onPress={() => {
+            if (erg.phase === "scanning") erg.discard();
+            setForm("manual");
+          }}
+          disabled={erg.phase !== "idle" && erg.phase !== "scanning"}
+          style={{ flex: 1 }}
+        />
         {looking ? <Btn label="Stop looking" quiet onPress={erg.discard} style={{ flex: 1 }} /> : <Btn label="Connect" onPress={erg.connect} style={{ flex: 1 }} />}
       </View>
     </View>

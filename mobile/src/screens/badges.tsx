@@ -54,6 +54,7 @@ function figureOf(b: Badge): string {
   if (k.startsWith("life-")) return k === "life-1000k" ? "1M" : `${k.slice(5, -1)}K`;
   if (k.startsWith("streak-")) return `${k.slice(7)}D`;
   if (k.startsWith("weeks-")) return `${k.slice(6)}W`;
+  if (k === "attendance") return "ALL";
   if (k === "day-10k") return "10K";
   if (k === "hour") return "60";
   /* A pace rung: its pace a 500 m, in seconds ("time-5k-130" -> "2:10"). */
@@ -243,6 +244,15 @@ function BadgeGlyph({ family, k, cy }: { family: BadgeFamily; k: string; cy: num
     case "meters":
       return <Path d={`M24 ${y} C26.7 ${y - 2.7} 29.3 ${y + 2.7} 32 ${y} C34.7 ${y - 2.7} 37.3 ${y + 2.7} 40 ${y}`} {...g} />;
     case "streaks":
+      /* PERFECT ATTENDANCE (owner, 2026-11-30): the month's page, ticked. */
+      if (k === "attendance")
+        return (
+          <>
+            <Rect x={26.5} y={y - 4.5} width={11} height={9.5} rx={1.5} {...g} />
+            <Line x1={26.5} y1={y - 1.8} x2={37.5} y2={y - 1.8} {...g} strokeWidth={1.2} />
+            <Path d={`M29.6 ${y + 1.6} L31.4 ${y + 3.2} L34.6 ${y - 0.1}`} {...g} strokeWidth={1.3} />
+          </>
+        );
       return k.startsWith("weeks-") ? (
         <>
           <Rect x={26.5} y={y - 4.5} width={11} height={9} rx={1.5} {...g} />

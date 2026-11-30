@@ -92,6 +92,11 @@ export async function shareFile(f: Fetched, name: string, mime: string, uti: str
 /* A picture, onto the clipboard, to paste into a story or a message (owner,
  * 2026-11-21, of the stickers: "I need a share button and a copy button"). */
 export async function copyImage(f: Fetched): Promise<void> {
+  /* In a browser the PNG itself goes on, as it was fetched. */
+  if (Platform.OS === "web" && f.blob && typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": f.blob.type === "image/png" ? f.blob : new Blob([f.blob], { type: "image/png" }) })]);
+    return;
+  }
   let b64: string;
   if (f.blob) {
     const blob = f.blob;

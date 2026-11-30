@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ROW badges: round 3</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root { --ink: #15171a; --gray: #737373; --pale: #EFEFEF; --blue: #0077B6; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #fff; color: var(--ink); font-family: Archivo, "Helvetica Neue", Arial, sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 28px 16px 80px; }
+  header h1 { font-size: 22px; font-weight: 800; margin: 0; }
+  header p { margin: 4px 0 0; color: var(--gray); font-size: 13px; }
+  section { border-top: 1px solid var(--pale); margin-top: 36px; padding-top: 26px; }
+  .head { display: flex; gap: 14px; align-items: baseline; }
+  .num { font-weight: 900; font-size: 44px; line-height: 1; color: var(--blue); }
+  .head h2 { margin: 0; font-size: 22px; font-weight: 800; }
+  .head p { margin: 3px 0 0; color: var(--gray); font-size: 14px; }
+  .cols { display: flex; flex-wrap: wrap; gap: 28px 44px; margin-top: 22px; align-items: flex-start; }
+  .eye { font-family: "Space Mono", monospace; font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gray); margin: 0 0 12px; }
+  .phone { width: 358px; max-width: 100%; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); row-gap: 16px; }
+  .cell { text-align: center; padding: 0 3px; }
+  .cell svg { display: block; margin: 0 auto; }
+  .cell span { display: block; margin-top: 6px; font-size: 12px; line-height: 15px; font-weight: 600; }
+  .side { flex: 1; min-width: 300px; }
+  .big { display: flex; gap: 18px; align-items: center; margin-bottom: 26px; flex-wrap: wrap; }
+  .ladder { display: flex; gap: 6px; flex-wrap: wrap; }
+  .ladder .cell { width: 84px; padding: 0; }
+  .key { display: flex; gap: 22px; flex-wrap: wrap; margin-top: 18px; }
+  .key div { display: flex; gap: 10px; align-items: center; font-size: 14px; max-width: 300px; }
+  .key b { display: block; }
+  .key small { color: var(--gray); font-size: 13px; }
+  .locked { opacity: 1; }
+  .ladder .cell span { font-family: "Space Mono", monospace; font-size: 10px; font-weight: 400; color: var(--gray); letter-spacing: 0.06em; text-transform: uppercase; }
+  svg text { font-family: Archivo, "Arial Narrow", Arial, sans-serif; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>ROW badges: round 3</h1>
+    <p>A, B and D as one set. The shape says what kind of badge it is; the weight or the metal says how high up it is.</p>
+  </header>
+  <div id="out"></div>
+</main>
+<script>
+/* ---------- the badges shown in every direction ---------- */
+const FAM = {
+  firsts: "#B4232F", meters: "#0077B6", streaks: "#C8500F", months: "#2E6B4E", performance: "#3D348B",
+};
+const SET = [
+  { name: "First row", family: "firsts", glyph: "curve", sub: "FIRST", tier: 3 },
+  { name: "First 5K", family: "firsts", main: "5K", tier: 1 },
+  { name: "First 10K", family: "firsts", main: "10K", tier: 2 },
+  { name: "Half marathon", family: "firsts", main: "21K", sub: "HALF", tier: 3 },
+  { name: "250K meters", family: "meters", main: "250K", sub: "METERS", tier: 2 },
+  { name: "8 weeks", family: "streaks", main: "8", sub: "WEEKS", tier: 3 },
+  { name: "November 100K", family: "months", main: "NOV", sub: "100K", tier: 3 },
+  { name: "5K under 25", family: "performance", top: "SUB", main: "25", sub: "5K", perf: true, tier: 1 },
+  { name: "Sub-20 5K", family: "performance", top: "SUB", main: "20", sub: "5K", perf: true, tier: 3 },
+  { name: "10K under 45", family: "performance", top: "SUB", main: "45", sub: "10K", perf: true, tier: 2 },
+];
+const LADDER = ["50K", "100K", "250K", "500K", "1M"].map((m, i) => ({ name: m, family: "meters", main: m, sub: "METERS", tier: i }));
+const TIERS = ["Iron", "Bronze", "Silver", "Gold", "Platinum"];
+/* light, middle, dark */
+const METAL = [
+  ["#C9CED3", "#7C848C", "#353A40"],
+  ["#EDBE98", "#B5713A", "#63371A"],
+  ["#F6F7F9", "#B4BBC3", "#59616A"],
+  ["#FFEDAE", "#DDB037", "#7A570C"],
+  ["#FFFFFF", "#C3DCEE", "#2D5F88"],
+];
+const INK = "#15171a", BLUE = "#0077B6";
+
+let uid = 0;
+const CURVE = "M12 70C13.28 44.31 20.07 28.57 29.94 28.57C41.31 28.57 59.69 70 90 70";
+
+/* ---------- the figure: a small word, the big figure, a small word ---------- */
+const emOf = (s) => [...s].reduce((w, c) => w + (c === ":" ? 0.3 : c === "1" ? 0.5 : /[0-9]/.test(c) ? 0.6 : c === "M" || c === "W" ? 0.82 : 0.68), 0);
+function text(x, y, s, size, fill, extra = "") {
+  return `<text x="${x}" y="${y.toFixed(2)}" text-anchor="middle" font-size="${size.toFixed(2)}" font-weight="800" fill="${fill}" ${extra}>${s}</text>`;
+}
+function figure(b, cx, cy, W, H, col, o = {}) {
+  const small = col2 => col2 || col;
+  const hasTop = !!b.top, hasSub = !!b.sub;
+  let out = "";
+  const lines = (hasTop ? 1 : 0) + (hasSub ? 1 : 0);
+  const share = lines === 2 ? 0.52 : lines === 1 ? 0.66 : 0.9;
+  if (b.glyph === "curve") {
+    /* the ROW force curve as the first row's picture */
+    const gw = W * 0.8, gh = gw * 0.5, sfs = Math.max(H * 0.2, 8);
+    const total = gh + sfs * 1.7;
+    const y0 = cy - total / 2;
+    const k = gw / 78;
+    out += `<g transform="translate(${cx - gw / 2 - 12 * k} ${y0 - 24 * k}) scale(${k})"><path d="${CURVE}" fill="none" stroke="${o.curve || col}" stroke-width="${9.5}" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+    out += text(cx, y0 + gh + sfs * 1.6, b.sub, sfs, small(o.sub), `letter-spacing="${(sfs * 0.1).toFixed(2)}"`);
+    return out;
+  }
+  const mfs = Math.min((H * share) / 0.72, W / emOf(b.main));
+  const tfs = Math.max(mfs * 0.26, H * 0.17);
+  const sfs = b.perf ? Math.max(mfs * 0.42, H * 0.24) : Math.max(mfs * 0.26, H * (o.subK || 0.17));
+  const total = (hasTop ? tfs * 1.0 : 0) + mfs * 0.72 + (hasSub ? sfs * 1.02 : 0);
+  let y = cy - total / 2;
+  if (hasTop) { out += text(cx, y + tfs * 0.72, b.top, tfs, small(o.sub), `letter-spacing="${(tfs * 0.14).toFixed(2)}"`); y += tfs * 1.0; }
+  out += text(cx, y + mfs * 0.72, b.main, mfs, col);
+  y += mfs * 0.72;
+  if (hasSub) out += text(cx, y + sfs * 0.98, b.sub, sfs, small(o.sub), `letter-spacing="${(sfs * (b.perf ? 0.02 : 0.1)).toFixed(2)}"`);
+  return out;
+}
+const svg = (size, body, defs = "") => `<svg width="${size}" height="${size}" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">${defs ? `<defs>${defs}</defs>` : ""}${body}</svg>`;
+const lin = (id, a, b, c, x2 = 1, y2 = 1) => `<linearGradient id="${id}" x1="0" y1="0" x2="${x2}" y2="${y2}"><stop offset="0" stop-color="${a}"/><stop offset="0.55" stop-color="${b}"/><stop offset="1" stop-color="${c}"/></linearGradient>`;
+
+const P = (r, a, cx = 50, cy = 50) => { const t = (a * Math.PI) / 180; return `${(cx + r * Math.cos(t)).toFixed(2)} ${(cy + r * Math.sin(t)).toFixed(2)}`; };
+const hexPts = (R, from = 0, n = 6) => Array.from({ length: n }, (_, i) => P(R, -90 + 60 * (from + i)).replace(" ", ",")).join(" ");
+/* ---------- A. ink rings, refined: the ring's own weight is the tier ---------- */
+function dA(b, size) {
+  const t = b.tier, top = t >= 4;
+  let s = "", W = 62, H = 50;
+  if (t === 0) s += `<circle cx="50" cy="50" r="46" fill="none" stroke="#A9AEB4" stroke-width="1.6"/>`;
+  if (t === 1) s += `<circle cx="50" cy="50" r="45.5" fill="none" stroke="${INK}" stroke-width="3"/>`;
+  if (t === 2) s += `<circle cx="50" cy="50" r="45.5" fill="none" stroke="${INK}" stroke-width="3"/><circle cx="50" cy="50" r="39.5" fill="none" stroke="${INK}" stroke-width="1.1"/>`;
+  if (t === 3) { s += `<circle cx="50" cy="50" r="42.5" fill="none" stroke="${INK}" stroke-width="9"/><circle cx="50" cy="50" r="42.5" fill="none" stroke="#fff" stroke-width="4.6" stroke-dasharray="0.9 3.55"/>`; W = 56; H = 44; }
+  if (top) { s += `<circle cx="50" cy="50" r="47" fill="${BLUE}"/><circle cx="50" cy="50" r="42.5" fill="none" stroke="#fff" stroke-width="4.6" stroke-dasharray="0.9 3.55"/><circle cx="50" cy="50" r="37.6" fill="none" stroke="#fff" stroke-width="1"/>`; W = 54; H = 43; }
+  s += figure(b, 50, 50, W, H, top ? "#fff" : INK, { sub: top ? "#fff" : t === 0 ? "#737373" : BLUE, curve: top ? "#fff" : BLUE });
+  return svg(size, s);
+}
+/* ---------- B. stamped plates, refined: the rim steps up with the tier ---------- */
+function dB(b, size) {
+  const [l, m, d] = METAL[b.tier], g = "a" + ++uid, r = "b" + uid, t = b.tier, top = t >= 4;
+  const defs = `<linearGradient id="${g}" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="${l}"/><stop offset="1" stop-color="${m}"/></linearGradient><linearGradient id="${r}" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="${m}"/><stop offset="1" stop-color="${l}"/></linearGradient>`;
+  const rim = (i, rx) => `<rect x="${4 + i + 0.6}" y="${9 + i + 1}" width="${92 - 2 * i}" height="${82 - 2 * i}" rx="${rx}" fill="none" stroke="${l}" stroke-width="0.9"/><rect x="${4 + i}" y="${9 + i}" width="${92 - 2 * i}" height="${82 - 2 * i}" rx="${rx}" fill="none" stroke="${d}" stroke-width="0.9" stroke-opacity="0.75"/>`;
+  let s = `<rect x="4" y="9" width="92" height="82" rx="13" fill="url(#${g})" stroke="${d}" stroke-width="1.1"/>`;
+  let W = 72, H = 56;
+  if (t === 1) { s += rim(4.5, 9.5); W = 68; H = 52; }
+  if (t === 2) { s += rim(4, 10) + rim(7.5, 7); W = 64; H = 50; }
+  if (t >= 3) {
+    /* a raised frame: the field sunk inside it */
+    s += `<rect x="12" y="17" width="76" height="66" rx="7" fill="${top ? BLUE : `url(#${r})`}" stroke="${d}" stroke-width="0.9"/>`;
+    s += `<rect x="7.5" y="12.5" width="85" height="75" rx="10.5" fill="none" stroke="${l}" stroke-width="0.9" stroke-opacity="0.9"/>`;
+    if (top) s += `<rect x="14.5" y="19.5" width="71" height="61" rx="5" fill="none" stroke="#fff" stroke-width="0.8" stroke-opacity="0.8"/>`;
+    W = top ? 60 : 62; H = top ? 46 : 48;
+  }
+  if (top) s += figure(b, 50, 50, W, H, "#fff", { subK: 0.24 });
+  else s += `<g transform="translate(0.5 0.9)" opacity="0.9">${figure(b, 50, 50, W, H, l)}</g>` + figure(b, 50, 50, W, H, d);
+  return svg(size, s, defs);
+}
+/* ---------- C. the crest that earns its pieces ---------- */
+function dC(b, size) {
+  const [l, m, d] = METAL[b.tier], g = "a" + ++uid, t = b.tier;
+  const defs = lin(g, l, m, d);
+  const mt = `fill="url(#${g})" stroke="${d}" stroke-width="0.7" stroke-linejoin="round"`;
+  const R = 33, r0 = R + 3.5;
+  /* a wing blade: it leaves the ring between two angles and sweeps up to a tip */
+  const blade = (a0, a1, tipR, tipA, cR, cA) => `<path d="M${P(r0, a0)}A${r0} ${r0} 0 0 0 ${P(r0, a1)}L${P(tipR, tipA)}Q${P(cR, cA)} ${P(r0, a0)}Z" ${mt}/>`;
+  const both = (p) => p + `<g transform="translate(100 0) scale(-1 1)">${p}</g>`;
+  let s = "";
+  /* II: the foot */
+  if (t >= 1) s += `<path d="M${P(r0, 62)}A${r0} ${r0} 0 0 1 ${P(r0, 118)}L45.5 96.5H54.5Z" ${mt}/>`;
+  /* III: a wing each side; IV a second; V a third */
+  if (t >= 2) s += both(blade(28, -22, 51, -44, 47, 4));
+  if (t >= 3) s += both(blade(56, 32, 49, 12, 46, 40));
+  if (t >= 4) s += both(blade(-26, -50, 49, -66, 46, -42));
+  /* IV: the crown */
+  if (t >= 3) s += `<path d="M${P(r0, -112)}A${r0} ${r0} 0 0 1 ${P(r0, -68)}L55.5 3.5H44.5Z" ${mt}/>`;
+  s += `<circle cx="50" cy="50" r="${R}" fill="${t >= 4 ? BLUE : INK}" stroke="url(#${g})" stroke-width="${t === 0 ? 2.4 : 3.6}"/>`;
+  if (t >= 1) s += `<circle cx="50" cy="50" r="${R - 3.6}" fill="none" stroke="${m}" stroke-width="0.7" stroke-opacity="0.85"/>`;
+  s += figure(b, 50, 50, R * 1.48, R * 1.18, "#fff", { sub: t >= 4 ? "#fff" : l });
+  return svg(size, s, defs);
+}
+/* ---------- D. the border that widens ---------- */
+function dD(b, size) {
+  const [l, m, d] = METAL[b.tier], g = "a" + ++uid, r = "b" + uid, t = b.tier;
+  const defs = lin(g, l, m, d) + lin(r, d, m, l);
+  const outer = [39, 41.5, 44, 46, 48][t], field = [36.6, 36, 35.5, 35, 34.5][t];
+  let s = `<polygon points="${hexPts(outer)}" fill="url(#${g})" stroke="${d}" stroke-width="0.8" stroke-linejoin="round"/>`;
+  /* the border's steps: one band, then two, then three */
+  if (t >= 2) s += `<polygon points="${hexPts(field + (outer - field) * (t >= 3 ? 0.66 : 0.5))}" fill="url(#${r})" stroke="${d}" stroke-width="0.6" stroke-opacity="0.8" stroke-linejoin="round"/>`;
+  if (t >= 3) s += `<polygon points="${hexPts(field + (outer - field) * 0.33)}" fill="url(#${g})" stroke="${d}" stroke-width="0.6" stroke-opacity="0.8" stroke-linejoin="round"/>`;
+  /* the ribs across the border at each corner, gold and up */
+  if (t >= 3) for (let i = 0; i < 6; i++) s += `<path d="M${P(field, -90 + 60 * i)}L${P(outer, -90 + 60 * i)}" stroke="${d}" stroke-width="0.8" stroke-opacity="0.7"/>`;
+  s += `<polygon points="${hexPts(field)}" fill="${t >= 4 ? BLUE : INK}" stroke="${d}" stroke-width="0.9" stroke-linejoin="round"/>`;
+  if (t >= 4) s += `<polygon points="${hexPts(field - 3)}" fill="none" stroke="#fff" stroke-width="0.7" stroke-opacity="0.8"/>`;
+  s += figure(b, 50, 50, field * 1.3, field * 1.14, "#fff", { sub: t >= 4 ? "#fff" : l, subK: 0.25 });
+  return svg(size, s, defs);
+}
+
+/* ---------- locked: the same outline in pale gray, the figure gray ---------- */
+const GRAY = "#C4C7CB";
+function locked(kind, b, size) {
+  let s = "";
+  if (kind === "ring") s = `<circle cx="50" cy="50" r="45.5" fill="none" stroke="${GRAY}" stroke-width="2" stroke-dasharray="3 3"/>`;
+  if (kind === "plate") s = `<rect x="4" y="9" width="92" height="82" rx="13" fill="#F4F5F6" stroke="${GRAY}" stroke-width="1.4"/>`;
+  if (kind === "hex") s = `<polygon points="${hexPts(44)}" fill="#F4F5F6" stroke="${GRAY}" stroke-width="1.4" stroke-linejoin="round"/>`;
+  const W = kind === "hex" ? 50 : 60, H = kind === "hex" ? 40 : 46;
+  s += figure(b, 50, 50, W, H, "#A9AEB4", { sub: "#B9BDC2", curve: "#A9AEB4" });
+  return svg(size, s);
+}
+/* a rung i of n read as one of the five steps (0 the first, 4 the top) */
+const step = (i, n) => (n <= 1 ? 4 : Math.round((i / (n - 1)) * 4));
+/* A RING is a first: one weight for all, the two-line ring of A */
+const ring = (b, size) => svg(size, `<circle cx="50" cy="50" r="45.5" fill="none" stroke="${INK}" stroke-width="3"/><circle cx="50" cy="50" r="39.5" fill="none" stroke="${INK}" stroke-width="1.1"/>` +
+  figure(b, 50, 50, 54, 46, INK, { sub: BLUE, curve: BLUE, subK: 0.21 }));
+/* A PLATE is a time or a month: B, the metal by the rung */
+const plate = (b, size) => dB(b, size);
+/* A HEXAGON is a climb: D, the border widening by the rung */
+const hex = (b, size) => dD(b, size);
+const DRAW = { ring, plate, hex };
+
+const k = (s) => (s >= 1e6 ? "1M" : `${s / 1000}K`);
+const KINDS = [
+  { kind: "ring", title: "Rings: the firsts", line: "Done once, never ranked. One weight for every ring, so the first marathon never looks like a gold first 5K.",
+    rows: [[
+      { name: "First row", glyph: "curve", sub: "FIRST" },
+      { name: "First 5K", main: "5K", sub: "FIRST" },
+      { name: "First 10K", main: "10K", sub: "FIRST" },
+      { name: "First half", main: "21K", sub: "HALF" },
+      { name: "First marathon", main: "42K", sub: "FULL" },
+      { name: "10K day", main: "10K", sub: "DAY" },
+      { name: "The hour", main: "60", sub: "MIN" },
+    ]] },
+  { kind: "plate", title: "Plates: the times and the months", line: "Stamped with a number you rowed. Times climb bronze, silver, gold, then the blue at 2:00 a 500 m. A 100K month is a blue plate of its own.",
+    rows: [
+      [150, 140, 130, 120].map((p, i) => ({ name: `5K under ${["25", "23:20", "21:40", "20"][i]}`, top: "SUB", main: ["25", "23:20", "21:40", "20"][i], sub: "5K", perf: true, tier: i + 1 })),
+      [150, 140, 130, 120].map((p, i) => ({ name: `10K under ${["50", "46:40", "43:20", "40"][i]}`, top: "SUB", main: ["50", "46:40", "43:20", "40"][i], sub: "10K", perf: true, tier: i + 1 })),
+      ["0926", "1026", "1126"].map((m) => ({ name: `${m}: 100K`, main: m, sub: "100K", tier: 4 })),
+    ] },
+  { kind: "hex", title: "Hexagons: the climbs", line: "Anything that counts up. The same hexagon every rung; only the metal border grows, iron to platinum, and the top rung turns blue.",
+    rows: [
+      [50e3, 100e3, 250e3, 500e3, 1e6].map((m, i, a) => ({ name: `${k(m)} meters`, main: k(m), sub: "METERS", tier: step(i, a.length) })),
+      [10, 25, 50, 100, 250, 500].map((n, i, a) => ({ name: `${n} rows`, main: String(n), sub: "ROWS", tier: step(i, a.length) })),
+      [3, 7, 14, 30].map((n, i, a) => ({ name: `${n}-day streak`, main: String(n), sub: "DAYS", tier: step(i, a.length) })),
+      [2, 4, 8, 12, 26, 52].map((n, i, a) => ({ name: `${n}-week streak`, main: String(n), sub: "WEEKS", tier: step(i, a.length) })),
+    ] },
+];
+/* the profile: a rower partway in, earned first, then a few locked */
+const all = KINDS.flatMap((K) => K.rows.flat().map((b) => ({ ...b, kind: K.kind })));
+const pick = (n) => all.find((b) => b.name === n);
+const PROFILE = [
+  ["First row", 1], ["First 5K", 1], ["First 10K", 1], ["250K meters", 1],
+  ["5K under 23:20", 1], ["1126: 100K", 1], ["8-week streak", 1], ["50 rows", 1],
+  ["5K under 21:40", 0], ["First half", 0], ["500K meters", 0], ["12-week streak", 0],
+].map(([n, on]) => ({ ...pick(n), on }));
+const cell = (b, size, label = b.name) => `<div class="cell">${b.on === 0 ? locked(b.kind, b, size) : DRAW[b.kind](b, size)}<span>${label}</span></div>`;
+
+document.getElementById("out").innerHTML = `
+  <section>
+    <div class="cols">
+      <div class="phone"><p class="eye">On the profile: earned, then locked</p><div class="grid">${PROFILE.map((b) => cell(b, 80)).join("")}</div></div>
+      <div class="side">
+        <p class="eye">The three shapes at 2&times;</p>
+        <div class="big">${ring(pick("First row"), 150)}${plate(pick("5K under 20"), 150)}${hex(pick("A million meters") || { main: "1M", sub: "METERS", tier: 4 }, 150)}</div>
+        <div class="key">
+          <div><b>Ring</b><small>a first, done once</small></div>
+          <div><b>Plate</b><small>a time or a month, stamped</small></div>
+          <div><b>Hexagon</b><small>a climb, it grows</small></div>
+        </div>
+      </div>
+    </div>
+  </section>` + KINDS.map((K) => `
+  <section>
+    <div class="head"><div><h2>${K.title}</h2><p>${K.line}</p></div></div>
+    ${K.rows.map((r) => `<div class="ladder" style="margin-top:18px">${r.map((b) => cell({ ...b, kind: K.kind }, 84)).join("")}</div>`).join("")}
+  </section>`).join("");
+</script>
+</body>
+</html>

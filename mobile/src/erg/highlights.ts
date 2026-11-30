@@ -49,7 +49,6 @@ const NAMES: [number, string][] = [
   [1000, "1K"],
   [2000, "2K"],
   [5000, "5K"],
-  [6000, "6K"],
   [10_000, "10K"],
   [21_097, "half marathon"],
   [42_195, "marathon"],

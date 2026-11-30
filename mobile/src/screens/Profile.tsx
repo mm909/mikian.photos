@@ -471,9 +471,6 @@ export function ProfileScreen({
             sessions={t?.sessions ?? 0}
             seconds={t?.seconds ?? 0}
           />
-          {/* The drag they row at and the range to row in, on their own
-              page (owner, 2026-11-30; profileCards.tsx DragLine). */}
-          {p.isMe && p.ergRows.length ? <DragLine num={p.rower.rowerNumber} /> : null}
           {/* The month before, faint, until the one picked is read. */}
           <View pointerEvents={turning ? "none" : "auto"} style={{ opacity: turning ? 0.3 : 1 }}>
           {p.paceCurve.length >= 2 ? (
@@ -502,20 +499,19 @@ export function ProfileScreen({
               {/* In tiles, the stats head's and the bests' look (owner,
                   2026-11-29: "Let's put them into some nice looking
                   boxes"); they were two cells between ink rules. */}
-              <FigTiles
-                cells={[
-                  { k: "Average row", v: fmtInt(p.field.you.avgLen), u: "m", line: `Longer than ${p.field.you.lenPct}%` },
-                  { k: "Average pace", v: m2(p.field.you.avgPace), u: "/500m", line: `Faster than ${p.field.you.pacePct}%` },
-                ]}
-              />
               {/* The stats tab's own cards, the rower first and everyone a
                   swipe away (owner, 2026-11-23: "make the user page ... the
                   exact same KDEs ... but starts with their data, and then
                   swiping is everyone else's data"). */}
-              <View onLayout={(e) => setFieldW(Math.round(e.nativeEvent.layout.width))} style={{ marginTop: 14 }}>
+              {/* The two averages are the switch for the one curve under
+                  them, and the 5K and 10K the same (owner, 2026-11-30;
+                  Stats.tsx FieldCards). */}
+              <View onLayout={(e) => setFieldW(Math.round(e.nativeEvent.layout.width))}>
                 <FieldCards
                   w={fieldW}
                   youFirst
+                  lengthCell={{ k: "Average row", v: fmtInt(p.field.you.avgLen), u: "m", line: `Longer than ${p.field.you.lenPct}%` }}
+                  paceCell={{ k: "Average pace", v: m2(p.field.you.avgPace), u: "/500m", line: `Faster than ${p.field.you.pacePct}%` }}
                   field={p.field.field}
                   you={p.field.you}
                   distances={p.field.distances.map((d) => ({ meters: d.meters, label: d.label, field: d.field, fieldN: d.fieldN, you: d.you, youN: d.youN }))}
@@ -537,6 +533,11 @@ export function ProfileScreen({
           {/* THE TELEMETRY LOG (owner, 2026-11-21: "instead of the erg, let's
               label that telemetry"; cards, 2026-11-29; the newest three and
               VIEW LOG, the same day): each piece opens the page of its row. */}
+          {/* The drag they row at and the range to row in, on their own
+              page (owner, 2026-11-30; profileCards.tsx DragLine). Off the
+              top the same day ("drag factor can get removed from the
+              top"): it sits over the recordings it is read from. */}
+          {p.isMe && p.ergRows.length ? <DragLine num={p.rower.rowerNumber} /> : null}
           {p.ergRows.length ? <TelemetryLog p={p} onRow={onRow} onErg={onErg} onAll={onTelemetryLog ? () => onTelemetryLog(p.rower.rowerNumber) : undefined} /> : null}
           {p.isMe ? <MonitorsRowed /> : null}
           </View>

@@ -9,7 +9,7 @@
  * against the rower's own rows before it (never anyone else's):
  *
  *   best      the fastest, second or third fastest of theirs at a set
- *             distance (1K, 2K, 5K, 6K, 10K, half, marathon), as Strava's
+ *             distance (1K, 2K, 5K, 10K, half, marathon), as Strava's
  *             gold, silver and bronze on a segment
  *   longest   the longest row they had rowed
  *   under     a collection: a row at a set distance under a set time is
@@ -37,11 +37,12 @@ export type Achievement = {
 };
 
 const SLACK = 50;
+/* NO 6K (owner, 2026-11-30: "we don't want to measure 6Ks ... Just 5Ks are
+ * fine. And 10Ks"): a 6,000 m row is a row, with no best and no "under". */
 const DISTANCES: { m: number; label: string }[] = [
   { m: 1000, label: "1K" },
   { m: 2000, label: "2K" },
   { m: 5000, label: "5K" },
-  { m: 6000, label: "6K" },
   { m: 10_000, label: "10K" },
   { m: 21_097, label: "half marathon" },
   { m: 42_195, label: "marathon" },
@@ -55,7 +56,6 @@ const BANDS: Record<number, number[]> = {
   1000: [300, 240, 180],
   2000: [600, 540, 480, 420, 360],
   5000: [1800, 1500, 1440, 1380, 1320, 1260, 1200, 1140, 1080],
-  6000: [2100, 1800, 1680, 1560, 1500, 1440, 1380],
   10_000: [3600, 3000, 2700, 2580, 2520, 2460, 2400],
 };
 const ROUND = new Set([10, 25, 50, 100, 250, 500]);

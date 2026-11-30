@@ -5,7 +5,7 @@ import { pacificToday } from "../pacific";
 import { useSession } from "../session";
 import { Chip, Dash, Eye, mono } from "../site";
 import { Mark } from "../mark";
-import { M2D_REELS, OWNER_PICS, TESTERS_DEFAULT, keepTesters, ownerPicUrl, savedTesters, shareOwnerPic, shareTesters, testersUri, copySticker, deck, monthDeck, monthReels, rankStickers, sawStickers, shareSticker, shareStickerGif, type ReelSource, type Sticker } from "../stickers";
+import { M2D_REELS, OWNER_PICS, TESTERS_DEFAULT, keepTesters, ownerPicUrl, savedTesters, shareOwnerPic, shareTesters, testersUri, copySticker, deck, monthDeck, monthReels, rankStickers, sawStickers, shareSticker, type ReelSource, type Sticker } from "../stickers";
 import { C, F } from "../theme";
 import { Btn, sideways, useLoad, useModalHold } from "../ui";
 import { MAX_W, colW } from "../layout";
@@ -270,12 +270,12 @@ export function ShareMenu({ rowId, rowReel, month, monthLabel, hidden, cat: firs
 
 /* ONE KIND'S STICKERS: a big preview to a page, swiped; the small ones
  * under it to jump; COPY (the one filled, owner 2026-11-22: "copy should
- * be the primary"), SHARE, and GIF (owner, 2026-11-29: the PNG lost its
- * clear ground in Instagram Edits and the GIFs kept theirs): the same
- * sticker as a one-frame GIF on a solid ink drop, to the share sheet. On an
- * iPhone COPY hands that GIF to the share sheet too (stickers.ts
- * copySticker: the clipboard module can only flatten a picture there). */
-type Act = "share" | "gif" | "copy";
+ * be the primary") and SHARE. COPY puts the picture on the clipboard and
+ * says so, no share sheet (owner, 2026-11-30: "it should just copy it to
+ * my clipboard. If I want to save it, then I'll hit the share"). The GIF
+ * button is gone the same day: it was the sticker as one still frame, and
+ * "if we're going to have a GIF as an option, it needs to actually work". */
+type Act = "share" | "copy";
 const THUMB = 58;
 const THUMB_GAP = 8;
 const STRIP_PAD = 20;
@@ -340,8 +340,9 @@ function Pager({ deckKey, keep, tag, start, empty }: { deckKey?: string; keep: (
     setNote("");
     try {
       if (what === "copy") {
-        if ((await copySticker(card.id, deckKey, data?.rowerNumber)) === "copy") setNote("Copied.");
-      } else if ((await (what === "gif" ? shareStickerGif : shareSticker)(card.id, deckKey, data?.rowerNumber)) === "download") setNote("Saved to your downloads.");
+        await copySticker(card.id, deckKey, data?.rowerNumber);
+        setNote("Copied");
+      } else if ((await shareSticker(card.id, deckKey, data?.rowerNumber)) === "download") setNote("Saved to your downloads.");
     } catch (err) {
       setNote(err instanceof Error ? err.message : "That did not work.");
     }
@@ -435,7 +436,6 @@ function Pager({ deckKey, keep, tag, start, empty }: { deckKey?: string; keep: (
       <Text style={[mono(11, false, C.gray, 0.12), { textAlign: "center", marginTop: 8, minHeight: 16 }]}>{note}</Text>
       <View style={{ flexDirection: "row", gap: 10, paddingHorizontal: 20, marginTop: 8 }}>
         {pill("Share", "share", false)}
-        {pill("GIF", "gif", false)}
         {pill("Copy", "copy", true)}
       </View>
     </View>

@@ -7,7 +7,7 @@ import { Columns, Density, HourGrid, MonthGrid, kdeAtShare, kdePeak, kdeShareUnd
 import { useSession } from "../session";
 import { Cols, Dash, Dot, Eye, Fig, Lead, TableHead, Tr, WordMenu, mono, Ctl, Chip } from "../site";
 import { C, F, MONTHS, fmtClock, fmtInt } from "../theme";
-import { Blocks, FigTiles, LinkChip, Waiting, scrub, useLoad, useScrollDir } from "../ui";
+import { Blocks, LinkChip, Waiting, scrub, useLoad, useScrollDir } from "../ui";
 import { pacificToday } from "../pacific";
 import { Flip } from "./Field";
 import { Box } from "./reviewBits";
@@ -268,20 +268,15 @@ export function StatsScreen({ onRower, onRow, onRankings, onScrollDir, onShareab
           {/* The two side by side, as a profile has them (owner, 2026-11-23:
               "length median row and pace median split can be on the same
               line"). */}
-          {s.field.length || s.field.pace ? (
-            /* In tiles, as the profile's field (owner, 2026-11-29: "put
-               them into some nice looking boxes"). */
-            <FigTiles
-              cells={[
-                ...(s.field.length ? [{ k: "Median row", v: fmtInt(s.field.length.median), u: "m" }] : []),
-                ...(s.field.pace ? [{ k: "Median split", v: m2(s.field.pace.median), u: "/500m" }] : []),
-              ]}
-            />
-          ) : null}
-          <View onLayout={(e) => setCardW(Math.round(e.nativeEvent.layout.width))} style={{ marginTop: 10 }}>
+          {/* The two tiles pick the curve under them (owner, 2026-11-30:
+              "the same thing on the stats page with the field. Same
+              controls"). */}
+          <View onLayout={(e) => setCardW(Math.round(e.nativeEvent.layout.width))}>
             <FieldCards
               w={cardW}
               field={s.field}
+              lengthCell={s.field.length ? { k: "Median row", v: fmtInt(s.field.length.median), u: "m" } : undefined}
+              paceCell={s.field.pace ? { k: "Median split", v: m2(s.field.pace.median), u: "/500m" } : undefined}
               you={st?.you ?? null}
               distances={s.distances
                 .filter((d) => d.fieldN > 0)
@@ -420,11 +415,30 @@ const CURVE_H = 260;
  * tab opens on everyone; a profile (`youFirst`) on the rower. */
 type FieldYou = { sessions: number; lenPct: number | null; pacePct: number | null; lengthYou: KdeYou | null; paceYou: KdeYou | null };
 type FieldDistance = { meters: number; label: string; field: Kde; fieldN: number; you: KdeYou | null; youN: number | null };
-export function FieldCards({ w, field, you, distances, youFirst = false }: { w: number; field: { sessions: number; lengthKde?: Kde | null; paceKde?: Kde | null }; you: FieldYou | null; distances: FieldDistance[]; youFirst?: boolean }) {
+type FieldCell = { k: string; v: string; u?: string; line?: string };
+/* THE FIGURES ARE THE SWITCH (owner, 2026-11-30: "use the length and pace
+ * buttons above them ... to select which version of this you're seeing ...
+ * select the average row and then see the length of every row ... clicking
+ * on pace, the average pace, and then seeing the splits of every row. And
+ * something similar with the 5K and 10K"): one curve under the two tiles,
+ * the pressed tile's; the distances are a second pair with one curve. */
+export function FieldCards({ w, field, you, distances, youFirst = false, lengthCell, paceCell }: { w: number; field: { sessions: number; lengthKde?: Kde | null; paceKde?: Kde | null }; you: FieldYou | null; distances: FieldDistance[]; youFirst?: boolean; lengthCell?: FieldCell; paceCell?: FieldCell }) {
+  const [pick, setPick] = useState<"length" | "pace">("length");
+  const [dist, setDist] = useState(0);
+  const which = pick === "pace" ? (field.paceKde ? "pace" : "length") : field.lengthKde ? "length" : "pace";
+  const tiles: (FieldCell & { key: string; on: boolean })[] = [];
+  const len = lengthCell ?? (field.lengthKde ? { k: "Median row", v: fmtInt(field.lengthKde.median), u: "m" } : null);
+  const pace = paceCell ?? (field.paceKde ? { k: "Median split", v: m2(field.paceKde.median), u: "/500m" } : null);
+  if (len) tiles.push({ ...len, key: "length", on: !!field.lengthKde });
+  if (pace) tiles.push({ ...pace, key: "pace", on: !!field.paceKde });
+  const di = Math.max(0, Math.min(dist, distances.length - 1));
+  const d = distances.length ? distances[di] : null;
   return (
     <>
-      {field.lengthKde ? (
+      {tiles.length ? <PickTiles cells={tiles} at={which} onPick={(k) => setPick(k === "pace" ? "pace" : "length")} /> : null}
+      {which === "length" && field.lengthKde ? (
         <FieldCard
+          key="length"
           w={w}
           youFirst={youFirst}
           name="the length of every row"
@@ -438,8 +452,9 @@ export function FieldCards({ w, field, you, distances, youFirst = false }: { w: 
           sayYou={you?.lengthYou ? lengthYouSay(you.lengthYou, you.lenPct) : null}
         />
       ) : null}
-      {field.paceKde ? (
+      {which === "pace" && field.paceKde ? (
         <FieldCard
+          key="pace"
           w={w}
           youFirst={youFirst}
           name="the split of every row"
@@ -454,24 +469,64 @@ export function FieldCards({ w, field, you, distances, youFirst = false }: { w: 
           sayYou={you?.paceYou ? paceYouSay(you.paceYou, you.pacePct) : null}
         />
       ) : null}
-      {distances.map((d) => (
-        <FieldCard
-          key={d.meters}
-          w={w}
-          youFirst={youFirst}
-          name={`every ${d.label}`}
-          title={`The ${d.label}`}
-          note={`${fmtInt(d.fieldN)} timed rows`}
-          kde={d.field}
-          fmt={m2}
-          lowerIsBetter
-          say={`The ${d.label} in the middle takes ${m2(d.field.median)}: half of the ${fmtInt(d.fieldN)} timed rows are quicker${middleHalf(d.field, m2, 5, "finish")}. Faster is to the left.`}
-          you={d.you}
-          youNote={d.youN !== null ? `${fmtInt(d.youN)} of yours` : undefined}
-          sayYou={d.you && d.youN !== null ? distanceYouSay(d.label, d.field, d.you, d.youN) : null}
-        />
-      ))}
+      {d ? (
+        <>
+          <PickTiles
+            top={14}
+            cells={distances.map((x, i) => {
+              const own = youFirst ? x.you : null;
+              return { key: String(i), k: x.label, v: m2(own ? own.median : x.field.median), on: true, line: own && x.youN !== null ? `${fmtInt(x.youN)} of yours` : `${fmtInt(x.fieldN)} rows` };
+            })}
+            at={String(di)}
+            onPick={(k) => setDist(Number(k))}
+          />
+          <FieldCard
+            key={d.meters}
+            w={w}
+            youFirst={youFirst}
+            name={`every ${d.label}`}
+            title={`The ${d.label}`}
+            note={`${fmtInt(d.fieldN)} timed rows`}
+            kde={d.field}
+            fmt={m2}
+            lowerIsBetter
+            say={`The ${d.label} in the middle takes ${m2(d.field.median)}: half of the ${fmtInt(d.fieldN)} timed rows are quicker${middleHalf(d.field, m2, 5, "finish")}. Faster is to the left.`}
+            you={d.you}
+            youNote={d.youN !== null ? `${fmtInt(d.youN)} of yours` : undefined}
+            sayYou={d.you && d.youN !== null ? distanceYouSay(d.label, d.field, d.you, d.youN) : null}
+          />
+        </>
+      ) : null}
     </>
+  );
+}
+
+/* FigTiles (ui.tsx) as a switch: the tile whose curve shows has the ink
+ * rule round it, the others are faint. One tile alone is not a button. */
+function PickTiles({ cells, at, onPick, top = 0 }: { cells: (FieldCell & { key: string; on: boolean })[]; at: string; onPick: (key: string) => void; top?: number }) {
+  const many = cells.filter((c) => c.on).length > 1;
+  return (
+    <View style={{ flexDirection: "row", gap: 10, marginTop: top, marginBottom: 10 }}>
+      {cells.map((c) => {
+        const sel = c.key === at;
+        return (
+          <Pressable key={c.key} accessibilityRole={many ? "tab" : undefined} accessibilityState={many ? { selected: sel } : undefined} accessibilityLabel={`${c.k}: ${c.v} ${c.u ?? ""}${c.line ? `. ${c.line}` : ""}`} disabled={!many || !c.on || sel} onPress={() => onPick(c.key)} style={{ flex: 1, borderRadius: 14, borderCurve: "continuous", backgroundColor: C.tint, borderWidth: 1.5, borderColor: sel && many ? C.ink : "transparent", paddingHorizontal: 13, paddingVertical: 12, opacity: sel || !many ? 1 : 0.5 }}>
+            <Text numberOfLines={1} style={{ fontFamily: F.monoBold, fontSize: 9.5, letterSpacing: 1.14, color: C.gray, textTransform: "uppercase" }}>
+              {c.k}
+            </Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 24, lineHeight: 30, color: C.ink, fontVariant: ["tabular-nums"], marginTop: 6 }}>
+              {c.v}
+              {c.u ? <Text style={{ fontFamily: F.bold, fontSize: 11 }}> {c.u}</Text> : null}
+            </Text>
+            {c.line ? (
+              <Text numberOfLines={1} style={{ fontFamily: F.mono, fontSize: 10, letterSpacing: 0.6, color: C.gray, textTransform: "uppercase", marginTop: 6 }}>
+                {c.line}
+              </Text>
+            ) : null}
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 

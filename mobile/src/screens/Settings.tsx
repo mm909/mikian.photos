@@ -2,6 +2,7 @@ import Constants from "expo-constants";
 import { M2dPlanner, M2dReturn } from "./M2D";
 import { AppUsage } from "./Usage";
 import { GameTuning } from "../crawler/GameTuning";
+import { ArcadeOptions } from "../crawler/ArcadeOptions";
 import { PlannerPage } from "./Planner";
 import { ChurnPage, CostsPage } from "./Analytics";
 import * as Updates from "expo-updates";
@@ -129,12 +130,24 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
         {me.isAdmin || me.isDev ? (
           <>
             <View style={{ height: 34 }} />
-            <Eye style={{ marginTop: 0, marginBottom: 0 }} left={me.isAdmin ? "Owner" : "Developer"} right={me.isAdmin ? "Only you" : undefined} />
+            {/* DEVELOPER (owner, 2026-11-30: "owner, let's rename that to
+                developer"), and the arcade's two rows together under it
+                ("things like game tuning, arcade should be grouped up
+                together"): Arcade was on the Developer page and Game tuning
+                out here. */}
+            <Eye style={{ marginTop: 0, marginBottom: 0 }} left="Developer" />
             {me.isAdmin ? <Go label="App usage" onPress={() => onPage("usage")} /> : null}
             {me.isAdmin ? <Go label="Concept2 Logbook" sub="Send your rows there by themselves" onPress={() => onPage("concept2")} /> : null}
             {me.isAdmin ? <Go label="Utilities" sub="The meters planner" onPress={() => onPage("utilities")} /> : null}
-            {me.isAdmin ? <Go label="Game tuning" sub="Row Crawler" onPress={() => onPage("tuning")} /> : null}
-            <Go label="Developer" sub={me.isAdmin ? "Row Club, analytics, the arcade, the wiki" : "Reset this account"} onPress={() => onPage("developer")} />
+            <Go label="Developer" sub={me.isAdmin ? "Row Club, analytics, the wiki" : "Reset this account"} onPress={() => onPage("developer")} />
+            {me.isAdmin ? (
+              <>
+                <View style={{ height: 26 }} />
+                <Eye style={{ marginTop: 0, marginBottom: 0 }} left="Arcade" />
+                <Go label="Arcade" sub="Pace, play without rowing, the Locker" onPress={() => onPage("arcade")} />
+                <Go label="Game tuning" onPress={() => onPage("tuning")} />
+              </>
+            ) : null}
           </>
         ) : null}
         <View style={{ height: 34 }} />
@@ -193,6 +206,9 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
     return wrap(
       me.isAdmin ? (
         <>
+          {/* The screen the connect page's Arcade row opens (crawler/ArcadeOptions.tsx), then the Locker and the resets. */}
+          <ArcadeOptions onTuning={() => onPage("tuning")} />
+          <View style={{ height: 12 }} />
           {onLocker ? <Go label="Locker" sub="Your piece's skins from the arcade's chests." onPress={onLocker} /> : null}
           <View style={{ height: 14 }} />
           <ArcadeDev />
@@ -216,10 +232,7 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
             <Eye style={{ marginTop: 0, marginBottom: 0 }} left="Analytics" right="Only you" />
             <AnalyticsRows onPage={onPage} />
             <View style={{ height: 26 }} />
-            {/* THE ARCADE IS ONE ROW (owner, 2026-11-28): the Locker and the
-                resets on a page of their own. */}
-            <Go label="Arcade" sub="The Locker and the resets." onPress={() => onPage("arcade")} />
-            <View style={{ height: 26 }} />
+            {/* The Arcade's row is on the list with Game tuning (owner, 2026-11-30). */}
             {/* THE WIKI, the owner's plans, for him alone (owner, 2026-11-24). */}
             <Eye style={{ marginTop: 0, marginBottom: 0 }} left="Wiki" right="Only you" />
             {onWiki ? <Go label="Wiki" sub="The plans, the arcade, the order of work." onPress={onWiki} /> : null}

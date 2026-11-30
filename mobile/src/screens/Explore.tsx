@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
-import { Animated, Easing, FlatList, Pressable, RefreshControl, Text, View } from "react-native";
+import { Animated, Easing, FlatList, Image, Pressable, RefreshControl, Text, View } from "react-native";
 import { pulled } from "../buzz";
 import { useSession } from "../session";
 import { api, type Person, type Photo } from "../api";
 import { C, F, daysLeftIn, fmtInt, wholeSplit } from "../theme";
 import { Avatar, Thumb, Waiting, useLoad, useScrollDir } from "../ui";
 import { gridCols } from "../layout";
+import { pacificToday } from "../pacific";
 
 /* THE EXPLORE PAGE, under the search field when nothing is typed (owner,
  * 2026-11-29: "What would it look like if we copied Instagram's search
@@ -89,30 +90,69 @@ function LatestCard({ it, onRow, onRower }: { it: Latest; onRow: (id: string) =>
  * rowers in November. I don't need the day 29 of 30 November"): the month
  * and the days left in it, today counted, Pacific (theme.ts daysLeftIn);
  * the meters under it with no count of rowers, and no day of the month. */
+/* THE MONTH'S CARD IS WHITE, OVER A PICTURE (owner, 2026-11-30: "I don't
+ * think I like the blue background ... I liked it better when they were
+ * white"; of ten photos he sent: "images that can go there"; "let's make
+ * the number of meters rowed this month ... the same type of font and size
+ * as the dollars on the M2D page. And we probably want to center these").
+ * One of the ten fills the card, a new one each Pacific day; the numbers sit
+ * on a white panel in the middle of it, centred, the meters cut as M2D's
+ * RAISED figure is (M2D.tsx Raised: F.black 64 on 70, in the accent). */
+const MONTH_PICS = [
+  require("../../assets/months/m01.jpg"),
+  require("../../assets/months/m02.jpg"),
+  require("../../assets/months/m03.jpg"),
+  require("../../assets/months/m04.jpg"),
+  require("../../assets/months/m05.jpg"),
+  require("../../assets/months/m06.jpg"),
+  require("../../assets/months/m07.jpg"),
+  require("../../assets/months/m08.jpg"),
+  require("../../assets/months/m09.jpg"),
+  require("../../assets/months/m10.jpg"),
+];
+const picOfToday = () => MONTH_PICS[Math.floor(Date.parse(`${pacificToday()}T00:00:00Z`) / 86_400_000) % MONTH_PICS.length];
+
 function CommunityCard({ c }: { c: Community }) {
   const left = daysLeftIn(c.monthKey);
+  const stat = (n: number, label: string) => (
+    <View style={{ alignItems: "center" }}>
+      <Text style={{ fontFamily: F.bold, fontSize: 20, color: C.ink, fontVariant: ["tabular-nums"] }}>{fmtInt(n)}</Text>
+      <Text style={{ fontFamily: F.mono, fontSize: 10, letterSpacing: 1, color: C.gray }}>{label}</Text>
+    </View>
+  );
   return (
-    <View style={{ flex: 1, backgroundColor: C.ink, paddingHorizontal: 18, paddingVertical: 18, justifyContent: "space-between" }}>
-      <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-        <Text style={{ fontFamily: F.monoBold, fontSize: 11, letterSpacing: 1.6, color: C.paper }}>{c.month.toUpperCase()}</Text>
-        {left !== null ? <Text style={{ fontFamily: F.monoBold, fontSize: 11, letterSpacing: 1.6, color: C.paper, opacity: 0.75 }}>{`${left} ${left === 1 ? "DAY" : "DAYS"} LEFT`}</Text> : null}
-      </View>
-      <View>
-        <Text adjustsFontSizeToFit numberOfLines={1} style={{ fontFamily: F.black, fontSize: 52, lineHeight: 58, color: C.paper, fontVariant: ["tabular-nums"] }}>
+    <View style={{ flex: 1, backgroundColor: C.pale, alignItems: "center", justifyContent: "center", paddingHorizontal: 28, paddingVertical: 28 }}>
+      <Image source={picOfToday()} resizeMode="cover" accessibilityIgnoresInvertColors style={{ position: "absolute", left: 0, top: 0, width: "100%", height: "100%" }} />
+      <View style={{ width: "100%", maxWidth: 380, backgroundColor: C.paper, borderRadius: 18, paddingHorizontal: 18, paddingVertical: 18, alignItems: "center" }}>
+        <Text style={{ fontFamily: F.monoBold, fontSize: 11, letterSpacing: 1.6, color: C.ink, textAlign: "center" }}>
+          {c.month.toUpperCase()}
+          {left !== null ? <Text style={{ fontFamily: F.mono, color: C.gray }}>{` · ${left} ${left === 1 ? "DAY" : "DAYS"} LEFT`}</Text> : null}
+        </Text>
+        <Text accessibilityLabel={`${fmtInt(c.monthMeters)} meters`} adjustsFontSizeToFit numberOfLines={1} style={{ alignSelf: "stretch", textAlign: "center", fontFamily: F.black, fontSize: 64, lineHeight: 70, color: C.accent, fontVariant: ["tabular-nums"], marginTop: 8 }}>
           {fmtInt(c.monthMeters)}
         </Text>
-        <Text style={{ fontFamily: F.mono, fontSize: 12, color: C.paper, opacity: 0.75 }}>meters</Text>
-      </View>
-      <View style={{ flexDirection: "row", gap: 22 }}>
-        <View>
-          <Text style={{ fontFamily: F.bold, fontSize: 20, color: C.paper, fontVariant: ["tabular-nums"] }}>{fmtInt(c.todayRowers)}</Text>
-          <Text style={{ fontFamily: F.mono, fontSize: 10, letterSpacing: 1, color: C.paper, opacity: 0.75 }}>ROWERS TODAY</Text>
-        </View>
-        <View>
-          <Text style={{ fontFamily: F.bold, fontSize: 20, color: C.paper, fontVariant: ["tabular-nums"] }}>{fmtInt(c.todayMeters)}</Text>
-          <Text style={{ fontFamily: F.mono, fontSize: 10, letterSpacing: 1, color: C.paper, opacity: 0.75 }}>METERS TODAY</Text>
+        <Text style={{ fontFamily: F.mono, fontSize: 12, color: C.gray, textAlign: "center" }}>meters</Text>
+        <View style={{ flexDirection: "row", justifyContent: "center", gap: 28, marginTop: 14 }}>
+          {stat(c.todayRowers, "ROWERS TODAY")}
+          {stat(c.todayMeters, "METERS TODAY")}
         </View>
       </View>
+    </View>
+  );
+}
+
+/* A TILE OF THE GRID, cut as the profile's are and sharp (owner,
+ * 2026-11-30: "the images look a little like their quality is a little bad,
+ * and I think they should have the same aspect ratio that they do on the
+ * profile"). 3 wide to 4 tall, as Feed.tsx RowGrid cuts them. The small copy
+ * is 320 px across (upload.ts), under a phone's third at 3x, so it shows at
+ * once and the whole photo is laid over it as it arrives, decoded at the
+ * tile's size. */
+function TilePic({ photo, w, h }: { photo: Photo; w: number; h: number }) {
+  return (
+    <View style={{ width: w, height: h }}>
+      {photo.thumb ? <Thumb photo={photo} style={{ position: "absolute", left: 0, top: 0, width: w, height: h }} /> : null}
+      <Image source={{ uri: photo.full }} resizeMode="cover" resizeMethod="resize" style={{ width: w, height: h }} />
     </View>
   );
 }
@@ -142,7 +182,7 @@ function Hero({ data, width, onRow, onRower }: { data: ExploreData; width: numbe
   const shown = Math.min(at, n - 1);
   return (
     <View style={{ marginBottom: GAP }}>
-      <Animated.View style={{ width, height: Math.round(width * 0.8), opacity: fade }}>{cards[shown]}</Animated.View>
+      <Animated.View style={{ width, height: Math.min(520, Math.round(width * 0.9)), opacity: fade }}>{cards[shown]}</Animated.View>
       {n > 1 ? (
         <View style={{ position: "absolute", top: 12, right: 12, flexDirection: "row", gap: 6 }}>
           {cards.map((c, i) => (
@@ -178,9 +218,10 @@ export function ExploreView({ recent, onRecent, onForget, onRower, onRow, onScro
 
   if (!data) return <Waiting error={error} onRetry={reload} />;
   /* Three across on a phone, four or five on an iPad (src/layout.ts): the grid gains
-   * columns, its squares stay about a phone's. */
+   * columns, its tiles stay about a phone's. */
   const cols = gridCols(width);
   const side = width > 0 ? (width - GAP * (cols - 1)) / cols : 0;
+  const tall = Math.round((side * 4) / 3);
   const press = (t: Tile, i: number) => {
     tell({ tapped: t.key, at: i });
     if (t.kind === "row" && t.entryId) onRow(t.entryId);
@@ -200,6 +241,8 @@ export function ExploreView({ recent, onRecent, onForget, onRower, onRow, onScro
           keyboardShouldPersistTaps="handled"
           columnWrapperStyle={{ gap: GAP, marginBottom: GAP }}
           contentContainerStyle={{ paddingBottom: 124 }}
+          initialNumToRender={cols * 3}
+          windowSize={7}
           refreshControl={<RefreshControl refreshing={loading} onRefresh={pulled(reload)} tintColor={C.ink} />}
           ListHeaderComponent={
             <View>
@@ -222,8 +265,8 @@ export function ExploreView({ recent, onRecent, onForget, onRower, onRow, onScro
             </View>
           }
           renderItem={({ item, index }) => (
-            <Pressable accessibilityRole="button" accessibilityLabel={item.kind === "row" ? `A row by ${item.name}` : item.name} onPress={() => press(item, index)} style={({ pressed }) => ({ width: side, height: side, backgroundColor: C.pale, opacity: pressed ? 0.7 : 1 })}>
-              <Thumb photo={item.photo} style={{ width: side, height: side }} />
+            <Pressable accessibilityRole="button" accessibilityLabel={item.kind === "row" ? `A row by ${item.name}` : item.name} onPress={() => press(item, index)} style={({ pressed }) => ({ width: side, height: tall, backgroundColor: C.pale, opacity: pressed ? 0.7 : 1 })}>
+              <TilePic photo={item.photo} w={side} h={tall} />
             </Pressable>
           )}
         />

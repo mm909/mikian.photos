@@ -74,7 +74,7 @@ export function CrawlerCard({ width }: { width: number }) {
       <View style={{ borderWidth: 2, borderColor: C.ink, overflow: "hidden" }}>
         <Window look={look} w={W - 4} h={heroH} s={4} x={at.x} y={at.y - 4} hero />
         <View style={{ position: "absolute", left: 10, top: 8 }}>
-          <Text style={{ fontFamily: F.black, fontSize: 22, letterSpacing: 1, color: u.title, textShadowColor: u.glow, textShadowRadius: 8 }}>ROW CRAWLER</Text>
+          <Text style={{ fontFamily: F.black, fontSize: 22, letterSpacing: 1, color: u.title, textShadowColor: u.glow, textShadowRadius: 8 }}>ARCADE</Text>
           <Text style={{ fontFamily: F.bold, fontSize: 13, color: u.title, opacity: 0.85, textShadowColor: u.glow, textShadowRadius: 8 }}>{ZONES[0].n}</Text>
         </View>
       </View>

@@ -18,6 +18,8 @@
  *                as a peak of its own (the app's)
  *   streaks      days in a row (3, 7, 14, 30) and weeks in a row with a
  *                row in them (2, 4, 8, 12, 26, 52)
+ *                and perfect attendance, a row on every day of one
+ *                calendar month (owner, 2026-11-30)
  *   performance  a 10K day, the hour, and pace ladders (2:30 to 2:00 a
  *                500 m) at the 5K, the 10K, the half and the marathon
  *                ("you have a 5K, you have a half, you have a marathon")
@@ -265,6 +267,32 @@ export function badgesOf(args: { rows: BadgeRow[]; telemetryEntryIds?: Set<strin
     earned: w.reached.get(t) ?? null,
     progress: { have: Math.min(w.alive, t), need: t, unit: "weeks" },
   }));
+
+  /* PERFECT ATTENDANCE (owner, 2026-11-30: "One achievement we should have
+   * is definitely perfect attendance"): a row on every day of one calendar
+   * month, Pacific days. One badge, earned the first time, on the month's
+   * last day (so never in a month still short of its end). Locked, it
+   * counts this month's days while none has been missed. */
+  const perMonth = new Map<string, number>();
+  for (const day of days) perMonth.set(day.slice(0, 7), (perMonth.get(day.slice(0, 7)) ?? 0) + 1);
+  const daysIn = (mk: string) => new Date(Date.UTC(Number(mk.slice(0, 4)), Number(mk.slice(5, 7)), 0)).getUTCDate();
+  const fullMonth = [...perMonth.keys()].sort().find((mk) => perMonth.get(mk) === daysIn(mk));
+  const thisMonth = today.slice(0, 7);
+  const rowedNow = perMonth.get(thisMonth) ?? 0;
+  /* Today may still be rowed: every day before it has to have been. */
+  const unbroken = days.filter((day) => day.startsWith(thisMonth) && day < today).length === Number(today.slice(8, 10)) - 1;
+  out.push({
+    key: "attendance",
+    name: "Perfect attendance",
+    line: "A row every day of a month",
+    family: "streaks",
+    ladder: "attendance",
+    tier: 1,
+    tiers: 1,
+    group: "habit",
+    earned: fullMonth ? `${fullMonth}-${String(daysIn(fullMonth)).padStart(2, "0")}` : null,
+    progress: { have: unbroken ? rowedNow : 0, need: daysIn(thisMonth), unit: "days" },
+  });
 
   /* ---- performance ---- */
   const paceOf = (r: BadgeRow) => (r.seconds > 0 ? r.seconds / (r.meters / 500) : Infinity);
