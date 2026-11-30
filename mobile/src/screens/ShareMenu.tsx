@@ -211,9 +211,10 @@ export function ShareMenu({ rowId, rowReel, month, monthLabel, hidden, cat: firs
             <CloseIcon color={C.ink} size={26} />
           </Pressable>
           {/* The name in the bar's own face, one letter in the blue, as
-              every page over the tabs wears it (mark.tsx). */}
+              every page over the tabs wears it (mark.tsx), rolling in as
+              the sheet comes up, whichever way it was opened. */}
           <View style={{ flex: 1, alignItems: "center" }}>
-            <Mark label="SHAREABLES" kind="word" />
+            <Mark label="SHAREABLES" kind="word" enter />
           </View>
           <View style={{ width: 44 }} />
         </View>

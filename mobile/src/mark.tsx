@@ -66,8 +66,16 @@ function setting(word: string, kind: MarkKind) {
 const isRow = (word: string, kind: MarkKind) => word === "ROW" && kind === "word";
 const BAR_CAP = 13;
 
-export function Mark({ label, kind }: { label: string; kind: MarkKind }) {
-  const [pair, setPair] = useState({ from: label, fromKind: kind, to: label, turn: 0 });
+/* A SHEET'S TITLE ROLLS IN AS IT OPENS (owner, 2026-11-29: "When I open
+ * the shareables menu from the profile, the shareables icon at the top
+ * doesn't animate ... Like it doesn't animate when it pops up, but before
+ * it used to"). The bar's mark is drawn once and only rolls when its word
+ * changes, so a first draw is still; SHAREABLES was a page under that bar,
+ * where the word changing to it rolled it in, and is now a sheet with a
+ * mark of its own, new each time it opens. `enter`: the first draw rolls in
+ * from nothing, letter by letter, as a word of another length would. */
+export function Mark({ label, kind, enter = false }: { label: string; kind: MarkKind; enter?: boolean }) {
+  const [pair, setPair] = useState({ from: enter ? "" : label, fromKind: kind, to: label, turn: enter ? 1 : 0 });
   const kindRef = useRef(kind);
   useEffect(() => {
     setPair((p) => (p.to === label ? p : { from: p.to, fromKind: kindRef.current, to: label, turn: p.turn + 1 }));

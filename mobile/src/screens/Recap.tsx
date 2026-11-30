@@ -4,6 +4,7 @@ import { Animated, Easing, Image, Modal, PanResponder, Platform, Pressable, Safe
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { api, peek } from "../api";
 import { CloseIcon, PlusIcon } from "../icons";
+import { useLayout } from "../layout";
 import { useLiveNow } from "../live/watch";
 import { useSession } from "../session";
 import { mono } from "../site";
@@ -112,6 +113,7 @@ export function RecapStrip({ again, onRow, onRower, onWatch, onLog, live: watchL
   const [seen, setSeen] = useState<Set<string>>(() => new Set(seenCache ?? []));
   const [open, setOpen] = useState<number | null>(null);
   const onAir = useLiveNow(!!onWatch && watchLive && !!me.me);
+  const { wide } = useLayout();
   useEffect(() => {
     readSeen().then((ids) => setSeen(new Set(ids)));
   }, []);
@@ -143,12 +145,18 @@ export function RecapStrip({ again, onRow, onRower, onWatch, onLog, live: watchL
   const blank = !!me.me && !!onLog && !onAir.some(isMine) && !rowers.some(isMine);
   if (!onAir.length && !stories.length && !blank) return null;
   const done = (r: RecapRower) => r.rows.every((x) => seen.has(x.id));
-  const RING = 70;
-  const FACE = RING - 10;
-  const cell = { width: RING + 6, alignItems: "center" as const };
+  /* A LITTLE BIGGER, AS INSTAGRAM'S ARE (owner, 2026-11-29: "We can make
+   * the user's ... stories a little bit bigger. Like Instagram just has them
+   * a little bit bigger"): the face 68 across inside a ring 76 (it was 60 in
+   * 70), the ring hugging it as Instagram's does; about four and a half to a
+   * phone's width, the next one cut at the edge to say there are more. On
+   * an iPad's column (layout.ts), a fifth bigger again. */
+  const RING = wide ? 92 : 76;
+  const FACE = RING - 8;
+  const cell = { width: RING + 4, alignItems: "center" as const };
   const ring = (on: boolean) => ({ width: RING, height: RING, borderRadius: RING / 2, borderWidth: on ? 2.5 : 1.5, borderColor: on ? C.accent : C.line, alignItems: "center" as const, justifyContent: "center" as const });
   const name = (text: string, on: boolean) => (
-    <Text numberOfLines={1} style={[mono(10, false, on ? C.ink : C.gray, 0.08), { marginTop: 6, maxWidth: RING + 6 }]}>
+    <Text numberOfLines={1} style={[mono(wide ? 12 : 11, false, on ? C.ink : C.gray, 0.08), { marginTop: 6, maxWidth: RING + 4 }]}>
       {text}
     </Text>
   );
