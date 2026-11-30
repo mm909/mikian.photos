@@ -1,5 +1,5 @@
-import { useId, useRef, useState } from "react";
-import { Animated, Easing, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { useId, useState } from "react";
+import { ScrollView, Text, View } from "react-native";
 import Svg, { Circle, ClipPath, Defs, G, Line, LinearGradient, Path, Polygon, RadialGradient, Rect, Stop, Text as SvgText } from "react-native-svg";
 import { api, type Badge, type BadgeFamily } from "../api";
 import { Eye, mono } from "../site";
@@ -54,16 +54,16 @@ function figureOf(b: Badge): string {
   if (k.startsWith("weeks-")) return `${k.slice(6)}W`;
   if (k === "day-10k") return "10K";
   if (k === "hour") return "60";
-  if (k === "sub2-10k") return "2:00";
+  /* A pace rung: its pace a 500 m, in seconds ("time-5k-130" -> "2:10"). */
   const t = /^time-\w+-(\d+)$/.exec(k);
   if (t) {
-    const m = Number(t[1]);
-    return m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}` : String(m);
+    const s = Number(t[1]);
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
   }
   return "";
 }
-/* The word over a time badge's figure. */
-const timeWord = (k: string) => (k.startsWith("time-5k") ? "5K" : k.startsWith("time-half") ? "HALF" : k.startsWith("time-marathon") ? "FULL" : "");
+/* The word over a pace badge's figure. */
+const timeWord = (k: string) => (k.startsWith("time-5k") ? "5K" : k.startsWith("time-10k") ? "10K" : k.startsWith("time-half") ? "HALF" : k.startsWith("time-marathon") ? "FULL" : "");
 
 const C0 = 32;
 const poly = (n: number, r: number, rot: number) =>
@@ -238,8 +238,9 @@ function BadgeGlyph({ family, k, cy }: { family: BadgeFamily; k: string; cy: num
  * rivers or parks ... we don't need to label them after it, but ... this
  * badge is inspired by Mount McKinley type of deal"). Every month's 100K is
  * a landscape on a gold plate: one American peak's own skyline over still
- * water, in its own light. The name stays the month's ("November 100K");
- * the peak is said only on the badge's back ("Inspired by Whitney").
+ * water, in its own light. The name is the month's number ("1126", fourth
+ * pass) and the peak is not said; it was on the badge's back ("Inspired by
+ * Whitney") until the tap came off.
  *
  * September 2026 is Denali and each month after takes the next, in this
  * order, for good; a thirteenth month comes round to Denali again until
@@ -323,68 +324,33 @@ const toGo = (b: Badge) => {
   return `${fmtInt(gap)} ${unitWord(gap, p.unit)} to go`;
 };
 
-/* A BADGE THAT TURNS OVER (owner, 2026-11-29: no dates under the badges;
- * Apple Fitness's way): a tap turns it round on its upright axis to its
- * back, the day it was earned, or what it takes while it is locked; a
- * second tap turns it back. JavaScript only: Animated, the face swapped at
- * the half turn so it holds on every platform. */
-function FlipBadge({ b, size }: { b: Badge; size: number }) {
-  const v = useRef(new Animated.Value(0)).current;
-  const [back, setBack] = useState(false);
-  const turn = () => {
-    Animated.timing(v, { toValue: back ? 0 : 1, duration: 420, easing: Easing.inOut(Easing.cubic), useNativeDriver: Platform.OS !== "web" }).start();
-    setBack(!back);
-  };
-  const face = (from: string, to: string, show: number[]) => ({
-    transform: [{ perspective: 600 }, { rotateY: v.interpolate({ inputRange: [0, 1], outputRange: [from, to] }) }],
-    opacity: v.interpolate({ inputRange: [0, 0.5, 0.501, 1], outputRange: show }),
-    backfaceVisibility: "hidden" as const,
-  });
-  const e = b.earned;
-  /* A month's back says what its look is inspired by, and only there. */
-  const peak = b.family === "months" && b.month ? peakOf(b.month).name : null;
-  return (
-    <Pressable onPress={turn} accessibilityRole="button" accessibilityLabel={`${b.name}. ${e ? `Earned ${dateOf(e)}, ${e.slice(0, 4)}` : b.line}`} hitSlop={4}>
-      <View style={{ width: size, height: size }}>
-        <Animated.View style={[{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }, face("0deg", "180deg", [1, 1, 0, 0])]}>
-          <BadgeArt b={b} size={size} />
-        </Animated.View>
-        <Animated.View
-          style={[
-            { position: "absolute", top: size * 0.05, left: size * 0.05, width: size * 0.9, height: size * 0.9, borderRadius: peak ? size * 0.2 : size, backgroundColor: C.tint, borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center", padding: size * 0.08 },
-            face("180deg", "360deg", [0, 0, 1, 1]),
-          ]}
-        >
-          {e ? (
-            <>
-              <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: size * 0.17, color: C.ink }}>
-                {dateOf(e)}
-              </Text>
-              <Text style={mono(Math.max(8, size * 0.11), false, C.gray)}>{e.slice(0, 4)}</Text>
-            </>
-          ) : (
-            <Text numberOfLines={peak ? 2 : 4} adjustsFontSizeToFit style={{ fontFamily: F.semi, fontSize: size * 0.12, lineHeight: size * 0.155, color: C.ink, textAlign: "center" }}>
-              {b.line}
-            </Text>
-          )}
-          {peak ? (
-            <Text numberOfLines={2} adjustsFontSizeToFit style={{ fontFamily: F.sans, fontSize: size * 0.105, lineHeight: size * 0.14, color: C.gray, textAlign: "center", marginTop: size * 0.04 }}>
-              Inspired by {peak}
-            </Text>
-          ) : null}
-        </Animated.View>
-      </View>
-    </Pressable>
-  );
+/* The rung after this one, in a word or two, for the line under a ladder's
+ * badge ("2:00", "100 rows", "500K"), one line that fits a cell. */
+function nextWord(b: Badge): string {
+  const k = b.key;
+  if (k.startsWith("time-")) return figureOf(b);
+  if (k.startsWith("rows-")) return `${k.slice(5)} rows`;
+  if (k.startsWith("streak-")) return `${k.slice(7)} days`;
+  if (k.startsWith("weeks-")) return `${k.slice(6)} weeks`;
+  return figureOf(b);
 }
 
-function BadgeCell({ b, width, art }: { b: Badge; width: number; art: number }) {
+/* A BADGE AND ITS NAME. No tap for now (owner, 2026-11-29, fourth pass:
+ * "let's remove the tapping details until I think of something better");
+ * until then a tap turned it over to its date. `next` is the rung after it
+ * on its ladder, said small under the name. */
+function BadgeCell({ b, width, art, next }: { b: Badge; width: number; art: number; next?: Badge | null }) {
   return (
-    <View style={{ width, alignItems: "center", paddingHorizontal: 3 }}>
-      <FlipBadge b={b} size={art} />
+    <View accessible accessibilityLabel={`${b.name}. ${b.earned ? `Earned ${dateOf(b.earned)}, ${b.earned.slice(0, 4)}` : b.line}${next ? `. Next: ${next.name}` : ""}`} style={{ width, alignItems: "center", paddingHorizontal: 3 }}>
+      <BadgeArt b={b} size={art} />
       <Text numberOfLines={2} style={{ fontFamily: F.semi, fontSize: 12, lineHeight: 15, color: b.earned ? C.ink : C.gray, textAlign: "center", marginTop: 6 }}>
         {b.name}
       </Text>
+      {next ? (
+        <Text numberOfLines={1} style={[mono(9, false, C.gray, 0.04), { marginTop: 3, textAlign: "center" }]}>
+          Next: {nextWord(next)}
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -399,9 +365,11 @@ function BadgeCell({ b, width, art }: { b: Badge; width: number; art: number }) 
  *            a line that scrolls across ("when I have 100 rows, we
  *            shouldn't show the 50 rows")
  *   X OF Y   the count, not first
- *   POSTER   every badge, family by family; a ladder is a line, bottom
- *            rung first, earned bright and the rest faint
- * Every badge turns over at a tap (FlipBadge). */
+ *   POSTER   family by family, a ladder ONE badge: the highest rung earned,
+ *            or its first rung faint, the next rung said under it, moving
+ *            up in place ("there's just so many here ... maybe if it
+ *            replaced it and I didn't see all of them"); a first, a month
+ *            and a badge alone each their own */
 export function Badges({ num }: { num: number }) {
   const path = `/api/row100k/app/badges?num=${num}`;
   const { data, error } = useLoad(() => api<{ badges: Badge[] | null; next: string | null; close?: string[] }>(path), [path], path);
@@ -469,30 +437,22 @@ export function Badges({ num }: { num: number }) {
         ? FAMILIES.map((f) => {
             const on = badges.filter((b) => b.family === f.family);
             if (!on.length) return null;
-            /* The ladders in the order they came; the badges that are a
-             * ladder alone share one wrapped grid, after the ladders. */
+            /* One slot a ladder, in the order the ladders came: its
+             * highest rung earned (or its first, faint) and the rung after. */
             const ladders = new Map<string, Badge[]>();
             for (const b of on) ladders.set(b.ladder, [...(ladders.get(b.ladder) ?? []), b]);
-            const lines = [...ladders.values()].filter((l) => l.length > 1).map((l) => [...l].sort((a, b) => a.tier - b.tier));
-            const singles = [...ladders.values()].filter((l) => l.length === 1).map((l) => l[0]);
+            const slots = [...ladders.values()].map((l) => {
+              const rungs = [...l].sort((a, b) => a.tier - b.tier);
+              const hi = rungs.reduce<number>((at, b, i) => (b.earned ? i : at), -1);
+              return { show: rungs[Math.max(0, hi)], next: hi >= 0 ? (rungs[hi + 1] ?? null) : null };
+            });
             return (
               <View key={f.family}>
                 <Eye left={f.label} right={`${on.filter((b) => b.earned).length} of ${on.length}`} style={{ marginTop: 30 }} />
-                <View style={{ gap: 16 }}>
-                  {lines.map((l) => (
-                    <ScrollView key={l[0].ladder} horizontal showsHorizontalScrollIndicator={false} {...sideways}>
-                      {l.map((b) => (
-                        <BadgeCell key={b.key} b={b} width={cell} art={art} />
-                      ))}
-                    </ScrollView>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: 16 }}>
+                  {slots.map((s) => (
+                    <BadgeCell key={s.show.ladder} b={s.show} next={s.next} width={cell} art={art} />
                   ))}
-                  {singles.length ? (
-                    <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: 16 }}>
-                      {singles.map((b) => (
-                        <BadgeCell key={b.key} b={b} width={cell} art={art} />
-                      ))}
-                    </View>
-                  ) : null}
                 </View>
               </View>
             );
