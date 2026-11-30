@@ -196,6 +196,12 @@ export async function sweep(current?: string | null): Promise<void> {
     const now = Date.now();
     for (const p of list) {
       if (p.id === current || flying.has(p.id)) continue;
+      /* Sent already and written back since (store.ts putPending, Nov 29):
+       * the same piece, begun at the same moment, is let go of here. */
+      if (done.some((d) => d.at === p.at && d.meters >= p.meters)) {
+        await dropPending(p.id).catch(() => null);
+        continue;
+      }
       if (p.at < from || !p.hasDoc || p.refused || p.dup || !logsItself(p)) continue;
       /* The short half of a piece whose connection dropped and came back. */
       if (!p.ended && !p.over) {

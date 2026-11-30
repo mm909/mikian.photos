@@ -346,7 +346,6 @@ export function RowScreen({ erg, opened, onLogged, onLeave, onDemoRead }: { erg:
   return (
     <View style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16 }} keyboardShouldPersistTaps="handled">
-        {pending.length ? <Unlogged rows={pending} sending={sending} onLog={openOld} /> : null}
         <Eyebrow>Telemetry · Concept2 PM5</Eyebrow>
         <Text style={{ fontFamily: F.black, fontSize: 34, lineHeight: 38, color: C.ink, marginVertical: 6 }}>
           Connect your <Text style={{ color: C.accent }}>erg</Text>
@@ -415,6 +414,8 @@ export function RowScreen({ erg, opened, onLogged, onLeave, onDemoRead }: { erg:
           </View>
         ) : null}
         {erg.error ? <Text style={[styles.body, { color: C.accent, marginTop: 12 }]}>{erg.error}</Text> : null}
+        {/* UNDER THE STEPS (owner, 2026-11-29: "this probably be below the instructions"). */}
+        {pending.length ? <View style={{ marginTop: 18 }}><Unlogged rows={pending} sending={sending} onLog={openOld} /></View> : null}
         {/* The monitors rowed on are on the rower's own profile, in the stats (owner, 2026-11-29: "I want to remove the list ... from the connection page"; Profile.tsx MonitorsRowed). */}
       </ScrollView>
       {/* The foot, clear of the app's own bar. */}

@@ -162,6 +162,13 @@ const toldPending = () => pendingSubs.forEach((f) => f());
  * first, so a list never names a document that is not there. */
 export function putPending(p: Pending, doc?: TelemetryDoc): Promise<void> {
   return queued(async () => {
+    /* A LOGGED ROW STAYS LOGGED (owner, 2026-11-29: "it shows me as having a
+     * row that's not logged, but I definitely logged it"): the monitor's
+     * last word on a piece (it re-armed, the app was left) could land after
+     * the row was sent and dropped, and wrote it back here without its
+     * recording, "totals only", where nothing would ever clear it. A piece
+     * once logged or deleted is never kept again. */
+    if ((await loadGone()).includes(p.id)) return;
     if (doc) await AsyncStorage.setItem(pendingDocKey(p.id), JSON.stringify(doc));
     const list = await loadPending();
     const had = list.find((x) => x.id === p.id);
@@ -187,8 +194,20 @@ export function markPending(id: string, note: Partial<Pick<Pending, "refused" | 
 }
 
 /* It was logged, or the rower deleted it. */
+const GONE = "pending-gone/1";
+async function loadGone(): Promise<string[]> {
+  try {
+    const raw = await AsyncStorage.getItem(GONE);
+    const list = raw ? (JSON.parse(raw) as string[]) : [];
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
 export function dropPending(id: string): Promise<void> {
   return queued(async () => {
+    const gone = await loadGone();
+    if (!gone.includes(id)) await AsyncStorage.setItem(GONE, JSON.stringify([...gone, id].slice(-60))).catch(() => null);
     const list = await loadPending();
     if (list.some((x) => x.id === id)) await AsyncStorage.setItem(PENDING, JSON.stringify(list.filter((x) => x.id !== id)));
     await AsyncStorage.removeItem(pendingDocKey(id)).catch(() => null);
