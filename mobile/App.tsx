@@ -1008,6 +1008,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
               <RowScreen
                 erg={erg}
                 opened={logOpened}
+                shown={logOn}
                 onLogged={logged}
                 onLeave={back}
                 onDemoRead={(doc, meters) => {

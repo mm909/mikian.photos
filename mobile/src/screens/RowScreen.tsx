@@ -13,6 +13,7 @@ import { liveView } from "../live/watch";
 import { mono } from "../site";
 import { ApiError, api, rowsChanged } from "../api";
 import { autoOf, onAuto, sendPiece, type Saved } from "../autolog";
+import * as ble from "../erg/ble";
 import { PENDING_MIN_M, dropPending, loadPending, loadPendingDoc, onPending, type Pending } from "../store";
 import { C, F, MONTHS, fmtClock, fmtInt, fmtPace, onLook } from "../theme";
 import { Btn, Eyebrow, styles, sideways } from "../ui";
@@ -90,7 +91,7 @@ const DEMO_SPEED = 10;
 /* Connect your erg, the three steps (each its picture in ergSteps.tsx). */
 const STEPS = ["On the monitor, press Connect.", "Tap Connect below, then your monitor.", "Set a workout and row."];
 
-export function RowScreen({ erg, opened, onLogged, onLeave, onDemoRead }: { erg: Erg; /* Counts each time the plus opens this screen (App.tsx). */ opened: number; onLogged: (r: Logged) => void; onLeave: () => void; /* A demo row, finished or left: its analytics open, and nothing is logged. */ onDemoRead: (doc: TelemetryDoc, meters: number) => void }) {
+export function RowScreen({ erg, opened, shown = true, onLogged, onLeave, onDemoRead }: { erg: Erg; /* Counts each time the plus opens this screen (App.tsx). */ opened: number; /* The screen is the one in front (App.tsx logOn); it stays mounted behind. */ shown?: boolean; onLogged: (r: Logged) => void; onLeave: () => void; /* A demo row, finished or left: its analytics open, and nothing is logged. */ onDemoRead: (doc: TelemetryDoc, meters: number) => void }) {
   const { ready, me } = useSession();
   const gamePace = useGamePace();
   /* A demo's pretend title, the one the form gives it ("November #12"),
@@ -115,6 +116,23 @@ export function RowScreen({ erg, opened, onLogged, onLeave, onDemoRead }: { erg:
   useEffect(() => {
     setForm((f) => (f === "manual" ? "none" : f));
   }, [opened]);
+  /* LOOKING AS IT OPENS (owner, 2026-11-29: "can we just look for
+   * Bluetooth in the background and show that page? ... we don't have to
+   * click the connect ... if you see a rower, you tap the rower"): each time
+   * the plus opens the log on a phone, it starts looking at once, as CONNECT
+   * did; a monitor found is tapped to connect. Once per opening, so STOP
+   * LOOKING or a failed look is not started again behind the rower's back;
+   * CONNECT starts it again. Looking stops when the log is put away. */
+  const lookedFor = useRef(-1);
+  useEffect(() => {
+    if (!shown || form !== "none" || !ble.hasScanList || lookedFor.current === opened) return;
+    if (erg.phase !== "idle") return;
+    lookedFor.current = opened;
+    void erg.connect();
+  }, [shown, opened, form, erg.phase]);
+  useEffect(() => {
+    if (!shown && erg.phase === "scanning") erg.discard();
+  }, [shown, erg.phase]);
   /* FREE ROW OR THE ARCADE, asked once the rowing machine is connected
    * (owner, 2026-11-24: "After the rowing machine connects, ask what to do:
    * free row, or play the arcade"). Only where there is an arcade, which is
