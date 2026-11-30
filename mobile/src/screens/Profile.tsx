@@ -21,14 +21,13 @@ import { ShareModal } from "./ShareMenu";
 import { FieldCards } from "./Stats";
 import { Lab } from "./reviewBits";
 import { useWallClock } from "../arcade/BoatArt";
-import { grant, useLocker } from "../arcade/locker";
+import { grant } from "../arcade/locker";
 import { CHEST_COST, UPGRADES, buy, buyChest, costOf, useBoat } from "../arcade/boat";
 import { prng } from "../arcade/rng";
 import { ChestSheet } from "./Locker";
-import { useProgress } from "../arcade/progress";
-import { levelOf } from "../arcade/score";
 import { rollChest, wear, type Chest, type Equipped } from "../arcade/skins";
 import { TokenArt } from "../arcade/Token";
+import { CrawlerCard, GameTabIcon } from "../crawler/Card";
 import { StoryRing } from "./Recap";
 import { pacificToday } from "../pacific";
 import type { SettingsPage } from "./Settings";
@@ -800,7 +799,7 @@ function Tabs({ value, onPick, pos, width, subs }: { value: Sub; onPick: (t: Sub
         const tone = on ? C.ink : C.gray;
         return (
           <Pressable key={t.id} accessibilityRole="tab" accessibilityLabel={t.label} accessibilityState={{ selected: on }} onPress={() => onPick(t.id)} style={{ flex: 1, alignItems: "center", paddingTop: 10 }}>
-            <View style={{ height: 26, justifyContent: "center" }}>{t.id === "rows" ? <GridIcon color={tone} size={24} /> : t.id === "stats" ? <StatsIcon color={tone} size={24} /> : t.id === "badges" ? <MedalIcon color={tone} size={24} /> : t.id === "m2d" ? <M2dIcon color={tone} size={24} /> : t.id === "info" ? <InfoIcon color={tone} size={24} /> : <CurveIcon color={tone} size={24} />}</View>
+            <View style={{ height: 26, justifyContent: "center" }}>{t.id === "rows" ? <GridIcon color={tone} size={24} /> : t.id === "stats" ? <StatsIcon color={tone} size={24} /> : t.id === "badges" ? <MedalIcon color={tone} size={24} /> : t.id === "m2d" ? <M2dIcon color={tone} size={24} /> : t.id === "info" ? <InfoIcon color={tone} size={24} /> : <GameTabIcon color={tone} size={24} />}</View>
             <View style={{ height: 2, marginTop: 10 }} />
           </Pressable>
         );
@@ -947,35 +946,16 @@ function Ratings({ p, onLocker }: { p: Profile; onLocker?: () => void }) {
    * the owner's alone. */
   const { me } = useSession();
   const showRating = p.isMe && arcadeFor(me);
-  const locker = useLocker();
-  const prog = useProgress();
-  const lv = levelOf(prog.xp);
+  void onLocker;
   return (
     <View onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))}>
-      {showRating ? (
-        <>
-          {/* THE ROWER'S PIECE, with the way to the locker (owner,
-              2026-11-24: "add a portrait of the rower's avatar and a button
-              that opens the Locker to change its look"). */}
-          <View style={{ flexDirection: "row", alignItems: "center", columnGap: 14, marginTop: 16 }}>
-            <Portrait equipped={locker.equipped} />
-            <View style={{ flex: 1, rowGap: 6 }}>
-              <Text style={mono(11, true)}>{`LEVEL ${lv.level}`}</Text>
-              <View style={{ height: 8, backgroundColor: C.line }}>
-                <View style={{ width: `${Math.round((100 * lv.into) / lv.need)}%`, height: 8, backgroundColor: C.accent }} />
-              </View>
-              <Text style={mono(10, false, C.gray, 0.1)}>{`${fmtInt(lv.into)} / ${fmtInt(lv.need)} XP`}</Text>
-              {onLocker ? <Btn label="Change the look" quiet onPress={onLocker} style={{ marginTop: 2 }} /> : null}
-            </View>
-          </View>
-          {/* PVE FIRST (owner, 2026-11-24: the single player / against
-              rowers buttons "don't make sense yet" and "hide the rating: I
-              really want to focus on PvE first and then do PvP"): every
-              row plays the course; the rating and the switch come back
-              with the matches. */}
-          <Upgrades />
-        </>
-      ) : null}
+      {/* THE GAME IS THE ROW CRAWLER NOW (owner, 2026-11-29: "since we've
+          changed how this game looks, we should change what the game tab
+          looks like on my user"): the hero in the look picked, the looks,
+          what a pull does (crawler/Card.tsx). The boat's portrait, level,
+          upgrades and locker were the old arcade's; Portrait and Upgrades
+          stay in this file, unused. */}
+      {showRating && w ? <CrawlerCard width={w} /> : null}
       <Eye style={showRating ? undefined : { marginTop: 14 }} left="The 5K" right={n ? `${n} ${n === 1 ? "5K" : "5Ks"} · all time` : "All time"} />
       {!five || n === 0 ? (
         <Text style={[mono(11, false, C.gray), { paddingVertical: 16 }]}>No 5Ks yet.</Text>

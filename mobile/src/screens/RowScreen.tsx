@@ -25,6 +25,7 @@ import { Produced, useDirector } from "./Produced";
 import { bindRow } from "../arcade/games";
 import { useCrawler } from "../crawler/useCrawler";
 import { CrawlerPage } from "../crawler/Crawler";
+import { setBleed } from "../bleed";
 import { monitorMounted } from "../orient";
 import { MAX_W, SHEET_W, monitorScale, sheetLook, useWide } from "../layout";
 
@@ -882,6 +883,12 @@ function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone
   /* NO DOTS UNDER THE ARCADE WHILE ROWING (owner, 2026-11-24: "hide the
    * page dots while rowing"): they come back as the row stops. */
   const dotsOff = showOn && order[Math.min(page, last)] === "show" && !over;
+  /* ON ITS SIDE THE CRAWLER IS EDGE TO EDGE (owner, 2026-11-29; src/bleed.ts, App.tsx). */
+  const bleed = dotsOff && wide;
+  useEffect(() => {
+    setBleed(bleed);
+    return () => setBleed(false);
+  }, [bleed]);
   const dots = (
     <View accessibilityLabel={`Page ${page + 1} of ${last + 1}`} style={{ flexDirection: "row", justifyContent: "center", gap: 8 * k, opacity: dotsOff ? 0 : 1 }}>
       {Array.from({ length: last + 1 }, (_, i) => i).map((i) => (

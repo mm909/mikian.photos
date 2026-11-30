@@ -9,7 +9,7 @@
  * dives through it with no phone. */
 import { TS, astar, genFloor, walkable, type Door, type Floor, type Room, type RoomSpec } from "./floor";
 import { clamp, lerp, mulberry, type Rnd } from "./rng";
-import { DIFF, ENTER, FLOOR_SEED, MOBDEF, PATTERN_OF, SKILLS, SKILL_NAME, T, UNLOCKS, ZONES, skillFor, type Diff, type Foe, type MobType, type Skill } from "./tune";
+import { DIFF, ENTER, FLOOR_SEED, INTENT, MOBDEF, SKILLS, T, ZONES, actOf, type Act, type Diff, type Foe, type Intent, type MobType, type Skill } from "./tune";
 
 export type CrawlerCfg = {
   /* The rower's median 5K split, seconds per 500 m (difficulty.ts). */
@@ -23,7 +23,7 @@ export type CrawlerCfg = {
 export type Input = { dm: number; rest: boolean; ended: boolean; rowT?: number };
 
 export type Mode = "travel" | "enter" | "fight" | "ko" | "over" | "win";
-export type Attack = { dur: number; dodge: boolean; dmg: number; rolled: boolean; done: boolean; ux?: number; uy?: number; side?: boolean };
+export type Attack = { dur: number; dodge: boolean; dmg: number; rolled: boolean; done: boolean; ux?: number; uy?: number; side?: boolean; intent?: Intent };
 export type MobState = "enter" | "idle" | "move" | "tele" | "lunge" | "back" | "dead";
 export type Mob = {
   type: Foe;
@@ -48,6 +48,11 @@ export type Mob = {
   atk: Attack | null;
   str: number;
   n: number;
+  /* THE ONE ENEMY THAT ACTS (tune.ts INTENT): its intent, charging a dot a pull, and where it is
+   * in its order of intents. */
+  acts: boolean;
+  intent: { kind: Intent; ch: number; need: number; t: number } | null;
+  plan: number;
 };
 export type Shot =
   | { kind: "star" | "bomb"; skill: Skill; jumps?: [Mob, number][]; delay: number; t: number; asg: [Mob, number][]; x: number; y: number; sx: number; sy: number; tx?: number; ty?: number; dur: number; spd: number; done?: boolean }
@@ -74,7 +79,12 @@ export type G = {
   strokes: number;
   lastStrokeT: number | null;
   ls: LastStroke | null;
-  combo: boolean[];
+  /* THE ONE ACTION SLOT: what the last pull in a fight did (none, a shuriken, the shield), for the
+   * HUD's slot; `n` counts them so the slot can pulse on each. */
+  act: { kind: Act; t: number; n: number } | null;
+  /* the enemy choosing actions this fight, if any */
+  foe: Mob | null;
+  blocks: number;
   queue: Skill[];
   fireSeq: number;
   failSeq: number;
@@ -120,8 +130,8 @@ export type G = {
   ttl: Title | null;
   inRoom: Room | null;
   bag: boolean[];
-  /* The skills' after-effects: the room's attacks slowed (frost), blows she will block (ward), the
-   * chain spark's arcs for the drawing, and every cast by skill. */
+  /* The skills' after-effects: the room's attacks slowed (frost), the pulls the shield stays up
+   * (ward), the chain spark's arcs for the drawing, and every cast by skill. */
   slowT: number;
   ward: number;
   zaps: { x1: number; y1: number; x2: number; y2: number; t: number }[];
@@ -291,7 +301,9 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
       strokes: 0,
       lastStrokeT: null,
       ls: null,
-      combo: [],
+      act: null,
+      foe: null,
+      blocks: 0,
       queue: [],
       fireSeq: 0,
       failSeq: 0,
@@ -381,11 +393,15 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
     G.floorMin[f] = T.hpMax;
     G.descT = 0;
     G.ttlQ = [];
+    G.ward = 0;
+    G.slowT = 0;
+    G.queue = [];
+    G.act = null;
+    G.foe = null;
     beginLeg(legM(), false, true);
-    title("FLOOR " + (f + 1), ZONES[f].n, f === 0 ? "Pull " + fmtPace(target()) : "", 4.2);
-    /* what this floor teaches, in its first hallway */
-    const sk = UNLOCKS[f];
-    if (sk) titleNext(f === 0 ? "YOUR THROW" : "NEW SKILLS", sk.map((k) => SKILL_NAME[k]).join(" · "), sk.map((k) => PATTERN_OF[k].split("").join(" ")).join("   ·   "), 5.2, "skill", sk);
+    /* What the floor teaches is not said in words (owner, 2026-11-29: "We're not explaining this in
+     * text, we're just showing"): the walk's legend shows it (Crawler.tsx). */
+    title("FLOOR " + (f + 1), ZONES[f].n, "", 3.6);
   }
   function reveal(r: Room) {
     r.seen = true;
@@ -538,22 +554,36 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
       G.mobs.push(mkMob(md.type, md.stars, p[0], p[1], 0.45 + i * 0.25, i)); // a beat for the room to light, then they come in one by one
     });
     G.roomMax = G.mobs.reduce((s, m) => s + m.max, 0);
+    /* THE ONE THAT ACTS: the boss; from floor 2, in a mob room, the biggest melee mob of two throws
+     * or more (a rat on floor 1 is only a chip). */
+    let foe: Mob | null = G.mobs.find((m) => m.type === "boss") ?? null;
+    if (!foe && G.fi >= 1) for (const m of G.mobs) if (MOBDEF[m.type].melee && m.max >= 2 && (!foe || m.max > foe.max)) foe = m;
+    G.foe = foe;
+    if (foe) {
+      foe.acts = true;
+      nextIntent(foe);
+    }
     if (spec.kind === "boss") title("BOSS", ZONES[spec.floor].boss, "", 2.8, "boss");
   }
   function mkMob(type: Foe, stars: number, x: number, y: number, delay: number, i: number): Mob {
-    return { type, stars, x, y, vx: 0, vy: 0, kx: 0, ky: 0, hp: stars, max: stars, pend: 0, state: "enter", t: -delay, face: 1, anim: rng() * 3, hurtT: 0, deadT: 0, phase: i, landed: false, atk: null, str: rng() < 0.5 ? 1 : -1, n: 0 };
+    return { type, stars, x, y, vx: 0, vy: 0, kx: 0, ky: 0, hp: stars, max: stars, pend: 0, state: "enter", t: -delay, face: 1, anim: rng() * 3, hurtT: 0, deadT: 0, phase: i, landed: false, atk: null, str: rng() < 0.5 ? 1 : -1, n: 0, acts: false, intent: null, plan: 0 };
+  }
+  /* The acting enemy's next intent: floor 1 only jabs; from floor 2 the boss's or the big mob's
+   * order (tune.ts INTENT). */
+  function nextIntent(m: Mob) {
+    const order = G.fi < 1 ? (["jab"] as Intent[]) : m.type === "boss" ? INTENT.boss : INTENT.big;
+    const kind = order[m.plan % order.length];
+    m.plan++;
+    m.intent = { kind, ch: 0, need: INTENT[kind].charge, t: G.t };
   }
   const targets = () => G.mobs.filter((m) => m.state !== "dead" && m.state !== "enter" && m.hp - m.pend > 0.01);
 
-  /* ---------- strokes & throws ----------
-     THE THROW RULE (owner, 2026-11-28): a throw every 3 strokes. Each stroke at the target split or
-     faster lights a pip; one stroke slower than target clears the pips and the count starts over.
-     The third lit pip throws. If all three were at bomb pace (target − 2 s or faster) the throw is
-     a bomb. The check is whole seconds: on a 2:00 target, 2:00.9 counts.
-     FUTURE (owner's idea, not built): "8 different spells by going higher pace, slower pace ..." —
-     the 3-stroke window is the natural place for it: read the shape of the three strokes
-     (fast-fast-fast = bomb today; e.g. slow-fast-fast, a rate change, a power spike) and map each
-     shape to a spell. Keep the whole-second pace check per stroke. */
+  /* ---------- strokes: a pull is a turn ----------
+     ONE PULL, ONE ACTION (owner, 2026-11-29; tune.ts actOf): in a fight every pull is read by its
+     pace in whole seconds and does one thing: nothing (slower than target), a shuriken (at target
+     or faster) or, once the first boss is down, the shield (target − 2 s or faster). Then the acting
+     enemy's intent charges a dot, and lands if that filled it. Walking between rooms a pull does
+     nothing but walk. */
   const working = () => !G.rest && G.mode !== "over" && G.mode !== "win";
   const fighting = () => G.mode === "fight" || G.mode === "enter";
   function stroke(p: number) {
@@ -563,27 +593,43 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
     G.lastStrokeT = now;
     const m = (500 / p) * gap,
       tg = target(),
-      whole = Math.floor(p + 1e-9);
-    const ok = whole <= tg,
-      bomb = whole <= tg - T.bombBy; // whole seconds: 2:00.9 counts as 2:00
-    G.ls = { p, ok, bomb, t: now, m, n: ++G.strokes };
-    if (!fighting()) return; // walking between rooms: the pips hold
-    if (ok) {
-      G.combo.push(bomb);
-      if (G.combo.length >= T.combo) {
-        const sk = skillFor(G.combo.map((b) => (b ? "F" : "N")).join(""), G.fi);
-        G.combo = [];
-        if (G.queue.length < 2) G.queue.push(sk);
-        G.fireSeq++;
+      kind = actOf(p, tg, G.fi);
+    G.ls = { p, ok: kind !== "none", bomb: kind === "ward", t: now, m, n: ++G.strokes };
+    if (!fighting()) return;
+    /* the shield ages a pull, then this pull's own action */
+    if (G.ward > 0) G.ward--;
+    G.act = { kind, t: now, n: (G.act?.n ?? 0) + 1 };
+    if (kind === "star") {
+      if (G.queue.length < 2) G.queue.push("star");
+      G.fireSeq++;
+    } else if (kind === "ward") {
+      G.ward = T.shieldPulls;
+      G.casts.ward++;
+      G.castFx = { skill: "ward", t: 0, n: (G.castFx?.n ?? 0) + 1 };
+      const h = G.hero;
+      for (let k = 0; k < 16; k++) {
+        const a2 = (k / 16) * 6.28;
+        addPart({ x: h.x + Math.cos(a2) * 13, y: h.y - 8 + Math.sin(a2) * 13, vx: Math.cos(a2) * 30, vy: Math.sin(a2) * 30, g: 0, life: 0.4, t: 0, c: "skill:ward", s: 2 });
       }
     } else {
-      if (G.combo.length) {
-        G.fails++;
-        G.failSeq++;
-        G.failT = G.t;
-        fizzle();
+      G.fails++;
+      G.failSeq++;
+      G.failT = G.t;
+      fizzle();
+    }
+    /* the acting enemy's turn, after hers */
+    const f = G.foe;
+    if (G.mode === "fight" && f && f.intent && f.state !== "dead" && f.state !== "enter") {
+      f.intent.ch++;
+      if (f.intent.ch >= f.intent.need) {
+        const kind2 = f.intent.kind;
+        const dmg = INTENT[kind2].hit * (f.type === "boss" ? 1 : INTENT.mob) * dmgScale();
+        f.state = "tele";
+        f.t = 0;
+        f.n++;
+        f.atk = { dur: kind2 === "slam" ? 0.3 : 0.18, dodge: false, dmg, rolled: false, done: false, intent: kind2 };
+        nextIntent(f);
       }
-      G.combo = [];
     }
   }
   function addPart(p: Part) {
@@ -691,8 +737,8 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
     m.pend = Math.max(0, m.pend - a);
     m.hp -= a;
     m.hurtT = 0.18;
-    /* DAMAGE NUMBERS ON THE MOBS (owner, 2026-11-29): a throw is 10, whole numbers only */
-    if (a > 0.001) pop(m.x + (fr() - 0.5) * 8, m.y - (m.type === "boss" ? 34 : 20), String(Math.max(1, Math.round(a * 10))), big ? "big" : "dmg", big ? 36 : 30, 0.9);
+    /* DAMAGE NUMBERS ON THE MOBS (owner, 2026-11-29): a shuriken is 10 (a throw, three pulls of it, 30), whole numbers only */
+    if (a > 0.001) pop(m.x + (fr() - 0.5) * 8, m.y - (m.type === "boss" ? 34 : 20), String(Math.max(1, Math.round(a * 30))), big ? "big" : "dmg", big ? 36 : 30, 0.9);
     const h = G.hero,
       d = Math.hypot(m.x - h.x, m.y - h.y) || 1;
     m.kx += ((m.x - h.x) / d) * (big ? 5 : 3);
@@ -729,14 +775,16 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
       h.vy += py * sg * 80;
     }
   }
-  function hurtHero(d: number, m: Mob | null) {
+  function hurtHero(d: number, m: Mob | null, big = false) {
     const h = G.hero;
+    /* THE SHIELD: every blow while it is up, for the pulls it lasts (tune.ts shieldPulls) */
     if (G.ward > 0) {
-      G.ward--;
-      pop(h.x, h.y - 24, "BLOCK", "heal", 28);
-      G.shake = Math.max(G.shake, 1);
+      G.blocks++;
+      pop(h.x, h.y - 24, "BLOCK", "heal", big ? 40 : 28);
+      G.shake = Math.max(G.shake, big ? 3 : 1);
       return;
     }
+    if (big) G.shake = Math.max(G.shake, 5);
     G.hp -= d;
     G.hits++;
     G.hitSeq++;
@@ -752,7 +800,7 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
     }
     /* A plain hyphen and a whole number (owner, 2026-11-29: "a weird number's popping up ... A to
      * the 7th": the minus sign was saved garbled, and the font has no U+2212 anyway). */
-    pop(h.x, h.y - 24, "-" + Math.max(1, Math.round(d)), "hurt", 32);
+    pop(h.x, h.y - 24, "-" + Math.max(1, Math.round(d)), "hurt", big ? 44 : 32);
     for (let k = 0; k < 6; k++) addPart({ x: h.x, y: h.y - 8, vx: (fr() - 0.5) * 70, vy: -fr() * 60, g: 140, life: 0.45, t: 0, c: "heart", s: 1 });
     G.minHp = Math.min(G.minHp, Math.max(0, G.hp));
     G.floorMin[G.fi] = Math.min(G.floorMin[G.fi], Math.max(0, G.hp));
@@ -769,8 +817,8 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
     G.stateT = 0;
     G.koN++;
     G.shots = [];
-    G.combo = [];
     G.queue = [];
+    G.ward = 0;
     for (const m of G.mobs)
       if (m.state !== "enter" && m.state !== "dead") {
         m.state = "idle";
@@ -1116,6 +1164,7 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
     if (G.slowT > 0 && G.beat % 2) return; // frost: the room attacks half as often
     for (const m of G.mobs) {
       if (m.state !== "idle" && m.state !== "move") continue;
+      if (m.acts) continue; // the acting enemy strikes on its intent, on her pulls
       if ((G.beat + m.phase) % everyBeats(m.type) === 0) startAtk(m);
     }
   }
@@ -1226,7 +1275,7 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
       m.vy = A.uy * (D.lunge ?? 200);
       free = true;
       if (dist < (D.reach ?? 11)) {
-        strike(m, A);
+        if (!A.done) strike(m, A);
         m.state = "back";
         m.t = 0;
         m.vx *= -0.4;
@@ -1249,7 +1298,19 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
       // stops, winds up, then goes
       m.t += dt;
       const A = m.atk;
-      if (m.t >= A.dur) {
+      if (m.t >= A.dur && A.intent) {
+        /* THE INTENT LANDS: it was owed on the pull that filled it, so it lands whatever her
+         * footwork; only the shield stops it. The lunge after is for the eye. */
+        A.done = true;
+        if (G.mode === "fight") {
+          hurtHero(A.dmg, m, A.intent === "slam");
+          if (A.intent === "slam") dust(h.x, h.y, 18, 44);
+        }
+        A.ux = ux;
+        A.uy = uy;
+        m.state = "lunge";
+        m.t = 0;
+      } else if (m.t >= A.dur) {
         if (D.melee && !(m.type === "boss" && m.n % 2 === 0)) {
           const lead = 0.12;
           const ax = h.x + h.vx * lead - m.x,
@@ -1458,29 +1519,19 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
     for (const m of G.mobs) stepMob(m, dt, G.room);
     G.fade = clamp((G.stateT - 1.1) / 0.9, 0, 1);
     if (G.stateT >= 2.3) {
-      // she wakes at the floor's camp; the room she fell in starts over
-      const fl = G.floor;
-      G.room.doors.forEach((d) => (d.want = 0));
-      G.mobs = [];
-      G.shots = [];
-      G.orbs = [];
-      G.room.lit = 0;
-      G.room.torches.forEach((t) => (t.lit = 0));
-      h.x = fl.fire.x - 15;
-      h.y = fl.fire.y + 2;
-      h.vx = h.vy = 0;
-      h.dir = "r";
-      h.sink = 0;
-      G.room = fl.chain[0];
-      G.hp = T.hpMax;
-      G.hpTrail = T.hpMax;
-      G.combo = [];
-      G.queue = [];
-      const spec = G.rooms[G.idx];
-      beginLeg(legM() * Math.min(3, spec.k + 1), false);
+      /* DEATH RESETS THE RUN (owner, 2026-11-29: "Knocked out, back to camp ... We want to reset
+       * the whole run ... You're back to your single skill. You're back to no items. You can have
+       * a full health HP bar, but you got to clear it again"): floor 1, room 1, the skills back to
+       * floor 1's, the shield down, full health. The row's meters, clock and counts carry on. */
+      G.idx = 0;
+      G.chest = null;
+      G.camp = null;
+      startFloor(0);
       G.wakeT = 0.9;
       G.fadeOut = 1;
-      title("KNOCKED OUT", "Back to camp", "", 3.4, "ko");
+      G.ttlQ = [];
+      title("KNOCKED OUT", "Back to floor 1", "", 3.4, "ko");
+      titleNext("FLOOR 1", ZONES[0].n, "", 3.0);
     }
   }
   function dust(x: number, y: number, n: number, sp: number) {

@@ -28,14 +28,18 @@ export type Crawled = {
   setLook: (l: LookPick) => void;
   /* The dive was cleared with meters left: dive again over what is left of the piece. */
   again: () => void;
+  /* The game's page in view or not: out of view the dive is paused. */
+  setPaused: (p: boolean) => void;
 };
 
-const LOOK_KEY = "row.crawler.look";
+export const LOOK_KEY = "row.crawler.look";
 const REST = new Set<number>([WorkoutState.INTERVALREST, WorkoutState.INTERVALRESTENDTOWORKTIME, WorkoutState.INTERVALRESTENDTOWORKDISTANCE]);
 const paceOfWatts = (w: number) => 500 * Math.cbrt(2.8 / w);
 
 export function useCrawler(erg: Erg, on: boolean): Crawled {
   const crawler = useRef<Crawler | null>(null);
+  /* Whether the game's page is out of view (CrawlerPage says, from its `active`). */
+  const paused = useRef(false);
   const listeners = useRef(new Set<() => void>());
   const [look, setLookState] = useState<LookPick>("auto");
   const now = useRef(erg);
@@ -139,6 +143,19 @@ export function useCrawler(erg: Erg, on: boolean): Crawled {
        * keeps pace with the meters */
       const rdt = Math.min(0.25, (wall - last) / 1000);
       last = wall;
+      /* PAUSED OFF THE GAME'S PAGE (owner, 2026-11-29: "if I am not on the game view, my game
+       * should effectively be paused ... progress shouldn't be happening if I scroll off of the
+       * game view"): while another page of the live row is in view nothing moves, no pull is a
+       * turn and the meters rowed meanwhile are not the dive's; it picks up where it was. */
+      if (paused.current) {
+        prevM = l.meters;
+        prevStrokes = l.strokes;
+        pending = null;
+        owed = 0;
+        vel = 0;
+        lastArrive = 0;
+        if (!l.ended) return;
+      }
       /* The meters since the last frame; an interval starts its own count from nothing. */
       let dm = l.meters - prevM;
       if (dm < -1) dm = l.meters;
@@ -208,5 +225,8 @@ export function useCrawler(erg: Erg, on: boolean): Crawled {
     look,
     setLook,
     again,
+    setPaused: (p) => {
+      paused.current = p;
+    },
   };
 }

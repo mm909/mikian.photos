@@ -1,29 +1,39 @@
-/* THE TEN LOOKS (owner, 2026-11-28: "we need 10 looks"; he loves the ink one). The prototype's
- * three (Ink & candle, Stone & torch, Moss & water) and seven more. Every look is one of three
- * families, which decides how a floor is painted (scripts/crawler-art.ts): STONE (torch-lit, rugs
- * and hangings), MOSS (water, ponds and vines) or INK (paper: pale floors, an inked line, one
- * accent colour). By default each floor of a dive wears the next look in this order, ink first
- * (LOOK_AUTO); the rower can also hold one look for the whole dive. */
+/* THE LOOKS ARE ART STYLES, NOT TINTS (owner, 2026-11-29: "I like how different this paper looks
+ * from the other ones. Like that amount of difference ... Some of them just look like ... a
+ * different tint ... we should look for more like it's a whole different art style"). The ten of
+ * round 70 were three families and seven recolours of them. The recolours are gone, and Moss &
+ * water with them, being Stone & torch in green (ember, frost, sand, crypt, verdigris, ash, moss: a
+ * look kept on a phone from them falls back to a look a floor). Five, each its own way of drawing:
+ *   INK & CANDLE   paper: pale floors, an inked line, one accent colour;
+ *   STONE & TORCH  dark, torch-lit stone, rugs and hangings;
+ *   POCKET         four greens, every pixel one of them, the shading dithered (a handheld's);
+ *   1-BIT          black and white only: a stippled floor, brick walls, checker inlays;
+ *   BLUEPRINT      the plan in white line on blueprint blue, the walls hatched.
+ * The last three are made at build time (scripts/crawler-art.mts, `style`): POCKET painted as
+ * stone and redrawn, 1-BIT and BLUEPRINT drawn from the floor plan itself; their sprites are
+ * redrawn too. What the phone draws over them (doors, stairs, torches, sparks) goes through `tone`
+ * so it keeps to the style's colours. The "moss" family's painting stays in the art script, unused.
+ * By default each floor of a dive wears the next look in this order, ink first (LOOK_AUTO); the
+ * rower can hold one look. */
 import { ZONES } from "./tune";
 import type { Foe, MobType } from "./tune";
 
-export type Look = "ink" | "stone" | "moss" | "ember" | "frost" | "sand" | "crypt" | "verdigris" | "ash" | "blueprint";
-export const LOOK_IDS: Look[] = ["ink", "stone", "moss", "ember", "frost", "sand", "crypt", "verdigris", "ash", "blueprint"];
+export type Look = "ink" | "stone" | "pocket" | "onebit" | "blueprint";
+export const LOOK_IDS: Look[] = ["ink", "stone", "pocket", "onebit", "blueprint"];
 export type LookPick = Look | "auto";
 export const LOOK_AUTO = "auto" as const;
 export const LOOK_NAME: Record<LookPick, string> = {
   auto: "A look a floor",
   ink: "Ink & candle",
   stone: "Stone & torch",
-  moss: "Moss & water",
-  ember: "Ember forge",
-  frost: "Frost hall",
-  sand: "Sand tomb",
-  crypt: "Violet crypt",
-  verdigris: "Copper & verdigris",
-  ash: "Ash paper",
+  pocket: "Pocket",
+  onebit: "1-bit",
   blueprint: "Blueprint",
 };
+/* How a look is redrawn after it is painted (scripts/crawler-art.mts), and at run time `tone`. */
+export type Style = "pocket" | "onebit" | "blueprint";
+export const POCKET = ["#0f380f", "#306230", "#8bac0f", "#9bbc0f"];
+export const BLUE = { ground: "#1d4f91", deep: "#163f78", line: "#ffffff", grid: "#2c62a8" };
 /* The look a floor wears. */
 export const lookFor = (pick: LookPick, floor: number): Look => (pick === "auto" ? LOOK_IDS[floor % LOOK_IDS.length] : pick);
 
@@ -74,6 +84,7 @@ type Def = {
   /* mobs: natural colours, pulled toward a hue, or inked */
   mob: { mode: "natural" | "mix" | "mono"; hue?: number };
   flame: string;
+  style?: Style;
 };
 
 const DARK_HUD = (o: Partial<Hud>): Hud => ({ hud: "rgba(18,16,22,0.88)", hudk: "#efe6d2", huddim: "#9c95a6", track: "#2a2632", line: "#050407", hp: "#e0402a", hptrail: "#ffd2a6", ok: "#e8b33a", good: "#74d65a", fire: "#ff8a2a", bad: "#ff5a3c", room: "#d8cfe6", title: "#ffe2b0", cine: "#000000", glow: "rgba(0,0,0,0.75)", ...o });
@@ -82,17 +93,29 @@ const PAPER_HUD = (o: Partial<Hud>): Hud => ({ hud: "rgba(244,239,228,0.94)", hu
 const DEFS: Record<Look, Def> = {
   ink: { fam: "ink", fog: [238, 231, 216], light: [255, 214, 150], route: "#0077B6", k: "#16140f", pop: "#f4efe4", hud: PAPER_HUD({}), hero: { c: "#0077B6", C: "#004f7a", s: "#efd9be", h: "#1c1a17", t: "#f4efe4", T: "#bdb49f", b: "#1c1a17", o: "#2b2823", m: "#ffffff", e: "#1c1a17" }, acc: "#0077B6", ink: "#1c1a17", paper: "#fffaf0", ph: 30, ps: 1, pl: 0, mob: { mode: "mono" }, flame: "#ffd9a0" },
   stone: { fam: "stone", fog: [8, 8, 12], light: [255, 166, 80], route: "#ffc86b", k: "#100d14", pop: "#100d14", hud: DARK_HUD({}), hero: { c: "#a8432c", C: "#6e2618", s: "#e8b48a", h: "#4a2e1e", t: "#3f6e8c", T: "#26475e", b: "#6a4426", o: "#3a2a20", m: "#d7dde3", e: "#1b1724" }, hue: () => null, sat: 0, lit: 0, mob: { mode: "natural" }, flame: "#ffd36b" },
-  moss: { fam: "moss", fog: [3, 12, 11], light: [200, 255, 170], route: "#c8f07a", k: "#07110d", pop: "#07110d", hud: DARK_HUD({ hud: "rgba(8,18,15,0.88)", hudk: "#e6f2dc", huddim: "#8aa797", track: "#16302a", line: "#030806", hp: "#ff6a4a", hptrail: "#ffd9b0", ok: "#c8f07a", good: "#b9f06e", fire: "#ffb347", bad: "#ff6a4a", room: "#c5ead6", title: "#eaffd2" }), hero: { c: "#c9822e", C: "#83501a", s: "#e8b48a", h: "#3a2618", t: "#e9e2c8", T: "#a89f84", b: "#5a3a22", o: "#3a2a20", m: "#e8f4ff", e: "#141a16" }, hue: (z) => [95, 160, 130, 185, 168, 195, 80, 118, 150, 200][z], mob: { mode: "mix", hue: 150 }, flame: "#ffe58a" },
-  ember: { fam: "stone", fog: [14, 5, 3], light: [255, 118, 48], route: "#ff7a3a", k: "#120604", pop: "#120604", hud: DARK_HUD({ hud: "rgba(22,10,6,0.88)", hudk: "#ffe6d2", huddim: "#a88a7c", track: "#3a1c14", line: "#0a0302", ok: "#ff9a3a", title: "#ffd0a0", room: "#ffc8b0" }), hero: { c: "#3a3f4a", C: "#22252c", s: "#e8b48a", h: "#d8d0c0", t: "#b8402a", T: "#7a2414", b: "#2a1a12", o: "#1a1010", m: "#ffd08a", e: "#120604" }, hue: (z) => 6 + z * 4, sat: 14, lit: -2, mob: { mode: "mix", hue: 12 }, flame: "#ffb347" },
-  frost: { fam: "stone", fog: [6, 12, 22], light: [170, 220, 255], route: "#9fe8ff", k: "#060a12", pop: "#060a12", hud: DARK_HUD({ hud: "rgba(8,14,24,0.88)", hudk: "#e6f2ff", huddim: "#8a9cb2", track: "#18263a", line: "#02050a", ok: "#9fe8ff", good: "#8ff0c0", title: "#d8f2ff", room: "#cfe6ff" }), hero: { c: "#e8eef5", C: "#9fb2c8", s: "#f0c8a8", h: "#3a2a20", t: "#2a5a8a", T: "#183a5e", b: "#4a3a2a", o: "#22252c", m: "#ffffff", e: "#0a1018" }, hue: (z) => 200 + z * 5, sat: 10, lit: 8, mob: { mode: "mix", hue: 205 }, flame: "#bfefff" },
-  sand: { fam: "stone", fog: [22, 15, 6], light: [255, 210, 120], route: "#ffd36b", k: "#140e06", pop: "#140e06", hud: DARK_HUD({ hud: "rgba(26,18,8,0.88)", hudk: "#fff0d2", huddim: "#b0a080", track: "#3a2c16", line: "#0a0602", ok: "#ffd36b", title: "#ffe8b0", room: "#f0e0c0" }), hero: { c: "#2a7a6a", C: "#185046", s: "#d8a070", h: "#1a1410", t: "#e8dcc0", T: "#b0a080", b: "#6a4426", o: "#3a2a20", m: "#ffe8a0", e: "#140e06" }, hue: (z) => 36 + z * 3, sat: 18, lit: 12, mob: { mode: "natural" }, flame: "#ffe08a" },
-  crypt: { fam: "moss", fog: [10, 5, 16], light: [210, 160, 255], route: "#d7a6ff", k: "#0a0410", pop: "#0a0410", hud: DARK_HUD({ hud: "rgba(16,8,24,0.88)", hudk: "#f0e6ff", huddim: "#a090b2", track: "#2a1a3a", line: "#050208", ok: "#d7a6ff", good: "#a6f0b0", title: "#ecd8ff", room: "#e0cfff" }), hero: { c: "#d8d0c0", C: "#8a8270", s: "#e8c0a0", h: "#2a1a2a", t: "#5a2a7a", T: "#3a1a52", b: "#2a1a2a", o: "#1a101a", m: "#e8d8ff", e: "#0a0410" }, hue: (z) => 262 + z * 8, mob: { mode: "mix", hue: 280 }, flame: "#e0b8ff" },
-  verdigris: { fam: "stone", fog: [3, 11, 11], light: [255, 190, 120], route: "#5fe0c0", k: "#041010", pop: "#041010", hud: DARK_HUD({ hud: "rgba(6,18,18,0.88)", hudk: "#e0f8f0", huddim: "#80a8a0", track: "#123030", line: "#020606", ok: "#5fe0c0", title: "#ffd8b0", room: "#c8f0e8" }), hero: { c: "#c8702e", C: "#8a4a1a", s: "#e8b48a", h: "#2a1a10", t: "#2a6a64", T: "#184440", b: "#5a3a22", o: "#2a2018", m: "#ffd8a0", e: "#041010" }, hue: (z) => 168 + z * 4, sat: 8, lit: 2, mob: { mode: "natural" }, flame: "#ffc070" },
-  ash: { fam: "ink", fog: [226, 226, 224], light: [255, 220, 200], route: "#c0392b", k: "#141414", pop: "#eeeeec", hud: PAPER_HUD({ hud: "rgba(238,238,236,0.94)", hudk: "#181818", huddim: "#787878", track: "#dcdcda", line: "#181818", ok: "#c0392b", title: "#181818", room: "#181818", cine: "#181818" }), hero: { c: "#c0392b", C: "#7d2014", s: "#ead8c8", h: "#181818", t: "#eeeeec", T: "#b0b0ae", b: "#181818", o: "#2a2a2a", m: "#ffffff", e: "#181818" }, acc: "#c0392b", ink: "#181818", paper: "#fafaf8", ph: 0, ps: 0, pl: 0, mob: { mode: "mono" }, flame: "#ffd0b0" },
-  blueprint: { fam: "ink", fog: [196, 214, 236], light: [255, 255, 255], route: "#0a3d7a", k: "#0a2040", pop: "#dfeaf8", hud: PAPER_HUD({ hud: "rgba(222,234,248,0.94)", hudk: "#0a2a52", huddim: "#5a7290", track: "#c4d4e8", line: "#0a2a52", ok: "#0a3d7a", good: "#1f7a4a", title: "#0a2a52", room: "#0a2a52", cine: "#0a2a52" }), hero: { c: "#e04a2a", C: "#9a2a14", s: "#f0d0b0", h: "#0a2040", t: "#f4f8ff", T: "#a8bcd8", b: "#0a2040", o: "#0a1a30", m: "#ffffff", e: "#0a2040" }, acc: "#ffffff", ink: "#0a2a52", paper: "#f4f8ff", ph: 212, ps: 1.8, pl: -4, mob: { mode: "mono" }, flame: "#ffe0c0" },
+  /* POCKET: painted as stone, then every pixel one of four greens, the shading dithered */
+  pocket: { fam: "stone", style: "pocket", fog: [15, 56, 15], light: [155, 188, 15], route: "#9bbc0f", k: "#0f380f", pop: "#0f380f", hud: DARK_HUD({ hud: "rgba(15,56,15,0.92)", hudk: "#e0f8d0", huddim: "#8bac0f", track: "#0f380f", line: "#0f380f", hp: "#e0f8d0", hptrail: "#8bac0f", ok: "#9bbc0f", title: "#e0f8d0", room: "#e0f8d0", cine: "#0f380f", glow: "rgba(15,56,15,0.85)" }), hero: { c: "#a8432c", C: "#6e2618", s: "#e8b48a", h: "#4a2e1e", t: "#d8e0f0", T: "#7090b0", b: "#6a4426", o: "#3a2a20", m: "#ffffff", e: "#1b1724" }, hue: () => null, sat: 0, lit: 6, mob: { mode: "natural" }, flame: "#9bbc0f" },
+  /* 1-BIT: painted as stone, then black and white only, dithered */
+  onebit: { fam: "stone", style: "onebit", fog: [0, 0, 0], light: [255, 255, 255], route: "#ffffff", k: "#000000", pop: "#000000", hud: DARK_HUD({ hud: "rgba(0,0,0,0.92)", hudk: "#ffffff", huddim: "#a0a0a0", track: "#000000", line: "#000000", hp: "#ffffff", hptrail: "#808080", ok: "#ffffff", title: "#ffffff", room: "#ffffff", cine: "#000000", glow: "rgba(0,0,0,0.9)" }), hero: { c: "#f0f0f0", C: "#909090", s: "#d8d8d8", h: "#202020", t: "#606060", T: "#303030", b: "#202020", o: "#101010", m: "#ffffff", e: "#000000" }, hue: () => null, sat: 0, lit: 4, mob: { mode: "natural" }, flame: "#ffffff" },
+  /* BLUEPRINT: painted as ink, then only its edges, white on the blue */
+  blueprint: { fam: "ink", style: "blueprint", fog: [12, 38, 78], light: [200, 230, 255], route: "#ffffff", k: "#0b2a55", pop: "#0b2a55", hud: DARK_HUD({ hud: "rgba(11,42,85,0.92)", hudk: "#ffffff", huddim: "#9fbbe0", track: "#123a70", line: "#0b2a55", hp: "#ff7a5c", hptrail: "#ffd0c0", ok: "#ffffff", title: "#ffffff", room: "#ffffff", cine: "#0b2a55", glow: "rgba(11,42,85,0.85)" }), hero: { c: "#e04a2a", C: "#9a2a14", s: "#f0d0b0", h: "#0a2040", t: "#f4f8ff", T: "#a8bcd8", b: "#0a2040", o: "#0a1a30", m: "#ffffff", e: "#0a2040" }, acc: "#0077B6", ink: "#1c1a17", paper: "#fffaf0", ph: 30, ps: 1, pl: 0, mob: { mode: "natural" }, flame: "#ffffff" },
 };
 export const famOf = (look: Look): Fam => DEFS[look].fam;
-export const isPaper = (look: Look): boolean => DEFS[look].fam === "ink";
+/* A pale page under a dark line: the ink look (the blueprint is ink redrawn dark). */
+export const isPaper = (look: Look): boolean => DEFS[look].fam === "ink" && !DEFS[look].style;
+export const styleOf = (look: Look): Style | undefined => DEFS[look].style;
+/* How light a colour is, 0 to 1 (Rec. 601). */
+export const lumOf = (c: [number, number, number]): number => (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255;
+/* A colour drawn by the phone over a styled look, kept to the style's colours (the build-time
+ * redraw does the same to the painted floors and sprites). Other looks: as given. */
+export function tone(look: Look, c: string): string {
+  const st = DEFS[look].style;
+  if (!st || c[0] !== "#") return c;
+  const l = lumOf(rgb(c));
+  if (st === "pocket") return POCKET[l < 0.18 ? 0 : l < 0.4 ? 1 : l < 0.65 ? 2 : 3];
+  if (st === "onebit") return l < 0.45 ? "#000000" : "#ffffff";
+  return l < 0.5 ? BLUE.deep : BLUE.line;
+}
 /* The ink family's own three: accent, ink, paper. */
 export const inkOf = (look: Look) => ({ acc: DEFS[look].acc ?? "#0077B6", ink: DEFS[look].ink ?? "#1c1a17", paper: DEFS[look].paper ?? "#fffaf0" });
 
@@ -197,6 +220,10 @@ export function skillCol(skill: string, look: Look): string {
 }
 /* A particle's colour word (game.ts) in a skin. */
 export function partCol(c: string, look: Look, zi: number): string {
+  const raw = partColRaw(c, look, zi);
+  return c.startsWith("skill:") || c.startsWith("shot:") ? raw : tone(look, raw);
+}
+function partColRaw(c: string, look: Look, zi: number): string {
   const O = objPal(look);
   switch (c) {
     case "white":
