@@ -1380,3 +1380,10 @@ Owner, Nov 29: "Whenever there's a live rower, that live rower should show up in
 - The feed's stories run: rowers live now (ringed, LIVE, opens Watch), then you (your story, or your face with a + to log a row), then everyone else. The ROWING NOW line is folded into the strip.
 - The strip always takes its own sideways drag (`sideways` in `ui.tsx`), however few circles it holds.
 - The search page's month card reads the month and "N DAYS LEFT", counting today (Pacific), with no rower count.
+
+## Round 83 (2026-11-29): the sheet's title rolls in; bigger stories
+
+Owner, Nov 29: "it doesn't animate when it pops up, but before it used to"; "We can make the user's ... stories a little bit bigger. Like Instagram".
+
+- A sheet's title is the bar's mark and rolls in as the sheet opens (`Mark enter`), the same from every way in. It had stopped when SHAREABLES became one sheet: a mark only rolled when its word changed, and a fresh sheet never changes its word.
+- Story circles: face 68 in a ring 76 on a phone (about four and a half across), ring 92 on an iPad.
