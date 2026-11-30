@@ -4,7 +4,7 @@ import { API, api } from "../api";
 import { fetchFile, shareFile, type Fetched } from "../files";
 import { Chip, Eye, mono } from "../site";
 import { C, F } from "../theme";
-import { Waiting, sideways, useLoad, useModalHold, useScrollDir } from "../ui";
+import { LinkChip, Waiting, sideways, useLoad, useModalHold, useScrollDir } from "../ui";
 import { sheetLook, useWide } from "../layout";
 
 /* THE POSTERS (owner, 2026-11-26: "need to bring over the poster utility
@@ -219,9 +219,9 @@ export function PostersScreen({ start, onScrollDir }: { start?: PosterSubject; o
                       picker for the posters doesn't allow me to pick a
                       date. It's I have to tap left and right. It doesn't
                       open up a date picker."): the arrows stay. */}
-                  <Pressable accessibilityRole="button" accessibilityLabel={`${dayLabel(shown)}. Pick a day`} onPress={() => setPicking(true)} hitSlop={8} style={({ pressed }) => ({ flex: 1, height: 50, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.6 : 1 })}>
-                    <Text style={[mono(12, true, C.ink, 0.12), { textDecorationLine: "underline" }]}>{dayLabel(shown).toUpperCase()}</Text>
-                  </Pressable>
+                  <View style={{ flex: 1, height: 50, alignItems: "center", justifyContent: "center" }}>
+                    <LinkChip label={dayLabel(shown)} mark="▾" a11y={`${dayLabel(shown)}. Pick a day`} onPress={() => setPicking(true)} style={{ alignSelf: "center" }} />
+                  </View>
                   {arrow("▶", fwd, 1, "A day later")}
                 </>
               );

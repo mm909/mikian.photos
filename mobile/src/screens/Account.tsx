@@ -6,7 +6,7 @@ import { SAME_ORIGIN, SITE, api } from "../api";
 import { useSession } from "../session";
 import { useAllTimeMeters, zeroed } from "../splash";
 import { C, F, onLook } from "../theme";
-import { Btn, Eyebrow, styles } from "../ui";
+import { Btn, Eyebrow, LinkChip, styles } from "../ui";
 import { Wordmark } from "../wordmark";
 
 /* SIGNING IN AND JOINING, the two doors in front of a rower's own screens.
@@ -195,9 +195,7 @@ export function SignIn(_props: { why: string }) {
           {busy ? <Working /> : <Btn label="Sign in" quiet disabled={pass.length < 8} onPress={asReviewer} />}
         </View>
       ) : (
-        <Text accessibilityRole="button" onPress={() => setReview(true)} suppressHighlighting style={[styles.body, { fontSize: 13, marginTop: 18, textAlign: "center", textDecorationLine: "underline" }]}>
-          Developer sign-in
-        </Text>
+        <LinkChip label="Developer sign-in" tone="quiet" mark="" onPress={() => setReview(true)} style={{ alignSelf: "center", marginTop: 18 }} />
       )}
       <View style={{ flexDirection: "row", justifyContent: "center", gap: 18, marginTop: 22 }}>
         <Text accessibilityRole="link" suppressHighlighting style={[styles.body, { fontSize: 13, textDecorationLine: "underline" }]} onPress={() => Linking.openURL(SITE + "/row100k/app-terms").catch(() => null)}>

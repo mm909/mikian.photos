@@ -6,7 +6,7 @@ import { api, type BoardData, type BoardRow } from "../api";
 import { useSession } from "../session";
 import { Ctl, Dateline, WordMenu, mono } from "../site";
 import { C, F, fmtInt } from "../theme";
-import { Blocks, Waiting, useLoad, useScrollDir } from "../ui";
+import { Blocks, LinkChip, Waiting, useLoad, useScrollDir } from "../ui";
 
 /* THE 100K BOARD, the site's /board on a phone (board/Board100k.tsx,
  * board100kCss.ts):
@@ -215,9 +215,7 @@ export function BoardScreen({ onRower, onScrollDir, onShareables, look = "bars" 
   const firstTier = data.tiers.find((t) => placed.some((x) => tierOf(x.r).key === t.key))?.key;
   const share = (key: string) =>
     key === firstTier && me.signedIn && onShareables ? (
-      <Pressable accessibilityRole="link" accessibilityLabel={`Shareables for ${data.month.label}`} hitSlop={10} onPress={() => onShareables({ month: data.month.key, label: data.month.label, hidden: data.meters === null })} style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}>
-        <Text style={[mono(10, true, C.accent, 0.12), { textDecorationLine: "underline" }]}>Shareables ↗</Text>
-      </Pressable>
+      <LinkChip label="Shareables" tone="accent" a11y={`Shareables for ${data.month.label}`} onPress={() => onShareables({ month: data.month.key, label: data.month.label, hidden: data.meters === null })} />
     ) : null;
 
   return (

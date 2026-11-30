@@ -62,6 +62,7 @@ export function WordMenu<T extends string>({
   width = 220,
   chip = false,
   tight = false,
+  face,
 }: {
   options?: { key: T; label: string }[];
   value?: T;
@@ -78,6 +79,9 @@ export function WordMenu<T extends string>({
   chip?: boolean;
   /* A smaller button, so three fit on one line (rankings, 2026-11-23). */
   tight?: boolean;
+  /* The caller's own drawing of the word, where neither the dotted word
+   * nor the box fits (the Bests head, 2026-11-29). */
+  face?: (word: string) => ReactNode;
 }) {
   const ref = useRef<ComponentRef<typeof View>>(null);
   const win = useWindowDimensions();
@@ -88,7 +92,9 @@ export function WordMenu<T extends string>({
   return (
     <>
       <Pressable ref={ref} accessibilityRole="button" accessibilityLabel={`${ariaLabel}: ${word}`} accessibilityState={{ expanded: at !== null }} onPress={open} hitSlop={8}>
-        {chip ? (
+        {face ? (
+          face(word)
+        ) : chip ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: tight ? 5 : 8, borderWidth: 1.5, borderColor: C.ink, borderCurve: "continuous", borderRadius: 8, paddingHorizontal: tight ? 7 : 14, paddingVertical: 8 }}>
             <Text numberOfLines={1} style={[mono(tight ? 11 : 12, true), textStyle]}>{word}</Text>
             <Text style={[mono(10, true, C.gray)]}>▼</Text>

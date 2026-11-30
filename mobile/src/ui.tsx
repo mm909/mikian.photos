@@ -325,6 +325,61 @@ export function Tag({ children, on }: { children: ReactNode; on?: boolean }) {
   );
 }
 
+/* A PRESS THAT GOES SOMEWHERE IN THE APP (owner, 2026-11-29: "I really
+ * don't like having these links be just like text with an underline on it
+ * ... unless it's an external link"). A small pill on the pale, its words
+ * in mono capitals and a mark after them: → to another page, ▾ to a choice,
+ * none for an action in place. `accent` for the one that matters on its
+ * line (Shareables, everyone's rankings), `quiet` for the small ones (Undo,
+ * Remove). Only a link that leaves the app keeps the underline. */
+export function LinkChip({ label, onPress, tone = "ink", mark = "→", disabled, a11y, style }: { label: string; onPress: () => void; tone?: "ink" | "accent" | "quiet"; mark?: "→" | "▾" | ""; disabled?: boolean; a11y?: string; style?: StyleProp<ViewStyle> }) {
+  const color = tone === "accent" ? C.accent : tone === "quiet" ? C.gray : C.ink;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={a11y ?? label}
+      disabled={disabled}
+      onPress={onPress}
+      hitSlop={8}
+      style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", minHeight: 30, paddingHorizontal: 12, borderRadius: 15, borderCurve: "continuous", backgroundColor: C.pale, opacity: disabled ? 0.4 : pressed ? 0.6 : 1 }, style]}
+    >
+      <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={{ fontFamily: F.monoBold, fontSize: 10, letterSpacing: 1.2, color, textTransform: "uppercase", flexShrink: 1 }}>
+        {label}
+      </Text>
+      {mark ? <Text style={{ fontFamily: F.monoBold, fontSize: mark === "▾" ? 10 : 11, color: tone === "quiet" ? C.gray : color }}>{mark}</Text> : null}
+    </Pressable>
+  );
+}
+
+/* FIGURES IN TILES, the stats head's and the bests' look (owner,
+ * 2026-11-29: "Let's do the same thing with the field numbers that we did
+ * with the ... header numbers and the bests. Let's put them into some nice
+ * looking boxes"): side by side, each on the tint with round corners, the
+ * mono word, the figure in Archivo Black with its unit small, and a grey
+ * line under it where there is one. */
+export function FigTiles({ cells, style }: { cells: { k: string; v: string; u?: string; line?: string }[]; style?: StyleProp<ViewStyle> }) {
+  return (
+    <View style={[{ flexDirection: "row", gap: 10 }, style]}>
+      {cells.map((c) => (
+        <View key={c.k} accessible accessibilityLabel={`${c.k}: ${c.v} ${c.u ?? ""}${c.line ? `. ${c.line}` : ""}`} style={{ flex: 1, borderRadius: 14, borderCurve: "continuous", backgroundColor: C.tint, paddingHorizontal: 14, paddingVertical: 13 }}>
+          <Text numberOfLines={1} style={{ fontFamily: F.monoBold, fontSize: 9.5, letterSpacing: 1.14, color: C.gray, textTransform: "uppercase" }}>
+            {c.k}
+          </Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 24, lineHeight: 30, color: C.ink, fontVariant: ["tabular-nums"], marginTop: 6 }}>
+            {c.v}
+            {c.u ? <Text style={{ fontFamily: F.bold, fontSize: 11 }}> {c.u}</Text> : null}
+          </Text>
+          {c.line ? (
+            <Text numberOfLines={1} style={{ fontFamily: F.mono, fontSize: 10, letterSpacing: 0.6, color: C.gray, textTransform: "uppercase", marginTop: 6 }}>
+              {c.line}
+            </Text>
+          ) : null}
+        </View>
+      ))}
+    </View>
+  );
+}
+
 /* WHICH WAY A SCREEN IS BEING READ, for the bars that step aside while it
  * goes down and come back on the way up (App.tsx). Spread onto any
  * ScrollView or FlatList. */

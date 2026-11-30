@@ -5,7 +5,7 @@ import { api } from "../api";
 import { useSession } from "../session";
 import { Ctl, Dateline, mono } from "../site";
 import { C, F, fmtInt } from "../theme";
-import { Blocks, Waiting, useLoad, useScrollDir } from "../ui";
+import { Blocks, LinkChip, Waiting, useLoad, useScrollDir } from "../ui";
 import { ShareModal } from "./ShareMenu";
 import { Concept2Card } from "../concept2";
 
@@ -196,9 +196,7 @@ function ShareBtn({ label, start }: { label: string; start?: string }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={10} onPress={() => setOpen(true)} style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}>
-        <Text style={[mono(10, true, C.accent, 0.12), { textDecorationLine: "underline" }]}>{label} ↗</Text>
-      </Pressable>
+      <LinkChip label={label} tone="accent" onPress={() => setOpen(true)} />
       {open ? <ShareModal cat="m2d" start={start} onClose={() => setOpen(false)} /> : null}
     </>
   );
@@ -329,9 +327,7 @@ function Status({ v, busy, onUndo }: { v: M2dView; busy: boolean; onUndo: () => 
           <Text style={[mono(10, true, C.gray, 0.12), { textDecorationLine: "underline" }]}>Concept2 ↗</Text>
         </Pressable>
         {!v.window.over ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="Undo, I'm not registered" hitSlop={8} disabled={busy} onPress={onUndo}>
-            <Text style={[mono(10, false, C.gray, 0.12), { textDecorationLine: "underline" }]}>{busy ? "Saving" : "Undo"}</Text>
-          </Pressable>
+          <LinkChip label={busy ? "Saving" : "Undo"} tone="quiet" mark="" a11y="Undo, I'm not registered" disabled={busy} onPress={onUndo} />
         ) : null}
       </View>
     </View>
@@ -366,9 +362,7 @@ function Picks({ v, pick, busy, onPick }: { v: M2dView; pick: string | null; bus
             <View />
           )}
           {!v.window.over ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Change the charity" hitSlop={8} disabled={busy} onPress={() => setChanging(true)}>
-              <Text style={[mono(9.5, true, C.gray, 0.12), { textDecorationLine: "underline" }]}>Change</Text>
-            </Pressable>
+            <LinkChip label="Change" tone="quiet" mark="" a11y="Change the charity" disabled={busy} onPress={() => setChanging(true)} />
           ) : null}
         </View>
       </View>
@@ -476,9 +470,7 @@ function Split({ v, busy, onSave }: { v: M2dView; busy: boolean; onSave: (s: Rec
     }
   };
   const link = (label: string, on: () => void, a11y?: string) => (
-    <Pressable accessibilityRole="button" accessibilityLabel={a11y ?? label} hitSlop={8} disabled={busy} onPress={on}>
-      <Text style={[mono(10, true, C.gray, 0.12), { textDecorationLine: "underline" }]}>{label}</Text>
-    </Pressable>
+    <LinkChip label={label} tone="quiet" mark="" a11y={a11y} disabled={busy} onPress={on} />
   );
   /* SAVED: plain lines, the name and its share (owner, 2026-11-25: "a
    * little too many boxes here"). */
@@ -620,9 +612,7 @@ export function M2dScreen({ onRower, onScrollDir, onShareables, onFaqPage, onCon
             shareable, could prob condense"): the board's head opens the
             Shareables page. */}
         {v.me && onShareables ? (
-          <Pressable accessibilityRole="link" accessibilityLabel="Shareables" hitSlop={10} onPress={onShareables} style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}>
-            <Text style={[mono(10, true, C.accent, 0.12), { textDecorationLine: "underline" }]}>Shareables ↗</Text>
-          </Pressable>
+          <LinkChip label="Shareables" tone="accent" onPress={onShareables} />
         ) : <Text style={mono(10, false, C.gray, 0.1)}>Meters · $</Text>}
       </View>
       {!w.started ? (
@@ -663,9 +653,7 @@ export function M2dScreen({ onRower, onScrollDir, onShareables, onFaqPage, onCon
           we should also have this on a shareables page maybe, instead of
           just right here ... We should probably have a shareables link"). */}
       <View style={{ flexDirection: "row", columnGap: 18, marginHorizontal: 20, marginTop: 14 }}>
-        <Pressable accessibilityRole="link" hitSlop={8} onPress={() => setFaq("all")}>
-          <Text style={[mono(10, true, C.gray, 0.12), { textDecorationLine: "underline" }]}>M2D FAQ</Text>
-        </Pressable>
+        <LinkChip label="M2D FAQ" onPress={() => setFaq("all")} />
       </View>
     </ScrollView>
   );
@@ -759,9 +747,7 @@ export function M2dPanel({ num, own, onFaq }: { num: number; own: boolean; onFaq
           goes ... below the split of your charities actually maybe we just
           link to the faqs for it"). */}
       {own && onFaq ? (
-        <Pressable accessibilityRole="link" hitSlop={8} onPress={onFaq} style={{ alignSelf: "flex-start", marginTop: 16 }}>
-          <Text style={[mono(10, true, C.accent, 0.12), { textDecorationLine: "underline" }]}>Where it goes · M2D FAQ ↗</Text>
-        </Pressable>
+        <LinkChip label="Where it goes · M2D FAQ" tone="accent" onPress={onFaq} style={{ marginTop: 16 }} />
       ) : null}
       {/* Registering and Concept2 at the foot (owner, 2026-11-25). */}
       {own && v.me && !v.me.in && !v.window.over ? (
@@ -867,7 +853,7 @@ export function M2dFaq({ v, focus, onBack, onScrollDir, onCharity }: { v: M2dVie
       </View>
       {onCharity ? (
         <View style={{ marginTop: 14 }}>
-          <Ctl label="Pick my charity" onPress={onCharity} />
+          <LinkChip label="Pick my charity" tone="accent" onPress={onCharity} />
         </View>
       ) : null}
 
@@ -973,17 +959,13 @@ export function M2dStatsView({ onRower }: { onRower: (n: number) => void }) {
             ))}
           </View>
           {table("M2D rankings · Dollars raised", shown.filter((r) => who === "all" || r.division === who))}
-          <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setAll(false)} style={{ alignSelf: "flex-start", marginTop: 14 }}>
-            <Text style={[mono(10, true, C.gray, 0.12), { textDecorationLine: "underline" }]}>Back to the top five</Text>
-          </Pressable>
+          <LinkChip label="Back to the top five" tone="quiet" mark="" onPress={() => setAll(false)} style={{ marginTop: 14 }} />
         </>
       ) : (
         <>
           {table("Men · Dollars raised", shown.filter((r) => r.division === "M").slice(0, 5))}
           {table("Women · Dollars raised", shown.filter((r) => r.division === "F").slice(0, 5))}
-          <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setAll(true)} style={{ alignSelf: "flex-start", marginTop: 16 }}>
-            <Text style={[mono(11, true, C.ink, 0.12), { textDecorationLine: "underline" }]}>See all rankings</Text>
-          </Pressable>
+          <LinkChip label="See all rankings" onPress={() => setAll(true)} style={{ marginTop: 16 }} />
         </>
       )}
     </View>
@@ -1131,9 +1113,7 @@ export function M2dPlanner() {
         <View key={x.name} style={{ flexDirection: "row", alignItems: "center", columnGap: 10, paddingVertical: 8, borderBottomWidth: 1, borderColor: C.line }}>
           <Text style={{ flex: 1, fontFamily: F.sans, fontSize: 14, color: C.ink }}>{x.name}</Text>
           <Text style={{ fontFamily: F.monoBold, fontSize: 14, color: C.accent }}>{centsWord(x.cents)}/km · ≤{usd(x.cents * 75)}</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel={`Take ${x.name} off`} hitSlop={8} disabled={busy} onPress={() => void saveGivers(givers.filter((_, j) => j !== i))}>
-            <Text style={[mono(10, true, C.gray, 0.1), { textDecorationLine: "underline" }]}>Remove</Text>
-          </Pressable>
+          <LinkChip label="Remove" tone="quiet" mark="" a11y={`Take ${x.name} off`} disabled={busy} onPress={() => void saveGivers(givers.filter((_, j) => j !== i))} />
         </View>
       ))}
       <TextInput
