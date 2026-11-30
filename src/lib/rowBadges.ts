@@ -7,8 +7,9 @@
  * families. A family is made of LADDERS, and every rung up a ladder is
  * drawn cooler than the one under it.
  *
- *   firsts       first 5K, 10K, half, marathon, a ladder each (no first
- *                row, no first telemetry row)
+ *   firsts       first row (owner, 2026-11-30: "on this first, we also
+ *                need first row"), first 5K, 10K, half, marathon, a ladder
+ *                each (no first telemetry row)
  *   rows         10, 25, 50, 100, 250, 500 rows logged
  *   meters       50K, 100K, 250K, 500K, a million, all time ("we keep it
  *                in for sure")
@@ -57,9 +58,12 @@ export type Badge = {
    * (a time is met or not; a month that is over). */
   progress?: { have: number; need: number; unit: "rows" | "m" | "days" | "weeks" | "months" };
   /* A month's badge: the month ("2026-10") and whether it can still be
-   * earned (the month, or its late-log days, not over). */
+   * earned (the month, or its late-log days, not over). `meters` is what
+   * the rower logged in it, a month that is over included (2026-11-30: the
+   * badges tab is where a month's 100K is read now, not the stats tab). */
   month?: string;
   open?: boolean;
+  meters?: number;
 };
 
 /* THE LADDERS (owner, 2026-11-29: "100th row, 250 rows. I think that
@@ -137,6 +141,21 @@ export function badgesOf(args: { rows: BadgeRow[]; telemetryEntryIds?: Set<strin
 
   /* ---- firsts: one row of the distance, each its own ---- */
   const longest = rows.reduce((m, r) => Math.max(m, r.meters), 0);
+  /* THE FIRST ROW (owner, 2026-11-30: "on this first, we also need first
+   * row"): earned the day of the rower's first logged row, ahead of the
+   * distances. */
+  out.push({
+    key: "first-row",
+    name: "First row",
+    line: "Log a row",
+    family: "firsts",
+    ladder: "first-row",
+    tier: 1,
+    tiers: 1,
+    group: "firsts",
+    earned: rows[0]?.day ?? null,
+    progress: { have: Math.min(rows.length, 1), need: 1, unit: "rows" },
+  });
   const FIRSTS: [string, string, number][] = [
     ["first-5k", "First 5K", 5000],
     ["first-10k", "First 10K", 10_000],
@@ -221,6 +240,7 @@ export function badgesOf(args: { rows: BadgeRow[]; telemetryEntryIds?: Set<strin
       ...(earned || open ? { progress: { have: Math.min(have, MONTH_GOAL), need: MONTH_GOAL, unit: "m" as const } } : {}),
       month: mo.key,
       open,
+      meters: have,
     });
   }
 

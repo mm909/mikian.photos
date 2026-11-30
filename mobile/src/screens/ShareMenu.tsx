@@ -5,10 +5,11 @@ import { pacificToday } from "../pacific";
 import { useSession } from "../session";
 import { Chip, Dash, Eye, mono } from "../site";
 import { Mark } from "../mark";
-import { M2D_REELS, OWNER_PICS, ownerPicUrl, shareOwnerPic, sharePostRowPack, copySticker, deck, monthDeck, monthReels, rankStickers, sawStickers, shareSticker, shareStickerGif, type ReelSource, type Sticker } from "../stickers";
-import { C } from "../theme";
+import { M2D_REELS, OWNER_PICS, TESTERS_DEFAULT, keepTesters, ownerPicUrl, savedTesters, shareOwnerPic, shareTesters, testersUri, copySticker, deck, monthDeck, monthReels, rankStickers, sawStickers, shareSticker, shareStickerGif, type ReelSource, type Sticker } from "../stickers";
+import { C, F } from "../theme";
 import { Btn, sideways, useLoad, useModalHold } from "../ui";
 import { MAX_W, colW } from "../layout";
+import { PackPicker } from "./PackPicker";
 import { PostersScreen, type PosterSubject } from "./Posters";
 import { Reels, StickerImage, stickerGround } from "./RowPage";
 
@@ -443,7 +444,14 @@ function Pager({ deckKey, keep, tag, start, empty }: { deckKey?: string; keep: (
 
 /* MINE, the owner's shelf (owner, 2026-11-29: "there should probably be a
  * sticker page that's just like for me"): the post-row pack for the row it
- * was opened from, and his own pictures, each with SHARE. An admin's only. */
+ * was opened from, and his own pictures, each with SHARE. An admin's only.
+ *
+ * THE PACK IS TICKED, THE COUNT IS SET (owner, 2026-11-30: "That 10 out of
+ * 12 needs to be editable. And then when I go to download this pack ...
+ * give me a section here where I can select which ones it's going to
+ * take"). The pack is the tick list (PackPicker.tsx). The testers picture
+ * has its two numbers under it, a minus and a plus each; the site draws it
+ * with them (stickers.ts testersUri) and the pair is kept on the phone. */
 export function OwnerShelf({ rowId, rowerNumber }: { rowId?: string; rowerNumber?: number }) {
   const win = useWindowDimensions();
   const w = colW(win.width) - 40;
@@ -459,21 +467,74 @@ export function OwnerShelf({ rowId, rowerNumber }: { rowId?: string; rowerNumber
     }
     setBusy("");
   };
+  /* The count: the pair last set, then the picture the site draws with it.
+   * `drawn` is empty while it is drawn and when the site cannot draw it (a
+   * site from before the route); the file stands in then, faint unless the
+   * count is the 10 of 12 painted in it, the only one it can be shared at. */
+  const [testers, setTesters] = useState(TESTERS_DEFAULT);
+  const [drawn, setDrawn] = useState("");
+  useEffect(() => {
+    savedTesters().then(setTesters);
+  }, []);
+  useEffect(() => {
+    let live = true;
+    setDrawn("");
+    testersUri(testers)
+      .then((u) => live && setDrawn(u))
+      .catch(() => null);
+    return () => {
+      live = false;
+    };
+  }, [testers]);
+  const stock = testers.n === TESTERS_DEFAULT.n && testers.of === TESTERS_DEFAULT.of;
+  const setCount = (t: { n: number; of: number }) => {
+    const of = Math.max(1, Math.min(999, t.of));
+    const next = { n: Math.max(0, Math.min(of, t.n)), of };
+    setTesters(next);
+    keepTesters(next);
+  };
   return (
     <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 60 }}>
       <Eye left="Post-row pack" style={{ marginTop: 10 }} />
-      <Text style={[mono(10, false, C.gray, 0.06), { lineHeight: 15 }]}>{rowId ? "The logo, this row, the month total. Save each in turn." : "Open SHARE from a row for its pack."}</Text>
-      {rowId ? <Btn label={busy === "pack" ? "Drawing" : "Download the pack"} disabled={!!busy} onPress={() => run("pack", async () => `${await sharePostRowPack(rowId, rowerNumber)} of 3 handed over.`)} style={{ marginTop: 12 }} /> : null}
+      {rowId ? <PackPicker rowId={rowId} rowerNumber={rowerNumber} /> : <Text style={[mono(10, false, C.gray, 0.06), { lineHeight: 15 }]}>Open SHARE from a row for its pack.</Text>}
       {OWNER_PICS.map((p) => (
         <View key={p.file} style={{ marginTop: 30 }}>
-          <Eye left={p.label} />
+          <Eye left={p.label} right={`${testers.n} of ${testers.of}`} />
           <View style={{ borderRadius: 12, borderCurve: "continuous", overflow: "hidden", backgroundColor: stickerGround(), padding: 10 }}>
-            <Image source={{ uri: ownerPicUrl(p.file) }} style={{ width: w - 20, height: (w - 20) / p.ratio }} resizeMode="contain" accessibilityLabel={p.label} />
+            <Image source={{ uri: drawn || ownerPicUrl(p.file) }} style={{ width: w - 20, height: (w - 20) / p.ratio, opacity: drawn || stock ? 1 : 0.35 }} resizeMode="contain" accessibilityLabel={`${p.label}, ${testers.n} of ${testers.of}`} />
           </View>
-          <Btn label={busy === p.file ? "Opening" : "Share"} disabled={!!busy} onPress={() => run(p.file, async () => ((await shareOwnerPic(p.file)) === "download" ? "Saved to your downloads." : ""))} style={{ marginTop: 12 }} />
+          <View style={{ flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 18, marginTop: 12 }}>
+            <Step label="Testers in" value={testers.n} onStep={(d) => setCount({ n: testers.n + d, of: testers.of })} />
+            <Text style={mono(11, false, C.gray)}>of</Text>
+            <Step label="Testers needed" value={testers.of} onStep={(d) => setCount({ n: testers.n, of: testers.of + d })} />
+          </View>
+          <Btn
+            label={busy === p.file ? "Opening" : "Share"}
+            disabled={!!busy || (!drawn && !stock)}
+            onPress={() => run(p.file, async () => ((await (drawn ? shareTesters(testers) : shareOwnerPic(p.file))) === "download" ? "Saved to your downloads." : ""))}
+            style={{ marginTop: 12 }}
+          />
         </View>
       ))}
       {note ? <Text style={[mono(10, false, C.gray, 0.06), { marginTop: 14, textAlign: "center" }]}>{note}</Text> : null}
     </ScrollView>
+  );
+}
+
+/* A number with a minus and a plus (the testers picture's count). */
+function Step({ label, value, onStep }: { label: string; value: number; onStep: (d: -1 | 1) => void }) {
+  const key = (d: -1 | 1) => (
+    <Pressable accessibilityRole="button" accessibilityLabel={`${label}: ${d < 0 ? "one fewer" : "one more"}`} onPress={() => onStep(d)} hitSlop={6} style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, borderWidth: 1.5, borderColor: C.ink, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.6 : 1 })}>
+      <Text style={{ fontFamily: F.bold, fontSize: 20, lineHeight: 24, color: C.ink }}>{d < 0 ? "\u2212" : "+"}</Text>
+    </Pressable>
+  );
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+      {key(-1)}
+      <Text accessibilityLabel={`${label}: ${value}`} style={{ fontFamily: F.black, fontSize: 24, color: C.ink, minWidth: 34, textAlign: "center", fontVariant: ["tabular-nums"] }}>
+        {value}
+      </Text>
+      {key(1)}
+    </View>
   );
 }

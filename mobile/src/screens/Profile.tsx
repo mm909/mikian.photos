@@ -5,7 +5,7 @@ import { ROWER_URL, shareLink } from "../files";
 import Svg, { Line, Path, Rect } from "react-native-svg";
 import { api, edits, onRowsChanged, type Best, type Blocked, type Counts, type FiveK, type LogRow, type Person, type Profile, type Rel } from "../api";
 import { MonthGrid, PaceLine } from "../charts";
-import { M2dIcon, GridIcon, RingIcon, StatsIcon } from "../icons";
+import { ChevronIcon, M2dIcon, GridIcon, RingIcon, StatsIcon } from "../icons";
 import { arcadeFor } from "../arcade/gate";
 import { M2dPanel } from "./M2D";
 import { useIsLive, useLiveNow } from "../live/watch";
@@ -13,7 +13,7 @@ import { LiveTag } from "./Watch";
 import { useSession } from "../session";
 import { Chip, Ctl, Dash, Eye, WordMenu, mono } from "../site";
 import { C, F, MONTHS, fmtClock, fmtInt, isDark } from "../theme";
-import { Avatar, Bar, Blocks, Btn, FigTiles, LinkChip, PhotoViewer, Waiting, modals, scrub, setSideDrag, Thumb, useLoad, useScrollDir } from "../ui";
+import { Avatar, Blocks, Btn, FigTiles, LinkChip, PhotoViewer, Waiting, modals, scrub, setSideDrag, Thumb, useLoad, useScrollDir } from "../ui";
 import { colW } from "../layout";
 import { RowGrid } from "./Feed";
 import { Join, SignIn } from "./Account";
@@ -132,7 +132,8 @@ import { BestsBlock, DragLine, MedalIcon, Milestones, StatsHead, TelemetryLog } 
  * here ... the person's average 5K pace and the standard deviation of that
  * time"). The 100K tab's calendar, and its list of every month against the
  * 100,000 that picks the calendar's month, are the last section of STATS
- * (`Hundred`, as it was). The third tab (`Ratings`) is the rower's 5Ks over
+ * (`Hundred`; since 2026-11-30 the calendar alone, the month arrows at its
+ * head, the 100K months on the badges tab). The third tab (`Ratings`) is the rower's 5Ks over
  * all months: the average pace, the spread, how many, and the dots. */
 
 /* M2D IS THE THIRD COLUMN, AND THE GAME A FOURTH FOR THE OWNER ALONE (owner,
@@ -526,8 +527,9 @@ export function ProfileScreen({
           {p.paceCurve.length < 2 && !p.field && !rowed.length && !p.ergRows.length ? <Text style={[mono(11, false, C.gray), { paddingVertical: 20 }]}>The stats fill in with the first timed rows.</Text> : null}
           {/* THE CALENDAR, BACK IN THE STATS (owner, 2026-11-24: "move that
               stat, the calendar, back to the stats tab"): the month's meters
-              a day and every month against the 100K, as the third tab had
-              them. Read over all months, whatever time frame is picked.
+              a day, the arrows to another month at its head (2026-11-30;
+              the list of every month against the 100K is the badges' now).
+              Read over all months, whatever time frame is picked.
               Before the telemetry log (owner, 2026-11-29: "the November,
               the calendar should go before the telemetry log"). */}
           <Hundred p={p} />
@@ -813,12 +815,22 @@ function Tabs({ value, onPick, pos, width, subs }: { value: Sub; onPick: (t: Sub
   );
 }
 
-/* THE MONTH, at the foot of the stats tab (it was the 100K tab until
- * 2026-11-24): the calendar of the month in view, then every month the
- * rower has logged in against the 100,000 (owner, 2026-11-21: "maybe it's
- * something about the 100K"; and his aim for the whole app: "make making
- * the 100K as appealing as possible"). The months are reckoned from the
- * rower's whole log, read once and kept. */
+/* THE MONTH'S CALENDAR, on the stats tab (it was the 100K tab until
+ * 2026-11-24): the meters a day of one month, and at its head the way to
+ * another month.
+ *
+ * THE CONTROLS ARE AT THE CALENDAR, AND THE 100K IS A BADGE (owner,
+ * 2026-11-30: "the controls can be like closer to the calendar rather than
+ * having to scroll down, especially like, what does this look like when we
+ * have like 10 months here? ... we don't rely on showing the 100K months
+ * here. Instead, we rely for that to show in their achievements"). Under it
+ * sat EVERY MONTH, a bar a month against the 100,000, which was also what
+ * picked the calendar's month. That list is gone: the head is an arrow, the
+ * month and its meters, an arrow, stepping through the months the rower has
+ * rows in (and the one the page is on), however many. A month's 100K is its
+ * badge on the badges tab (badges.tsx, the 100K months), with its meters
+ * under it. The months are reckoned from the rower's whole log, read once
+ * and kept, so a step does not read again or move the page. */
 function Hundred({ p }: { p: Profile }) {
   const path = `/api/row100k/app/profile?num=${p.rower.rowerNumber}&m=all`;
   const { data } = useLoad(() => api<{ profile?: Profile }>(path), [path], path);
@@ -829,42 +841,36 @@ function Hundred({ p }: { p: Profile }) {
     by.set(r.day.slice(0, 7), (by.get(r.day.slice(0, 7)) ?? 0) + r.meters);
     days[r.day] = (days[r.day] ?? 0) + r.meters;
   }
-  const months = [...by.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1));
-  const GOAL = 100_000;
-  /* A MONTH PRESSED IN THE LIST IS THE MONTH THE CALENDAR SHOWS (owner,
-   * 2026-11-21: "if I click on one of those, then the calendar above it
-   * should update"). Worked out here from the log already read, so the
-   * page does not read again or move. Until one is pressed: the month the
-   * page is on, or the newest. */
   const [pick, setPick] = useState<string | null>(null);
-  const open = pick ?? p.month?.key ?? months[0]?.[0] ?? null;
-  const ownMonth = open !== null && open === p.month?.key;
-  const cal = open ? { key: open, firstDow: new Date(Date.UTC(Number(open.slice(0, 4)), Number(open.slice(5, 7)) - 1, 1)).getUTCDay(), days: new Date(Date.UTC(Number(open.slice(0, 4)), Number(open.slice(5, 7)), 0)).getUTCDate() } : null;
-  const calDays: Record<string, number> = ownMonth ? p.byDay : Object.fromEntries(Object.entries(days).filter(([d]) => open !== null && d.startsWith(open)));
+  /* Oldest first, so the right arrow is the later month. */
+  const months = [...new Set([...by.keys(), ...(p.month?.key ? [p.month.key] : []), ...(pick ? [pick] : [])])].sort();
+  const open = pick ?? p.month?.key ?? months[months.length - 1] ?? null;
+  if (!open) return null;
+  const at = months.indexOf(open);
+  const ownMonth = open === p.month?.key;
+  const cal = { key: open, firstDow: new Date(Date.UTC(Number(open.slice(0, 4)), Number(open.slice(5, 7)) - 1, 1)).getUTCDay(), days: new Date(Date.UTC(Number(open.slice(0, 4)), Number(open.slice(5, 7)), 0)).getUTCDate() };
+  const calDays: Record<string, number> = ownMonth ? p.byDay : Object.fromEntries(Object.entries(days).filter(([d]) => d.startsWith(open)));
+  const meters = Object.values(calDays).reduce((a, m) => a + m, 0);
+  const name = (key: string) => `${MONTHS[Number(key.slice(5, 7)) - 1]} ${key.slice(0, 4)}`;
+  const arrow = (dir: -1 | 1) => {
+    const to = months[at + dir];
+    return (
+      <Pressable accessibilityRole="button" accessibilityLabel={to ? `Show ${name(to)}` : dir < 0 ? "No earlier month" : "No later month"} disabled={!to} onPress={() => to && setPick(to)} hitSlop={6} style={({ pressed }) => ({ width: 44, height: 44, alignItems: "center", justifyContent: "center", opacity: !to ? 0.2 : pressed ? 0.5 : 1 })}>
+        <ChevronIcon color={C.ink} size={22} right={dir > 0} />
+      </Pressable>
+    );
+  };
   return (
     <>
-      {cal ? (
-        <>
-          <Eye left={`${MONTHS[Number(cal.key.slice(5, 7)) - 1]} ${cal.key.slice(0, 4)}`} right="Meters per day" />
-          <MonthGrid month={cal} byDay={calDays} today={cal.key === p.thisMonthKey ? p.days : undefined} marks={marksOf(calDays)} />
-        </>
-      ) : null}
-      <Eye left="Every month" right="Against 100,000 m" />
-      {months.length === 0 ? <Text style={mono(11, false, C.gray)}>{data ? "No month yet." : "Reading"}</Text> : null}
-      {months.map(([key, meters]) => (
-        <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected: key === open }} accessibilityLabel={`Show ${MONTHS[Number(key.slice(5, 7)) - 1]} ${key.slice(0, 4)} on the calendar`} onPress={() => setPick(key)} style={({ pressed }) => ({ paddingVertical: 12, paddingHorizontal: 8, marginHorizontal: -8, borderBottomWidth: 1, borderColor: C.line, borderLeftWidth: 3, borderLeftColor: key === open ? C.accent : "transparent", backgroundColor: key === open ? C.tint : "transparent", opacity: pressed ? 0.6 : 1 })}>
-          <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", marginBottom: 8 }}>
-            <Text style={{ fontFamily: F.bold, fontSize: 16, color: C.ink }}>
-              {MONTHS[Number(key.slice(5, 7)) - 1]} <Text style={{ fontFamily: F.mono, fontSize: 12, color: C.gray }}>{key.slice(0, 4)}</Text>
-            </Text>
-            <Text style={{ fontFamily: F.monoBold, fontSize: 14, color: meters >= GOAL ? C.good : C.ink, fontVariant: ["tabular-nums"] }}>
-              {fmtInt(meters)} <Text style={{ fontFamily: F.mono, color: C.gray }}>m</Text>
-            </Text>
-          </View>
-          <Bar value={meters} goal={GOAL} height={10} />
-          <Text style={[mono(10, false, C.gray, 0.1), { marginTop: 8 }]}>{meters >= GOAL ? "100K made" : `${fmtInt(GOAL - meters)} m short of the 100K`}</Text>
-        </Pressable>
-      ))}
+      <View style={{ flexDirection: "row", alignItems: "center", borderBottomWidth: 1, borderColor: C.ink, marginTop: 36, marginBottom: 14, marginHorizontal: -10 }}>
+        {arrow(-1)}
+        <View accessible accessibilityLabel={`${name(open)}, ${fmtInt(meters)} meters`} style={{ flex: 1, alignItems: "center" }}>
+          <Text style={mono(11, true)}>{name(open)}</Text>
+          <Text style={[mono(10, false, C.gray), { marginTop: 3, fontVariant: ["tabular-nums"] }]}>{fmtInt(meters)} m</Text>
+        </View>
+        {arrow(1)}
+      </View>
+      <MonthGrid month={cal} byDay={calDays} today={cal.key === p.thisMonthKey ? p.days : undefined} marks={marksOf(calDays)} />
     </>
   );
 }

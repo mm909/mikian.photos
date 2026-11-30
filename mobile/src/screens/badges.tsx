@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import Svg, { Circle, ClipPath, Defs, G, Line, LinearGradient, Path, Polygon, RadialGradient, Rect, Stop, Text as SvgText } from "react-native-svg";
 import { api, type Badge, type BadgeFamily } from "../api";
+import { LOGO_PATH } from "../logo";
 import { Eye, mono } from "../site";
 import { C, F, MONTHS, fmtInt } from "../theme";
 import { sideways, useLoad } from "../ui";
@@ -44,6 +45,7 @@ const levelOf = (tier: number, tiers: number) => (tiers <= 1 ? 2 : Math.round(((
 /* The figure on the enamel: the distance, the count, the meters, the time. */
 function figureOf(b: Badge): string {
   const k = b.key;
+  if (k === "first-row") return "FIRST";
   if (k === "first-5k") return "5K";
   if (k === "first-10k") return "10K";
   if (k === "first-half") return "21K";
@@ -62,8 +64,26 @@ function figureOf(b: Badge): string {
   }
   return "";
 }
-/* The word over a pace badge's figure. */
+/* The distance under a time badge's figure. */
 const timeWord = (k: string) => (k.startsWith("time-5k") ? "5K" : k.startsWith("time-10k") ? "10K" : k.startsWith("time-half") ? "HALF" : k.startsWith("time-marathon") ? "FULL" : "");
+/* THE TIME IS THE BADGE (owner, 2026-11-30: "the 5K under 25, the 10K, like
+ * all these time ones, these performance ones, the icon on this badge is so
+ * small, like it's really hard to read. We need to be simpler than this").
+ * A time badge said its pace a 500 m, small, inside two rings. It says the
+ * time to beat now, as its name does: a small SUB, the minutes big, the
+ * distance under them (SUB / 20 / 5K), and nothing else on the enamel. A
+ * whole minute is the minutes alone ("25"); any other keeps its seconds
+ * ("23:20"); an hour or more is hours and minutes ("1:45" for 1:45:29, the
+ * name under the badge keeps the seconds). */
+function subFigure(b: Badge): string {
+  const t = b.name.includes(" under ") ? b.name.split(" under ")[1] : "";
+  const parts = t.split(":");
+  if (parts.length === 3) return `${parts[0]}:${parts[1]}`;
+  if (parts.length === 2) return parts[1] === "00" ? parts[0] : t;
+  return figureOf(b);
+}
+/* How wide a figure sets, in ems of the heavy face: a digit, a colon. */
+const emsOf = (s: string) => [...s].reduce((w, ch) => w + (ch === ":" ? 0.32 : 0.66), 0);
 
 const C0 = 32;
 const poly = (n: number, r: number, rot: number) =>
@@ -125,6 +145,11 @@ export function BadgeArt({ b, size, lit }: { b: Badge; size: number; lit?: boole
   const room = b.family === "performance" ? 19 : b.family === "meters" ? 21 : b.family === "rows" ? 23 : 24;
   const inner = b.family === "performance" ? 0.86 : 0.94;
   const figSize = Math.min(fig.length <= 2 ? 12.5 : 11, room / (Math.max(1, fig.length) * 0.68));
+  /* A time badge: no inner rings, the whole enamel for the three lines; its
+   * rung is its metal. The diamond is narrow off its middle, so the figure
+   * is sized to its width there and the two small lines kept short. */
+  const sub = word ? subFigure(b) : "";
+  const subSize = Math.min(15, 27 / emsOf(sub || "0"));
   return (
     <Svg width={size} height={size} viewBox="0 0 64 64" opacity={on ? 1 : 0.3}>
       <Defs>
@@ -155,24 +180,27 @@ export function BadgeArt({ b, size, lit }: { b: Badge; size: number; lit?: boole
           <Plate family={b.family} fill={`url(#e${uid})`} />
         </G>
         {/* silver and up: a ring inside the rim; gold and up, a beaded one */}
-        {lv >= 1 ? (
+        {lv >= 1 && !word ? (
           <G transform={about(0.72)}>
             <Plate family={b.family} fill="none" stroke={light} strokeWidth={1.1} />
           </G>
         ) : null}
-        {lv >= 2 ? (
+        {lv >= 2 && !word ? (
           <G transform={about(0.66)}>
             <Plate family={b.family} fill="none" stroke={light} strokeWidth={1.6} dash="0.1 3.2" />
           </G>
         ) : null}
-        <G transform={about(inner)}>
+        <G transform={about(word ? 1 : inner)}>
           {word ? (
             <>
-              <SvgText x={C0} y={27.5} textAnchor="middle" fontFamily={F.monoBold} fontSize={6} fill="#FFFFFF" letterSpacing={0.5}>
-                {word}
+              <SvgText x={C0} y={23.5} textAnchor="middle" fontFamily={F.monoBold} fontSize={4.6} fill="#FFFFFF" fillOpacity={0.85} letterSpacing={0.6}>
+                SUB
               </SvgText>
-              <SvgText x={C0} y={37.5} textAnchor="middle" fontFamily={F.black} fontSize={figSize} fill="#FFFFFF">
-                {fig}
+              <SvgText x={C0} y={31.3 + subSize * 0.36} textAnchor="middle" fontFamily={F.black} fontSize={subSize} fill="#FFFFFF">
+                {sub}
+              </SvgText>
+              <SvgText x={C0} y={43.2} textAnchor="middle" fontFamily={F.black} fontSize={word.length <= 2 ? 6.5 : word.length === 3 ? 6 : 5} fill="#FFFFFF">
+                {word}
               </SvgText>
             </>
           ) : (
@@ -196,6 +224,8 @@ function BadgeGlyph({ family, k, cy }: { family: BadgeFamily; k: string; cy: num
   const y = cy - 8;
   switch (family) {
     case "firsts":
+      /* THE FIRST ROW wears the ROW force curve (logo.tsx), not the flag. */
+      if (k === "first-row") return <Path d={LOGO_PATH} transform={`translate(${32 - 51 * 0.22} ${y + 1 - 49.3 * 0.22}) scale(0.22)`} stroke="#FFFFFF" strokeWidth={9.5} fill="none" strokeLinecap="round" strokeLinejoin="round" />;
       return (
         <>
           <Line x1={28} y1={y + 5} x2={28} y2={y - 5} {...g} />
@@ -356,12 +386,22 @@ function nextWord(b: Badge): string {
  * until then a tap turned it over to its date. `next` is the rung after it
  * on its ladder, said small under the name. */
 function BadgeCell({ b, width, art, next }: { b: Badge; width: number; art: number; next?: Badge | null }) {
+  /* A MONTH NOT MADE SAYS ITS METERS (owner, 2026-11-30: the 100K months
+   * are read here, not under the calendar: "we rely for that to show in
+   * their achievements"). Off the site's `meters`; a month still open has
+   * them in its progress too, for a site from before the field. */
+  const had = b.family === "months" && !b.earned ? (b.meters ?? b.progress?.have ?? 0) : 0;
   return (
-    <View accessible accessibilityLabel={`${nameOf(b)}. ${b.earned ? `Earned ${dateOf(b.earned)}, ${b.earned.slice(0, 4)}` : b.line}${next ? `. Next: ${nameOf(next)}` : ""}`} style={{ width, alignItems: "center", paddingHorizontal: 3 }}>
+    <View accessible accessibilityLabel={`${nameOf(b)}. ${b.earned ? `Earned ${dateOf(b.earned)}, ${b.earned.slice(0, 4)}` : b.line}${had ? `. ${fmtInt(had)} meters` : ""}${next ? `. Next: ${nameOf(next)}` : ""}`} style={{ width, alignItems: "center", paddingHorizontal: 3 }}>
       <BadgeArt b={b} size={art} />
       <Text numberOfLines={2} style={{ fontFamily: F.semi, fontSize: 12, lineHeight: 15, color: b.earned ? C.ink : C.gray, textAlign: "center", marginTop: 6 }}>
         {nameOf(b)}
       </Text>
+      {had ? (
+        <Text numberOfLines={1} style={[mono(9, false, C.gray, 0.04), { marginTop: 3, textAlign: "center", fontVariant: ["tabular-nums"] }]}>
+          {fmtInt(had)} m
+        </Text>
+      ) : null}
       {next ? (
         <Text numberOfLines={1} style={[mono(9, false, C.gray, 0.04), { marginTop: 3, textAlign: "center" }]}>
           Next: {nextWord(next)}
@@ -403,13 +443,17 @@ export function Badges({ num }: { num: number }) {
     if (!t || b.tier > t.tier) top.set(b.ladder, b);
   }
   const recent = [...top.values()].sort((a, b) => (a.earned! < b.earned! ? 1 : a.earned! > b.earned! ? -1 : 0));
+  /* BIGGER (owner, 2026-11-30: "the badges need to be bigger ... They can
+   * be a little bigger"): still four across, the art about 80 on a phone
+   * (it was 66 at most), the cell's own 3 a side left around it; the earned
+   * strip and the close cards sized up with it. */
   const cell = w > 0 ? Math.floor(w / 4) : 0;
-  const art = Math.min(66, cell - 14);
+  const art = Math.min(84, cell - 6);
   return (
     <View style={{ paddingTop: 18 }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
       {close.map((b, i) => (
         <View key={b.key} accessible accessibilityLabel={`${nameOf(b)}. ${toGo(b)}`} style={{ marginTop: i ? 10 : 0, borderRadius: 14, borderCurve: "continuous", backgroundColor: C.tint, padding: 12, flexDirection: "row", gap: 14, alignItems: "center" }}>
-          <BadgeArt b={b} size={56} lit />
+          <BadgeArt b={b} size={68} lit />
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ fontFamily: F.bold, fontSize: 16, color: C.ink }}>
               {nameOf(b)}
@@ -423,7 +467,7 @@ export function Badges({ num }: { num: number }) {
       ))}
       {next ? (
         <View accessible accessibilityLabel={`Next: ${nameOf(next)}`} style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
-          <BadgeArt b={next} size={44} />
+          <BadgeArt b={next} size={56} />
           <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ flex: 1, fontFamily: F.bold, fontSize: 15, color: C.ink }}>
             {nameOf(next)}
           </Text>
@@ -435,7 +479,7 @@ export function Badges({ num }: { num: number }) {
           <Eye left="Earned" style={{ marginTop: close.length || next ? 30 : 0 }} />
           <ScrollView horizontal showsHorizontalScrollIndicator={false} {...sideways} contentContainerStyle={{ gap: 6 }}>
             {recent.map((b) => (
-              <BadgeCell key={b.key} b={b} width={92} art={72} />
+              <BadgeCell key={b.key} b={b} width={104} art={88} />
             ))}
           </ScrollView>
         </>

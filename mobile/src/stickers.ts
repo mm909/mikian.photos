@@ -145,11 +145,15 @@ export async function copySticker(id: string, rowId: string | undefined, rowerNu
  * first, then handed to the share sheet one after another (Save Image on
  * each): the build has no photo library module to save them in one go, and
  * one would need a store build. Each counts as a share, as any other. */
-export const POST_ROW_PACK = ["rowtember-logo", "rowtember-row", "rowtember-total"] as const;
-export async function sharePostRowPack(rowId: string, rowerNumber: number | undefined, step?: (n: number) => void): Promise<number> {
-  await Promise.all(POST_ROW_PACK.map((id) => sticker(id, rowId)));
+/* WHICH ONES IT TAKES IS HIS TO PICK (owner, 2026-11-30: "when I go to
+ * download this pack ... give me a section here where I can select which
+ * ones it's going to take, and that those are just the default"): the three
+ * are what is ticked to begin with; `ids` is what is ticked when he presses. */
+export const POST_ROW_PACK: readonly string[] = ["rowtember-logo", "rowtember-row", "rowtember-total"];
+export async function sharePostRowPack(rowId: string, rowerNumber: number | undefined, ids: readonly string[] = POST_ROW_PACK, step?: (n: number) => void): Promise<number> {
+  await Promise.all(ids.map((id) => sticker(id, rowId)));
   let done = 0;
-  for (const id of POST_ROW_PACK) {
+  for (const id of ids) {
     step?.(done);
     const did = await shareSticker(id, rowId, rowerNumber);
     if (did === "none") break;
@@ -163,11 +167,38 @@ export async function sharePostRowPack(rowId: string, rowerNumber: number | unde
  * page that's just like for me"): files on the site under /row100k/owner/
  * (public/), shown under MINE in the shareables, for an admin only. A new
  * one is a file there and a line here. */
-export const OWNER_PICS: { file: string; label: string; ratio: number }[] = [{ file: "android-testers.png", label: "Android testers, 10 of 12", ratio: 1080 / 520 }];
+export const OWNER_PICS: { file: string; label: string; ratio: number }[] = [{ file: "android-testers.png", label: "Android testers", ratio: 1080 / 520 }];
 export const ownerPicUrl = (file: string) => `${API}/row100k/owner/${file}`;
 export async function shareOwnerPic(file: string): Promise<"share" | "download" | "none"> {
   const f = await once(`owner|${file}`, () => fetchFile(ownerPicUrl(file), file));
   return shareFile(f, file, "image/png", "public.png");
+}
+
+/* THE TESTERS PICTURE'S COUNT IS HIS TO SET (owner, 2026-11-30: "That 10
+ * out of 12 needs to be editable"). The file had 10/12 painted in; the site
+ * now draws the same picture with the two numbers asked for
+ * (/api/row100k/app/owner-pic, an admin's), and the pair last set is kept
+ * on the phone. A site from before the route: the file, which says 10/12. */
+export type Testers = { n: number; of: number };
+export const TESTERS_DEFAULT: Testers = { n: 10, of: 12 };
+const TESTERS_KEY = "row.testers";
+const okTesters = (t: unknown): t is Testers => !!t && typeof t === "object" && [(t as Testers).n, (t as Testers).of].every((v) => Number.isInteger(v) && v >= 0 && v <= 999);
+export async function savedTesters(): Promise<Testers> {
+  try {
+    const t: unknown = JSON.parse((await AsyncStorage.getItem(TESTERS_KEY)) ?? "null");
+    return okTesters(t) ? t : TESTERS_DEFAULT;
+  } catch {
+    return TESTERS_DEFAULT;
+  }
+}
+export function keepTesters(t: Testers): void {
+  if (okTesters(t)) AsyncStorage.setItem(TESTERS_KEY, JSON.stringify(t)).catch(() => null);
+}
+const testersName = (t: Testers) => `android-testers-${t.n}-of-${t.of}.png`;
+const testersPic = (t: Testers) => once(`testers|${t.n}|${t.of}`, () => fetchFile(`${API}/api/row100k/app/owner-pic?n=${t.n}&of=${t.of}`, testersName(t)));
+export const testersUri = (t: Testers) => testersPic(t).then((f) => f.uri);
+export async function shareTesters(t: Testers): Promise<"share" | "download" | "none"> {
+  return shareFile(await testersPic(t), testersName(t), "image/png", "public.png");
 }
 
 /* ---- the recommender --------------------------------------------------- */

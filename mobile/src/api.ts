@@ -261,6 +261,8 @@ export type Badge = {
   progress?: { have: number; need: number; unit: "rows" | "m" | "days" | "weeks" | "months" };
   month?: string;
   open?: boolean;
+  /* A month's badge: the meters logged in it (a site from 2026-11-30 on). */
+  meters?: number;
 };
 export type LogRow = { id: string; day: string; dayStr: string; title: string; meters?: number; seconds?: number; metersStr: string; durationStr: string; splitStr: string; photos: Photo[]; masked: boolean; digits?: number; timeShape?: string };
 export type ErgRow = { id: string; when: string; device: string; simulated: boolean; meters: string; time: string; split: string; title: string; entryId?: string | null };

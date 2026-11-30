@@ -12,7 +12,7 @@ import { C, F, MONTHS, fmtClock, fmtInt } from "../theme";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Avatar, Waiting, useKeyboardHeight, useLoad, useModalHold, useScrollDir } from "../ui";
 import { sheetLook, useWide } from "../layout";
-import { sharePostRowPack } from "../stickers";
+import { PackPicker } from "./PackPicker";
 import { ExploreView } from "./Explore";
 
 /* FOLLOWING, SEARCH, THE NOTIFICATION CENTRE, PRIVACY, BLOCK AND REPORT
@@ -804,8 +804,7 @@ export type RowMenuRow = { id: string; rowerNumber: number; name: string; mine: 
 export type RowMenuChange = "rel" | "muted" | "blocked" | "row-gone" | "photo";
 export function RowMenu({ row, onClose, onRower, onRow, onShare, onEdit, onChange }: { row: RowMenuRow; onClose: () => void; onRower?: (n: number) => void; onRow?: (id: string) => void; onShare?: () => void; /* The rower's own row, on its page: EDIT ROW. */ onEdit?: () => void; onChange: (what: RowMenuChange, rel?: { following: FollowState; bell: boolean }) => void }) {
   const { me, refresh } = useSession();
-  const [step, setStep] = useState<"" | "report" | "row" | number>("");
-  const [packing, setPacking] = useState(false);
+  const [step, setStep] = useState<"" | "report" | "row" | "pack" | number>("");
   const num = row.rowerNumber;
   const go = async (body: Record<string, unknown>, what: RowMenuChange) => {
     try {
@@ -818,6 +817,17 @@ export function RowMenu({ row, onClose, onRower, onRow, onShare, onEdit, onChang
     onClose();
   };
   if (step === "report") return <ReportSheet num={num} name={row.name} entryId={row.id} onClose={onClose} />;
+  /* WHICH ONES THE PACK TAKES (owner, 2026-11-30: "give me a section here
+   * where I can select which ones it's going to take"): the row's
+   * shareables, the pack's three ticked (PackPicker.tsx). */
+  if (step === "pack")
+    return (
+      <Sheet title="Post-row pack" onClose={onClose}>
+        <View style={{ marginTop: 10 }}>
+          <PackPicker rowId={row.id} rowerNumber={row.rowerNumber} tall={340} onDone={onClose} />
+        </View>
+      </Sheet>
+    );
   if (step === "row")
     return (
       <ConfirmSheet
@@ -903,22 +913,8 @@ export function RowMenu({ row, onClose, onRower, onRow, onShare, onEdit, onChang
           {/* THE POST-ROW PACK (owner, 2026-11-29: "where I click those 3
               dots, maybe that's a good place for it ... just for me"):
               the logo, the row, the month total, to the share sheet in
-              turn (stickers.ts sharePostRowPack). */}
-          {row.mine ? (
-            <Act
-              label={packing ? "Drawing the post-row pack" : "Download post-row pack"}
-              onPress={() => {
-                if (packing) return;
-                setPacking(true);
-                void sharePostRowPack(row.id, row.rowerNumber)
-                  .catch(() => 0)
-                  .finally(() => {
-                    setPacking(false);
-                    onClose();
-                  });
-              }}
-            />
-          ) : null}
+              turn (stickers.ts sharePostRowPack), after the tick list. */}
+          {row.mine ? <Act label="Download post-row pack" onPress={() => setStep("pack")} /> : null}
           {Array.from({ length: row.photos }, (_, i) => (
             <Act key={i} label={`Remove photo ${i + 1}`} danger onPress={() => setStep(i)} />
           ))}
