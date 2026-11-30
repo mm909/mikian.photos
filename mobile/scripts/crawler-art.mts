@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import { TS, genFloor, type Floor } from "../src/crawler/floor";
 import { hash2 } from "../src/crawler/rng";
 import { ART_FLOORS, FLOOR_SEED, T, ZONES, type MobType } from "../src/crawler/tune";
-import { LOOK_IDS, famOf, heroPal, hsl, inkOf, mobPal, objPal, rgb, rgba, zonePal, type Look, type Pal } from "../src/crawler/palette";
+import { BLUE, LOOK_IDS, POCKET, famOf, heroPal, hsl, inkOf, lumOf, mobPal, objPal, rgb, rgba, styleOf, zonePal, type Look, type Pal, type Style } from "../src/crawler/palette";
 import sharp from "sharp";
 
 const ASSETS = fileURLToPath(new URL("../assets/crawler/", import.meta.url));
@@ -662,12 +662,69 @@ for (const i of order) {
 const SHEET_H = sy + shelf;
 console.log(`sprites: ${jobs.length}, sheet ${SHEET_W}x${SHEET_H} (x${SPR_S})`);
 
+/* ---------- THE STYLES (owner, 2026-11-29: "a whole different art style", not a tint) ----------
+ * A styled look is painted as its family, then redrawn here pixel by pixel: POCKET to four greens
+ * with the shading dithered, 1-BIT to black and white dithered, BLUEPRINT to its edges in white on
+ * the blue. Sprites are redrawn without the dither, so they stay solid against the floor. */
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
+const POCKET_RGB = POCKET.map((c) => rgb(c));
+const BLUE_RGB = { ground: rgb(BLUE.ground), deep: rgb(BLUE.deep), line: rgb(BLUE.line), grid: rgb(BLUE.grid) };
+/* Light, 0 to 1, stretched over what a painted floor uses (its stone runs dark). */
+const stretch = (l: number, lo: number, hi: number) => Math.max(0, Math.min(1, (l - lo) / (hi - lo)));
+function restyle(d: Uint8ClampedArray, W: number, H: number, st: Style, sprite: boolean) {
+  const L = new Float32Array(W * H);
+  for (let i = 0; i < W * H; i++) L[i] = d[i * 4 + 3] ? lumOf([d[i * 4], d[i * 4 + 1], d[i * 4 + 2]]) : -1;
+  const put = (i: number, c: [number, number, number]) => {
+    d[i * 4] = c[0];
+    d[i * 4 + 1] = c[1];
+    d[i * 4 + 2] = c[2];
+  };
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      if (L[i] < 0) continue;
+      const th = sprite ? 0.5 : BAYER[(y % 4) * 4 + (x % 4)];
+      if (st === "pocket") {
+        const l = sprite ? L[i] : stretch(L[i], 0.06, 0.5);
+        const v = l * 3,
+          k = Math.min(3, Math.floor(v) + (v - Math.floor(v) > th ? 1 : 0));
+        put(i, POCKET_RGB[k]);
+      } else if (st === "onebit") {
+        /* three tones, no noise: white, a 50% checker, black (the old paint program's fills) */
+        const l = sprite ? L[i] : stretch(L[i], 0.05, 0.46);
+        const hi = sprite ? 0.42 : 0.4,
+          lo = sprite ? 0.08 : 0.33;
+        const on = (sprite ? L[i] : l) < lo ? false : l > hi ? true : (x + y) % 2 === 0;
+        put(i, on ? [255, 255, 255] : [0, 0, 0]);
+      } else {
+        /* an edge: a neighbour of another light, or the edge of the drawing */
+        let edge = false;
+        for (const [dx, dy] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ]) {
+          const xx = x + dx,
+            yy = y + dy;
+          const n = xx < 0 || yy < 0 || xx >= W || yy >= H ? -1 : L[yy * W + xx];
+          if ((n < 0 && sprite) || (n >= 0 && Math.abs(n - L[i]) > (sprite ? 0.12 : 0.09) && (L[i] > n || sprite))) edge = true;
+        }
+        if (edge) put(i, BLUE_RGB.line);
+        else if (sprite) put(i, L[i] > 0.5 ? BLUE_RGB.ground : BLUE_RGB.deep);
+        else put(i, x % 16 === 0 || y % 16 === 0 ? BLUE_RGB.grid : L[i] < 0.4 ? BLUE_RGB.deep : BLUE_RGB.ground);
+      }
+    }
+}
+
 for (const look of LOOK_IDS) {
   const cv = createCanvas(SHEET_W * SPR_S, SHEET_H * SPR_S);
   const g = cv.getContext("2d");
   g.imageSmoothingEnabled = false;
+  const st = styleOf(look);
   for (const j of jobs) {
     const b = j.make(look);
+    if (st) restyle(b.data, b.w, b.h, st, true);
     const [x, y] = place[j.key];
     for (let yy = 0; yy < b.h; yy++)
       for (let xx = 0; xx < b.w; xx++) {
@@ -1001,6 +1058,167 @@ function renderFloor(fl: Floor, look: Look, g: SKRSContext2D) {
   }
 }
 
+/* THE BLUEPRINT drawn from the plan itself, not from a painting: the floor a faint grid on the
+ * blue, the walls hatched, a white line wherever floor meets wall, each fight room's inlay and the
+ * small things drawn as white outlines. */
+function renderBlueprint(fl: Floor, g: SKRSContext2D) {
+  const mw = fl.mw;
+  const T0 = (x: number, y: number) => (x < 0 || y < 0 || x >= mw || y >= fl.mh ? 0 : fl.t[y * mw + x]);
+  const px = (col: string, x: number, y: number, w = 1, h = 1) => {
+    g.fillStyle = col;
+    g.fillRect(x, y, w, h);
+  };
+  for (let y = 0; y < fl.mh; y++)
+    for (let x = 0; x < mw; x++) {
+      const v = T0(x, y),
+        X = x * TS,
+        Y = y * TS;
+      if (v === 1) {
+        px(BLUE.ground, X, Y, TS, TS);
+        px(BLUE.grid, X, Y, TS, 1);
+        px(BLUE.grid, X, Y, 1, TS);
+        if (hash2(x, y, fl.seed) < 0.08) px(BLUE.grid, X + 7, Y + 7, 2, 2);
+      } else if (v === 2) {
+        px(BLUE.deep, X, Y, TS, TS);
+        for (let k = 0; k < TS; k++) for (let j = 0; j < TS; j++) if ((X + k - (Y + j) + 4096) % 6 === 0) px(BLUE.grid, X + k, Y + j);
+        /* the line where it meets the floor, two pixels, on the wall's side */
+        if (T0(x, y + 1) === 1) px(BLUE.line, X, Y + TS - 2, TS, 2);
+        if (T0(x, y - 1) === 1) px(BLUE.line, X, Y, TS, 2);
+        if (T0(x - 1, y) === 1) px(BLUE.line, X, Y, 2, TS);
+        if (T0(x + 1, y) === 1) px(BLUE.line, X + TS - 2, Y, 2, TS);
+      }
+    }
+  g.strokeStyle = BLUE.line;
+  g.lineWidth = 1;
+  for (const r of fl.rooms) {
+    if (r.kind === "ante" || r.kind === "side") continue;
+    const big = r.kind === "boss",
+      ix = (r.x + (big ? 4 : 3)) * TS,
+      iy = (r.y + 3) * TS,
+      iw = (r.w - (big ? 8 : 6)) * TS,
+      ih = (r.h - 6) * TS;
+    if (iw > TS * 2 && ih > TS * 2) {
+      g.setLineDash([4, 3]);
+      g.strokeRect(ix + 0.5, iy + 0.5, iw - 1, ih - 1);
+      g.setLineDash([]);
+      if (big) {
+        g.beginPath();
+        g.ellipse(ix + iw / 2, iy + ih / 2, iw * 0.22, ih * 0.24, 0, 0, 7);
+        g.stroke();
+        g.beginPath();
+        g.moveTo(ix + iw / 2 - 6, iy + ih / 2);
+        g.lineTo(ix + iw / 2 + 6, iy + ih / 2);
+        g.moveTo(ix + iw / 2, iy + ih / 2 - 6);
+        g.lineTo(ix + iw / 2, iy + ih / 2 + 6);
+        g.stroke();
+      }
+    }
+  }
+  for (const d of fl.deco) {
+    const X = d.x * TS,
+      Y = d.y * TS;
+    g.beginPath();
+    if (d.kind === "crate" || d.kind === "barrel") g.rect(X + 3.5, Y + 4.5, 9, 9);
+    else if (d.kind === "puddle") g.ellipse(X + 8, Y + 9, 5 + d.v * 3, 3, 0, 0, 7);
+    else if (d.kind === "crystal") {
+      g.moveTo(X + 8, Y + 3);
+      g.lineTo(X + 11, Y + 9);
+      g.lineTo(X + 8, Y + 14);
+      g.lineTo(X + 5, Y + 9);
+      g.closePath();
+    } else {
+      g.moveTo(X + 4, Y + 12);
+      g.lineTo(X + 12, Y + 6);
+    }
+    g.stroke();
+  }
+  const sx0 = fl.arr.x * TS,
+    sy0 = fl.arr.y * TS;
+  for (let k = 0; k < 4; k++) px(BLUE.line, sx0 + 1, sy0 + k * 4 + 2, TS - 2, 1);
+  g.beginPath();
+  g.ellipse(fl.fire.x, fl.fire.y, 8, 4, 0, 0, 7);
+  g.stroke();
+}
+
+/* 1-BIT drawn from the plan too: a white floor with a sparse stipple, the wall faces black brick
+ * with white mortar, each fight room's inlay a 50% checker framed in black, the small things in
+ * black outline: the fills of an old paint program, no noise. */
+function renderOnebit(fl: Floor, g: SKRSContext2D) {
+  const mw = fl.mw;
+  const T0 = (x: number, y: number) => (x < 0 || y < 0 || x >= mw || y >= fl.mh ? 0 : fl.t[y * mw + x]);
+  const px = (col: string, x: number, y: number, w = 1, h = 1) => {
+    g.fillStyle = col;
+    g.fillRect(x, y, w, h);
+  };
+  const K = "#000000",
+    Wh = "#ffffff";
+  for (let y = 0; y < fl.mh; y++)
+    for (let x = 0; x < mw; x++) {
+      const v = T0(x, y),
+        X = x * TS,
+        Y = y * TS;
+      if (v === 1) {
+        px(Wh, X, Y, TS, TS);
+        for (let j = 0; j < TS; j += 4) for (let k = (j / 4) % 2 ? 2 : 0; k < TS; k += 4) if (hash2(x * 16 + k, y * 16 + j, fl.seed) < 0.55) px(K, X + k, Y + j);
+        if (T0(x, y - 1) === 2) px(K, X, Y, TS, 2);
+      } else if (v === 2) {
+        px(K, X, Y, TS, TS);
+        if (T0(x, y + 1) === 1)
+          for (let r = 0; r < 4; r++) {
+            px(Wh, X, Y + r * 4 + 3, TS, 1);
+            for (let b = (r + y) % 2 ? 4 : 0; b < TS; b += 8) px(Wh, X + b, Y + r * 4, 1, 3);
+          }
+        else {
+          if (T0(x - 1, y) === 1) px(Wh, X, Y, 1, TS);
+          if (T0(x + 1, y) === 1) px(Wh, X + TS - 1, Y, 1, TS);
+        }
+      }
+    }
+  for (const r of fl.rooms) {
+    if (r.kind === "ante" || r.kind === "side") continue;
+    const big = r.kind === "boss",
+      ix = (r.x + (big ? 4 : 3)) * TS,
+      iy = (r.y + 3) * TS,
+      iw = (r.w - (big ? 8 : 6)) * TS,
+      ih = (r.h - 6) * TS;
+    if (iw > TS * 2 && ih > TS * 2) {
+      px(K, ix, iy, iw, ih);
+      px(Wh, ix + 1, iy + 1, iw - 2, ih - 2);
+      px(K, ix + 2, iy + 2, iw - 4, ih - 4);
+      for (let y = iy + 3; y < iy + ih - 3; y++) for (let x = ix + 3; x < ix + iw - 3; x++) if ((x + y) % 2 === 0) px(Wh, x, y);
+      if (big) {
+        g.strokeStyle = K;
+        g.lineWidth = 3;
+        g.beginPath();
+        g.ellipse(ix + iw / 2, iy + ih / 2, iw * 0.22, ih * 0.24, 0, 0, 7);
+        g.stroke();
+      }
+    }
+  }
+  g.strokeStyle = K;
+  g.lineWidth = 1;
+  for (const d of fl.deco) {
+    const X = d.x * TS,
+      Y = d.y * TS;
+    g.beginPath();
+    if (d.kind === "crate" || d.kind === "barrel") {
+      px(K, X + 3, Y + 4, 10, 10);
+      px(Wh, X + 4, Y + 5, 8, 8);
+      px(K, X + 4, Y + 8, 8, 1);
+    } else if (d.kind === "puddle") {
+      g.ellipse(X + 8.5, Y + 9.5, 5 + d.v * 3, 3, 0, 0, 7);
+      g.stroke();
+    } else px(K, X + 5, Y + 9, 6, 2);
+  }
+  const sx0 = fl.arr.x * TS,
+    sy0 = fl.arr.y * TS;
+  for (let k = 0; k < 4; k++) px(K, sx0, sy0 + k * 4 + 3, TS, 1);
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * 6.283;
+    px(K, Math.round(fl.fire.x + Math.cos(a) * 8) - 1, Math.round(fl.fire.y + Math.sin(a) * 4) - 1, 3, 2);
+  }
+}
+
 /* ---------- each floor, in chunks ---------- */
 const chunks = Object.fromEntries(LOOK_IDS.map((l) => [l, []])) as unknown as Record<Look, { f: number; x: number; y: number; w: number; h: number; file: string }[]>;
 let bytes = 0;
@@ -1012,7 +1230,15 @@ for (let f = 0; f < ART_FLOORS; f++) {
       H = fl.mh * TS;
     const full = createCanvas(W, H);
     const g = full.getContext("2d");
-    renderFloor(fl, look, g);
+    const st = styleOf(look);
+    if (st === "blueprint") renderBlueprint(fl, g);
+    else if (st === "onebit") renderOnebit(fl, g);
+    else renderFloor(fl, look, g);
+    if (st === "pocket") {
+      const im = g.getImageData(0, 0, W, H);
+      restyle(im.data, W, H, st, false);
+      g.putImageData(im, 0, 0);
+    }
     const img = g.getImageData(0, 0, W, H);
     const C = CHUNK * TS;
     for (let cy = 0; cy * C < H; cy++)

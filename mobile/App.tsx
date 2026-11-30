@@ -42,6 +42,7 @@ import { Avatar, modals, scrub, setSideDrag } from "./src/ui";
 import { buzz } from "./src/buzz";
 import { monitorShown } from "./src/orient";
 import { colW } from "./src/layout";
+import { setInsets, useBleed, useInsets } from "./src/bleed";
 import { Splash } from "./src/splash";
 
 /* Android pads the app clear of its own bars (src/insets.tsx); required here
@@ -600,6 +601,8 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
    * the numbers are for the room, not a column (screens/Watch.tsx). */
   const watching = top?.kind === "watch";
   const wide = win.width > win.height;
+  const bleed = useBleed();
+  const insets = useInsets();
   const side = { width: 64, height: 54, justifyContent: "center" as const };
   const press = ({ pressed }: { pressed: boolean }) => ({ width: 44, height: 44, alignItems: "center" as const, justifyContent: "center" as const, opacity: pressed ? 0.5 : 1 });
   const dots = !logOn && me.me && ((top?.kind === "rower" && top.num !== mine) || (top?.kind === "row" && !top.fake));
@@ -651,9 +654,16 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
       <RowPage id={o.id} talk={o.talk} fresh={o.fresh} localDoc={o.doc} fake={o.fake} rows={rows} onRower={openRower} onDone={drop} menu={menu && top === o} onMenu={setMenu} onWho={(n) => setRowNum((m) => (m[o.id] === n ? m : { ...m, [o.id]: n }))} onMetric={openMetric} />
     );
 
+  /* EDGE TO EDGE while the crawler is the page in view on its side (src/bleed.ts): the app is let
+   * out past the safe area by negative margins (the same views, so nothing remounts), the game
+   * under the notch and the home bar; the crawler keeps its HUD inside. Not on Android, whose
+   * padding is src/insets.tsx's. */
+  const out = bleed && monitor && wide && Platform.OS !== "android" ? insets : null;
   return (
+    <>
     <SafeAreaView style={{ flex: 1, backgroundColor: C.paper }}>
       <StatusBar style={dark ? "light" : "dark"} hidden={monitor && wide} />
+      <View style={{ flex: 1, marginLeft: out ? -out.left : 0, marginRight: out ? -out.right : 0, marginBottom: out ? -out.bottom : 0, marginTop: out ? -out.top : 0 }}>
       <Padded>
       <View
         style={{ flex: 1, width: "100%", maxWidth: monitor || watching ? undefined : paneW, alignSelf: "center", paddingTop: 0 }}
@@ -878,8 +888,29 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
         )}
       </View>
       </Padded>
+      </View>
       {/* Row Club's ten second count, over everything (screens/RowClub.tsx). */}
       <ClubCountdown hidden={!logOn && top?.kind === "club"} />
+    </SafeAreaView>
+    {monitor ? <BleedProbe /> : null}
+    </>
+  );
+}
+
+/* THE SAFE AREA, MEASURED (src/bleed.ts): a SafeAreaView over the whole window that touches
+ * nothing; the view inside it sits where the safe area is. */
+function BleedProbe() {
+  const win = useWindowDimensions();
+  return (
+    <SafeAreaView pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, width: win.width, height: win.height }}>
+      <View
+        pointerEvents="none"
+        style={{ flex: 1 }}
+        onLayout={(e) => {
+          const l = e.nativeEvent.layout;
+          setInsets({ left: Math.round(l.x), top: Math.round(l.y), right: Math.max(0, Math.round(win.width - l.x - l.width)), bottom: Math.max(0, Math.round(win.height - l.y - l.height)) });
+        }}
+      />
     </SafeAreaView>
   );
 }
