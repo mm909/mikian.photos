@@ -4,7 +4,7 @@ import { ArchivoBlack_400Regular } from "@expo-google-fonts/archivo-black";
 import { SpaceMono_400Regular, SpaceMono_700Bold } from "@expo-google-fonts/space-mono";
 import { useFonts } from "expo-font";
 import { StatusBar } from "expo-status-bar";
-import { useCallback, useEffect, useRef, useState, type ComponentRef, type ComponentType, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ComponentType, type ReactNode } from "react";
 import { Animated, Easing, PanResponder, Platform, Pressable, SafeAreaView, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { api, warm } from "./src/api";
 import { useLiveRaceFeed } from "./src/erg/liveRace";
@@ -14,7 +14,7 @@ import { useClub, useClubFeed, useClubWarmFeed } from "./src/club";
 import { ClubCountdown, RowClubScreen } from "./src/screens/RowClub";
 import { useErg } from "./src/erg/useErg";
 import { BackIcon, BellIcon, DotsIcon, FeedIcon, M2dIcon, MenuIcon, PlusIcon, ProfileIcon, QuestionIcon, SearchIcon, StatsIcon, VerifiedIcon } from "./src/icons";
-import { BadgeSlot, Mark, type MarkKind } from "./src/mark";
+import { BadgeSlot, Mark, RowLockupIn, type MarkKind } from "./src/mark";
 import { LookCtx, loadLook, saveLook } from "./src/look";
 import { BoardScreen, MonthSheet, loadBoardMonths, monthMark, useBoardMonth } from "./src/screens/Board";
 import { M2dFaqPage, M2dScreen } from "./src/screens/M2D";
@@ -134,6 +134,22 @@ const PEOPLE: Record<PeopleList, string> = { followers: "Followers", following: 
  * mounts the shell afresh) lands on the screen it was changed from. */
 type Nav = { tab: Tab; stack: Over[] };
 let nextKey = 1;
+
+/* Handlers that never change, each calling the latest of its kind: what the
+ * five tabs are handed, so a tab is not drawn again because the shell was
+ * (a scroll that tucks the bars, a drag across the tabs, a count landing). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function useLatest<T extends Record<string, (...a: any[]) => unknown>>(fns: T): T {
+  const ref = useRef(fns);
+  ref.current = fns;
+  const [stable] = useState(() => {
+    const o: Record<string, unknown> = {};
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    for (const k of Object.keys(fns)) o[k] = (...a: any[]) => ref.current[k](...a);
+    return o as T;
+  });
+  return stable;
+}
 
 export default function App() {
   const [fontsIn] = useFonts({ ArchivoBlack_400Regular, Archivo_400Regular, Archivo_600SemiBold, Archivo_700Bold, SpaceMono_400Regular, SpaceMono_700Bold });
@@ -365,6 +381,47 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
     Animated.timing(tuck, { toValue: tucked ? 1 : 0, duration: 200, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
   }, [tuck, tucked]);
 
+  /* EACH TAB WEARS ITS OWN HEAD, AND IT GOES WITH THE PAGE (owner,
+   * 2026-11-29: "When we shift tabs on Instagram, usually it takes the whole
+   * header with us ... let's stop the text coming in and out ... and let's
+   * just start the header transitioning with the whole page, like it swipes
+   * with the whole page. That way ... the header doesn't jump between search
+   * and the other things"). The five heads lie side by side over the five
+   * panes and are moved by the same `pos`: a drag or a press carries the
+   * title and its buttons with the page, and nothing rolls between tabs.
+   * What is opened over a tab still has the one shared bar, whose mark rolls
+   * from the tab's title into the page's and back (mark.tsx). Coming back,
+   * that bar stays up while its mark rolls home, then gives way to the tab's
+   * own head, which by then reads the same. */
+  const [returning, setReturning] = useState(false);
+  const returnTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const endReturn = useRef(() => {
+    if (returnTimer.current) clearTimeout(returnTimer.current);
+    returnTimer.current = null;
+    setReturning(false);
+  });
+  const wasOver = useRef(over);
+  const wasTab = useRef(tab);
+  useLayoutEffect(() => {
+    const was = wasOver.current;
+    const tabWas = wasTab.current;
+    wasOver.current = over;
+    wasTab.current = tab;
+    /* Over a page, or onto another tab (whose head comes with it): no roll home. */
+    if (over || tab !== tabWas) {
+      endReturn.current();
+      return;
+    }
+    if (!was) return;
+    setReturning(true);
+    if (returnTimer.current) clearTimeout(returnTimer.current);
+    returnTimer.current = setTimeout(() => {
+      returnTimer.current = null;
+      setReturning(false);
+    }, 1100);
+  }, [over, tab]);
+  useEffect(() => () => endReturn.current(), []);
+
   /* A SWIPE ACROSS A TAB goes to the one beside it (owner, 2026-11-22: "on
    * Instagram, if I'm on my page, I can swipe ... so let's do that"). Only
    * a clearly sideways drag, and only on a tab itself: anything opened
@@ -382,6 +439,45 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   const pos = useRef(new Animated.Value(at)).current;
   const [peek, setPeek] = useState<Tab | null>(null);
   const peekRef = useRef<Tab | null>(null);
+  /* EVERY TAB STAYS BUILT ONCE IT HAS BEEN (owner, 2026-11-29: "Whenever I
+   * swap between stats and profile, there's always a bit of a jump, it's a
+   * little jittery"). Only the tab in view and the one dragged toward were
+   * mounted, so every swipe built the whole of the next screen while the
+   * finger was on it (the profile, its charts and its grid among them), and
+   * the one left behind was taken down as the glide ended, its scroll lost:
+   * the drag stuttered and the page jumped as it landed. Now a tab built is
+   * kept, out of sight beside the others, and the ones not yet opened are
+   * built one at a time behind the open one once the app has settled, so a
+   * swipe moves screens that are already there. */
+  const [built, setBuilt] = useState<ReadonlySet<Tab>>(() => new Set([init.tab]));
+  const builtRef = useRef(built);
+  const dragging = useRef(false);
+  builtRef.current = built;
+  const build = useCallback((t: Tab | null) => {
+    if (t && !builtRef.current.has(t)) setBuilt((b) => (b.has(t) ? b : new Set([...b, t])));
+  }, []);
+  useEffect(() => {
+    build(tab);
+    build(peek);
+  }, [tab, peek, build]);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const next = () => {
+      const t = TABS.find((x) => !builtRef.current.has(x.id));
+      if (!t) return;
+      /* Never under a finger or a glide: a moment later. */
+      if (glide.current === null && !dragging.current) build(t.id);
+      timer = setTimeout(next, 400);
+    };
+    timer = setTimeout(next, 1800);
+    return () => {
+      if (timer) clearTimeout(timer);
+    };
+  }, [build]);
+  /* Each arrival on the feed, which draws its ROW in again (mark.tsx
+   * RowLockupIn): the app opening on it, a press on its glyph, a drag
+   * toward it. */
+  const [feedPlay, setFeedPlay] = useState(init.tab === "feed" ? 1 : 0);
   /* The column (src/layout.ts): the screen on a phone, centred on an iPad. */
   const paneW = colW(win.width);
   const paneRef = useRef(paneW);
@@ -420,7 +516,10 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   const glideTo = useCallback(
     (to: number, ms: number) => {
       glide.current = to;
-      Animated.timing(pos, { toValue: to, duration: ms, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start(({ finished }) => {
+      /* ON THE PHONE'S OWN THREAD, as the profile's own tabs glide
+       * (Profile.tsx): `pos` moves nothing but the panes' and the heads'
+       * transforms, so the glide no longer waits on the app's script. */
+      Animated.timing(pos, { toValue: to, duration: ms, easing: Easing.out(Easing.cubic), useNativeDriver: Platform.OS !== "web" }).start(({ finished }) => {
         if (finished && glide.current === to) settle();
       });
     },
@@ -434,6 +533,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
       pos.setValue(TABS.findIndex((x) => x.id === t));
       peekRef.current = null;
       setPeek(null);
+      if (t === "feed" && tabRef.current !== "feed") setFeedPlay((n) => n + 1);
       tabRef.current = t;
       setTab(t);
     },
@@ -480,6 +580,8 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
        * (ui.tsx setSideDrag). A glide still under way is finished first. */
       onPanResponderGrant: () => {
         settle();
+        endReturn.current();
+        dragging.current = true;
         setSideDrag(true);
       },
       onPanResponderMove: (_e, g) => {
@@ -489,37 +591,49 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
         const want = n >= 0 && n < TABS.length ? TABS[n].id : null;
         if (peekRef.current !== want) {
           peekRef.current = want;
-          setPeek(want);
+          if (want === "feed") setFeedPlay((k) => k + 1);
+          /* Built already, it needs no new drawing of the shell mid-drag. */
+          if (want && !builtRef.current.has(want)) setPeek(want);
         }
       },
       onPanResponderRelease: (_e, g) => {
+        dragging.current = false;
         setSideDrag(false);
         const i = TABS.findIndex((t) => t.id === tabRef.current);
         const far = Math.abs(g.dx) > paneRef.current * 0.28 || Math.abs(g.vx) > 0.5;
         glideTo(Math.max(0, Math.min(TABS.length - 1, far ? i + (g.dx < 0 ? 1 : -1) : i)), 220);
       },
       onPanResponderTerminate: () => {
+        dragging.current = false;
         setSideDrag(false);
         glideTo(TABS.findIndex((t) => t.id === tabRef.current), 180);
       },
     }),
   ).current;
-  const pane = (t: Tab): ReactNode =>
-    t === "feed" ? (
-      <FeedScreen onRower={openRower} onRow={openRow} onLog={tapPlus} stamp={stamp} onScrollDir={setAway} onWatch={openWatch} inView={!over && tab === "feed"} />
-    ) : t === "search" ? (
-      <SearchScreen text={find} onRower={openRower} onRow={openRow} onScrollDir={setAway} />
-    ) : t === "board" ? (
+  /* EACH TAB'S SCREEN IS MADE ONCE AND KEPT (the jitter, above): handed
+   * only handlers that never change (useLatest), it is drawn again when what
+   * it shows changes, not each time the shell is. */
+  const ev = useLatest({ openRower, openRow, openWatch, openPeople, tapPlus, push, monthShareables, onPlus });
+  const feedIn = !over && tab === "feed";
+  const feedPane = useMemo(() => <FeedScreen onRower={ev.openRower} onRow={ev.openRow} onLog={ev.tapPlus} stamp={stamp} onScrollDir={setAway} onWatch={ev.openWatch} inView={feedIn} />, [ev, stamp, feedIn]);
+  const searchPane = useMemo(() => <SearchScreen text={find} onRower={ev.openRower} onRow={ev.openRow} onScrollDir={setAway} />, [ev, find]);
+  const boardPane = useMemo(
+    () =>
       m2dOn ? (
-        <M2dScreen key={stamp} onRower={openRower} onScrollDir={setAway} onShareables={() => setShareables({ cat: "m2d" })} onFaqPage={(focus) => push({ kind: "m2dfaq", focus })} onConcept2={() => push({ kind: "settings", page: "concept2" })} />
+        <M2dScreen key={stamp} onRower={ev.openRower} onScrollDir={setAway} onShareables={() => setShareables({ cat: "m2d" })} onFaqPage={(focus) => ev.push({ kind: "m2dfaq", focus })} onConcept2={() => ev.push({ kind: "settings", page: "concept2" })} />
       ) : (
-        <BoardScreen key={stamp} look={boardLook} onRower={openRower} onScrollDir={setAway} onShareables={monthShareables} />
-      )
-    ) : t === "stats" ? (
-      <StatsScreen onRower={openRower} onRow={openRow} onRankings={(period, rec) => push({ kind: "rankings", period, rec })} onScrollDir={setAway} onShareables={monthShareables} />
-    ) : (
-      <ProfileScreen key={stamp} onLocker={() => push({ kind: "locker" })} onM2dFaq={() => push({ kind: "m2dfaq" })} onPlus={onPlus} onEdit={() => push({ kind: "settings", page: "account" })} onRow={openRow} onPeople={openPeople} onErg={(id) => push({ kind: "erg", id })} onBest={(num, best) => push({ kind: "bests", num, best })} onTelemetryLog={(num) => push({ kind: "telemetrylog", num })} onScrollDir={setAway} onWatch={openWatch} />
-    );
+        <BoardScreen key={stamp} look={boardLook} onRower={ev.openRower} onScrollDir={setAway} onShareables={ev.monthShareables} />
+      ),
+    [ev, m2dOn, stamp, boardLook],
+  );
+  const statsPane = useMemo(() => <StatsScreen onRower={ev.openRower} onRow={ev.openRow} onRankings={(period, rec) => ev.push({ kind: "rankings", period, rec })} onScrollDir={setAway} onShareables={ev.monthShareables} />, [ev]);
+  const profilePane = useMemo(
+    () => (
+      <ProfileScreen key={stamp} onLocker={() => ev.push({ kind: "locker" })} onM2dFaq={() => ev.push({ kind: "m2dfaq" })} onPlus={ev.onPlus} onEdit={() => ev.push({ kind: "settings", page: "account" })} onRow={ev.openRow} onPeople={ev.openPeople} onErg={(id) => ev.push({ kind: "erg", id })} onBest={(num, best) => ev.push({ kind: "bests", num, best })} onTelemetryLog={(num) => ev.push({ kind: "telemetrylog", num })} onScrollDir={setAway} onWatch={ev.openWatch} />
+    ),
+    [ev, stamp],
+  );
+  const pane = (t: Tab): ReactNode => (t === "feed" ? feedPane : t === "search" ? searchPane : t === "board" ? boardPane : t === "stats" ? statsPane : profilePane);
 
   /* A ROW LOGGED lands on its own page, with what the totals were a moment
    * before so the page can show them move (the session is read again only
@@ -565,37 +679,40 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
    * on a screen that is about nothing in particular, its name. */
   const num3 = (n: number) => String(n).padStart(3, "0");
   const rowOf = top?.kind === "row" ? rowNum[top.id] : undefined;
+  /* A tab's own title: what its head wears, and what the shared bar's mark
+   * rolls from when a page is opened over it. */
+  const markFor = (t: Tab): { mark: string; kind: MarkKind } => {
+    if (t === "profile" && mine != null) return { mark: num3(mine), kind: "word" };
+    /* Every meter rowed is the stats tab's title again (owner, 2026-11-26:
+     * "the title be the total meters rode. So let's revert that change"). */
+    if (t === "stats" && total !== null) return { mark: `${fmtInt(total)}M`, kind: "meters" };
+    if (t === "board" && m2dOn) return { mark: "M2D", kind: "word" };
+    /* The board's month, "11/26", with the month in the blue (owner,
+     * 2026-11-23: "where the 100K is ... that's where we should put the
+     * November 2026 ... I think I like the 11/26 ... we'll make the month
+     * there colored"); a press opens the months. "100K" until the board
+     * has said which months it has. */
+    if (t === "board") return { mark: monthMark(boardMonth.shown) || "100K", kind: monthMark(boardMonth.shown) ? "month" : "meters" };
+    return { mark: "ROW", kind: "word" };
+  };
   let mark: string | null = null;
   let markIs: MarkKind = "word";
   if (logOn) mark = "LOG";
-  else if (!top) {
-    if (tab === "profile" && mine != null) mark = num3(mine);
-    /* Every meter rowed is the stats tab's title again (owner, 2026-11-26:
-     * "the title be the total meters rode. So let's revert that change"). */
-    else if (tab === "stats" && total !== null) {
-      mark = `${fmtInt(total)}M`;
-      markIs = "meters";
-    } else if (tab === "board" && m2dOn) {
-      mark = "M2D";
-    } else if (tab === "board") {
-      /* The board's month, "11/26", with the month in the blue (owner,
-       * 2026-11-23: "where the 100K is ... that's where we should put the
-       * November 2026 ... I think I like the 11/26 ... we'll make the month
-       * there colored"); a press opens the months. "100K" until the board
-       * has said which months it has. */
-      mark = monthMark(boardMonth.shown) || "100K";
-      markIs = monthMark(boardMonth.shown) ? "month" : "meters";
-    } else mark = "ROW";
-  } else if (top.kind === "rower") mark = num3(top.num);
+  else if (!top) ({ mark, kind: markIs } = markFor(tab));
+  else if (top.kind === "rower") mark = num3(top.num);
   else if (top.kind === "row") mark = rowOf ? num3(rowOf) : "ROW";
   const pageOf = logOn ? null : !top ? (tab === "profile" && mine != null ? mine : null) : top.kind === "rower" ? top.num : null;
-  const flip = !logOn && !top && tab === "board" && !m2dOn && !!me.isAdmin;
-  const monthsMenu = !logOn && !top && tab === "board" && boardMonth.months.length > 0;
+  /* The board's head: the look being tried, and the months, off its title. */
+  const flip = !m2dOn && !!me.isAdmin;
+  const monthsMenu = boardMonth.months.length > 0;
   /* Every screen's name is set in the mark's own face with one letter in
    * the blue (owner, 2026-11-22: "let's try and have that always have one
    * item blue in it ... and we should also retain that same font"). */
   if (top && !mark) mark = (top.kind === "news" ? "Notifications" : top.kind === "settings" ? (top.page === "planner" ? "Exposure" : top.page === "return" ? "M2D return" : top.page === "m2d" ? "M2D" : top.page === "usage" ? "App usage" : top.page === "analytics" ? "Analytics" : top.page === "costs" ? "Costs" : top.page === "churn" ? "Churn" : top.page === "concept2" ? "Concept2" : top.page === "plan" ? "Planner" : (top.page ?? "Settings")) : top.kind === "stories" || top.kind === "story" || top.kind === "metric" ? "FAQs" : top.kind === "people" ? PEOPLE[top.list] : top.kind === "rankings" ? "Rankings" : top.kind === "erg" || top.kind === "demo" || top.kind === "telemetrylog" ? "Telemetry" : top.kind === "bests" ? "Bests" : top.kind === "club" ? "Row Club" : top.kind === "watch" ? "Live" : top.kind === "wiki" ? "Wiki" : top.kind === "locker" ? "Locker" : top.kind === "m2dfaq" ? "M2D" : "Row").toUpperCase();
-  const searchBar = !over && tab === "search";
+  /* The shared bar is up over an opened page, and while its mark rolls home;
+   * otherwise the tabs' own heads are (above, `returning`). The search tab's
+   * head is its field, which no mark rolls into. */
+  const sharedOn = over || (returning && tab !== "search");
   /* WATCHING A ROWER takes the screen's whole width: on an iPad on its side
    * the numbers are for the room, not a column (screens/Watch.tsx). */
   const watching = top?.kind === "watch";
@@ -603,6 +720,109 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   const side = { width: 64, height: 54, justifyContent: "center" as const };
   const press = ({ pressed }: { pressed: boolean }) => ({ width: 44, height: 44, alignItems: "center" as const, justifyContent: "center" as const, opacity: pressed ? 0.5 : 1 });
   const dots = !logOn && me.me && ((top?.kind === "rower" && top.num !== mine) || (top?.kind === "row" && !top.fake));
+
+  /* WHILE A ROW CLUB IS OPEN THE PLUS SAYS SO (owner, 2026-11-28: "When row
+     club's live, we probably put like an indicator on that where the log a
+     row button is"): a dot on it, red while the lobby waits, green once the
+     row is on, and a press opens the lobby. While rowing it goes back to the
+     row, as ever. */
+  const plusButton = (
+    <Pressable accessibilityRole="button" accessibilityLabel={rowing ? "Back to the row in progress" : clubOpen ? "Row Club is open" : "Log a row"} onPress={tapPlus} hitSlop={8} style={press}>
+      <PlusIcon color={rowing || clubOpen ? C.accent : C.ink} />
+      {clubOpen ? <View style={{ position: "absolute", top: -2, right: -4, width: 11, height: 11, borderRadius: 6, borderWidth: 2, borderColor: C.paper, backgroundColor: club.lobby?.live ? C.good : C.accent }} /> : null}
+    </Pressable>
+  );
+  /* What stands at the right of a tab's head. */
+  const rightFor = (t: Tab): ReactNode =>
+    t === "profile" ? (
+      me.me ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Settings" onPress={() => push({ kind: "settings" })} hitSlop={8} style={press}>
+          <MenuIcon />
+        </Pressable>
+      ) : null
+    ) : t === "stats" ? (
+      /* On the stats, the questions the numbers answer (owner, 2026-11-21:
+         "the notification button on the stats page gets replaced with like
+         little FAQ button"). */
+      <Pressable accessibilityRole="button" accessibilityLabel="FAQs about the stats" onPress={() => push({ kind: "stories" })} hitSlop={8} style={press}>
+        <QuestionIcon />
+      </Pressable>
+    ) : t === "board" && m2dOn ? (
+      /* On M2D, how it adds up (owner, 2026-11-25: "it should be a little
+         question mark thing"). */
+      <Pressable accessibilityRole="button" accessibilityLabel="M2D FAQ" onPress={() => push({ kind: "m2dfaq" })} hitSlop={8} style={press}>
+        <QuestionIcon />
+      </Pressable>
+    ) : me.me ? (
+      <Pressable accessibilityRole="button" accessibilityLabel={waiting ? `Notifications, ${waiting} waiting` : "Notifications"} onPress={() => push({ kind: "news" })} hitSlop={8} style={press}>
+        <BellIcon count={waiting} />
+      </Pressable>
+    ) : null;
+  /* ONE TAB'S HEAD, drawn in its place in the row of heads. */
+  const head = (t: Tab): ReactNode => {
+    if (t === "search")
+      return (
+        /* THE SEARCH FIELD, where the mark is on the other tabs, the blue
+           glass at its left (owner, 2026-11-22: "maybe that's where the
+           search text box actually goes ... we can still have that blue
+           magnifying glass, but maybe that gets moved to the left"). */
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+          <View style={{ flexDirection: "row", alignItems: "center", alignSelf: "stretch", gap: 8, height: 38, paddingHorizontal: 12, borderRadius: 19, backgroundColor: C.card, borderWidth: 1, borderColor: C.line }}>
+            <SearchIcon color={C.accent} size={18} />
+            <TextInput
+              accessibilityLabel="Search rowers by name, Instagram or number"
+              value={find}
+              onChangeText={setFind}
+              autoCorrect={false}
+              autoCapitalize="none"
+              returnKeyType="search"
+              placeholder="Search"
+              placeholderTextColor={C.gray}
+              style={[{ flex: 1, fontFamily: F.bold, fontSize: 16, color: C.ink, paddingVertical: 0 }, Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]}
+            />
+            {find ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="Clear the search" onPress={() => setFind("")} hitSlop={10}>
+                <Text style={{ fontFamily: F.monoBold, fontSize: 14, color: C.gray }}>✕</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
+      );
+    const m = markFor(t);
+    return (
+      <>
+        <View style={[side, { alignItems: "flex-start" }]}>{plusButton}</View>
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+          {t === "feed" ? (
+            <RowLockupIn play={feedPlay} />
+          ) : t === "board" ? (
+            <Pressable
+              ref={titleRef}
+              accessibilityRole={monthsMenu ? "button" : undefined}
+              accessibilityLabel={monthsMenu ? "Which month" : flip ? "Swap the look being tried" : undefined}
+              disabled={!flip && !monthsMenu}
+              onPress={() => (monthsMenu ? openMonths() : setBoardLook((v) => (v === "bars" ? "sheet" : "bars")))}
+              onLongPress={flip ? () => setBoardLook((v) => (v === "bars" ? "sheet" : "bars")) : undefined}
+              hitSlop={8}
+              style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
+            >
+              <Mark label={m.mark} kind={m.kind} />
+            </Pressable>
+          ) : (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <Mark label={m.mark} kind={m.kind} />
+              {t === "profile" ? (
+                <BadgeSlot word={m.mark} on={mine != null && !!checked[mine]}>
+                  <VerifiedIcon size={17} />
+                </BadgeSlot>
+              ) : null}
+            </View>
+          )}
+        </View>
+        <View style={[side, { alignItems: "flex-end" }]}>{rightFor(t)}</View>
+      </>
+    );
+  };
 
   const screen = (o: Over): ReactNode =>
     o.kind === "rower" ? (
@@ -682,103 +902,62 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
         {monitor ? null : (
           /* No rule under the bar (owner, 2026-11-22: "I don't need that
              line at the top"). It folds away with the feed. */
-          <Animated.View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 10, overflow: "hidden", height: tuck.interpolate({ inputRange: [0, 1], outputRange: [54, 0] }), opacity: tuck.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }}>
-            {searchBar ? null : (
-            <View style={[side, { alignItems: "flex-start" }]}>
-              {over ? (
-                <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={back} hitSlop={8} style={press}>
-                  <BackIcon />
-                </Pressable>
-              ) : (
-                /* WHILE A ROW CLUB IS OPEN THE PLUS SAYS SO (owner,
-                   2026-11-28: "When row club's live, we probably put like
-                   an indicator on that where the log a row button is"): a
-                   dot on it, red while the lobby waits, green once the row
-                   is on, and a press opens the lobby. While rowing it goes
-                   back to the row, as ever. */
-                <Pressable accessibilityRole="button" accessibilityLabel={rowing ? "Back to the row in progress" : clubOpen ? "Row Club is open" : "Log a row"} onPress={tapPlus} hitSlop={8} style={press}>
-                  <PlusIcon color={rowing || clubOpen ? C.accent : C.ink} />
-                  {clubOpen ? <View style={{ position: "absolute", top: -2, right: -4, width: 11, height: 11, borderRadius: 6, borderWidth: 2, borderColor: C.paper, backgroundColor: club.lobby?.live ? C.good : C.accent }} /> : null}
-                </Pressable>
-              )}
-            </View>
-            )}
-            <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-              {searchBar ? (
-                /* THE SEARCH FIELD, where the mark is on the other tabs, the
-                   blue glass at its left (owner, 2026-11-22: "maybe that's
-                   where the search text box actually goes ... we can still
-                   have that blue magnifying glass, but maybe that gets
-                   moved to the left"). */
-                <View style={{ flexDirection: "row", alignItems: "center", alignSelf: "stretch", gap: 8, height: 38, paddingHorizontal: 12, borderRadius: 19, backgroundColor: C.card, borderWidth: 1, borderColor: C.line }}>
-                  <SearchIcon color={C.accent} size={18} />
-                  <TextInput
-                    accessibilityLabel="Search rowers by name, Instagram or number"
-                    value={find}
-                    onChangeText={setFind}
-                    autoCorrect={false}
-                    autoCapitalize="none"
-                    returnKeyType="search"
-                    placeholder="Search"
-                    placeholderTextColor={C.gray}
-                    style={[{ flex: 1, fontFamily: F.bold, fontSize: 16, color: C.ink, paddingVertical: 0 }, Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]}
-                  />
-                  {find ? (
-                    <Pressable accessibilityRole="button" accessibilityLabel="Clear the search" onPress={() => setFind("")} hitSlop={10}>
-                      <Text style={{ fontFamily: F.monoBold, fontSize: 14, color: C.gray }}>✕</Text>
-                    </Pressable>
-                  ) : null}
-                </View>
-              ) : mark ? (
-                <Pressable
-                  ref={titleRef}
-                  accessibilityRole={monthsMenu ? "button" : undefined}
-                  accessibilityLabel={monthsMenu ? "Which month" : flip ? "Swap the look being tried" : undefined}
-                  disabled={!flip && !monthsMenu}
-                  onPress={() => (monthsMenu ? openMonths() : setBoardLook((v) => (v === "bars" ? "sheet" : "bars")))}
-                  onLongPress={flip ? () => setBoardLook((v) => (v === "bars" ? "sheet" : "bars")) : undefined}
-                  hitSlop={8}
-                  style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
+          <Animated.View style={{ overflow: "hidden", height: tuck.interpolate({ inputRange: [0, 1], outputRange: [54, 0] }), opacity: tuck.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }}>
+            {/* THE TABS' OWN HEADS, side by side, each moved by `pos` with
+                its pane, and dragged with it (the same swipe). */}
+            <View
+              pointerEvents={sharedOn ? "none" : "auto"}
+              accessibilityElementsHidden={sharedOn}
+              importantForAccessibility={sharedOn ? "no-hide-descendants" : "auto"}
+              style={{ position: "absolute", left: 0, right: 0, top: 0, height: 54, opacity: sharedOn ? 0 : 1 }}
+              {...swipe.panHandlers}
+            >
+              {TABS.map((t, i) => (
+                <Animated.View
+                  key={t.id}
+                  pointerEvents={t.id === tab ? "auto" : "none"}
+                  style={{ position: "absolute", left: 0, top: 0, width: paneW, height: 54, flexDirection: "row", alignItems: "center", paddingHorizontal: 10, transform: [{ translateX: pos.interpolate({ inputRange: [0, TABS.length - 1], outputRange: [i * paneW, (i - (TABS.length - 1)) * paneW] }) }] }}
                 >
-                  <Mark label={mark} kind={markIs} />
-                  <BadgeSlot word={mark} on={pageOf !== null && !!checked[pageOf]}>
-                    <VerifiedIcon size={17} />
-                  </BadgeSlot>
-                </Pressable>
-              ) : null}
+                  {head(t.id)}
+                </Animated.View>
+              ))}
             </View>
-            {searchBar ? null : (
-            <View style={[side, { alignItems: "flex-end" }]}>
-              {dots ? (
-                <Pressable accessibilityRole="button" accessibilityLabel="More" onPress={() => setMenu(true)} hitSlop={8} style={press}>
-                  <DotsIcon />
-                </Pressable>
-              ) : over ? null : tab === "profile" ? (
-                me.me ? (
-                  <Pressable accessibilityRole="button" accessibilityLabel="Settings" onPress={() => push({ kind: "settings" })} hitSlop={8} style={press}>
-                    <MenuIcon />
+            {/* THE SHARED BAR, over a page opened over a tab. */}
+            <View
+              pointerEvents={sharedOn ? "auto" : "none"}
+              accessibilityElementsHidden={!sharedOn}
+              importantForAccessibility={sharedOn ? "auto" : "no-hide-descendants"}
+              style={{ height: 54, flexDirection: "row", alignItems: "center", paddingHorizontal: 10, opacity: sharedOn ? 1 : 0 }}
+            >
+              <View style={[side, { alignItems: "flex-start" }]}>
+                {over ? (
+                  <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={back} hitSlop={8} style={press}>
+                    <BackIcon />
                   </Pressable>
-                ) : null
-              ) : tab === "stats" ? (
-                /* On the stats, the questions the numbers answer (owner,
-                   2026-11-21: "the notification button on the stats page
-                   gets replaced with like little FAQ button"). */
-                <Pressable accessibilityRole="button" accessibilityLabel="FAQs about the stats" onPress={() => push({ kind: "stories" })} hitSlop={8} style={press}>
-                  <QuestionIcon />
-                </Pressable>
-              ) : tab === "board" && m2dOn ? (
-                /* On M2D, how it adds up (owner, 2026-11-25: "it should be a
-                   little question mark thing"). */
-                <Pressable accessibilityRole="button" accessibilityLabel="M2D FAQ" onPress={() => push({ kind: "m2dfaq" })} hitSlop={8} style={press}>
-                  <QuestionIcon />
-                </Pressable>
-              ) : me.me ? (
-                <Pressable accessibilityRole="button" accessibilityLabel={waiting ? `Notifications, ${waiting} waiting` : "Notifications"} onPress={() => push({ kind: "news" })} hitSlop={8} style={press}>
-                  <BellIcon count={waiting} />
-                </Pressable>
-              ) : null}
+                ) : (
+                  plusButton
+                )}
+              </View>
+              <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+                {mark ? (
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                    <Mark label={mark} kind={markIs} />
+                    <BadgeSlot word={mark} on={pageOf !== null && !!checked[pageOf]}>
+                      <VerifiedIcon size={17} />
+                    </BadgeSlot>
+                  </View>
+                ) : null}
+              </View>
+              <View style={[side, { alignItems: "flex-end" }]}>
+                {dots ? (
+                  <Pressable accessibilityRole="button" accessibilityLabel="More" onPress={() => setMenu(true)} hitSlop={8} style={press}>
+                    <DotsIcon />
+                  </Pressable>
+                ) : over ? null : (
+                  rightFor(tab)
+                )}
+              </View>
             </View>
-            )}
           </Animated.View>
         )}
 
@@ -791,7 +970,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
             {...swipe.panHandlers}
           >
             {TABS.map((t, i) =>
-              t.id === tab || t.id === peek ? (
+              t.id === tab || t.id === peek || built.has(t.id) ? (
                 <Animated.View key={t.id} pointerEvents={t.id === tab ? "auto" : "none"} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: C.paper, transform: [{ translateX: pos.interpolate({ inputRange: [0, TABS.length - 1], outputRange: [i * paneW, (i - (TABS.length - 1)) * paneW] }) }] }}>
                   {pane(t.id)}
                 </Animated.View>

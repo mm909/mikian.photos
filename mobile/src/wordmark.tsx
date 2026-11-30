@@ -29,7 +29,8 @@ export const WORD_W = 2732;
 export const WORD_CAP = 705;
 /* How far the round letters run past the cap line and the baseline. */
 const WORD_OVER = 12;
-const BOX = { x: 4, y: 20, w: 94, h: 58 };
+/* Exported for the lockup drawn in (mark.tsx RowLockupIn). */
+export const BOX = { x: 4, y: 20, w: 94, h: 58 };
 
 export function lockup(cap: number) {
   const bar = cap < 20;

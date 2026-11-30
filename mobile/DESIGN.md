@@ -1422,3 +1422,12 @@ Owner, Nov 29: "label them with the month numbers ... September would be 0926"; 
 - Pace ladders at 5K, 10K, half and marathon: 2:30, 2:20, 2:10, 2:00 /500 (2:00 is the top for now). 10K day and the hour stay.
 - In the collection a ladder is one badge that climbs in place, "Next: …" under it; firsts, months and singles stand alone.
 - Stories: no self-circle without a story (the bar's + logs). TELEMETRY tag corner 5. The telemetry log card chart is 84 tall and starts at 50 m. Monitors count only recordings attached to the rower's logged rows (rower 001: 5 → 2). The M2D tab is a gift box.
+
+## Round 88 (2026-11-29): the header goes with the page
+
+Owner, Nov 29: "let's stop the text coming in and out ... let's make the header go with the page"; "when we're loading up the row icon ... it just needs to animate when we go to this page"; "Whenever I swap between stats and profile, there's always a bit of a jump".
+
+- Each of the five tabs has its own header (title and buttons) that slides with its page; nothing rolls between tabs. Opened pages keep the shared bar and its rolling title, handing back to the tab's header once the title has rolled home.
+- The feed's ROW draws in (the curve, then R-O-W) each time you arrive on the feed, after the splash on open (`RowLockupIn`).
+- Every tab stays built once opened; the rest are built in the background one at a time after launch, never mid-drag; tabs redraw only when what they show changes; the slide runs on the native thread.
+- Profile tabs out of sight aren't redrawn; a switch keeps the page height and lands with the selector just above the new tab.
