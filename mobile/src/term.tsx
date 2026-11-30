@@ -4,6 +4,7 @@ import { markSeen, splitTerms, termOf, useGloss } from "./glossary";
 import { Sheet } from "./screens/Social";
 import { mono } from "./site";
 import { C, F } from "./theme";
+import { skipTap } from "./ui";
 
 /* A ROWING WORD, UNDERLINED THE FIRST TIME IT SHOWS (owner, 2026-11-29: "if
  * they click on it once, then we don't highlight it ever again. They can
@@ -63,6 +64,8 @@ function Word({ id, children }: { id: string; children: string }) {
       accessibilityRole="link"
       accessibilityHint="What this word means"
       suppressHighlighting
+      /* On a card that turns, the word's press is its own (ui.tsx). */
+      onPressIn={skipTap}
       onPress={() => {
         reg.open(id);
         markSeen(id);

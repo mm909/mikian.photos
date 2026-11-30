@@ -50,7 +50,7 @@ export async function GET(req: Request) {
 
     const rows = await db.rowTelemetry.findMany({
       where: { id: { in: ids } },
-      select: { id: true, entryId: true, device: true, simulated: true, startedAt: true, meters: true, tenths: true, strokes: true, avgPaceTenths: true, avgSpm: true, avgWatts: true, avgHr: true, title: true },
+      select: { id: true, entryId: true, device: true, simulated: true, startedAt: true, meters: true, tenths: true, strokes: true, avgPaceTenths: true, avgSpm: true, avgWatts: true, avgHr: true, dragFactor: true, title: true },
       orderBy: { startedAt: "desc" },
     });
     const spark = new Map<string, number[]>();
@@ -93,6 +93,10 @@ export async function GET(req: Request) {
       spm: r.avgSpm,
       watts: r.avgWatts,
       hr: r.avgHr,
+      /* The drag factor the monitor reported (owner, 2026-11-30: "We should
+       * probably recommend a drag factor for users"): the app says the
+       * rower's usual one beside the range to row in. */
+      drag: r.dragFactor,
       title: r.title,
       spark: spark.get(r.id) ?? [],
     }));

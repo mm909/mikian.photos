@@ -44,11 +44,11 @@ export function Axes({ W, H, pad, ys, sy, fmt }: { W: number; H: number; pad: Pa
 export const pathOf = (pts: XY[], sx: (x: number) => number, sy: (y: number) => number) => pts.map((p, i) => `${i ? "L" : "M"}${sx(p.x).toFixed(1)} ${sy(p.y).toFixed(1)}`).join(" ");
 
 /* A line beside its name, as it is drawn in the chart. */
-export function Key({ color, label, dashed }: { color: string; label: string; dashed?: boolean }) {
+export function Key({ color, label, dashed, dotted }: { color: string; label: string; dashed?: boolean; dotted?: boolean }) {
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
       <Svg width={22} height={8}>
-        <Line x1={0} x2={22} y1={4} y2={4} stroke={color} strokeWidth={dashed ? 1.8 : 2.4} strokeDasharray={dashed ? "5 4" : undefined} />
+        <Line x1={1} x2={21} y1={4} y2={4} stroke={color} strokeWidth={dashed || dotted ? 1.8 : 2.4} strokeDasharray={dotted ? "2 4" : dashed ? "5 4" : undefined} strokeLinecap={dotted ? "round" : undefined} />
       </Svg>
       <Text style={mono(10, false, C.gray, 0.1)}>{label}</Text>
     </View>

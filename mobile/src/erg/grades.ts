@@ -19,6 +19,21 @@ export type Letter = "A" | "B" | "C" | "D" | "F";
 export type Grade = { letter: Letter; pct: number; n: number };
 export const GRADE_MIN = 5;
 
+/* THE LETTER IS THE SCORE'S, ON THE SCHOOL SCALE (owner, 2026-11-30: "if I
+ * get an A, that means I'm a 92, or like a 90 or above. If I'm a C, that
+ * means I'm in the 70s"): the letter a row shows comes from its score out
+ * of a hundred (pm5/craft.ts), so the two can never disagree. gradeOf,
+ * below, still says where the row stands among the rowers (its `pct`, the
+ * "beats 74%"); its own letter, a fifth of the field each, is no longer
+ * shown. */
+export const SCORE_CUTS: [Letter, number][] = [
+  ["A", 90],
+  ["B", 80],
+  ["C", 70],
+  ["D", 60],
+];
+export const letterOf = (score: number): Letter => SCORE_CUTS.find(([, cut]) => score >= cut)?.[0] ?? "F";
+
 /* `better` is the side of the figure that is better: "low" for a split
  * spread, "high" for a score. */
 export function gradeOf(vals: number[], mine: number | null, better: "low" | "high", tie = 0): Grade | null {
@@ -66,14 +81,15 @@ export function gradeCuts(vals: number[], better: "low" | "high", tie = 0): Part
  * (owner, 2026-11-29: "I don't think we need to necessarily label this
  * quadrant as long and low ... We just want to tell them, hey, like, this
  * is where you're at on the chart, and this is what it means"): `where` is
- * the rower against most rowers and what that does, `act` the one thing to
- * do. The name stays for the check script and the screen reader. */
+ * the rower against most rowers, `act` the one thing to do, and nothing
+ * between them (owner, 2026-11-30, of "Each one carries you far": the
+ * type and the tip are kept, the commentary is not). The name stays for the check script and the screen reader. */
 export type CornerId = "longLow" | "longHigh" | "shortHigh" | "shortLow";
 export const CORNERS: Record<CornerId, { name: string; where: string; act: string }> = {
-  longLow: { name: "Long & low", where: "fewer, longer strokes than most rowers: each one carries you far", act: "To go faster, add two strokes a minute and keep them this long." },
-  longHigh: { name: "Long & high", where: "longer strokes, and more of them, than most rowers: where the fastest rowers sit", act: "To go faster, keep the length when you tire." },
-  shortHigh: { name: "Short & high", where: "shorter strokes, and more of them, than most rowers: more effort for every meter", act: "To go faster for less, push longer with the legs and take fewer strokes." },
-  shortLow: { name: "Short & low", where: "shorter strokes, and fewer of them, than most rowers: there is speed left in both", act: "To go faster, make each stroke longer first, then add strokes." },
+  longLow: { name: "Long & low", where: "fewer, longer strokes than most rowers", act: "To go faster, add 2 strokes a minute and keep the length." },
+  longHigh: { name: "Long & high", where: "longer strokes, and more of them, than most rowers", act: "To go faster, keep the length when you tire." },
+  shortHigh: { name: "Short & high", where: "shorter strokes, and more of them, than most rowers", act: "To go faster for less, push longer with the legs and take fewer strokes." },
+  shortLow: { name: "Short & low", where: "shorter strokes, and fewer of them, than most rowers", act: "To go faster, lengthen the stroke first, then add strokes." },
 };
 /* The line under the chart: "You take ..." or "Abe takes ...". */
 export const cornerSay = (id: CornerId, who: string) => `${who === "You" ? "You take" : `${who} takes`} ${CORNERS[id].where}. ${CORNERS[id].act}`;

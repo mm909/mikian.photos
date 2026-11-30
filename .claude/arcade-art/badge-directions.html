@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ROW badges: five directions</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root { --ink: #15171a; --gray: #737373; --pale: #EFEFEF; --blue: #0077B6; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #fff; color: var(--ink); font-family: Archivo, "Helvetica Neue", Arial, sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 28px 16px 80px; }
+  header h1 { font-size: 22px; font-weight: 800; margin: 0; }
+  header p { margin: 4px 0 0; color: var(--gray); font-size: 13px; }
+  section { border-top: 1px solid var(--pale); margin-top: 36px; padding-top: 26px; }
+  .head { display: flex; gap: 14px; align-items: baseline; }
+  .num { font-weight: 900; font-size: 44px; line-height: 1; color: var(--blue); }
+  .head h2 { margin: 0; font-size: 22px; font-weight: 800; }
+  .head p { margin: 3px 0 0; color: var(--gray); font-size: 14px; }
+  .cols { display: flex; flex-wrap: wrap; gap: 28px 44px; margin-top: 22px; align-items: flex-start; }
+  .eye { font-family: "Space Mono", monospace; font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gray); margin: 0 0 12px; }
+  .phone { width: 358px; max-width: 100%; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); row-gap: 16px; }
+  .cell { text-align: center; padding: 0 3px; }
+  .cell svg { display: block; margin: 0 auto; }
+  .cell span { display: block; margin-top: 6px; font-size: 12px; line-height: 15px; font-weight: 600; }
+  .side { flex: 1; min-width: 300px; }
+  .big { display: flex; gap: 18px; align-items: center; margin-bottom: 26px; flex-wrap: wrap; }
+  .ladder { display: flex; gap: 6px; flex-wrap: wrap; }
+  .ladder .cell { width: 80px; padding: 0; }
+  .ladder .cell span { font-family: "Space Mono", monospace; font-size: 10px; font-weight: 400; color: var(--gray); letter-spacing: 0.06em; text-transform: uppercase; }
+  svg text { font-family: Archivo, "Arial Narrow", Arial, sans-serif; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>ROW badges: five directions</h1>
+    <p>Pick a number. Left: the badges at phone size (80 pt, four across). Right: one at 2&times;, and one ladder climbing five tiers.</p>
+  </header>
+  <div id="out"></div>
+</main>
+<script>
+/* ---------- the badges shown in every direction ---------- */
+const FAM = {
+  firsts: "#B4232F", meters: "#0077B6", streaks: "#C8500F", months: "#2E6B4E", performance: "#3D348B",
+};
+const SET = [
+  { name: "First row", family: "firsts", glyph: "curve", sub: "FIRST", tier: 3 },
+  { name: "First 5K", family: "firsts", main: "5K", tier: 1 },
+  { name: "First 10K", family: "firsts", main: "10K", tier: 2 },
+  { name: "Half marathon", family: "firsts", main: "21K", sub: "HALF", tier: 3 },
+  { name: "250K meters", family: "meters", main: "250K", sub: "METERS", tier: 2 },
+  { name: "8 weeks", family: "streaks", main: "8", sub: "WEEKS", tier: 3 },
+  { name: "November 100K", family: "months", main: "NOV", sub: "100K", tier: 3 },
+  { name: "5K under 25", family: "performance", top: "SUB", main: "25", sub: "5K", perf: true, tier: 1 },
+  { name: "Sub-20 5K", family: "performance", top: "SUB", main: "20", sub: "5K", perf: true, tier: 3 },
+  { name: "10K under 45", family: "performance", top: "SUB", main: "45", sub: "10K", perf: true, tier: 2 },
+];
+const LADDER = ["50K", "100K", "250K", "500K", "1M"].map((m, i) => ({ name: m, family: "meters", main: m, sub: "METERS", tier: i }));
+const TIERS = ["Iron", "Bronze", "Silver", "Gold", "Platinum"];
+/* light, middle, dark */
+const METAL = [
+  ["#C9CED3", "#7C848C", "#353A40"],
+  ["#EDBE98", "#B5713A", "#63371A"],
+  ["#F6F7F9", "#B4BBC3", "#59616A"],
+  ["#FFEDAE", "#DDB037", "#7A570C"],
+  ["#FFFFFF", "#C3DCEE", "#2D5F88"],
+];
+const INK = "#15171a", BLUE = "#0077B6";
+
+let uid = 0;
+const CURVE = "M12 70C13.28 44.31 20.07 28.57 29.94 28.57C41.31 28.57 59.69 70 90 70";
+
+/* ---------- the figure: a small word, the big figure, a small word ---------- */
+const emOf = (s) => [...s].reduce((w, c) => w + (c === ":" ? 0.3 : c === "1" ? 0.5 : /[0-9]/.test(c) ? 0.6 : c === "M" || c === "W" ? 0.82 : 0.68), 0);
+function text(x, y, s, size, fill, extra = "") {
+  return `<text x="${x}" y="${y.toFixed(2)}" text-anchor="middle" font-size="${size.toFixed(2)}" font-weight="800" fill="${fill}" ${extra}>${s}</text>`;
+}
+function figure(b, cx, cy, W, H, col, o = {}) {
+  const small = col2 => col2 || col;
+  const hasTop = !!b.top, hasSub = !!b.sub;
+  let out = "";
+  const lines = (hasTop ? 1 : 0) + (hasSub ? 1 : 0);
+  const share = lines === 2 ? 0.52 : lines === 1 ? 0.66 : 0.9;
+  if (b.glyph === "curve") {
+    /* the ROW force curve as the first row's picture */
+    const gw = W * 0.8, gh = gw * 0.5, sfs = Math.max(H * 0.2, 8);
+    const total = gh + sfs * 1.7;
+    const y0 = cy - total / 2;
+    const k = gw / 78;
+    out += `<g transform="translate(${cx - gw / 2 - 12 * k} ${y0 - 24 * k}) scale(${k})"><path d="${CURVE}" fill="none" stroke="${o.curve || col}" stroke-width="${9.5}" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+    out += text(cx, y0 + gh + sfs * 1.6, b.sub, sfs, small(o.sub), `letter-spacing="${(sfs * 0.1).toFixed(2)}"`);
+    return out;
+  }
+  const mfs = Math.min((H * share) / 0.72, W / emOf(b.main));
+  const tfs = Math.max(mfs * 0.26, H * 0.17);
+  const sfs = b.perf ? Math.max(mfs * 0.42, H * 0.24) : Math.max(mfs * 0.26, H * 0.17);
+  const total = (hasTop ? tfs * 1.0 : 0) + mfs * 0.72 + (hasSub ? sfs * 1.02 : 0);
+  let y = cy - total / 2;
+  if (hasTop) { out += text(cx, y + tfs * 0.72, b.top, tfs, small(o.sub), `letter-spacing="${(tfs * 0.14).toFixed(2)}"`); y += tfs * 1.0; }
+  out += text(cx, y + mfs * 0.72, b.main, mfs, col);
+  y += mfs * 0.72;
+  if (hasSub) out += text(cx, y + sfs * 0.98, b.sub, sfs, small(o.sub), `letter-spacing="${(sfs * (b.perf ? 0.02 : 0.1)).toFixed(2)}"`);
+  return out;
+}
+const svg = (size, body, defs = "") => `<svg width="${size}" height="${size}" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">${defs ? `<defs>${defs}</defs>` : ""}${body}</svg>`;
+const lin = (id, a, b, c, x2 = 1, y2 = 1) => `<linearGradient id="${id}" x1="0" y1="0" x2="${x2}" y2="${y2}"><stop offset="0" stop-color="${a}"/><stop offset="0.55" stop-color="${b}"/><stop offset="1" stop-color="${c}"/></linearGradient>`;
+
+/* ---------- 1. struck medal on a ribbon ---------- */
+function d1(b, size) {
+  const [l, m, d] = METAL[b.tier], g = "a" + ++uid, f = "b" + uid, fam = FAM[b.family];
+  const defs = lin(g, l, m, d) + `<linearGradient id="${f}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${m}"/><stop offset="1" stop-color="${l}"/></linearGradient>`;
+  let s = `<path d="M33 0H67V22L50 30L33 22Z" fill="${fam}"/><rect x="45.5" y="0" width="9" height="27" fill="#fff" opacity="0.9"/>`;
+  if (b.tier >= 4) s += `<rect x="29" y="0" width="42" height="5" rx="1.5" fill="url(#${g})" stroke="${d}" stroke-width="0.6"/>`;
+  s += `<circle cx="50" cy="61" r="38" fill="url(#${g})" stroke="${d}" stroke-width="1"/>`;
+  s += `<circle cx="50" cy="61" r="31.5" fill="url(#${f})" stroke="${d}" stroke-width="0.8" stroke-opacity="0.7"/>`;
+  if (b.tier >= 2) s += `<circle cx="50" cy="61" r="34.8" fill="none" stroke="${l}" stroke-width="1.5" stroke-dasharray="0.1 3.1" stroke-linecap="round"/>`;
+  s += `<g transform="translate(0.5 0.8)" opacity="0.85">${figure(b, 50, 61, 50, 42, l)}</g>`;
+  s += figure(b, 50, 61, 50, 42, d);
+  return svg(size, s, defs);
+}
+/* ---------- 2. flat enamel pin ---------- */
+function d2(b, size) {
+  const [, m, d] = METAL[b.tier], fam = FAM[b.family];
+  let s = `<circle cx="50" cy="50" r="47" fill="${m}"/>`;
+  if (b.tier >= 4) s += `<circle cx="50" cy="50" r="47" fill="#E9F2F9" stroke="${BLUE}" stroke-width="2"/><circle cx="50" cy="50" r="42.5" fill="none" stroke="${BLUE}" stroke-width="1.2"/>`;
+  s += `<circle cx="50" cy="50" r="39.5" fill="${fam}" stroke="${b.tier >= 4 ? BLUE : d}" stroke-width="1"/>`;
+  /* the tier, as notches on the rim's foot */
+  const n = b.tier + 1;
+  for (let i = 0; i < n; i++) {
+    const a = ((90 + (i - (n - 1) / 2) * 9) * Math.PI) / 180;
+    s += `<circle cx="${(50 + 43.3 * Math.cos(a)).toFixed(2)}" cy="${(50 + 43.3 * Math.sin(a)).toFixed(2)}" r="1.7" fill="${b.tier >= 4 ? BLUE : INK}"/>`;
+  }
+  s += figure(b, 50, 49, 62, 50, "#fff");
+  return svg(size, s);
+}
+/* ---------- 3. monoline rings ---------- */
+function d3(b, size) {
+  const t = b.tier, top = t >= 4;
+  const line = top ? "#fff" : t === 0 ? "#A9AEB4" : INK;
+  let s = "";
+  if (top) s += `<circle cx="50" cy="50" r="47" fill="${BLUE}"/>`;
+  else s += `<circle cx="50" cy="50" r="45.5" fill="none" stroke="${line}" stroke-width="${t === 0 ? 2 : 3}"/>`;
+  if (t >= 2) s += `<circle cx="50" cy="50" r="${t >= 3 ? 36.5 : 40}" fill="none" stroke="${line}" stroke-width="1.1"/>`;
+  if (t >= 3) s += `<circle cx="50" cy="50" r="40.3" fill="none" stroke="${line}" stroke-width="3.6" stroke-dasharray="0.9 3.32"/>`;
+  s += figure(b, 50, 50, t >= 3 ? 56 : 62, t >= 3 ? 44 : 50, top ? "#fff" : INK, { sub: top ? "#fff" : t === 0 ? "#737373" : BLUE, curve: top ? "#fff" : BLUE });
+  return svg(size, s);
+}
+/* ---------- 4. stamped plate ---------- */
+function d4(b, size) {
+  const [l, m, d] = METAL[b.tier], g = "a" + ++uid, top = b.tier >= 4;
+  const defs = `<linearGradient id="${g}" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="${l}"/><stop offset="1" stop-color="${m}"/></linearGradient>`;
+  let s = `<rect x="4" y="9" width="92" height="82" rx="13" fill="url(#${g})" stroke="${d}" stroke-width="1.1"/>`;
+  if (top) s += `<rect x="10" y="15" width="80" height="70" rx="8.5" fill="${BLUE}" stroke="${d}" stroke-width="0.8"/>`;
+  else {
+    s += `<rect x="9.6" y="15.2" width="80.8" height="70.8" rx="8.8" fill="none" stroke="${l}" stroke-width="0.9"/>`;
+    s += `<rect x="9" y="14" width="82" height="72" rx="9" fill="none" stroke="${d}" stroke-width="0.9" stroke-opacity="0.75"/>`;
+  }
+  if (b.tier >= 2) for (const [x, y] of [[15.5, 20.5], [84.5, 20.5], [15.5, 79.5], [84.5, 79.5]]) s += `<circle cx="${x}" cy="${y}" r="1.7" fill="${top ? "#fff" : d}" opacity="${top ? 0.9 : 0.8}"/>`;
+  if (top) s += figure(b, 50, 50, 66, 52, "#fff");
+  else s += `<g transform="translate(0.5 0.9)" opacity="0.9">${figure(b, 50, 50, 66, 52, l)}</g>` + figure(b, 50, 50, 66, 52, d);
+  return svg(size, s, defs);
+}
+/* ---------- 5. rank frames that grow ---------- */
+const hexPts = (R, from = 0, n = 6) => Array.from({ length: n }, (_, i) => { const a = ((-90 + 60 * (from + i)) * Math.PI) / 180; return `${(50 + R * Math.cos(a)).toFixed(2)},${(50 + R * Math.sin(a)).toFixed(2)}`; }).join(" ");
+function d5(b, size) {
+  const [l, m, d] = METAL[b.tier], g = "a" + ++uid, t = b.tier;
+  const defs = lin(g, l, m, d);
+  const R = t >= 2 ? 35 : 39;
+  let s = "";
+  const st = `fill="none" stroke="url(#${g})" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"`;
+  if (t >= 4) s += `<polygon points="${hexPts(44.5)}" ${st}/>`;
+  else {
+    if (t >= 2) s += `<polyline points="${hexPts(44.5, 2, 3)}" ${st}/>`;
+    if (t >= 3) s += `<polyline points="${hexPts(44.5, 5, 3)}" ${st}/>`;
+  }
+  s += `<polygon points="${hexPts(R)}" fill="${t >= 4 ? BLUE : INK}" stroke="url(#${g})" stroke-width="${t === 0 ? 2.2 : 3.6}" stroke-linejoin="round"/>`;
+  if (t >= 1) s += `<polygon points="${hexPts(R - 4.6)}" fill="none" stroke="${m}" stroke-width="0.7" stroke-opacity="0.8"/>`;
+  if (t >= 4) s += `<path d="M50 0.5L56 5.5L50 10.5L44 5.5Z" fill="url(#${g})" stroke="${d}" stroke-width="0.7"/>`;
+  const W = R * 1.42, H = R * 1.18;
+  s += figure(b, 50, 50, W, H, "#fff", { sub: t >= 4 ? "#fff" : l });
+  return svg(size, s, defs);
+}
+
+const DIRS = [
+  { n: 1, name: "Struck medals on a ribbon", idea: "A race medal: engraved metal coin, the figure struck into it, the ribbon in the family's colour. The metal climbs.", draw: d1, tiers: TIERS },
+  { n: 2, name: "Flat enamel pins", idea: "No shine, no gradients: a solid colour for the family, a white figure, the rim's metal and its notches for the tier.", draw: d2, tiers: TIERS },
+  { n: 3, name: "Ink rings that grow", idea: "Black line on white, like the app itself. Each tier adds to the ring; the top one fills in the ROW blue.", draw: d3, tiers: ["I", "II", "III", "IV", "V"] },
+  { n: 4, name: "Stamped metal plates", idea: "A machined plate, like the one riveted to an erg: the figure pressed into it, as large as the plate allows.", draw: d4, tiers: TIERS },
+  { n: 5, name: "Rank frames that build", idea: "One black emblem whose metal frame gains a piece at every tier, the way a rank crest fills out.", draw: d5, tiers: TIERS },
+];
+
+const cell = (d, b, size, label) => `<div class="cell">${d.draw(b, size)}<span>${label}</span></div>`;
+document.getElementById("out").innerHTML = DIRS.map((d) => `
+  <section>
+    <div class="head"><div class="num">${d.n}</div><div><h2>${d.name}</h2><p>${d.idea}</p></div></div>
+    <div class="cols">
+      <div class="phone"><p class="eye">On the profile</p><div class="grid">${SET.map((b) => cell(d, b, 80, b.name)).join("")}</div></div>
+      <div class="side">
+        <p class="eye">At 2&times;</p>
+        <div class="big">${d.draw(SET[8], 160)}${d.draw(SET[4], 160)}</div>
+        <p class="eye">The climb: meters</p>
+        <div class="ladder">${LADDER.map((b, i) => cell(d, b, 80, d.tiers[i])).join("")}</div>
+      </div>
+    </div>
+  </section>`).join("");
+</script>
+</body>
+</html>

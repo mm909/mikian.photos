@@ -16,7 +16,14 @@
  * carries what its chart needs, the weeks' meters with this week marked
  * and the week it beat as a rule, the past paces at the distance with this
  * one marked, the past lengths with this one marked. The line is kept for
- * a screen reader and the check script; the screen draws the chart. */
+ * a screen reader and the check script; the screen draws the chart.
+ *
+ * THE WEEK IS A CALENDAR (owner, 2026-11-30: "instead of a bar chart of
+ * them grouped up in the week is like a calendar ... the amount rowed each
+ * day and then the total for that week ... Probably just like the last
+ * 4"): the fact carries the meters of each of the last 28 days (`days`,
+ * oldest first, the last one this row's day), which the screen lays out as
+ * four weeks of seven. */
 import { addDays, shortDate } from "../planner";
 import { fmtInt } from "../theme";
 
@@ -32,7 +39,7 @@ export type HiPoint = { day: string; v: number };
 export type HiRule = { day: string; v: number; yet: boolean };
 export type Highlight =
   | { kind: "fastest"; line: string; tag: string; since: string; name: string; past: HiPoint[]; me: HiPoint; rule: HiRule | null }
-  | { kind: "week"; line: string; tag: string; since: string; weeks: HiPoint[]; me: HiPoint; rule: HiRule | null }
+  | { kind: "week"; line: string; tag: string; since: string; weeks: HiPoint[]; days: HiPoint[]; me: HiPoint; rule: HiRule | null }
   | { kind: "longest"; line: string; tag: string; since: string; past: HiPoint[]; me: HiPoint; rule: HiRule | null }
   | { kind: "negative"; line: string; tag: string; since: string };
 
@@ -108,8 +115,16 @@ export function highlightFacts(id: string, history: HistRow[] | null | undefined
       for (let end = me.day; end >= prev[0].day && weeks.length < LAST; end = addDays(end, -7)) weeks.unshift({ day: end, v: sum(end, [...prev, me]) });
       const mine = { day: me.day, v: now };
       const tag = "Meters in a week";
-      if (!beat) out.push({ kind: "week", line: `${who} most meters in a week.`, tag, since: "Most yet", weeks, me: mine, rule: best ? { ...best, yet: true } : null });
-      else if (beat <= addDays(me.day, -14)) out.push({ kind: "week", line: `${who} most meters in a week since ${shortDate(beat)}.`, tag, since: `Most since ${shortDate(beat)}`, weeks, me: mine, rule: { day: beat, v: sum(beat, prev), yet: false } });
+      /* The last 28 days, a figure a day, for the calendar. */
+      const perDay = new Map<string, number>();
+      for (const r of [...prev, me]) perDay.set(r.day, (perDay.get(r.day) ?? 0) + r.m);
+      const days: HiPoint[] = [];
+      for (let i = 27; i >= 0; i--) {
+        const day = addDays(me.day, -i);
+        days.push({ day, v: perDay.get(day) ?? 0 });
+      }
+      if (!beat) out.push({ kind: "week", line: `${who} most meters in a week.`, tag, since: "Most yet", weeks, days, me: mine, rule: best ? { ...best, yet: true } : null });
+      else if (beat <= addDays(me.day, -14)) out.push({ kind: "week", line: `${who} most meters in a week since ${shortDate(beat)}.`, tag, since: `Most since ${shortDate(beat)}`, weeks, days, me: mine, rule: { day: beat, v: sum(beat, prev), yet: false } });
     }
 
     /* LONGEST ROW: yet, or since the last one as long, three rows back at least. */

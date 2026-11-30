@@ -32,7 +32,7 @@ import { StoryRing } from "./Recap";
 import { pacificToday } from "../pacific";
 import type { SettingsPage } from "./Settings";
 import { FollowButton, RowerDetailsView, RowerMenu, Sheet, type PeopleList } from "./Social";
-import { BestsBlock, MedalIcon, Milestones, StatsHead, TelemetryLog } from "./profileCards";
+import { BestsBlock, DragLine, MedalIcon, Milestones, StatsHead, TelemetryLog } from "./profileCards";
 
 /* A ROWER'S PROFILE, the site's /r/[num] on a phone (looks/Profile.tsx and
  * its pieces), in the site's order:
@@ -470,6 +470,9 @@ export function ProfileScreen({
             sessions={t?.sessions ?? 0}
             seconds={t?.seconds ?? 0}
           />
+          {/* The drag they row at and the range to row in, on their own
+              page (owner, 2026-11-30; profileCards.tsx DragLine). */}
+          {p.isMe && p.ergRows.length ? <DragLine num={p.rower.rowerNumber} /> : null}
           {/* The month before, faint, until the one picked is read. */}
           <View pointerEvents={turning ? "none" : "auto"} style={{ opacity: turning ? 0.3 : 1 }}>
           {p.paceCurve.length >= 2 ? (

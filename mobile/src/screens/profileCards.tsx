@@ -279,10 +279,81 @@ function whenOf(iso: string): string {
  * was. */
 const FIRST = 3;
 const newest = (a: TelemetryPiece, b: TelemetryPiece) => (a.startedAt < b.startedAt ? 1 : -1);
+/* One read of the log at a time, shared: the drag line at the head of the
+ * stats and the log at their foot ask for the same thing as the tab opens. */
+const reading = new Map<string, Promise<{ pieces?: TelemetryPiece[] }>>();
+function readLog(path: string): Promise<{ pieces?: TelemetryPiece[] }> {
+  const now = reading.get(path);
+  if (now) return now;
+  const p = api<{ pieces?: TelemetryPiece[] }>(path).finally(() => reading.delete(path));
+  reading.set(path, p);
+  return p;
+}
+
+/* THE DRAG FACTOR, AND WHERE TO SET IT (owner, 2026-11-30: "We should
+ * probably recommend a drag factor for users ... Probably in their stats
+ * ... where we're showing them their all-time meters"). One line under the
+ * head of the stats, on the rower's own page: the drag they usually row at
+ * (the middle of their real recordings' drag factors, which the monitor
+ * reports), and the range to row in. The range is Concept2's own advice,
+ * a damper of 3 to 5, which is a drag of about 110 to 130 on a clean
+ * machine: a higher drag is not more work done, only a slower, heavier
+ * stroke. Their own fastest rows speak only when there is something to
+ * read: five recordings or more at one distance, rowed at drags eight
+ * apart or more; then the drag of the quickest three is said. Nothing
+ * shows with no drag on record (a site before that day sends none). */
+const DRAG_LO = 110;
+const DRAG_HI = 130;
+const mid = (v: number[]) => {
+  const s = [...v].sort((a, b) => a - b);
+  return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
+};
+export function dragOf(pieces: TelemetryPiece[]): { usual: number; rows: number; fastest: { drag: number; name: string } | null } | null {
+  const real = pieces.filter((r) => !r.simulated && typeof r.drag === "number" && r.drag >= 60 && r.drag <= 250 && r.meters > 0 && r.tenths > 0);
+  if (!real.length) return null;
+  /* Their most rowed distance (within a percent), and its quickest three. */
+  let group: TelemetryPiece[] = [];
+  for (const r of real) {
+    const alike = real.filter((o) => Math.abs(o.meters - r.meters) <= Math.max(10, r.meters * 0.01));
+    if (alike.length > group.length) group = alike;
+  }
+  let fastest: { drag: number; name: string } | null = null;
+  const drags = group.map((r) => r.drag as number);
+  if (group.length >= 5 && Math.max(...drags) - Math.min(...drags) >= 8) {
+    const quick = [...group].sort((a, b) => a.tenths / a.meters - b.tenths / b.meters).slice(0, 3);
+    const m = group[0].meters;
+    fastest = { drag: Math.round(mid(quick.map((r) => r.drag as number))), name: m % 1000 === 0 ? `${m / 1000}Ks` : `${fmtInt(m)} m rows` };
+  }
+  return { usual: Math.round(mid(real.map((r) => r.drag as number))), rows: real.length, fastest };
+}
+export function DragLine({ num }: { num: number }) {
+  const path = `/api/row100k/app/telemetry-log?num=${num}`;
+  const { data } = useLoad(() => readLog(path), [path], path);
+  const d = dragOf(data?.pieces ?? []);
+  if (!d) return null;
+  const say = d.usual > DRAG_HI ? "Lower it: a higher drag is a heavier stroke, not more work." : d.usual < DRAG_LO ? "A little higher gives the legs more to push on." : "You are in it. Higher is only a heavier stroke.";
+  return (
+    <View accessible accessibilityLabel={`Drag factor: usually ${d.usual}. Recommended ${DRAG_LO} to ${DRAG_HI}. ${say}`} style={{ flexDirection: "row", alignItems: "center", gap: 14, marginTop: 10, borderRadius: 14, borderCurve: "continuous", backgroundColor: C.tint, paddingHorizontal: 14, paddingVertical: 11 }}>
+      <View>
+        <Text numberOfLines={1} style={mono(9.5, true, C.gray, 0.12)}>Drag factor</Text>
+        <Text style={{ fontFamily: F.black, fontSize: 20, lineHeight: 26, color: C.ink, fontVariant: ["tabular-nums"], marginTop: 4 }}>{d.usual}</Text>
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontFamily: F.bold, fontSize: 14, color: C.ink }}>
+          {`Aim for ${DRAG_LO} to ${DRAG_HI}`}
+          {d.fastest ? <Text style={{ fontFamily: F.sans, color: C.soft }}>{` · fastest ${d.fastest.name} at ${d.fastest.drag}`}</Text> : null}
+        </Text>
+        <Text numberOfLines={2} style={{ fontFamily: F.sans, fontSize: 13, lineHeight: 17, color: C.soft, marginTop: 2 }}>
+          {say}
+        </Text>
+      </View>
+    </View>
+  );
+}
 const pressOf = (r: TelemetryPiece, onRow?: (id: string) => void, onErg?: (id: string) => void) => (r.entryId ? (onRow ? () => onRow(r.entryId as string) : undefined) : onErg ? () => onErg(r.id) : undefined);
 export function TelemetryLog({ p, onRow, onErg, onAll }: { p: Profile; onRow?: (id: string) => void; onErg?: (id: string) => void; /* VIEW LOG: the whole log, its own page. */ onAll?: () => void }) {
   const path = `/api/row100k/app/telemetry-log?num=${p.rower.rowerNumber}`;
-  const { data, error } = useLoad(() => api<{ pieces?: TelemetryPiece[] }>(path), [path, p.ergRows.length], path);
+  const { data, error } = useLoad(() => readLog(path), [path, p.ergRows.length], path);
   const [w, setW] = useState(0);
   const pieces = data?.pieces;
   if (!pieces) return error && p.ergRows.length ? <OldErgList rows={p.ergRows.slice(0, FIRST)} onRow={onRow} onErg={onErg} /> : null;
@@ -371,9 +442,14 @@ function PieceCard({ r, w, onPress }: { r: TelemetryPiece; w: number; onPress?: 
           a little bit bigger"): 84 tall (it was 46), and out past the card's
           padding to 8 from its edge. The spark starts at 50 m (the
           telemetry-log route). */}
+      {/* TALLER, AND JUST THE PACE (owner, 2026-11-30: "we can make this
+          line chart a little bigger, like a little taller ... I think we
+          just want to show the pace, throughout the whole row"): 124 tall
+          (it was 84), and the line alone: the wash of one spread either
+          side of the average and the dashed average are off it. */}
       {r.spark.length >= 2 && w > 32 ? (
         <View style={{ marginTop: 12, marginHorizontal: -8 }}>
-          <PaceArea values={r.spark} w={w - 18} h={84} avg={pace} sd={sd} />
+          <PaceArea values={r.spark} w={w - 18} h={124} />
         </View>
       ) : null}
       {facts.length ? (
@@ -390,14 +466,13 @@ function PieceCard({ r, w, onPress }: { r: TelemetryPiece; w: number; onPress?: 
   );
 }
 
-/* The split across a piece, faster up: the line in the blue, the average
- * dashed, and one spread either side of it washed in the blue, so a steady
- * piece is a line inside a thin band and a ragged one leaves it. The box
- * is never under 6 s a 500 m tall, so a steady piece looks steady. */
-function PaceArea({ values, w, h, avg, sd }: { values: number[]; w: number; h: number; avg: number | null; sd: number | null }) {
-  const mid = avg ?? values.reduce((a, b) => a + b, 0) / values.length;
-  let lo = Math.min(...values, mid - (sd ?? 0));
-  let hi = Math.max(...values, mid + (sd ?? 0));
+/* The split across a piece, faster up: the line in the blue and nothing
+ * over it (owner, 2026-11-30: "just ... the pace, throughout the whole
+ * row"). The box is never under 6 s a 500 m tall, so a steady piece looks
+ * steady. */
+function PaceArea({ values, w, h }: { values: number[]; w: number; h: number }) {
+  let lo = Math.min(...values);
+  let hi = Math.max(...values);
   if (hi - lo < 6) {
     const c = (hi + lo) / 2;
     lo = c - 3;
@@ -409,8 +484,6 @@ function PaceArea({ values, w, h, avg, sd }: { values: number[]; w: number; h: n
   const line = values.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(" ");
   return (
     <Svg width={w} height={h}>
-      {sd ? <Rect x={0} y={y(mid - sd)} width={w} height={Math.max(1, y(mid + sd) - y(mid - sd))} fill={C.accent} opacity={0.12} /> : null}
-      {avg !== null ? <Line x1={0} x2={w} y1={y(avg)} y2={y(avg)} stroke={C.gray} strokeWidth={1} strokeDasharray="3 3" /> : null}
       <Path d={line} stroke={C.accent} strokeWidth={2} fill="none" strokeLinejoin="round" strokeLinecap="round" />
     </Svg>
   );

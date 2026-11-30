@@ -2,15 +2,16 @@ import { useState } from "react";
 import { Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import Svg, { Circle, Line, Path, Rect } from "react-native-svg";
 import { ticks } from "../erg/reviewGeom";
-import { cornerIdAt, cornerSay, gradeCuts, LETTERS, type Corner, type CornerId, type Grade, type Letter } from "../erg/grades";
+import { cornerIdAt, cornerSay, letterOf, LETTERS, SCORE_CUTS, type Corner, type CornerId, type Grade, type Letter } from "../erg/grades";
 import type { Highlight, HiPoint, HiRule } from "../erg/highlights";
 import { termOf } from "../glossary";
 import { medianOf, type FieldStats } from "../pm5/craft";
 import type { AnalysisHalves } from "../pm5/analysis";
-import { shortDate } from "../planner";
+import { dow, shortDate } from "../planner";
 import { mono } from "../site";
 import { GlossScope, Glossed } from "../term";
 import { C, F, fmtInt } from "../theme";
+import { noTap } from "../ui";
 import { Axes, FieldDensity, Lab } from "./reviewBits";
 import { Sheet } from "./Social";
 
@@ -30,16 +31,20 @@ const GAP = 10;
 /* ---- HIGHLIGHTS ---------------------------------------------------------- */
 
 /* Each highlight a tile: what it is, the figure big, what it beat, and its
- * chart. Two to a row; an odd last one takes the row. */
+ * chart. Two to a row; an odd last one takes the row. The week's calendar
+ * is as wide as the page, after the others. */
 export function HighlightTiles({ facts, halves, w }: { facts: Highlight[]; halves: AnalysisHalves | null; w: number }) {
   if (!facts.length || w < 120) return null;
   const half = (w - GAP) / 2;
+  const small = facts.filter((f) => f.kind !== "week");
+  const week = facts.find((f) => f.kind === "week");
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: GAP }}>
-      {facts.map((f, i) => {
-        const tw = facts.length === 1 || (i === facts.length - 1 && facts.length % 2 === 1) ? w : half;
+      {small.map((f, i) => {
+        const tw = i === small.length - 1 && small.length % 2 === 1 ? w : half;
         return <Tile key={f.kind} f={f} halves={halves} w={tw} />;
       })}
+      {week ? <Tile f={week} halves={halves} w={w} /> : null}
     </View>
   );
 }
@@ -58,12 +63,65 @@ function Tile({ f, halves, w }: { f: Highlight; halves: AnalysisHalves | null; w
       <Text numberOfLines={1} style={[mono(9, false, C.gray, 0.08), { marginBottom: 6 }]}>
         {f.since.toUpperCase()}
       </Text>
-      {f.kind === "week" ? <Bars pts={f.weeks} rule={f.rule} w={cw} /> : f.kind === "longest" ? <Bars pts={[...f.past, f.me]} rule={f.rule} w={cw} /> : f.kind === "fastest" ? <PaceDots pts={[...f.past, f.me]} rule={f.rule} w={cw} /> : halves ? <Halves h={halves} w={cw} /> : null}
+      {f.kind === "week" ? <WeekCalendar days={f.days} ever={!!f.rule?.yet || !f.rule} w={cw} /> : f.kind === "longest" ? <Bars pts={[...f.past, f.me]} rule={f.rule} w={cw} /> : f.kind === "fastest" ? <PaceDots pts={[...f.past, f.me]} rule={f.rule} w={cw} /> : halves ? <Halves h={halves} w={cw} /> : null}
     </View>
   );
 }
 
 const TH = 74;
+
+/* THE LAST FOUR WEEKS AS A CALENDAR (owner, 2026-11-30: "like a calendar
+ * ... where it shows the weeks and like the amount rowed each day and then
+ * the total for that week and showing like, oh, look, this is your highest
+ * week. We don't want to show too many weeks here though. Probably just
+ * like the last 4"). A week is the seven days ending on this row's day, as
+ * the highlight counts it, so the last column is the day of the row; a day
+ * with nothing rowed is empty. The highest of the four totals is in the
+ * blue, and marked HIGHEST EVER when no seven days before it had more
+ * (`ever`, the highlight's own "most yet"). */
+const DAY1 = ["S", "M", "T", "W", "T", "F", "S"];
+function WeekCalendar({ days, ever, w }: { days: HiPoint[]; ever: boolean; w: number }) {
+  if (days.length !== 28 || w < 200) return null;
+  const weeks = [0, 1, 2, 3].map((k) => days.slice(k * 7, k * 7 + 7));
+  const totals = weeks.map((wk) => wk.reduce((n, d) => n + d.v, 0));
+  const top = totals.reduce((k, v, i) => (v > totals[k] ? i : k), 0);
+  const side = 44;
+  const total = 56;
+  const cell = (w - side - total) / 7;
+  const head = mono(8, false, C.gray, 0.08);
+  return (
+    <View accessibilityLabel={`The last four weeks: ${totals.map((t) => `${fmtInt(t)} meters`).join(", ")}`}>
+      <View style={{ flexDirection: "row", marginBottom: 2 }}>
+        <View style={{ width: side }} />
+        {weeks[0].map((d) => (
+          <Text key={d.day} style={[head, { width: cell, textAlign: "center" }]}>
+            {DAY1[dow(d.day)]}
+          </Text>
+        ))}
+        <Text style={[head, { width: total, textAlign: "right" }]}>WEEK</Text>
+      </View>
+      {weeks.map((wk, k) => {
+        const on = k === top && totals[k] > 0;
+        return (
+          <View key={wk[0].day} style={{ flexDirection: "row", alignItems: "center", height: 26, borderTopWidth: 1, borderColor: C.line, backgroundColor: on ? C.pale : "transparent" }}>
+            <Text numberOfLines={1} style={[head, { width: side, paddingLeft: 2 }]}>
+              {shortDate(wk[0].day).toUpperCase()}
+            </Text>
+            {wk.map((d) => (
+              <Text key={d.day} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ width: cell, textAlign: "center", fontFamily: F.mono, fontSize: 9, color: C.ink, fontVariant: ["tabular-nums"] }}>
+                {d.v > 0 ? fmtInt(d.v) : ""}
+              </Text>
+            ))}
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ width: total, textAlign: "right", paddingRight: 2, fontFamily: F.monoBold, fontSize: 11, color: on ? C.accent : C.ink, fontVariant: ["tabular-nums"] }}>
+              {fmtInt(totals[k])}
+            </Text>
+          </View>
+        );
+      })}
+      <Text style={[mono(8, true, C.accent, 0.08), { marginTop: 5, textAlign: "right" }]}>{top === 3 && ever ? "HIGHEST EVER" : "HIGHEST OF THE 4"}</Text>
+    </View>
+  );
+}
 
 /* Bars of meters, the last (this one) in the blue, the mark it beat dashed. */
 function Bars({ pts, rule, w }: { pts: HiPoint[]; rule: HiRule | null; w: number }) {
@@ -243,83 +301,91 @@ export function Quadrant({ me, f, corner, w, who }: { me: { rate: number; length
 
 /* ---- GRADES -------------------------------------------------------------- */
 
-/* What a grade was given for: everybody's figures, this row's, which side
- * is better, the tie, and whether it is a split spread (seconds) or a score
- * out of a hundred. */
-export type GradeLadder = { vals: number[]; mine: number; better: "low" | "high"; tie: number; kind: "spread" | "score" };
+/* What the sheet of a grade needs: whether it is the pace's (its ladder
+ * also says the split spread that earns each letter at this row's average
+ * split, `paceMean` seconds a 500) or the stroke's. */
+export type GradeLadder = { kind: "spread"; paceMean: number } | { kind: "score" };
 
-/* One grade, big: the letter, what it grades, where it stands, and the
- * score out of a hundred small under it. A press opens what each letter
- * takes (GradeSheet). */
-export function GradeTile({ title, grade, score, ladder }: { title: string; grade: Grade; score: number | null; ladder?: GradeLadder | null }) {
+/* One grade, big: the letter, what it grades, the score out of a hundred
+ * that gives the letter (erg/grades.ts letterOf), and where the row stands
+ * among the rowers when there is a field (`field`). A press opens what each
+ * letter takes (GradeSheet); the press is the tile's own and does not turn
+ * the card it sits on (ui.tsx noTap). */
+export function GradeTile({ title, score, field, ladder }: { title: string; score: number; field: Grade | null; ladder: GradeLadder }) {
   const [open, setOpen] = useState(false);
-  if (!ladder) return <GradeFace title={title} grade={grade} score={score} />;
+  const letter = letterOf(score);
   return (
     <>
-      <Pressable accessibilityRole="button" accessibilityHint="What each grade takes" onPress={() => setOpen(true)} style={({ pressed }) => ({ flex: 1, opacity: pressed ? 0.6 : 1 })}>
-        <GradeFace title={title} grade={grade} score={score} more />
+      <Pressable {...noTap} accessibilityRole="button" accessibilityLabel={`${title}: grade ${letter}, ${score} out of 100${field ? `, better than ${field.pct}% of rowers` : ""}`} accessibilityHint="What each grade takes" onPress={() => setOpen(true)} style={({ pressed }) => ({ flex: 1, opacity: pressed ? 0.6 : 1 })}>
+        <Text style={mono(10, false, C.gray)}>
+          {title}
+          <Text style={{ color: C.accent }}> ›</Text>
+        </Text>
+        <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
+          <Text style={{ fontFamily: F.black, fontSize: 76, lineHeight: 80, color: letter === "A" || letter === "B" ? C.accent : C.ink }}>{letter}</Text>
+          <Text style={{ fontFamily: F.black, fontSize: 22, color: C.ink, fontVariant: ["tabular-nums"] }}>
+            {score}
+            <Text style={{ fontFamily: F.mono, fontSize: 11, color: C.gray }}> /100</Text>
+          </Text>
+        </View>
+        <View style={{ height: 6, backgroundColor: C.pale }}>
+          <View style={{ height: 6, width: `${Math.max(2, Math.min(100, score))}%`, backgroundColor: C.accent }} />
+        </View>
+        {field ? <Text style={[mono(10, true, C.ink, 0.08), { marginTop: 6 }]}>{`BEATS ${field.pct}% OF ${fmtInt(field.n)}`}</Text> : null}
       </Pressable>
-      {open ? <GradeSheet title={title} grade={grade} ladder={ladder} onClose={() => setOpen(false)} /> : null}
+      {open ? <GradeSheet title={title} score={score} field={field} ladder={ladder} onClose={() => setOpen(false)} /> : null}
     </>
   );
 }
 
-function GradeFace({ title, grade, score, more }: { title: string; grade: Grade; score: number | null; more?: boolean }) {
-  return (
-    <View style={{ flex: 1 }} accessibilityLabel={`${title}: grade ${grade.letter}, better than ${grade.pct}% of rowers`}>
-      <Text style={mono(10, false, C.gray)}>
-        {title}
-        {more ? <Text style={{ color: C.accent }}> ›</Text> : null}
-      </Text>
-      <Text style={{ fontFamily: F.black, fontSize: 76, lineHeight: 80, color: grade.letter === "A" || grade.letter === "B" ? C.accent : C.ink }}>{grade.letter}</Text>
-      <View style={{ height: 6, backgroundColor: C.pale }}>
-        <View style={{ height: 6, width: `${Math.max(2, grade.pct)}%`, backgroundColor: C.accent }} />
-      </View>
-      <Text style={[mono(10, true, C.ink, 0.08), { marginTop: 6 }]}>{`BEATS ${grade.pct}% OF ${fmtInt(grade.n)}`}</Text>
-      {score !== null ? <Text style={[mono(10, false, C.gray, 0.08), { marginTop: 3 }]}>{`SCORE ${score}/100`}</Text> : null}
-    </View>
-  );
-}
-
 /* WHAT EACH LETTER TAKES (owner, 2026-11-29: "I need like on an info page
- * ... that was what got me a C. What would got me a B or an A"): the
- * letter, this row's figure, and a line a letter with the figure that earns
- * it against today's field, this row's line in the blue. A cut is rounded
- * the safe way (a spread down, a score up), so a figure on the line still
- * earns it. */
-function GradeSheet({ title, grade, ladder, onClose }: { title: string; grade: Grade; ladder: GradeLadder; onClose: () => void }) {
+ * ... that was what got me a C. What would got me a B or an A"), on the
+ * school scale since 2026-11-30 ("if I get an A, that means I'm a 92 ...
+ * If I'm a C, that means I'm in the 70s"): a line a letter with the score
+ * that earns it, this row's line in the blue. The pace's ladder also says
+ * the split spread that score is at this row's average split (ten points
+ * for every 1% the split wanders), rounded down so a spread on the line
+ * still earns the letter. */
+function GradeSheet({ title, score, field, ladder, onClose }: { title: string; score: number; field: Grade | null; ladder: GradeLadder; onClose: () => void }) {
   const win = useWindowDimensions();
-  const cuts = gradeCuts(ladder.vals, ladder.better, ladder.tie) ?? {};
-  const spread = ladder.kind === "spread";
-  const step = spread ? 10 : 1;
-  const safe = (v: number) => (ladder.better === "low" ? Math.floor(v * step + 1e-9) : Math.ceil(v * step - 1e-9)) / step;
-  const fmt = (v: number) => (spread ? `± ${v.toFixed(1)} s` : String(Math.round(v)));
+  const mine = letterOf(score);
+  /* The widest spread that still rounds to a score of `cut`. */
+  const spreadAt = (cut: number) => (ladder.kind === "spread" && ladder.paceMean > 0 ? Math.floor((ladder.paceMean * (100.5 - cut)) / 100) / 10 : null);
   const line = (L: Letter) => {
-    const cut = L === "F" ? cuts.D : cuts[L];
-    if (cut === undefined) return "--";
-    const v = safe(cut);
-    if (L === "F") return ladder.better === "low" ? `over ${fmt(v)}` : `under ${fmt(v)}`;
-    return ladder.better === "low" ? `${fmt(v)} or less` : `${fmt(v)} or more`;
+    const i = SCORE_CUTS.findIndex(([l]) => l === L);
+    if (i < 0) return "Under 60";
+    const cut = SCORE_CUTS[i][1];
+    return i === 0 ? `${cut} or more` : `${cut} to ${SCORE_CUTS[i - 1][1] - 1}`;
   };
-  const what = spread ? (termOf("spread")?.say ?? "") : "How alike your strokes were in shape, out of 100. Pulling harder does not count against it, only pulling differently.";
+  const spread = (L: Letter) => {
+    const cut = SCORE_CUTS.find(([l]) => l === L)?.[1] ?? 60;
+    const v = spreadAt(cut);
+    return v === null ? "" : L === "F" ? `over ± ${v.toFixed(1)} s` : `± ${v.toFixed(1)} s or less`;
+  };
+  const what = ladder.kind === "spread" ? "100, less ten for every 1% your split wandered from its average. How fast you rowed does not count." : "How alike your strokes were in shape, out of 100. Pulling harder does not count against it, only pulling differently.";
   return (
-    <Sheet title={title} right={`${fmtInt(grade.n)} rowers`} onClose={onClose}>
+    <Sheet title={title} right={field ? `Beats ${field.pct}% of ${fmtInt(field.n)}` : undefined} onClose={onClose}>
       <ScrollView style={{ maxHeight: win.height * 0.72 }}>
         <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 14, marginTop: 10 }}>
-          <Text style={{ fontFamily: F.black, fontSize: 64, lineHeight: 68, color: C.accent }}>{grade.letter}</Text>
+          <Text style={{ fontFamily: F.black, fontSize: 64, lineHeight: 68, color: C.accent }}>{mine}</Text>
           <View style={{ flex: 1, paddingBottom: 8 }}>
-            <Text style={mono(10, false, C.gray, 0.1)}>{spread ? "YOUR SPLIT SPREAD" : "YOUR SCORE"}</Text>
-            <Text style={{ fontFamily: F.black, fontSize: 24, lineHeight: 28, color: C.ink, fontVariant: ["tabular-nums"] }}>{fmt(ladder.mine)}</Text>
+            <Text style={mono(10, false, C.gray, 0.1)}>YOUR SCORE</Text>
+            <Text style={{ fontFamily: F.black, fontSize: 24, lineHeight: 28, color: C.ink, fontVariant: ["tabular-nums"] }}>
+              {score}
+              <Text style={{ fontFamily: F.mono, fontSize: 12, color: C.gray }}> /100</Text>
+            </Text>
           </View>
         </View>
         <Text style={{ fontFamily: F.sans, fontSize: 15, lineHeight: 21, color: C.soft, marginTop: 6 }}>{what}</Text>
         <View style={{ marginTop: 14, borderTopWidth: 1, borderColor: C.ink }}>
           {LETTERS.map((L) => {
-            const on = L === grade.letter;
+            const on = L === mine;
+            const at = spread(L);
             return (
-              <View key={L} accessibilityLabel={`${L}: ${line(L)}${on ? ", this row" : ""}`} style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 9, paddingHorizontal: 8, borderBottomWidth: 1, borderColor: C.line, backgroundColor: on ? C.pale : "transparent" }}>
+              <View key={L} accessibilityLabel={`${L}: ${line(L)}${at ? `, a split spread ${at}` : ""}${on ? ", this row" : ""}`} style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 9, paddingHorizontal: 8, borderBottomWidth: 1, borderColor: C.line, backgroundColor: on ? C.pale : "transparent" }}>
                 <Text style={{ width: 26, fontFamily: F.black, fontSize: 22, lineHeight: 26, color: on ? C.accent : C.ink }}>{L}</Text>
                 <Text style={{ flex: 1, fontFamily: F.bold, fontSize: 16, lineHeight: 22, color: on ? C.accent : C.ink, fontVariant: ["tabular-nums"] }}>{line(L)}</Text>
+                {at ? <Text style={mono(10, false, on ? C.accent : C.gray, 0.06)}>{at}</Text> : null}
                 {on ? <Text style={mono(10, true, C.accent, 0.1)}>YOU</Text> : null}
               </View>
             );
@@ -450,10 +516,15 @@ export type RangeRow = { id: string; day: string; lo: number; hi: number; avg: n
  * from its fastest stretch to its slowest, the average a tick across it,
  * faster up, oldest at the left; this row in the blue.
  *
- * THE STEADIEST ROW a small ring over its band (owner, 2026-11-29: "you
- * could label ... my best steadiness score ... I don't want to over label
- * the chart"): the smallest split spread, which is the best steadiness
- * grade, as the grade follows the spread. */
+ * THE STEADIEST ROW a dot under its band (owner, 2026-11-29: "you could
+ * label ... my best steadiness score ... I don't want to over label the
+ * chart"). IT IS THE NARROWEST BAND, what the chart draws (owner,
+ * 2026-11-30, of a ring on Nov 21 when Nov 29's band was the shortest:
+ * "That's my steadiest? But my spread is so much smaller on this last
+ * one"): until then it was the smallest split spread, the deviation of
+ * every stroke's split, which a row with one slow stretch and little
+ * wobble wins while its band is tall. The dot is filled and the legend
+ * shows it as it is drawn. */
 export function RangeChart({ rows, me, w }: { rows: RangeRow[]; me: string; w: number }) {
   const H = 200;
   const pad = { l: 40, r: 8, t: 14, b: 26 };
@@ -471,7 +542,7 @@ export function RangeChart({ rows, me, w }: { rows: RangeRow[]; me: string; w: n
   const cx = (i: number) => pad.l + slot * (i + 0.5);
   const at = rows.findIndex((r) => r.id === me);
   const mid = medianOf(rows.map((r) => r.avg).sort((a, b) => a - b));
-  const steadiest = rows.reduce((k, r, i) => (typeof r.sd === "number" && r.sd > 0 && (k < 0 || r.sd < (rows[k].sd as number)) ? i : k), -1);
+  const steadiest = rows.reduce((k, r, i) => (k < 0 || r.hi - r.lo < rows[k].hi - rows[k].lo ? i : k), -1);
   return (
     <Svg width={w} height={H}>
       <Axes W={w} H={H} pad={pad} ys={ticks(lo, hi, 4)} sy={sy} fmt={wholePace} />
@@ -485,7 +556,7 @@ export function RangeChart({ rows, me, w }: { rows: RangeRow[]; me: string; w: n
       {rows.map((r, i) => (
         <Line key={`a${r.id}`} x1={cx(i) - bw / 2 - 2} x2={cx(i) + bw / 2 + 2} y1={sy(r.avg)} y2={sy(r.avg)} stroke={i === at ? C.ink : C.soft} strokeWidth={2} />
       ))}
-      {steadiest >= 0 ? <Circle cx={cx(steadiest)} cy={sy(rows[steadiest].hi) + 7} r={3.5} fill="none" stroke={steadiest === at ? C.accent : C.ink} strokeWidth={1.5} /> : null}
+      {steadiest >= 0 ? <Circle cx={cx(steadiest)} cy={sy(rows[steadiest].hi) + 8} r={3.5} fill={steadiest === at ? C.accent : C.ink} /> : null}
       {at >= 0 ? (
         <Lab x={cx(at)} y={Math.max(9, sy(rows[at].lo) - 4)} anchor={cx(at) > w * 0.75 ? "end" : cx(at) < w * 0.25 ? "start" : "middle"} color={C.accent} bold>
           {`THIS ROW ${wholePace(rows[at].lo)}–${wholePace(rows[at].hi)}`}
@@ -501,7 +572,7 @@ export function RangeChart({ rows, me, w }: { rows: RangeRow[]; me: string; w: n
         {`${rows.length} RECORDED ROWS · FASTER UP`}
       </Lab>
       <Lab x={w - pad.r} y={H - 2} anchor="end" size={8}>
-        {steadiest >= 0 ? "○ STEADIEST · DASHED: YOUR MIDDLE" : "DASHED: YOUR MIDDLE"}
+        {steadiest >= 0 ? "● STEADIEST · DASHED: YOUR MIDDLE" : "DASHED: YOUR MIDDLE"}
       </Lab>
     </Svg>
   );

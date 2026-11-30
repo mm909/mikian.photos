@@ -363,6 +363,11 @@ export function Review({
   /* THE GRADES (owner, 2026-11-29: "a grade for my pace and stroke
    * steadiness"): the split spread and the same-stroke score against
    * everyone's, A to F (erg/grades.ts). */
+  /* THE LETTER IS THE SCORE'S since 2026-11-30 (owner: "if I get an A,
+   * that means I'm a 92, or like a 90 or above. If I'm a C, that means I'm
+   * in the 70s"): A from 90, B from 80, C from 70, D from 60 (erg/grades.ts
+   * letterOf). These two are where the row stands among the rowers, the
+   * "beats 74%" under the letter. */
   const paceGrade = stats ? gradeOf(stats.spread, mine.spread, "low", 0.05) : null;
   const strokeGrade = stats ? gradeOf(stats.same, mine.same, "high", 0.5) : null;
   const cues = coachOf(a, craft, allWork, new Map(counted.map((s) => [s.n, s.distanceM])), field, own && who.totals && who.month ? { meters: who.totals.monthMeters, goal: who.month.goal, key: who.month.key, label: who.month.label } : null, own ? planNow : null);
@@ -387,11 +392,17 @@ export function Review({
           tell a story"): the weeks' meters with this week in the blue and
           the week it beat dashed; the past paces at the distance with this
           one marked; the past lengths (readCharts.tsx). */}
+      {/* ALL OF IT UNDER ANALYTICS (owner, 2026-11-30: "We can probably
+          remove ... the title here of highlights and rower type. We can
+          just group up these charts underneath analytics ... analytics has
+          a line after distance and average splits. We can just remove that
+          line ... we can still label the chart as rower type"): no
+          HIGHLIGHTS and ROWER TYPE heads and no rule under the head's
+          figures; the quadrant is a card named as the other charts are. */}
       {highs.length && w > 0 ? (
-        <>
-          <Eye left="Highlights" />
+        <View style={{ marginTop: 18 }}>
           <HighlightTiles facts={highs} halves={a.halves} w={w} />
-        </>
+        </View>
       ) : null}
       {/* THE ROWER TYPE AS A QUADRANT (owner, 2026-11-29: "I need to be
           shown this on like a quadrant ... if I'm a long and low rower, who
@@ -399,10 +410,9 @@ export function Review({
           that bad?"): every rower a dot, the four corners named, the share
           in the rower's corner and one line on what it means. */}
       {corner && meStroke && stats && w > 0 ? (
-        <>
-          <Eye left="Rower type" right={usualStroke ? `Usual stroke, ${fmtInt(usualStroke.rows)} rows` : "This row"} />
-          <Quadrant me={meStroke} f={stats} corner={corner} w={w} who={name ?? "You"} />
-        </>
+        <Box title="Rower type" note={usualStroke ? `Usual stroke, ${fmtInt(usualStroke.rows)} rows` : "This row"}>
+          <Quadrant me={meStroke} f={stats} corner={corner} w={cw} who={name ?? "You"} />
+        </Box>
       ) : null}
 
       {numbers.length ? (
@@ -467,13 +477,13 @@ export function Review({
             "steadiness",
             (fill) => (
             <Box fill={fill} title="How steady" note={only || undefined} say={steadySay} foot={versus("steady") ? undefined : ask("steady")}>
-              {/* GRADES, BIG, when there is a field to grade against and the
-                  whole piece is showing; the scores out of a hundred small
-                  under them. A press on a grade says what each letter takes. */}
-              {!inSplit && (paceGrade || strokeGrade) ? (
+              {/* GRADES, BIG, when the whole piece is showing: the letter and
+                  the score out of a hundred that gives it. A press on a
+                  grade says what each letter takes. */}
+              {!inSplit && (craft.steady !== null || craft.same !== null) ? (
                 <View style={{ flexDirection: "row", gap: 18, marginBottom: 14 }}>
-                  {paceGrade ? <GradeTile title="Pace steadiness" grade={paceGrade} score={craft.steady} ladder={stats && mine.spread !== null ? { vals: stats.spread, mine: mine.spread, better: "low", tie: 0.05, kind: "spread" } : null} /> : craft.steady !== null ? <Score k="Steady pace" v={craft.steady} word={stand ? stand.text : steadyWord(craft.steady)} /> : null}
-                  {strokeGrade ? <GradeTile title="Stroke consistency" grade={strokeGrade} score={craft.same} ladder={stats && mine.same !== null ? { vals: stats.same, mine: mine.same, better: "high", tie: 0.5, kind: "score" } : null} /> : craft.same !== null ? <Score k="Same stroke" v={craft.same} word={craft.same >= 85 ? "One stroke, repeated" : craft.same >= 70 ? "Mostly the same stroke" : "The stroke kept changing"} /> : null}
+                  {craft.steady !== null ? <GradeTile title="Pace steadiness" score={craft.steady} field={paceGrade} ladder={{ kind: "spread", paceMean: craft.paceMean }} /> : null}
+                  {craft.same !== null ? <GradeTile title="Stroke consistency" score={craft.same} field={strokeGrade} ladder={{ kind: "score" }} /> : null}
                 </View>
               ) : craftNow.steady !== null || craftNow.same !== null ? (
                 <View style={{ flexDirection: "row", gap: 18, marginBottom: 14 }}>
@@ -497,7 +507,7 @@ export function Review({
           how steady (owner, 2026-11-29: "should probably come after how
           steady"); the stats page is another agent's today, so it is here. */}
       {w > 0 && ranges && ranges.length >= 3 ? (
-        <Box title="Every recorded row" note="Fastest to slowest stretch · tick: average">
+        <Box title="Every recorded row" note="Fastest to slowest stretch · tick: average · ● narrowest">
           <RangeChart rows={ranges} me={row.id} w={cw} />
         </Box>
       ) : null}
@@ -626,7 +636,7 @@ function Head({ a, onSplit }: { a: ErgAnalysis; onSplit?: () => void }) {
             no decimal"); 2,000 m or shorter keeps its tenth. */}
         {a.meters > 2000 ? clockOf(a.tenths / 10, false) : a.clock}
       </Text>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 28, rowGap: 10, marginTop: 12, paddingBottom: 14, borderBottomWidth: 1, borderColor: C.line }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 28, rowGap: 10, marginTop: 12 }}>
         {a.meters > 0 ? (
           <View>
             <Text style={[mono(10, false, C.gray), { marginBottom: 4 }]}>Distance</Text>
@@ -832,9 +842,11 @@ function SplitsTable({ splits, fastest, w, on, onPick }: { splits: AnalysisSplit
 /* THE PACE ALONG THE PIECE, as one line (owner, 2026-11-21: "instead of
  * showing split pace in that bar chart with one bar per 500 ... let's show
  * it as a moving average line chart for the whole 5,000 meters"). Faster
- * is up. The dashed rule is the average of the piece. */
+ * is up. The dashed rule is the average of the piece. Taller since
+ * 2026-11-30 (owner: "we can make this line chart a little bigger, like a
+ * little taller"): 236, it was 190. */
 function PaceAlong({ pts, avgS, w }: { pts: XY[]; avgS: number; w: number }) {
-  const H = 190;
+  const H = 236;
   const pw = w - PAD.l - PAD.r;
   const ph = H - PAD.t - PAD.b;
   if (pw < 40 || pts.length < 3) return null;
@@ -1145,7 +1157,15 @@ function WorkPerStroke({ pts, avg, trend, usual, w }: { pts: XY[]; avg: XY[]; tr
           STROKE
         </Lab>
       </Svg>
-      <Text style={[mono(9, false, C.gray, 0.1), { marginTop: 4, lineHeight: 15 }]}>Solid: moving average · dashed grey: the straight trend{usual ? " · dotted blue: your other rows at this distance" : ""}</Text>
+      {/* Each line beside its name, as it is drawn (owner, 2026-11-30, of
+          one grey sentence that named the three: he could not read which
+          line was which). The dotted blue is the rower's own other rows at
+          this distance, not other rowers'. */}
+      <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: 12, rowGap: 4, marginTop: 6 }}>
+        <Key color={C.ink} label="Your moving average" />
+        {line ? <Key color={C.gray} label="Trend" dashed /> : null}
+        {usual && usual.length > 1 ? <Key color={C.accent} label="Your other rows at this distance" dotted /> : null}
+      </View>
     </>
   );
 }
@@ -1168,7 +1188,10 @@ function workWords(avg: XY[], usual: number[] | null): string | null {
   else said = `Each stroke did more as the piece went on: ${f(a)} joules in the first third, ${f(c)} in the last. There was more there at the start.`;
   if (usual && usual.length) {
     const u = meanOf(usual);
-    if (u > 0 && Math.abs(all - u) / u >= 0.02) said += ` Against your other rows at this distance it ran ${pct(all, u)}% ${all > u ? "higher" : "lower"} (${f(all)} against ${f(u)}).`;
+    /* SAID PLAINLY (owner, 2026-11-30, of "it ran 8% lower": "What does
+     * that mean? ... Is that good? Is that bad?"): what a lighter or a
+     * heavier stroke is, and that lighter is not worse. */
+    if (u > 0 && Math.abs(all - u) / u >= 0.02) said += all > u ? ` Your strokes were ${pct(all, u)}% heavier than in your other rows at this distance: more speed from each one.` : ` Your strokes were ${pct(all, u)}% lighter than in your other rows at this distance. Not worse: a higher rate carried the split.`;
   }
   return said;
 }

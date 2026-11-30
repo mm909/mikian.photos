@@ -8,7 +8,7 @@
 import { createLive } from "../src/erg/model";
 import { coachOf, MAX_CUES, moreCue, planCues, rateWords, steadyWords, type Cue, type PlanNow } from "../src/erg/coach";
 import { highlightFacts, highlightsOf, type HistRow } from "../src/erg/highlights";
-import { cornerOf, gradeCuts, gradeOf } from "../src/erg/grades";
+import { cornerOf, gradeCuts, gradeOf, letterOf } from "../src/erg/grades";
 import type { MPlan, Rowed } from "../src/planner";
 import { analyseSession, holdSplitS, nextSentences, type ErgAnalysis } from "../src/pm5/analysis";
 import { craftOf, type Craft } from "../src/pm5/craft";
@@ -211,6 +211,8 @@ const facts = highlightFacts("l6", long, "Your");
 const wk = facts.find((f) => f.kind === "week");
 ok("the week's chart ends on this row's week", wk?.kind === "week" && wk.weeks[wk.weeks.length - 1].day === "2026-11-20" && wk.weeks[wk.weeks.length - 1].v === wk.me.v, wk);
 ok("a most-yet week is measured against the best week before", wk?.kind === "week" && !!wk.rule?.yet && wk.rule.v < wk.me.v, wk?.kind === "week" ? wk.rule : null);
+ok("the week's calendar is the 28 days ending on this row, its last seven the week", wk?.kind === "week" && wk.days.length === 28 && wk.days[27].day === "2026-11-20" && wk.days.slice(21).reduce((n, d) => n + d.v, 0) === wk.me.v, wk?.kind === "week" ? wk.days : null);
+ok("the letter is the score's, on the school scale", letterOf(92) === "A" && letterOf(90) === "A" && letterOf(89) === "B" && letterOf(75) === "C" && letterOf(60) === "D" && letterOf(59) === "F");
 const fs = highlightFacts("s5", since, "Your").find((f) => f.kind === "fastest");
 ok("fastest since: the rule is the one quicker, on its day", fs?.kind === "fastest" && fs.rule?.day === "2026-09-01" && !fs.rule.yet && fs.past.length === 4, fs);
 ok("the lines are the facts' lines", JSON.stringify(highlightsOf("l6", long, "Your")) === JSON.stringify(facts.map((f) => f.line)));

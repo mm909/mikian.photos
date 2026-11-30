@@ -317,6 +317,19 @@ function MonthArt({ month, size, on, uid }: { month: string; size: number; on: b
 const dateOf = (day: string) => `${MONTHS[Number(day.slice(5, 7)) - 1].slice(0, 3)} ${Number(day.slice(8, 10))}`;
 const unitWord = (v: number, unit: NonNullable<Badge["progress"]>["unit"]) =>
   unit === "m" ? "m" : unit === "rows" ? (v === 1 ? "row" : "rows") : unit === "days" ? (v === 1 ? "day" : "days") : unit === "weeks" ? (v === 1 ? "week" : "weeks") : v === 1 ? "month" : "months";
+/* "5K UNDER 20:00" READS "SUB-20 5K" (owner, 2026-11-30, of a row's
+ * achievement: "I think I want this 5K under 20 minutes to be like sub
+ * [20 5K] is probably the title"): a whole minute loses its ":00", any
+ * other time is kept ("Sub-23:20 5K", "Sub-1:45:29 Half"). A name that is
+ * not "X under T" is left as it is. */
+export function subName(name: string): string {
+  const m = /^(.+) under (\d[\d:]*)$/.exec(name);
+  if (!m) return name;
+  return `Sub-${m[2].split(":").length === 2 ? m[2].replace(/:00$/, "") : m[2]} ${m[1]}`;
+}
+/* A pace badge by the same short name; any other badge keeps its own. */
+export const nameOf = (b: Badge): string => (b.key.startsWith("time-") ? subName(b.name) : b.name);
+
 const toGo = (b: Badge) => {
   const p = b.progress;
   if (!p) return "";
@@ -344,10 +357,10 @@ function nextWord(b: Badge): string {
  * on its ladder, said small under the name. */
 function BadgeCell({ b, width, art, next }: { b: Badge; width: number; art: number; next?: Badge | null }) {
   return (
-    <View accessible accessibilityLabel={`${b.name}. ${b.earned ? `Earned ${dateOf(b.earned)}, ${b.earned.slice(0, 4)}` : b.line}${next ? `. Next: ${next.name}` : ""}`} style={{ width, alignItems: "center", paddingHorizontal: 3 }}>
+    <View accessible accessibilityLabel={`${nameOf(b)}. ${b.earned ? `Earned ${dateOf(b.earned)}, ${b.earned.slice(0, 4)}` : b.line}${next ? `. Next: ${nameOf(next)}` : ""}`} style={{ width, alignItems: "center", paddingHorizontal: 3 }}>
       <BadgeArt b={b} size={art} />
       <Text numberOfLines={2} style={{ fontFamily: F.semi, fontSize: 12, lineHeight: 15, color: b.earned ? C.ink : C.gray, textAlign: "center", marginTop: 6 }}>
-        {b.name}
+        {nameOf(b)}
       </Text>
       {next ? (
         <Text numberOfLines={1} style={[mono(9, false, C.gray, 0.04), { marginTop: 3, textAlign: "center" }]}>
@@ -395,11 +408,11 @@ export function Badges({ num }: { num: number }) {
   return (
     <View style={{ paddingTop: 18 }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
       {close.map((b, i) => (
-        <View key={b.key} accessible accessibilityLabel={`${b.name}. ${toGo(b)}`} style={{ marginTop: i ? 10 : 0, borderRadius: 14, borderCurve: "continuous", backgroundColor: C.tint, padding: 12, flexDirection: "row", gap: 14, alignItems: "center" }}>
+        <View key={b.key} accessible accessibilityLabel={`${nameOf(b)}. ${toGo(b)}`} style={{ marginTop: i ? 10 : 0, borderRadius: 14, borderCurve: "continuous", backgroundColor: C.tint, padding: 12, flexDirection: "row", gap: 14, alignItems: "center" }}>
           <BadgeArt b={b} size={56} lit />
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ fontFamily: F.bold, fontSize: 16, color: C.ink }}>
-              {b.name}
+              {nameOf(b)}
             </Text>
             <Meter f={b.progress ? b.progress.have / b.progress.need : 0} thin />
             <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[mono(10, false, C.gray, 0.06), { marginTop: 6 }]}>
@@ -409,10 +422,10 @@ export function Badges({ num }: { num: number }) {
         </View>
       ))}
       {next ? (
-        <View accessible accessibilityLabel={`Next: ${next.name}`} style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
+        <View accessible accessibilityLabel={`Next: ${nameOf(next)}`} style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
           <BadgeArt b={next} size={44} />
           <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ flex: 1, fontFamily: F.bold, fontSize: 15, color: C.ink }}>
-            {next.name}
+            {nameOf(next)}
           </Text>
           <Text style={mono(10, true, C.gray, 0.14)}>Next</Text>
         </View>

@@ -240,7 +240,7 @@ export type Best = { key: string; label: string; value: string; sub: string; pla
 /* One piece of THE TELEMETRY LOG (GET /api/row100k/app/telemetry-log,
  * 2026-11-29): the columns as numbers, and the pace in SPARK slices,
  * seconds a 500 m, oldest first. */
-export type TelemetryPiece = { id: string; entryId: string | null; device: string; simulated: boolean; startedAt: string; meters: number; tenths: number; strokes: number; paceTenths: number | null; spm: number | null; watts: number | null; hr: number | null; title: string; spark: number[] };
+export type TelemetryPiece = { id: string; entryId: string | null; device: string; simulated: boolean; startedAt: string; meters: number; tenths: number; strokes: number; paceTenths: number | null; spm: number | null; watts: number | null; hr: number | null; /* The drag factor; absent from a site before 2026-11-30. */ drag?: number | null; title: string; spark: number[] };
 /* One of a ROW'S ACHIEVEMENTS (GET /api/row100k/app/achievements,
  * 2026-11-29; lib/rowAchievements.ts). */
 export type Achievement = { key: string; kind: "best" | "longest" | "under" | "milestone"; rank?: number; count?: number; round?: boolean; name: string; line: string };

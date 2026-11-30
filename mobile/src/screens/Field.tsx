@@ -6,8 +6,8 @@ import { api } from "../api";
 import { medianOf, meanOf, placeOf, quantile, SHAPE_STEPS, type FieldStats, type RowMeasure } from "../pm5/craft";
 import { Dash, Eye, mono } from "../site";
 import { C, F, fmtInt, fmtPace } from "../theme";
-import { Dots, Skel, tapSide, useLoad, useTap } from "../ui";
-import { Axes, Box, FieldDensity, Key, Lab, PAD } from "./reviewBits";
+import { Dots, Skel, noTap, tapSide, useLoad, useTap } from "../ui";
+import { Axes, Box, FieldDensity, Key, Lab, PAD, PAD as PAD0 } from "./reviewBits";
 import { Pages } from "./Pages";
 import { GlossMute, GlossScope, Glossed } from "../term";
 
@@ -171,7 +171,8 @@ export function Ask({ onPress }: { onPress: () => void }) {
   return (
     <View style={{ marginTop: 12 }}>
       <Dash />
-      <Pressable accessibilityRole="link" accessibilityLabel="What this says about you" onPress={onPress} hitSlop={6} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 40, paddingTop: 6, opacity: pressed ? 0.5 : 1 })}>
+      {/* Its own press, not a tap that turns the card (ui.tsx noTap). */}
+      <Pressable {...noTap} accessibilityRole="link" accessibilityLabel="What this says about you" onPress={onPress} hitSlop={6} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 40, paddingTop: 6, opacity: pressed ? 0.5 : 1 })}>
         <Text style={mono(10, true, C.ink, 0.1)}>What this says about you</Text>
         <Text style={{ fontFamily: F.black, fontSize: 15, color: C.accent }}>→</Text>
       </Pressable>
@@ -232,7 +233,7 @@ const FIGS: Record<FigKey, FigDef> = {
   rateSd: { name: "Rate held", word: "Lower is steadier", fmt: (v) => `± ${v.toFixed(1)}`, tick: oneDp, gap: (v) => `${v.toFixed(1)} strokes a minute`, side: "low", better: true, tie: 0.05, win: "Held the rate closer", lose: "Let the rate wander more", say: (y, m) => `Your rate wandered ${y} strokes a minute around its average; the rower in the middle's wanders ${m}.` },
   rate: { name: "Strokes a minute", word: "Neither way is better", fmt: perMin, tick: whole, gap: (v) => `${v.toFixed(1)} strokes a minute`, side: "high", better: false, tie: 0.5, win: "More strokes a minute", lose: "Fewer strokes a minute", say: (y, m) => `You rowed ${y} strokes a minute; the rower in the middle rates ${m}. Neither is the better rate.` },
   length: { name: "Meters a stroke", word: "Longer goes further", fmt: meters2, tick: oneDp, gap: meters2, side: "high", better: true, tie: 0.01, win: "Longer strokes", lose: "Shorter strokes", say: (y, m) => `Each stroke carried you ${y}; the rower in the middle travels ${m}. At the same rate, longer is faster.` },
-  work: { name: "Joules a stroke", word: "Follows size and split", fmt: joules, tick: (v) => fmtInt(v), gap: joules, side: "high", better: false, tie: 2, win: "Bigger strokes", lose: "Smaller strokes", say: (y, m) => `Each stroke did ${y}; the rower in the middle does ${m}. It follows size and split, so it is not a score.` },
+  work: { name: "Joules a stroke", word: "Follows size and split", fmt: joules, tick: (v) => fmtInt(v), gap: joules, side: "high", better: false, tie: 2, win: "Heavier strokes", lose: "Lighter strokes", say: (y, m) => `Each stroke did ${y}; the rower in the middle does ${m}. Lighter is not worse: it follows size and split, and a higher rate makes it up.` },
   fade: { name: "Kept to the end", word: "Nearer zero is better", fmt: pct, tick: whole, gap: points, side: "low", better: true, key: Math.abs, tie: 0.5, win: "Held nearer level", lose: "Moved further from level", say: (y, m) => `From the first third to the last, the work in your stroke changed ${y}; the rower in the middle's changes ${m}.` },
   peak: { name: "Where the push peaks", word: "A third to a half is the mark", fmt: peakAt, tick: whole, gap: points, side: "high", better: false, tie: 1, win: "Later in the drive", lose: "Earlier in the drive", say: (y, m) => `Your push peaks ${y} of the way through the drive; the rower in the middle's peaks at ${m}.` },
 };
@@ -365,12 +366,18 @@ function paceWords(m: RowMeasure, f: FieldStats): string | null {
   const by = (p: number) => `${size(p).toFixed(1)}${k !== null ? " s" : "%"} ${p < 0 ? "quicker" : "slower"}`;
   const went = (p: number, own: string) => (size(p) < 0.3 ? `level with ${own}` : `${by(p)} than ${own}`);
   const came = (p: number) => (size(p) < 0.3 ? "level with it" : by(p));
-  const out = [`You went out ${went(opening(m.pacing), "your average split")} and came home ${came(closing(m.pacing))}. The field goes out ${went(opening(f.pacing), "its own")} and comes home ${came(closing(f.pacing))}.`];
+  /* THE HALVES FIRST, so the words agree with the headline over them
+   * (owner, 2026-11-30, of "+1 s/500" over "came home 0.3 seconds
+   * quicker"): the two are different measures, the whole second half
+   * against the first, and the last sixth against the average, and the
+   * second is now said as what it is. */
+  const out: string[] = [];
   if (m.halves !== null && f.halves.length) {
     const mid = medianOf(f.halves);
-    const half = (v: number, you: boolean) => (Math.abs(v) < 0.3 ? (you ? "level with your first" : "comes in level") : you ? `${Math.abs(v).toFixed(1)} s ${v > 0 ? "slower" : "quicker"} than your first` : v > 0 ? `gives back ${v.toFixed(1)} s` : `finds ${Math.abs(v).toFixed(1)} s`);
+    const half = (v: number, you: boolean) => (Math.abs(v) < 0.3 ? (you ? "level with your first" : "comes in level") : you ? `${Math.abs(v).toFixed(1)} s ${v > 0 ? "slower" : "faster"} than your first` : v > 0 ? `gives back ${v.toFixed(1)} s` : `finds ${Math.abs(v).toFixed(1)} s`);
     out.push(`Your second half was ${half(m.halves, true)}; the rower in the middle ${half(mid, false)}. Nearer level is better paced.`);
   }
+  out.push(`Your first sixth went out ${went(opening(m.pacing), "your average split")} and your last sixth came home ${came(closing(m.pacing))}. The field's goes out ${went(opening(f.pacing), "its own")} and comes home ${came(closing(f.pacing))}.`);
   return out.join(" ") + smallField(f);
 }
 
@@ -380,6 +387,10 @@ function paceWords(m: RowMeasure, f: FieldStats): string | null {
  * seconds are theirs. The middle rule is the average; faster is up. */
 function PaceShape({ m, f, w }: { m: RowMeasure; f: FieldStats; w: number }) {
   const H = 190;
+  /* A narrower left margin than the other charts' (owner, 2026-11-30: "a
+   * little large left margin on the chart"): its labels are "+1.0", not a
+   * split. */
+  const PAD = { ...PAD0, l: 28 };
   const pw = w - PAD.l - PAD.r;
   const ph = H - PAD.t - PAD.b;
   if (pw < 40 || !m.pacing || !f.pacing) return null;
@@ -548,7 +559,7 @@ function workWords(m: RowMeasure, f: FieldStats): string | null {
   if (m.work !== null && f.work.length) {
     const mid = medianOf(f.work);
     const d = mid > 0 ? Math.round((m.work / mid - 1) * 100) : 0;
-    out.push(`Each stroke did ${fmtInt(m.work)} joules; the rower in the middle does ${fmtInt(mid)}${Math.abs(d) < 3 ? ", much the same" : `, so yours is ${Math.abs(d)}% ${d > 0 ? "bigger" : "smaller"}`}. That figure follows size and split, so it is not a score.`);
+    out.push(`Each stroke did ${fmtInt(m.work)} joules; the rower in the middle does ${fmtInt(mid)}${Math.abs(d) < 3 ? ", much the same" : `, so yours is ${Math.abs(d)}% ${d > 0 ? "heavier" : "lighter"}`}. Lighter is not worse: it follows size and split, and a higher rate makes it up.`);
   }
   if (m.fade !== null && f.fade.length) {
     const kept = (v: number) => (Math.abs(v) < 1.5 ? "held level" : v < 0 ? `gave back ${Math.abs(v).toFixed(0)}%` : `added ${v.toFixed(0)}%`);
@@ -562,7 +573,14 @@ function workWords(m: RowMeasure, f: FieldStats): string | null {
 
 const TITLES: Record<MetricId, string> = { steady: "How steady", pace: "Pace along the piece", rate: "Rate and length", force: "Force curve", work: "Work per stroke" };
 
-type Page = { value: string; unit: string; stands: string; charts: ReactNode; qa: [string, string][] };
+/* `head`, when a page has one, is said in place of the figure and its
+ * unit: a sentence where a signed number could not be read. */
+type Page = { value: string; unit: string; head?: string; stands: string; charts: ReactNode; qa: [string, string][] };
+
+/* THE HALVES, IN WORDS (owner, 2026-11-30, of "+1 s/500, second half
+ * against the first": the headline must say which way): `h` is the second
+ * half against the first in seconds a 500, positive slower (pm5/craft.ts). */
+export const halvesHead = (h: number) => (Math.abs(h) < 0.3 ? "Even halves" : `Second half ${Math.abs(h).toFixed(1)} s ${h > 0 ? "slower" : "faster"} than the first`);
 
 /* One card's page: the row's figure big and where it stands, the pictures
  * against everyone, then the questions in the order he asked them (owner,
@@ -583,10 +601,17 @@ export function MetricScreen({ id, mine }: { id: MetricId; mine: RowMeasure }) {
       <View onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))}>
         <Text style={{ fontFamily: F.black, fontSize: 28, lineHeight: 32, color: C.ink }}>{TITLES[id]}</Text>
         <View style={{ marginTop: 22, borderTopWidth: 2, borderBottomWidth: 1, borderColor: C.ink, paddingVertical: 16 }}>
-          <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
-            <Text style={{ fontFamily: F.black, fontSize: 60, lineHeight: 64, color: C.accent, fontVariant: ["tabular-nums"] }}>{page.value}</Text>
-            <Text style={mono(12, true)}>{page.unit}</Text>
-          </View>
+          {page.head ? (
+            <>
+              <Text style={{ fontFamily: F.black, fontSize: 32, lineHeight: 37, color: C.accent, fontVariant: ["tabular-nums"] }}>{page.head}</Text>
+              <Text style={[mono(12, true), { marginTop: 6 }]}>{page.unit}</Text>
+            </>
+          ) : (
+            <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
+              <Text style={{ fontFamily: F.black, fontSize: 60, lineHeight: 64, color: C.accent, fontVariant: ["tabular-nums"] }}>{page.value}</Text>
+              <Text style={mono(12, true)}>{page.unit}</Text>
+            </View>
+          )}
           <Text style={{ fontFamily: F.sans, fontSize: 15, lineHeight: 21, color: C.soft, marginTop: 8 }}>{page.stands}</Text>
         </View>
 
@@ -675,8 +700,9 @@ function pacePage(m: RowMeasure, f: FieldStats | null, w: number): Page {
           ? `You went out harder than you could hold: the second half cost ${h.toFixed(1)} s a 500 more than the first.${mid !== null ? (h > mid + 0.3 ? ` Most rowers do the same, but less of it (${signed(mid, 1, " s")} at the middle of the field).` : h < mid - 0.3 ? ` Most rowers do more of it (${signed(mid, 1, " s")} at the middle of the field), so you pace better than most, with room still.` : " That is about what the middle of the field does.") : ""} The seconds you gained early were paid for twice at the end.`
           : `You finished quicker than you started: ${Math.abs(h).toFixed(1)} s a 500 faster over the second half.${mid !== null && mid > 0 ? " Most of the field goes the other way and fades." : ""} A small negative split is a well paced row. A large one means the first half had more in it than you asked for.`;
   return {
-    value: h === null ? "--" : Math.abs(h) < 0.05 ? "0.0" : signed(h, 1, ""),
-    unit: "seconds a 500, second half against first",
+    value: "--",
+    head: h === null ? undefined : halvesHead(h),
+    unit: h === null ? "seconds a 500, second half against first" : "per 500 m",
     stands: f ? (paceWords(m, f) ?? NOBODY) : NOBODY,
     charts: f ? <PaceShape m={m} f={f} w={w} /> : null,
     qa: [

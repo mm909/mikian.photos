@@ -634,6 +634,18 @@ export function Dots({ n, at, onGo, labels, style }: { n: number; at: number; on
  * one that is held or drags is reading the chart, or scrolling the page. */
 const TAP_MS = 300;
 const TAP_PX = 8;
+/* A BUTTON ON A CARD IS NOT A TAP ON THE CARD (owner, 2026-11-30: "When I
+ * click on the pace steadiness like info, the graph changes ... it thinks
+ * I'm trying to change graphs instead of clicking on the FAQ"). The card
+ * watches every touch on it, a button's included, so the press that opened
+ * a grade's sheet or a card's questions also turned the card. Whatever is
+ * pressable on a card says so as the finger lands (`noTap` spread on it, or
+ * `skipTap` from a Text's onPressIn), and the card lets that touch go. */
+const skip = { t: 0 };
+export const skipTap = () => {
+  skip.t = Date.now();
+};
+export const noTap: object = Platform.OS === "web" ? { onPointerDown: skipTap } : { onTouchStart: skipTap };
 /* `onTap` is told where the finger was, across the page (pageX), so a card
  * can turn back on its left half and on on its right (tapSide). */
 export function useTap(onTap: (pageX: number) => void): object {
@@ -646,7 +658,8 @@ export function useTap(onTap: (pageX: number) => void): object {
       if (Math.abs(x - s.current.x) > TAP_PX || Math.abs(y - s.current.y) > TAP_PX) s.current.on = false;
     };
     const up = () => {
-      if (s.current.on && Date.now() - s.current.t < TAP_MS) fire.current(s.current.x);
+      /* Not a touch a button on the card has claimed since it landed. */
+      if (s.current.on && Date.now() - s.current.t < TAP_MS && skip.t < s.current.t - 60) fire.current(s.current.x);
       s.current.on = false;
     };
     /* A browser's mouse sends no touches: there the pointer says the same. */
