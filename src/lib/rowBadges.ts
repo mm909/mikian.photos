@@ -13,13 +13,13 @@
  *   meters       50K, 100K, 250K, 500K, a million, all time ("we keep it
  *                in for sure")
  *   months       100K in a month, one badge for every month since
- *                September 2026, each with its season's name ("it's gotta
- *                be something ... different ... a theme for the season")
+ *                September 2026, named by its number ("0926") and drawn
+ *                as a peak of its own (the app's)
  *   streaks      days in a row (3, 7, 14, 30) and weeks in a row with a
  *                row in them (2, 4, 8, 12, 26, 52)
- *   performance  a 10K day, the hour, a sub-2:00 10K, and whole-minute
- *                time ladders at the 5K, the half and the marathon ("you
- *                have a 5K, you have a half, you have a marathon")
+ *   performance  a 10K day, the hour, and pace ladders (2:30 to 2:00 a
+ *                500 m) at the 5K, the 10K, the half and the marathon
+ *                ("you have a 5K, you have a half, you have a marathon")
  *
  * Every badge is worked out from the rower's logged rows (RowEntry: the
  * day, the meters, the seconds). Nothing is stored; a badge is earned the
@@ -69,18 +69,24 @@ export const ROW_LADDER = [10, 25, 50, 100, 250, 500];
 export const METER_LADDER = [50_000, 100_000, 250_000, 500_000, 1_000_000];
 export const STREAK_LADDER = [3, 7, 14, 30];
 export const WEEK_LADDER = [2, 4, 8, 12, 26, 52];
-/* Whole-minute cuts, slowest first: a 5K under 30:00 up to under 18:00, a
- * half under 2:30:00 up to under 1:25:00, a marathon under 5:00:00 up to
- * under 2:50:00. */
-export const TIME_LADDERS: { key: string; label: string; m: number; minutes: number[] }[] = [
-  { key: "5k", label: "5K", m: 5000, minutes: [30, 25, 24, 23, 22, 21, 20, 19, 18] },
-  { key: "half", label: "Half", m: 21_097, minutes: [150, 135, 120, 110, 105, 100, 95, 90, 85] },
-  { key: "marathon", label: "Marathon", m: 42_195, minutes: [300, 270, 240, 225, 210, 195, 180, 170] },
+/* PACE LADDERS (owner, 2026-11-29, fourth pass: "Is there a strategic way
+ * to determine what points we need to make? ... 5K under 20 as like a 2
+ * minutes per 500 meter ... you've won ... even intervals"): at every
+ * distance the same four rungs, a pace a 500 m of 2:30, 2:20, 2:10 and
+ * 2:00, the last the top for now. A 5K under 25:00, 23:20, 21:40, 20:00; a
+ * 10K under 50:00, 46:40, 43:20, 40:00; the half and the marathon alike. */
+export const PACE_LADDER = [150, 140, 130, 120];
+export const TIME_LADDERS: { key: string; label: string; word: string; m: number }[] = [
+  { key: "5k", label: "5K", word: "5K", m: 5000 },
+  { key: "10k", label: "10K", word: "10K", m: 10_000 },
+  { key: "half", label: "Half", word: "half marathon", m: 21_097 },
+  { key: "marathon", label: "Marathon", word: "marathon", m: 42_195 },
 ];
 
-/* A month's 100K keeps its plain name (owner, 2026-11-29, third pass: "I
- * don't like calling it November Maple"); its look, a peak of its own, is
- * the app's (mobile/src/screens/badges.tsx PEAKS), drawn off `month`. */
+/* A month's 100K is named by its number, month and year (owner,
+ * 2026-11-29, fourth pass: "September would be 0926. You got your 0926
+ * badge"); its look, a peak of its own, is the app's
+ * (mobile/src/screens/badges.tsx PEAKS), drawn off `month`. */
 const LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 /* The distances a "first" counts at. A row within this much short of the
@@ -94,7 +100,14 @@ const dayNum = (d: string) => Math.round(Date.UTC(Number(d.slice(0, 4)), Number(
 /* A Monday-to-Sunday week's number (day 0, 1970-01-01, was a Thursday). */
 const weekNum = (d: string) => Math.floor((dayNum(d) + 3) / 7);
 const kOf = (m: number) => `${(m / 1000).toLocaleString("en-US")}K`;
-export const clockMin = (min: number) => (min >= 60 ? `${Math.floor(min / 60)}:${String(min % 60).padStart(2, "0")}:00` : `${min}:00`);
+/* 1500 -> "25:00", 6329.1 -> "1:45:29"; whole seconds. */
+export const clockSec = (t: number) => {
+  const s = Math.floor(t);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const ss = String(s % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
+};
 
 /* Runs of consecutive numbers: the longest-so-far's first day at each
  * length in `ladder`, and the run still alive at `now` (its last number
@@ -197,7 +210,7 @@ export function badgesOf(args: { rows: BadgeRow[]; telemetryEntryIds?: Set<strin
     const word = `${LONG[mo.month - 1]}${mo.year === firstYear ? "" : ` ${mo.year}`}`;
     out.push({
       key: `month-${mo.key}`,
-      name: `${word} 100K`,
+      name: `${String(mo.month).padStart(2, "0")}${String(mo.year % 100).padStart(2, "0")}`,
       line: `100,000 m in ${word}`,
       family: "months",
       ladder: `month-${mo.key}`,
@@ -240,19 +253,18 @@ export function badgesOf(args: { rows: BadgeRow[]; telemetryEntryIds?: Set<strin
   const ONE: Omit<Badge, "family" | "ladder" | "tier" | "tiers">[] = [
     { key: "day-10k", group: "habit", name: "10K day", line: "10,000 m in one day", earned: tenKDay, progress: { have: Math.min(bestDay, 10_000), need: 10_000, unit: "m" } },
     { key: "hour", group: "speed", name: "The hour", line: "One row of 60 minutes", earned: firstAt((r) => r.seconds >= 3600) },
-    { key: "sub2-10k", group: "speed", name: "Sub-2:00 10K", line: "A 10K under 40:00", earned: firstAt((r) => near(r, 10_000) && paceOf(r) < 120) },
   ];
   for (const b of ONE) out.push({ ...b, family: "performance", ladder: b.key, tier: 1, tiers: 1 });
-  /* A row within the slack of the distance, its time scaled to the exact
-   * distance (a 5,030 m row is read as a 5K), as the row achievements do. */
+  /* A row within the slack of the distance; its pace is its time scaled to
+   * the exact distance (a 5,030 m row is read as a 5K), as the row
+   * achievements read it. The sub-2:00 10K is the 10K's top rung now. */
   for (const L of TIME_LADDERS) {
-    const timeOf = (r: BadgeRow) => (r.seconds > 0 && near(r, L.m) ? (r.seconds * L.m) / r.meters : Infinity);
-    ladder("performance", `time-${L.key}`, L.minutes, (min) => ({
-      key: `time-${L.key}-${min}`,
-      name: `${L.label} under ${clockMin(min)}`,
-      line: `A ${L.label === "Half" ? "half marathon" : L.label === "Marathon" ? "marathon" : L.label} under ${clockMin(min)}`,
+    ladder("performance", `time-${L.key}`, PACE_LADDER, (pace) => ({
+      key: `time-${L.key}-${pace}`,
+      name: `${L.label} at ${clockSec(pace)} pace`,
+      line: `A ${L.word} under ${clockSec((pace * L.m) / 500)}`,
       group: "speed",
-      earned: firstAt((r) => timeOf(r) < min * 60),
+      earned: firstAt((r) => near(r, L.m) && paceOf(r) < pace),
     }));
   }
   /* No race day badge (owner, 2026-11-29: "take race day off as a first on
