@@ -68,18 +68,20 @@ type Cam = { x: number; y: number; floor: number; last: number; hudLast: number;
 type Ctx = { cx: number; cy: number; S: number; sheet: ImageSourcePropType; out: ReactNode[] };
 
 /* A sprite with its feet at world (x, y), as the prototype's blit. */
-function spr(k: Ctx, id: string, key: string, x: number, y: number, o: { flip?: boolean; a?: number; sy?: number; clipY?: number } = {}) {
+function spr(k: Ctx, id: string, key: string, x: number, y: number, o: { flip?: boolean; a?: number; sy?: number; clipY?: number; /* Drawn this many times its size, feet where they were. */ z?: number } = {}) {
   const r = SPRITES[key] ?? SPRITES[key.replace(/\|1$/, "|0")];
   if (!r) return;
   const [sx, sy, w, h] = r;
   const q = o.sy && o.sy !== 1 ? Math.max(0.05, o.sy) : 1;
   const hh = Math.max(1, Math.round(h * q));
-  const left = x - w / 2;
-  const top = y - hh + 1;
+  const z = o.z ?? 1;
+  const left = x - (w * z) / 2;
+  const top = y - (hh - 1) * z;
   let vis = hh;
-  if (o.clipY != null) vis = clamp(o.clipY - top, 0, hh);
+  if (o.clipY != null) vis = clamp((o.clipY - top) / z, 0, hh);
   if (vis <= 0.05) return;
   const S = k.S;
+  const SZ = S * z;
   /* SMOOTH (owner, 2026-11-29: "Why can't we just have a nice smooth playback?"): positions are
    * kept to the fraction and rounded once, on the screen's own pixels, not the world's (a world
    * pixel is 2 to 4 of them, so rounding there walked her in hops against the camera). */
@@ -90,14 +92,14 @@ function spr(k: Ctx, id: string, key: string, x: number, y: number, o: { flip?: 
         position: "absolute",
         left: Math.round((left - k.cx) * S),
         top: Math.round((top - k.cy) * S),
-        width: w * S,
-        height: Math.round(vis * S),
+        width: w * SZ,
+        height: Math.round(vis * SZ),
         overflow: "hidden",
         opacity: o.a ?? 1,
         transform: o.flip ? [{ scaleX: -1 }] : undefined,
       }}
     >
-      <Image source={k.sheet} fadeDuration={0} style={{ position: "absolute", left: -sx * S, top: -sy * S * q, width: SHEET_W * S, height: SHEET_H * S * q }} />
+      <Image source={k.sheet} fadeDuration={0} style={{ position: "absolute", left: -sx * SZ, top: -sy * SZ * q, width: SHEET_W * SZ, height: SHEET_H * SZ * q }} />
     </View>,
   );
 }
@@ -450,7 +452,7 @@ function World({ c, look, width, height, cam }: { c: Crawler; look: Look; width:
     );
   });
   const zs: [number, number, number][] = [];
-  if (c.heroPose().pose === "sit" && G.rest) zs.push([h.x + 5, h.y - 22, 0]);
+  if (c.heroPose().pose === "sit" && G.rest) zs.push([h.x + 5 * HERO_Z, h.y - 22 * HERO_Z, 0]);
   if (G.rest && c.fighting()) for (const m of G.mobs) if (m.state !== "dead" && m.state !== "enter") zs.push([m.x + 4, m.y - (m.type === "boss" ? 36 : 20), m.anim]);
   zs.forEach(([x0, y0, ph], i) => {
     const q = (t * 0.7 + ph) % 1,
@@ -468,6 +470,10 @@ function World({ c, look, width, height, cam }: { c: Crawler; look: Look; width:
   );
 }
 
+/* HER SIZE ON SCREEN (owner, 2026-11-29: "maybe my character is a little bigger so I can see it a
+ * little easier"): drawn 1.4 times the sheet, feet where they were; the bubble, the shadow and what
+ * she holds grow with her. The world, the mobs and the hit numbers keep their size. */
+const HERO_Z = 1.4;
 function drawHero(k: Ctx, c: Crawler, look: Look) {
   const G = c.G,
     h = G.hero;
@@ -475,7 +481,7 @@ function drawHero(k: Ctx, c: Crawler, look: Look) {
   const flash = h.hurtT > 0.2 && (pose === "hurt" || pose === "roll") ? 1 : 0;
   const key = `h|${dir === "l" ? "r" : dir}|${pose}|${f}|${flash}`;
   if (h.sink > 0.001) {
-    spr(k, "hero", key, h.x, h.y + 1 + h.sink * 18, { a: 1 - h.sink * 0.5, clipY: h.y + 1, flip: dir === "l" });
+    spr(k, "hero", key, h.x, h.y + 1 + h.sink * 18 * HERO_Z, { a: 1 - h.sink * 0.5, clipY: h.y + 1, flip: dir === "l", z: HERO_Z });
     return;
   }
   /* WHAT THE PULL DID, READ FROM THE SEAT: a pool of its dot's colour spreads under her feet and
@@ -486,18 +492,18 @@ function drawHero(k: Ctx, c: Crawler, look: Look) {
     const q = 1 - age / 0.9;
     oval(k, "pool", h.x, h.y, 8 + (1 - q) * 8, (8 + (1 - q) * 8) * 0.38, actCol(a.kind, look), 0.45 * q);
   }
-  shadow(k, "heros", h.x, h.y, 5);
-  spr(k, "hero", key, h.x, h.y + 1, { flip: dir === "l" });
+  shadow(k, "heros", h.x, h.y, 5 * HERO_Z);
+  spr(k, "hero", key, h.x, h.y + 1, { flip: dir === "l", z: HERO_Z });
   /* A WARD: a soft bubble round her until it takes a blow (owner, 2026-11-29: "I don't like the
    * animation for the shield ... like a track around my body"). */
   if (G.ward > 0) {
     const wc = actCol("ward", look),
-      br = 13 + Math.sin(G.t * 3) * 0.8;
-    oval(k, "wardg", h.x, h.y - 8, br + 2, br + 2, wc, 0.1);
-    oval(k, "ward", h.x, h.y - 8, br, br, wc, 0.16);
-    oval(k, "wardh", h.x - br * 0.4, h.y - 8 - br * 0.45, br * 0.28, br * 0.18, "#ffffff", 0.45);
+      br = (13 + Math.sin(G.t * 3) * 0.8) * HERO_Z;
+    oval(k, "wardg", h.x, h.y - 8 * HERO_Z, br + 2, br + 2, wc, 0.1);
+    oval(k, "ward", h.x, h.y - 8 * HERO_Z, br, br, wc, 0.16);
+    oval(k, "wardh", h.x - br * 0.4, h.y - 8 * HERO_Z - br * 0.45, br * 0.28, br * 0.18, "#ffffff", 0.45);
   }
-  if (pose === "wind") skillItem(k, "herowind", "star", h.x + (dir === "l" ? 3 : dir === "r" ? -3 : 5), h.y - 21, look, G.t, 12);
+  if (pose === "wind") skillItem(k, "herowind", "star", h.x + (dir === "l" ? 3 : dir === "r" ? -3 : 5) * HERO_Z, h.y - 21 * HERO_Z, look, G.t, 12 * HERO_Z);
 }
 
 function drawMob(k: Ctx, G: Game, m: Mob, i: number) {

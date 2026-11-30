@@ -1472,3 +1472,4 @@ Owner, Nov 29: "Let's go to 3 seconds now for the bands"; "I want the pace picke
 - The crawler's bands are 3 s: a normal hit is the target and the two seconds under it, the shield 3 s under the target or faster (`tune.ts` bombBy 3). crawler-check still clears a 5K at target.
 - GAME PACE is a scale from 1:35 to 2:45, set to the second: drag or tap the track, or − and + a second at a time; Mine is the rower's own median 5K (`src/crawler/PacePicker.tsx`). Plain views, no native slider, so no rebuild.
 - The demo buttons and the scale show while the log looks for monitors as it opens; a demo row stops the looking first.
+- Round 93, second push: she is drawn 1.4 times her sheet, feet where they were (`HERO_Z` in `src/crawler/Crawler.tsx`; owner: "maybe my character is a little bigger so I can see it a little easier"). Her shadow, the ward bubble, the thrown star in her hand and the camp z's grow with her; the world, the mobs and the hit numbers do not.
