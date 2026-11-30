@@ -1395,3 +1395,12 @@ Owner, Nov 29: "I did see a screenshot of the race. Let's make sure that's in ..
 - The race prototype (`.claude/arcade-art/race-prototype.html`) is a page, RIVER RACE, after RACE on a set-distance row, owner only (`arcadeFor(me)`), from the demo buttons or a PM5. `mobile/src/screens/RiverRace.tsx`.
 - It reads the race's rivals and never changes them, so both pages show the same four boats; it keeps its own estimate of the rower to draw at 30 fps. The river winds through the crawler's ten zones (500 m each, named as they come). The hero rows a scull whose oars follow the drive and recovery; his best is a red line.
 - Gaps in whole seconds, only inside 10 s; farther boats show a name; a close boat off screen is an edge chip. A pass throws stars and a buzz. Place, time and metres to go across the top; current pace big at the bottom. Looks: Stone (default), Moss, Ink. No Plain/Game switch: the RACE page is the plain view.
+
+## Round 85 (2026-11-29): planner steppers, erg pictures, the full stamp, weekly rowers first
+
+Owner, Nov 29: "What are these weird iPhone looking on the planner?"; "Can you provide images on these directions for connect your erg?"; "We definitely want our logo there on the shareable"; "Where's my ... weekly active users".
+
+- Planner steppers are the chip's square with the app's chevron (`ChevronIcon`), never Unicode arrows (iOS draws its own).
+- Connect-your-erg steps each carry a small line drawing (`mobile/src/ergSteps.tsx`): ink, accent on the thing to look at; a general monitor, no maker's marks.
+- A sticker's stamp is the full lockup, curve then ROW, in the stamp's letter colour; never the word alone.
+- App usage opens with weekly active rowers (the last 4 whole weeks, Monday to Sunday) and a bar toward 100; App usage is the first admin row in settings.
