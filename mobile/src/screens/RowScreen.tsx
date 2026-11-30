@@ -17,6 +17,7 @@ import { Btn, Eyebrow, styles, sideways } from "../ui";
 import { FRAME, finishRow, logRow, pacificToday, pickPhoto, pickPhotos, shiftDay, type Picked, type Progress } from "../upload";
 import { SignIn } from "./Account";
 import { GhostRace, useRace } from "./GhostRace";
+import { RiverRace } from "./RiverRace";
 import { ClubField } from "./ClubField";
 import { clubRowing, useClub } from "../club";
 import { Produced, useDirector } from "./Produced";
@@ -734,7 +735,11 @@ function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone
    * resume later function"). It is what the last page, END THE ROW, was,
    * folded in: log it, resume later, discard. */
   const prodOn = raceFirst || showOn;
-  const order: PageKey[] = ["pause", ...(inClub ? (["club"] as const) : []), "pace", "race", ...(prodOn ? (["show"] as const) : [])];
+  /* THE RIVER RACE, the owner's only (2026-11-29: "I did see a screenshot of the race ... Make
+   * sure that's in the UI ... so I can test that"): the race prototype on the race's own field, the
+   * page after the race, for a set distance. RiverRace.tsx. */
+  const riverOn = arcadeFor(me) && raceFirst;
+  const order: PageKey[] = ["pause", ...(inClub ? (["club"] as const) : []), "pace", "race", ...(riverOn ? (["river"] as const) : []), ...(prodOn ? (["show"] as const) : [])];
   const clubPage = order.indexOf("club");
   /* THE PANEL LOOKED AT (owner, 2026-11-26: "which panel users are
    * spending their time on"), while a monitor is up (panelTime.ts). */
@@ -768,6 +773,7 @@ function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone
   }, [showOn, crawled.crawler]);
   const prodPage = order.indexOf("show");
   const racePage = order.indexOf("race");
+  const riverPage = order.indexOf("river");
   const last = order.length - 1;
   /* A PHONE THAT IS TURNED KEEPS ITS PAGE. The pages are as wide as the
    * screen, so turning it left the strip between two of them, or on the
@@ -823,6 +829,7 @@ function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone
   const node: Record<PageKey, ReactNode> = {
     club: clubPage >= 0 ? leaf(<ClubField erg={erg} width={w} height={h} active={page === clubPage} />) : null,
     race,
+    river: riverPage >= 0 ? leaf(<RiverRace erg={erg} race={shared} width={w} height={h} active={page === riverPage} k={k} />) : null,
     show: produced,
     pace: leaf(<Main erg={erg} wide={wide} width={w - padX * 2} k={k} />, { paddingHorizontal: padX }),
     /* THE PAUSE PAGE, the first: the row so far, big, and big buttons under
@@ -959,10 +966,11 @@ function Col({ children }: { children: ReactNode }) {
 }
 
 /* What each page is called in the bar. */
-type PageKey = "club" | "race" | "show" | "pace" | "pause";
+type PageKey = "club" | "race" | "river" | "show" | "pace" | "pause";
 const TITLE: Record<PageKey, string> = {
   club: "Row Club",
   race: "Race",
+  river: "River race",
   /* The owner's arcade; for a free row, or anybody else, the produced row (Produced.tsx), called SHOW in the bar. */
   show: "Arcade",
   pace: "Pace",
