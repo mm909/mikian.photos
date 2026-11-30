@@ -1451,3 +1451,11 @@ Owner, Nov 29: "instead have this be different sections of the map that I like r
 - Full page: the monitor's bar and page dots hide here as over the arcade; a demo's speed strip floats and fades. Numbers and labels carry a tight 3 px outline, no dark bands.
 - Close boats show only their seconds (inside 10 s); an off-screen close boat is an edge chip with an arrow. No names, YOU, place, best line or pass banner; a pass is stars, a flash and a buzz. The finish card leads with the time.
 - Out of view it draws nothing and keeps the rower's place; swiping back puts the boat where it belongs.
+
+## Round 91 (2026-11-29): resume later holds a demo; the show retires; three erg steps
+
+Owner, Nov 29: "on the demo row, when I clicked resume later, it still rowing"; "For now, we retire the show"; "Think like 1, 2, 3 instructions".
+
+- Resume later (and ← APP) sets a demo row's speed to 0; the strip reads PAUSED; reopening lands on Pause, held, and 1× or 10× starts it again. A real PM5 keeps recording, as before.
+- The produced "show" page is gone from everyone's row (code kept; `prodOn` carries the dated comment). The owner's game keeps its slot.
+- Connect your erg is three steps, one bold line and one picture each (~100 px): press Connect on the monitor; tap Connect, then your monitor; set a workout and row.
