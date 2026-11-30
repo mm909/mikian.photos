@@ -680,6 +680,23 @@ function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone
   /* Said as it moves and where it comes to rest: the rest is the page,
    * whatever the last word on the way there was. */
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => w && settled.current === w && setPage(Math.round(e.nativeEvent.contentOffset.x / w));
+  /* THE PAGE IS TAKEN WHERE THE SWIPE COMES TO REST, NOT HALFWAY (owner,
+   * 2026-11-30: "When swiping and switching between the different screens
+   * in the live row view it stutters/jitters/jumps back to different
+   * screens"). Taken halfway, the whole monitor drew again under the
+   * finger, and onto the arcade or the river the bar at the top went away
+   * mid-swipe, so the pages moved under it. On a phone the page is said
+   * once, at rest; the web build has no rest event and keeps the old way.
+   * A swipe is also never a tap (`next`): a quick flick could land as both
+   * and turn one page further. */
+  const swiping = useRef({ on: false, at: 0 });
+  const swipeStart = () => {
+    swiping.current = { on: true, at: Date.now() };
+  };
+  const swipeRest = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    swiping.current = { on: false, at: Date.now() };
+    onScroll(e);
+  };
   const meters = Math.floor(live.meters);
   /* A demo row is the simulator: it shows the screens, and its LOG walks
    * through the form and the page a row lands on without sending anything
@@ -926,7 +943,7 @@ function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone
    * lands on the pause page, whose DISCARD is a press from the row: a swipe
    * to the left is the way there. */
   const next = () => {
-    if (!w) return;
+    if (!w || swiping.current.on || Date.now() - swiping.current.at < 350) return;
     const n = page >= last || page === 0 ? Math.min(1, last) : page + 1;
     pages.current?.scrollTo({ x: n * w, animated: n > page });
     setPage(n);
@@ -1049,7 +1066,7 @@ function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone
 
       <View style={{ flex: 1 }} onLayout={onLayout}>
         {w ? (
-          <ScrollView ref={pages} horizontal {...sideways} pagingEnabled showsHorizontalScrollIndicator={false} onScroll={onScroll} onMomentumScrollEnd={onScroll} scrollEventThrottle={64}>
+          <ScrollView ref={pages} horizontal {...sideways} pagingEnabled showsHorizontalScrollIndicator={false} onScroll={Platform.OS === "web" ? onScroll : undefined} onScrollBeginDrag={swipeStart} onScrollEndDrag={() => (swiping.current = { on: false, at: Date.now() })} onMomentumScrollEnd={swipeRest} scrollEventThrottle={64}>
             {order.map((k) => (
               <Fragment key={k}>{node[k]}</Fragment>
             ))}
