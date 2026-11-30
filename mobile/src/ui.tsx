@@ -903,9 +903,11 @@ export type HoldItem = { label: string; icon: ReactNode; onPress: () => void | P
  * black ... I like the white on black look"): the ROW mark itself (logo.tsx,
  * the 23% curve) and the word, both white, on a black pill. On the black
  * of the dark look the pill wears a white hairline so it still has an edge. */
+/* LESS ROUND (owner, 2026-11-29: "less round would be good. Still rounded,
+ * but less round"): a 5 corner, not the pill it was. */
 export function TelemetryMark({ style }: { style?: StyleProp<ViewStyle> }) {
   return (
-    <View accessibilityLabel="Telemetry" style={[{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", backgroundColor: "#000000", borderWidth: 1, borderColor: isDark() ? "#FFFFFF" : "#000000", borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 }, style]}>
+    <View accessibilityLabel="Telemetry" style={[{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", backgroundColor: "#000000", borderWidth: 1, borderColor: isDark() ? "#FFFFFF" : "#000000", borderRadius: 5, paddingHorizontal: 9, paddingVertical: 4 }, style]}>
       <Logo size={17} color="#FFFFFF" />
       <Text style={{ fontFamily: F.monoBold, fontSize: 9.5, lineHeight: 12, letterSpacing: 1.6, color: "#FFFFFF" }}>TELEMETRY</Text>
     </View>

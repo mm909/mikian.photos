@@ -16,13 +16,22 @@ import { buildProfile } from "@/app/row100k/r/[num]/profileData";
  * sparkline of the pace: the piece's ticks cut into SPARK even slices, each
  * slice's mean pace in seconds a 500 m. The slices are worked out in the
  * database, so a long recording's ticks never leave it. A spark that cannot
- * be read is an empty one; the card stands without it. */
+ * be read is an empty one; the card stands without it.
+ *
+ * NOT THE FIRST 50 METERS (owner, 2026-11-29: "We should also ... cut off
+ * those first like 50 meters of any row ... when we're showing these like
+ * highlights"): the start's sprint off a dead flywheel is no part of the
+ * piece's pace, so the spark (and the card's spread, read off it) starts at
+ * 50 m, the slices cut across what is left. A tick with no distance is
+ * kept. The whole read of a row (the analysis) still has every meter. */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const NO_STORE = { "Cache-Control": "no-store, max-age=0" };
 const no = (error: string, status: number) => NextResponse.json({ ok: false, error }, { status, headers: NO_STORE });
 const SPARK = 32;
+/* The first 50 m, in the samples' tenths of a meter. */
+const SKIP_TENTHS = 500;
 
 export async function GET(req: Request) {
   try {
@@ -49,12 +58,16 @@ export async function GET(req: Request) {
       type S = { id: string; b: number; p: number };
       const got = await db.$queryRaw<S[]>`
         SELECT x."id", x."b", AVG(x."p")::float8 AS "p" FROM (
-          SELECT t."id",
-                 ((s.i - 1) * ${SPARK} / GREATEST(jsonb_array_length(t."data"->'samples'), 1))::int AS "b",
-                 ((s.v->>'paceHundredths')::float8 / 100) AS "p"
-          FROM "RowTelemetry" t
-          CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(t."data"->'samples') = 'array' THEN t."data"->'samples' ELSE '[]'::jsonb END) WITH ORDINALITY AS s(v, i)
-          WHERE t."id" IN (${Prisma.join(ids)})
+          SELECT y."id", ((y."k" - 1) * ${SPARK} / GREATEST(y."n", 1))::int AS "b", y."p" FROM (
+            SELECT t."id",
+                   ROW_NUMBER() OVER (PARTITION BY t."id" ORDER BY s.i) AS "k",
+                   COUNT(*) OVER (PARTITION BY t."id") AS "n",
+                   ((s.v->>'paceHundredths')::float8 / 100) AS "p"
+            FROM "RowTelemetry" t
+            CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(t."data"->'samples') = 'array' THEN t."data"->'samples' ELSE '[]'::jsonb END) WITH ORDINALITY AS s(v, i)
+            WHERE t."id" IN (${Prisma.join(ids)})
+              AND (s.v->>'distanceTenths' IS NULL OR (s.v->>'distanceTenths')::float8 >= ${SKIP_TENTHS})
+          ) y
         ) x
         WHERE x."p" > 60 AND x."p" < 600
         GROUP BY x."id", x."b"

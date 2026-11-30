@@ -1,4 +1,3 @@
-import { Logo } from "./logo";
 import { Text, View } from "react-native";
 import Svg, { Circle, Line, Path, Rect } from "react-native-svg";
 import { C, F } from "./theme";
@@ -283,15 +282,13 @@ export function ExpandIcon({ color = C.ink, size = 24 }: P) {
 /* M2D, set in type (owner, 2026-11-25: "change the icon on the app.
  * Instead of that gift icon, it's M2D"). The word is the mark: Archivo
  * Black, in the colour it is given, like every other glyph in the bar. */
-/* THE MIDDLE TAB IS THE ROW MARK (owner, 2026-11-29: "in the middle,
- * instead of M2D, let's have that be our ROW logo"): the 23% force curve
- * (logo.tsx), in the tab's own colour. The tab still opens what it did. */
+/* THE MIDDLE TAB IS A GIFT BOX (owner, 2026-11-29: "this M2D page, I feel
+ * like we should change it. It shouldn't be the icon that we're using right
+ * now ... It could be a gift box."): the gift box below, the same line weight
+ * as the other tabs, in the tab's own colour. Earlier that day it had been
+ * the ROW mark (logo.tsx). The tab still opens what it did. */
 export function M2dIcon({ color = C.ink, size = 24 }: P) {
-  return (
-    <View style={{ height: size, justifyContent: "center", alignItems: "center" }}>
-      <Logo size={size * 1.25} color={color} />
-    </View>
-  );
+  return <GiftIcon color={color} size={size} />;
 }
 
 export function GiftIcon({ color = C.ink, size = 24 }: P) {
