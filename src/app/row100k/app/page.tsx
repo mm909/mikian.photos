@@ -8,6 +8,7 @@ import { meterSnapshot } from "@/lib/homeStats";
 import { archivo, archivoBlack, spaceMono, css } from "../theme";
 import { RowBar } from "../RowBar";
 import { RowFooter } from "../RowFooter";
+import { WordmarkWord } from "../Mark";
 import { APP_NAME } from "./appName";
 import { appCss } from "./appCss";
 import { Clip } from "./Clip";
@@ -276,7 +277,7 @@ export default async function AppLandingPage() {
           <div className="al-fold-words">
             <div className="al-brand">
               <AppIcon />
-              <span className="al-name">{APP_NAME}</span>
+              <WordmarkWord className="al-name" />
             </div>
             <h1 className="al-h">Row together.</h1>
             <p className="al-lede">Connect your phone to the rower. {APP_NAME} records every stroke, coaches you after every row and keeps every best.</p>

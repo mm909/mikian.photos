@@ -97,12 +97,15 @@ html:has(.row100k){scroll-behavior:smooth}
 .row100k .bar-lead{display:flex;align-items:center;gap:12px;flex:none;min-width:0}
 .row100k .bar-brand{display:inline-flex;align-items:center;min-height:32px;font-family:var(--row-archivo-black),sans-serif;font-size:13px;line-height:1;letter-spacing:.01em;text-transform:uppercase;color:var(--ink);text-decoration:none;white-space:nowrap;transition:color 160ms ease}
 .row100k .bar-brand:hover{color:var(--water)}
-/* The accent letter of the ROW logo (the O, Mark.tsx) wherever the mark
- * is type on a ground; on an accent slab (.share-mark) it is the slab s
+/* The accent of the ROW logo (the force curve, Mark.tsx) wherever the mark
+ * is drawn on a ground; on an accent slab (.share-mark) it is the slab s
  * own type. */
 .row100k .mk-v{color:var(--water)}
-/* The ROW logo: three letters want more size than the nine of a wordmark. */
-.row100k .mk-logo{font-size:1.55em;letter-spacing:.02em}
+/* The ROW logo (2026-11-29): the curve and the word, one drawing a line of
+ * its font-size tall, so its caps stand about 14px in the bar and the
+ * footer, where the Archivo Black letters stood. */
+.row100k .mk-logo{display:inline-block;font-size:1.55em;line-height:0;vertical-align:middle}
+.row100k .mk-logo svg{display:block;height:1em;width:auto;overflow:visible}
 .row100k .share-mark .mk-v{color:inherit}
 .row100k .bar-brand:hover .mk-v{color:inherit}
 /* Nav rail + the one accent pill (owner call, 2026-09-05). The section

@@ -36,7 +36,7 @@ export const appCss = `
 .row100k .al-mark path{stroke:var(--water);stroke-dasharray:1 2;stroke-dashoffset:1;animation:al-draw 1.1s cubic-bezier(.3,.6,.3,1) .15s forwards}
 @keyframes al-draw{to{stroke-dashoffset:0}}
 @media (prefers-reduced-motion:reduce){.row100k .al-mark path{animation:none;stroke-dashoffset:0}}
-.row100k .al-name{font-family:var(--row-archivo-black),sans-serif;font-size:20px;line-height:1;letter-spacing:.02em;color:var(--ink)}
+.row100k .al-name{display:block;height:15px;width:auto;color:var(--ink)}
 .row100k .al-h{font-family:var(--row-archivo-black),sans-serif;font-weight:400;font-size:clamp(40px,12vw,72px);line-height:.92;letter-spacing:-.025em;text-transform:uppercase;text-wrap:balance;color:var(--ink)}
 .row100k .al-lede{max-width:25em;font-size:clamp(15px,4vw,19px);line-height:1.38;color:var(--ink-soft);text-wrap:balance}
 .row100k .al-fold .al-deck-fit{flex:1 1 0;min-height:200px;margin-top:10px}
@@ -44,7 +44,7 @@ export const appCss = `
 @media (max-height:700px) and (max-width:899px){
   .row100k .al-fold-words{gap:4px}
   .row100k .al-mark{width:32px}
-  .row100k .al-name{font-size:17px}
+  .row100k .al-name{height:13px}
   .row100k .al-lede{font-size:14.5px}
 }
 @media(min-width:900px){
@@ -55,7 +55,7 @@ export const appCss = `
   .row100k .al-fold-cta{grid-column:1;grid-row:2;align-items:flex-start;padding:22px 0 8px}
   .row100k .al-fold-cta .al-stores{justify-content:flex-start}
   .row100k .al-mark{width:56px}
-  .row100k .al-name{font-size:26px}
+  .row100k .al-name{height:19px}
   .row100k .al-h{font-size:clamp(64px,7vw,96px)}
 }
 

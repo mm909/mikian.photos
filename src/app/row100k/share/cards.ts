@@ -17,6 +17,7 @@ import {
   type RecordBadge,
 } from "@/lib/row100k";
 import { monthFromKey } from "@/lib/rowPeriod";
+import { fillWord, wordWidth } from "@/lib/rowWordmark";
 import { ELITE_LABEL, clockShape, digitCount, shapeOf } from "@/lib/blackoutRules";
 
 /* Shareable cards for /row100k — the images themselves.
@@ -291,6 +292,15 @@ export type DailyShare = {
  * names it, is the plain month word. */
 const MARK = "ROW";
 
+/* AND THE MARK IS THE WORDMARK'S WORD (owner, 2026-11-29: "I'm picking 3
+ * ... Anywhere where we have ROW or our logo, let's replace that there"):
+ * ROW in Nunito 800 at +0.06em, drawn from its outlines (lib/rowWordmark.ts)
+ * at the cap height the Archivo Black caps stood at, 0.72 of the size, in
+ * the browser and on the server alike. The stamp's box and its lean stay.
+ * markWidth is the word's width at a size, for the cards that lay out round
+ * the box before they draw it. */
+const markWidth = (size: number): number => wordWidth(size * 0.72);
+
 export type ShareFonts = { black: string; mono: string };
 
 export type ShareCard = {
@@ -364,7 +374,9 @@ function drawMark(
   ctx.textBaseline = "alphabetic";
   ctx.textAlign = "left";
 
-  const widths = segments.map((s) => ctx.measureText(s.text).width);
+  /* The mark alone is the wordmark's word, drawn; anything else is type. */
+  const isWord = (s: { text: string; strike?: boolean }) => s.text === MARK && !s.strike;
+  const widths = segments.map((s) => (isWord(s) ? markWidth(size) : ctx.measureText(s.text).width));
   const textWidth = widths.reduce((a, b) => a + b, 0);
   const padX = size * 0.34;
   const padTop = size * 0.3;
@@ -384,7 +396,8 @@ function drawMark(
   let x = -boxW / 2 + padX;
   ctx.fillStyle = textColor;
   segments.forEach((seg, i) => {
-    ctx.fillText(seg.text, x, baseline);
+    if (isWord(seg)) fillWord(ctx, x, baseline, capHeight);
+    else ctx.fillText(seg.text, x, baseline);
     if (seg.strike) {
       // Through the middle of the caps, at the weight of the letterforms —
       // a struck-out SEP, not a hairline.
@@ -1727,8 +1740,7 @@ const rowtemberLogo: ShareCard = {
     let size = 150;
     const maxW = this.width - 70;
     for (;;) {
-      ctx.font = `${size}px ${fonts.black}`;
-      const boxW = ctx.measureText(MARK).width + size * 0.68;
+      const boxW = markWidth(size) + size * 0.68;
       if (boxW <= maxW || size <= 60) break;
       size -= 4;
     }
@@ -2157,10 +2169,7 @@ const rowtemberRaceDayName: ShareCard = {
      * pads the caps by 0.34 of the size either side, so it is fitToWidth's
      * one measurement at 100px with that padding put back — the logo card's
      * shrink loop, answered instead of iterated. */
-    ctx.save();
-    ctx.font = `100px ${fonts.black}`;
-    const em = ctx.measureText(MARK).width / 100;
-    ctx.restore();
+    const em = markWidth(100) / 100;
     const markSize = em > 0 ? Math.floor(measure / (em + 0.68)) : 120;
     const markH = markSize * 1.28; // drawMark: caps + its two paddings
 
@@ -3688,7 +3697,7 @@ const rowtemberTags: ShareCard = {
     const font = (t: { fill?: boolean }) => `${size}px ${t.fill ? fonts.black : fonts.mono}`;
     const widthOf = (t: { text: string; fill?: boolean }) => {
       ctx.font = font(t);
-      return ctx.measureText(t.text).width + pad * 2;
+      return (t.text === MARK ? markWidth(size) : ctx.measureText(t.text).width) + pad * 2;
     };
     /* Flow the capsules into rows no wider than the card, each row centered. */
     const lines: (typeof tags)[] = [[]];
@@ -3723,7 +3732,10 @@ const rowtemberTags: ShareCard = {
         else ctx.stroke();
         ctx.font = font(t);
         ctx.fillStyle = t.fill ? INK : "#ffffff";
-        ctx.fillText(t.text, x + pad, y + r + 2);
+        /* The filled tag is the mark: the wordmark's word, its caps on the
+           capsule's middle. */
+        if (t.text === MARK) fillWord(ctx, x + pad, y + r + size * 0.36, size * 0.72);
+        else ctx.fillText(t.text, x + pad, y + r + 2);
         x += w + gap;
       }
       y += h + gap;
