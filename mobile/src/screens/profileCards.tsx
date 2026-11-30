@@ -381,7 +381,11 @@ const pressOf = (r: TelemetryPiece, onRow?: (id: string) => void, onErg?: (id: s
 export function TelemetryLog({ p, onRow, onErg, onAll }: { p: Profile; onRow?: (id: string) => void; onErg?: (id: string) => void; /* VIEW LOG: the whole log, its own page. */ onAll?: () => void }) {
   const path = `/api/row100k/app/telemetry-log?num=${p.rower.rowerNumber}`;
   const { data, error } = useLoad(() => readLog(path), [path, p.ergRows.length], path);
-  const pieces = data?.pieces;
+  /* ONLY PIECES WITH A ROW (owner, 2026-11-30: "if I'm looking at my profile
+   * and I'm looking at a telemetry row, it better have a thing associated
+   * with it"): a recording never tied to a logged row is left off the
+   * profile, anyone's; Settings > Developer > All telemetry still lists it. */
+  const pieces = data?.pieces?.filter((r) => r.entryId);
   if (!pieces) return error && p.ergRows.length ? <OldErgList rows={p.ergRows.slice(0, FIRST)} onRow={onRow} onErg={onErg} /> : null;
   if (!pieces.length) return null;
   const shown = [...pieces].sort(newest).slice(0, FIRST);
@@ -400,10 +404,10 @@ export function TelemetryLog({ p, onRow, onErg, onAll }: { p: Profile; onRow?: (
 
 /* THE WHOLE TELEMETRY LOG, a page of its own (VIEW LOG): every recorded
  * piece of the rower's, newest first, the same lines. */
-export function TelemetryLogScreen({ num, onRow, onErg }: { num: number; onRow?: (id: string) => void; onErg?: (id: string) => void }) {
+export function TelemetryLogScreen({ num, onRow, onErg, all }: { num: number; onRow?: (id: string) => void; onErg?: (id: string) => void; /* Every recording, a logged row or not (Developer > All telemetry). */ all?: boolean }) {
   const path = `/api/row100k/app/telemetry-log?num=${num}`;
   const { data, error, reload } = useLoad(() => api<{ pieces?: TelemetryPiece[] }>(path), [path], path);
-  const pieces = data?.pieces;
+  const pieces = all ? data?.pieces : data?.pieces?.filter((r) => r.entryId);
   if (!pieces) return <Waiting error={error} onRetry={reload} />;
   return (
     <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: 140 }}>

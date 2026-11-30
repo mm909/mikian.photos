@@ -722,7 +722,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   /* Every screen's name is set in the mark's own face with one letter in
    * the blue (owner, 2026-11-22: "let's try and have that always have one
    * item blue in it ... and we should also retain that same font"). */
-  if (top && !mark) mark = (top.kind === "news" ? "Notifications" : top.kind === "settings" ? (top.page === "planner" ? "Exposure" : top.page === "return" ? "M2D return" : top.page === "m2d" ? "M2D" : top.page === "usage" ? "App usage" : top.page === "analytics" ? "Analytics" : top.page === "costs" ? "Costs" : top.page === "churn" ? "Churn" : top.page === "concept2" ? "Concept2" : top.page === "plan" ? "Planner" : top.page === "tuning" ? "Game tuning" : (top.page ?? "Settings")) : top.kind === "stories" || top.kind === "story" || top.kind === "metric" ? "FAQs" : top.kind === "people" ? PEOPLE[top.list] : top.kind === "rankings" ? "Rankings" : top.kind === "erg" || top.kind === "demo" || top.kind === "telemetrylog" ? "Telemetry" : top.kind === "bests" ? "Bests" : top.kind === "club" ? "Row Club" : top.kind === "watch" ? "Live" : top.kind === "wiki" ? "Wiki" : top.kind === "locker" ? "Locker" : top.kind === "m2dfaq" ? "M2D" : "Row").toUpperCase();
+  if (top && !mark) mark = (top.kind === "news" ? "Notifications" : top.kind === "settings" ? (top.page === "planner" ? "Exposure" : top.page === "return" ? "M2D return" : top.page === "m2d" ? "M2D" : top.page === "usage" ? "App usage" : top.page === "analytics" ? "Analytics" : top.page === "costs" ? "Costs" : top.page === "churn" ? "Churn" : top.page === "concept2" ? "Concept2" : top.page === "plan" ? "Planner" : top.page === "tuning" ? "Game tuning" : top.page === "telemetry" ? "Telemetry" : (top.page ?? "Settings")) : top.kind === "stories" || top.kind === "story" || top.kind === "metric" ? "FAQs" : top.kind === "people" ? PEOPLE[top.list] : top.kind === "rankings" ? "Rankings" : top.kind === "erg" || top.kind === "demo" || top.kind === "telemetrylog" ? "Telemetry" : top.kind === "bests" ? "Bests" : top.kind === "club" ? "Row Club" : top.kind === "watch" ? "Live" : top.kind === "wiki" ? "Wiki" : top.kind === "locker" ? "Locker" : top.kind === "m2dfaq" ? "M2D" : "Row").toUpperCase();
   /* The shared bar is up over an opened page, and while its mark rolls home;
    * otherwise the tabs' own heads are (above, `returning`). The search tab's
    * head is its field, which no mark rolls into. */
@@ -856,7 +856,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
     ) : o.kind === "rankings" ? (
       <RankingsScreen period={o.period} rec={o.rec} onRower={openRower} onRow={openRow} />
     ) : o.kind === "settings" ? (
-      <SettingsScreen page={o.page} onPage={(page) => push({ kind: "settings", page })} onPeople={openPeople} onSignedOut={() => setStack([])} onWiki={() => push({ kind: "wiki" })} onLocker={() => push({ kind: "locker" })} onClub={() => push({ kind: "club" })} onRower={openRower} />
+      <SettingsScreen page={o.page} onPage={(page) => push({ kind: "settings", page })} onPeople={openPeople} onSignedOut={() => setStack([])} onWiki={() => push({ kind: "wiki" })} onLocker={() => push({ kind: "locker" })} onClub={() => push({ kind: "club" })} onRower={openRower} onRow={openRow} onErg={(id) => push({ kind: "erg", id })} />
     ) : o.kind === "club" ? (
       <RowClubScreen erg={erg} onRow={openLog} />
     ) : o.kind === "locker" ? (

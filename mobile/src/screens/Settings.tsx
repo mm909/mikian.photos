@@ -2,6 +2,7 @@ import Constants from "expo-constants";
 import { M2dPlanner, M2dReturn } from "./M2D";
 import { AppUsage } from "./Usage";
 import { GameTuning } from "../crawler/GameTuning";
+import { TelemetryLogScreen } from "./profileCards";
 import { ArcadeOptions } from "../crawler/ArcadeOptions";
 import { PlannerPage } from "./Planner";
 import { ChurnPage, CostsPage } from "./Analytics";
@@ -53,7 +54,7 @@ import { Concept2Card } from "../concept2";
 /* DEVELOPER is one page (owner, 2026-11-24: every developer option "into
  * one submenu", like the others): the arcade's resets, the Developer
  * account's reset, and the way to PASSWORD. */
-export type SettingsPage = "account" | "privacy" | "notifications" | "appearance" | "concept2" | "developer" | "password" | "planner" | "return" | "m2d" | "usage" | "analytics" | "costs" | "churn" | "utilities" | "plan" | "about" | "arcade" | "glossary" | "tuning";
+export type SettingsPage = "account" | "privacy" | "notifications" | "appearance" | "concept2" | "developer" | "password" | "planner" | "return" | "m2d" | "usage" | "analytics" | "costs" | "churn" | "utilities" | "plan" | "about" | "arcade" | "glossary" | "tuning" | "telemetry";
 
 const KIND: Record<string, [string, string]> = {
   passed: ["A rower I follow passes me", "At most one a day, however many passed."],
@@ -66,7 +67,7 @@ const KIND: Record<string, [string, string]> = {
 const WEB_NO_RING = (Platform.OS === "web" ? { outlineStyle: "none" } : {}) as object;
 const PATH = "/api/row100k/app/settings";
 
-export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, onLocker, onClub, onRower }: { page?: SettingsPage; /* A rower pressed on the usage page: their profile. */ onRower?: (num: number) => void; /* Row Club's lobby (screens/RowClub.tsx), for an admin to open one. */ onClub?: () => void; onPage: (p: SettingsPage) => void; onPeople: (list: PeopleList) => void; onSignedOut: () => void; /* The owner's wiki (screens/Wiki.tsx), for an admin only. */ onWiki?: () => void; /* The skins won from the arcade's chests (screens/Locker.tsx), for an admin only while the arcade is his. */ onLocker?: () => void }) {
+export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, onLocker, onClub, onRower, onRow, onErg }: { page?: SettingsPage; /* All telemetry: a piece opens its row, or the saved session. */ onRow?: (id: string) => void; onErg?: (id: string) => void; /* A rower pressed on the usage page: their profile. */ onRower?: (num: number) => void; /* Row Club's lobby (screens/RowClub.tsx), for an admin to open one. */ onClub?: () => void; onPage: (p: SettingsPage) => void; onPeople: (list: PeopleList) => void; onSignedOut: () => void; /* The owner's wiki (screens/Wiki.tsx), for an admin only. */ onWiki?: () => void; /* The skins won from the arcade's chests (screens/Locker.tsx), for an admin only while the arcade is his. */ onLocker?: () => void }) {
   const { refresh, signOut, me } = useSession();
   const look = useLookSwitch();
   const { data, error, reload } = useLoad(() => api<{ settings: SocialSettings }>(PATH), [], PATH);
@@ -139,6 +140,7 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
             {me.isAdmin ? <Go label="App usage" onPress={() => onPage("usage")} /> : null}
             {me.isAdmin ? <Go label="Concept2 Logbook" sub="Send your rows there by themselves" onPress={() => onPage("concept2")} /> : null}
             {me.isAdmin ? <Go label="Utilities" sub="The meters planner" onPress={() => onPage("utilities")} /> : null}
+            {me.isAdmin ? <Go label="All telemetry" sub="With the recordings no row is tied to" onPress={() => onPage("telemetry")} /> : null}
             <Go label="Developer" sub={me.isAdmin ? "Row Club, analytics, the wiki" : "Reset this account"} onPress={() => onPage("developer")} />
             {me.isAdmin ? (
               <>
@@ -190,6 +192,10 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
   if (page === "usage") return wrap(me.isAdmin ? <AppUsage onRower={onRower} /> : null);
   /* GAME TUNING, the owner's alone (crawler/GameTuning.tsx). */
   if (page === "tuning") return wrap(me.isAdmin ? <GameTuning /> : null);
+  /* ALL TELEMETRY (owner, 2026-11-30: "there's probably a utility for us to
+   * view all telemetry logs"): his own recordings, the ones never tied to a
+   * logged row too, which the profile leaves off. */
+  if (page === "telemetry") return me.isAdmin && me.me ? <TelemetryLogScreen num={me.me.rowerNumber} all onRow={onRow} onErg={onErg} /> : wrap(null);
   if (page === "costs") return wrap(me.isAdmin ? <CostsPage /> : null);
   if (page === "churn") return wrap(me.isAdmin ? <ChurnPage /> : null);
   /* The Analytics page of before (2026-11-26), kept so a page pushed to it

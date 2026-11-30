@@ -1558,3 +1558,10 @@ Owner, 2026-11-30 ("Don't hold off on making changes, especially if you feel lik
 - **Perfect attendance** ("One achievement we should have is definitely perfect attendance"): a streaks badge, a row every day of a calendar month, earned the first time, dated the month's last day; a ticked calendar with ALL.
 - Sheet or FAQ (his thought, kept as the rule going forward): a word with ranges, good and bad (drag factor) gets the sheet from the bottom; a bigger topic (how many rowers rowed this week) gets the FAQ.
 - Open: the 1K at the foot of his telemetry log is most likely a recording never tied to a logged row (`RowTelemetry.entryId` null, from the site's /erg save or a demo), so it opens the saved session with no photos; whether to hide unlinked pieces is his call. Badges: round 3 (rings for firsts, plates for times and months, hexagons for climbs) waits on his yes. Row Club dev page and year-long charts: his, later.
+
+## Round 101 · A telemetry line has a row behind it (2026-11-30)
+
+Owner, 2026-11-30: "rows that aren't attached to a log, they should be hidden from, at least from my view ... there's probably a utility for us to view all telemetry logs ... if I'm looking at my profile and I'm looking at a telemetry row, it better have a thing associated with it."
+
+- The profile's telemetry log and its View log page list only recordings tied to a logged row (`entryId`), for every rower; the count beside it counts those. The drag line still reads every real recording.
+- Settings > Developer > All telemetry (the owner's) lists his recordings, the untied ones too; a press opens the row, or the saved session when there is none.
