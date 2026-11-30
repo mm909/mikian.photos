@@ -321,11 +321,12 @@ function Status({ v, busy, onUndo }: { v: M2dView; busy: boolean; onUndo: () => 
   /* One line, no box (owner, 2026-11-25: "there's just a lot of buttons"). */
   return (
     <View style={{ marginTop: 26, paddingTop: 12, borderTopWidth: 1, borderColor: C.line, flexDirection: "row", alignItems: "center", justifyContent: "space-between", columnGap: 12 }}>
-      <Text style={mono(10, true, C.accent, 0.12)}>✓ Registered with Concept2</Text>
+      {/* ONE LINK (owner, 2026-11-30: "Can we combine these links"): the
+          registered line is itself the way to Concept2; no second link. */}
+      <Pressable accessibilityRole="link" accessibilityLabel="Registered with Concept2, open Concept2" hitSlop={8} onPress={() => open(v.link)} style={({ pressed }) => ({ flexShrink: 1, opacity: pressed ? 0.6 : 1 })}>
+        <Text style={mono(10, true, C.accent, 0.12)}>✓ Registered with Concept2 ↗</Text>
+      </Pressable>
       <View style={{ flexDirection: "row", columnGap: 16 }}>
-        <Pressable accessibilityRole="link" hitSlop={8} onPress={() => open(v.link)}>
-          <Text style={[mono(10, true, C.gray, 0.12), { textDecorationLine: "underline" }]}>Concept2 ↗</Text>
-        </Pressable>
         {!v.window.over ? (
           <LinkChip label={busy ? "Saving" : "Undo"} tone="quiet" mark="" a11y="Undo, I'm not registered" disabled={busy} onPress={onUndo} />
         ) : null}
