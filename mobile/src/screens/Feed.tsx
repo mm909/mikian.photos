@@ -16,7 +16,6 @@ import { deck } from "../stickers";
 import { ShareModal } from "./ShareMenu";
 import { RowMenu } from "./Social";
 import { useWide } from "../layout";
-import { RowingNow } from "./Watch";
 
 /* THE FEED (owner, 2026-11-20: "a chronological list of all rows so far. No
  * month cutoff. It should include the photos as well as the other info like
@@ -321,15 +320,13 @@ export function FeedScreen({ onRower, onRow, onLog, stamp, onScrollDir, onWatch,
         onEndReachedThreshold={1.2}
         /* Which way the list is going, for the bars that step aside. */
         {...dir}
-        /* WHO ROWED IN THE LAST DAY, as stories over the cards (Recap.tsx).
-           Nothing at all when nobody did. */
+        /* WHO ROWED IN THE LAST DAY, as stories over the cards (Recap.tsx);
+           whoever is on the water this minute leads them, LIVE (owner,
+           2026-11-29: "Whenever there's a live rower, that live rower should
+           show up in the stories"), and the viewer's own comes next. */
         ListHeaderComponent={
           <>
-            {/* WHO IS ON THE WATER THIS MINUTE (owner, 2026-11-29: "when
-                someone is rowing live, show them as LIVE"), over the stories.
-                Nothing when nobody is. */}
-            {onWatch ? <RowingNow on={inView} onWatch={onWatch} /> : null}
-            <RecapStrip again={`${stamp}:${pulls}:${me.me?.rowerNumber ?? ""}:${edits.n}`} onRow={onRow} onRower={onRower} />
+            <RecapStrip again={`${stamp}:${pulls}:${me.me?.rowerNumber ?? ""}:${edits.n}`} onRow={onRow} onRower={onRower} onWatch={onWatch} live={inView} onLog={onLog} />
             {callout ? <FirstRow onLog={onLog} /> : null}
           </>
         }

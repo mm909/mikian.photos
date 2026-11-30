@@ -115,6 +115,35 @@ export function dayKey(d = new Date()): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+/* The challenge's day, "YYYY-MM-DD", on the Pacific clock the site keeps
+ * (lib/row100k pacificDay), wherever the phone is. A phone without the
+ * time zones falls back to its own day. */
+let pacificFmt: Intl.DateTimeFormat | null | undefined;
+export function pacificDayKey(d = new Date()): string {
+  if (pacificFmt === undefined) {
+    try {
+      pacificFmt = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" });
+    } catch {
+      pacificFmt = null;
+    }
+  }
+  if (!pacificFmt) return dayKey(d);
+  const p = Object.fromEntries(pacificFmt.formatToParts(d).map((x) => [x.type, x.value]));
+  return p.year && p.month && p.day ? `${p.year}-${p.month}-${p.day}` : dayKey(d);
+}
+
+/* DAYS LEFT IN A MONTH, TODAY COUNTED (owner, 2026-11-29: "when we say
+ * November 2026, 1 day left, there's 2 days. There's today and
+ * tomorrow"): on November 29, 2. Pacific. Null for a month that is not
+ * the one being rowed. */
+export function daysLeftIn(monthKey: string, d = new Date()): number | null {
+  const today = pacificDayKey(d);
+  if (today.slice(0, 7) !== monthKey) return null;
+  const [y, m] = monthKey.split("-").map(Number);
+  const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return days - Number(today.slice(8, 10)) + 1;
+}
+
 /* 5398 s -> "1 h 29 m"; under an hour, "29 m". */
 export function fmtHours(seconds: number): string {
   const m = Math.round(seconds / 60);

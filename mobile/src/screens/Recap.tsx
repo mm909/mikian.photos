@@ -3,10 +3,13 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Animated, Easing, Image, Modal, PanResponder, Platform, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, View, useWindowDimensions, type TextStyle } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { api, peek } from "../api";
-import { CloseIcon } from "../icons";
+import { CloseIcon, PlusIcon } from "../icons";
+import { useLiveNow } from "../live/watch";
+import { useSession } from "../session";
 import { mono } from "../site";
-import { C, F, wholeSplit } from "../theme";
-import { Avatar, scrub, useModalHold } from "../ui";
+import { C, F, fmtInt, wholeSplit } from "../theme";
+import { Avatar, sideways, useModalHold } from "../ui";
+import { LiveTag } from "./Watch";
 
 /* THE STORY RECAP, ATOP THE FEED (owner, 2026-11-23: "a story recap. I want
  * anyone who has rowed in the last 24 hours to show up kind of like a story
@@ -83,15 +86,32 @@ function ago(iso: string): string {
 const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
 
 /* THE CIRCLES. `again` moves when the feed is pulled down or a row is
- * logged, and the recap reads again with it. */
-export function RecapStrip({ again, onRow, onRower }: { again: string; onRow: (id: string) => void; onRower: (n: number) => void }) {
+ * logged, and the recap reads again with it.
+ *
+ * LIVE FIRST, THEN YOURS (owner, 2026-11-29: "Whenever there's a live
+ * rower, that live rower should show up in the stories"; "where's mine? I
+ * don't see my story here"): whoever is on the water this minute
+ * (live/watch.ts useLiveNow, the viewer first among them) leads, ringed
+ * with LIVE under the face, and a press opens them watched; a live rower's
+ * story circle steps aside while they are. Then the viewer's own: their
+ * story when they rowed in the last day (the server sends it, first), and
+ * otherwise their face with a + that logs a row, so it is always there.
+ * Then everybody else's. The separate ROWING NOW line over the stories
+ * (Watch.tsx RowingNow) is folded into this one.
+ *
+ * ALWAYS THEIR OWN DRAG (owner, 2026-11-29: "when I'm sliding left and
+ * right on the stories, I'm swapping panels again ... If I'm swiping left
+ * on the stories, then I'm pulling over the search tab"): a drag that
+ * starts on the circles never moves the tabs, however few there are
+ * (ui.tsx sideways). Until that day it held only when they ran off the
+ * screen. */
+export function RecapStrip({ again, onRow, onRower, onWatch, onLog, live: watchLive = true }: { again: string; onRow: (id: string) => void; onRower: (n: number) => void; /* A rower rowing now, opened to watch (screens/Watch.tsx). */ onWatch?: (num: number) => void; /* The viewer's own circle when they have no story: log a row. */ onLog?: () => void; /* The feed is in front: who is live is read while it is. */ live?: boolean }) {
+  const { me } = useSession();
   const kept = peek<RecapPage>(PATH);
   const [rowers, setRowers] = useState<RecapRower[]>(kept?.rowers ?? []);
   const [seen, setSeen] = useState<Set<string>>(() => new Set(seenCache ?? []));
   const [open, setOpen] = useState<number | null>(null);
-  /* Whether the circles run past the screen: only then does a drag across
-   * them belong to them and not to the tabs. */
-  const [wide, setWide] = useState({ view: 0, content: 0 });
+  const onAir = useLiveNow(!!onWatch && watchLive && !!me.me);
   useEffect(() => {
     readSeen().then((ids) => setSeen(new Set(ids)));
   }, []);
@@ -114,43 +134,60 @@ export function RecapStrip({ again, onRow, onRower }: { again: string; onRow: (i
       return next;
     });
   };
-  if (!rowers.length) return null;
+  const myNum = me.me?.rowerNumber ?? null;
+  const isMine = (r: { me: boolean; rowerNumber: number }) => r.me || r.rowerNumber === myNum;
+  const liveNums = new Set(onAir.map((r) => r.rowerNumber));
+  /* The stories after the live ones: the viewer's own first, a live
+   * rower's left out while they are on the water. */
+  const stories = rowers.filter((r) => !liveNums.has(r.rowerNumber)).sort((a, b) => Number(isMine(b)) - Number(isMine(a)));
+  const blank = !!me.me && !!onLog && !onAir.some(isMine) && !rowers.some(isMine);
+  if (!onAir.length && !stories.length && !blank) return null;
   const done = (r: RecapRower) => r.rows.every((x) => seen.has(x.id));
   const RING = 70;
   const FACE = RING - 10;
-  const overflow = wide.content > wide.view + 1;
+  const cell = { width: RING + 6, alignItems: "center" as const };
+  const ring = (on: boolean) => ({ width: RING, height: RING, borderRadius: RING / 2, borderWidth: on ? 2.5 : 1.5, borderColor: on ? C.accent : C.line, alignItems: "center" as const, justifyContent: "center" as const });
+  const name = (text: string, on: boolean) => (
+    <Text numberOfLines={1} style={[mono(10, false, on ? C.ink : C.gray, 0.08), { marginTop: 6, maxWidth: RING + 6 }]}>
+      {text}
+    </Text>
+  );
   return (
     /* No rule under the circles (owner, 2026-11-23: "I don't like the line
        that's underneath the stories"). */
     <View>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        onLayout={(e) => setWide((w) => ({ ...w, view: e.nativeEvent.layout.width }))}
-        onContentSizeChange={(cw) => setWide((w) => ({ ...w, content: cw }))}
-        /* A drag along circles that run off the screen is theirs; the tabs
-           stay put (ui.tsx scrub, cleared as the next touch begins). */
-        onTouchStart={() => {
-          if (overflow) scrub.on = true;
-        }}
-        onTouchEnd={() => {
-          scrub.on = false;
-        }}
-        onTouchCancel={() => {
-          scrub.on = false;
-        }}
-        contentContainerStyle={{ paddingHorizontal: 10, paddingTop: 12, paddingBottom: 10, gap: 6 }}
-      >
-        {rowers.map((r, i) => {
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} {...sideways} contentContainerStyle={{ paddingHorizontal: 10, paddingTop: 12, paddingBottom: 10, gap: 6 }}>
+        {onAir.map((r) => (
+          <Pressable key={`live-${r.rowerNumber}`} accessibilityRole="button" accessibilityLabel={`${isMine(r) ? "You" : r.name}, rowing now, ${fmtInt(r.m)} meters. Watch live.`} onPress={() => onWatch?.(r.rowerNumber)} style={({ pressed }) => ({ ...cell, opacity: pressed ? 0.6 : 1 })}>
+            <View style={ring(true)}>
+              <Avatar uri={r.avatar} name={r.name} num={r.numStr} size={FACE} />
+            </View>
+            <View style={{ marginTop: -9 }}>
+              <LiveTag small />
+            </View>
+            {name(isMine(r) ? "You" : firstName(r.name), true)}
+          </Pressable>
+        ))}
+        {blank && me.me ? (
+          <Pressable key="mine" accessibilityRole="button" accessibilityLabel="Your story. Log a row." onPress={onLog} style={({ pressed }) => ({ ...cell, opacity: pressed ? 0.6 : 1 })}>
+            <View style={ring(false)}>
+              <Avatar uri={me.avatar} name={me.me.displayName} num={me.me.rowerNumber} size={FACE} />
+              <View style={{ position: "absolute", right: -1, bottom: -1, width: 22, height: 22, borderRadius: 11, backgroundColor: C.accent, borderWidth: 2, borderColor: C.paper, alignItems: "center", justifyContent: "center" }}>
+                <PlusIcon color={C.onAccent} size={14} />
+              </View>
+            </View>
+            {name("You", false)}
+          </Pressable>
+        ) : null}
+        {stories.map((r) => {
           const fresh = !done(r);
+          const i = rowers.indexOf(r);
           return (
-            <Pressable key={r.rowerNumber} accessibilityRole="button" accessibilityLabel={`${r.me ? "Your rows" : `${r.name}'s rows`} of the last day${fresh ? ", not seen" : ""}`} onPress={() => setOpen(i)} style={({ pressed }) => ({ width: RING + 6, alignItems: "center", opacity: pressed ? 0.6 : 1 })}>
-              <View style={{ width: RING, height: RING, borderRadius: RING / 2, borderWidth: fresh ? 2.5 : 1.5, borderColor: fresh ? C.accent : C.line, alignItems: "center", justifyContent: "center" }}>
+            <Pressable key={r.rowerNumber} accessibilityRole="button" accessibilityLabel={`${r.me ? "Your rows" : `${r.name}'s rows`} of the last day${fresh ? ", not seen" : ""}`} onPress={() => setOpen(i)} style={({ pressed }) => ({ ...cell, opacity: pressed ? 0.6 : 1 })}>
+              <View style={ring(fresh)}>
                 <Face r={r} size={FACE} />
               </View>
-              <Text numberOfLines={1} style={[mono(10, false, fresh ? C.ink : C.gray, 0.08), { marginTop: 6, maxWidth: RING + 6 }]}>
-                {r.me ? "You" : firstName(r.name)}
-              </Text>
+              {name(isMine(r) ? "You" : firstName(r.name), fresh)}
             </Pressable>
           );
         })}
