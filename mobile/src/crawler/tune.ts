@@ -125,9 +125,18 @@ export const INTENT = {
   jab: { charge: 2, hit: 3 },
   slam: { charge: 3, hit: 14 },
   mob: 0.6,
-  /* the order the intents come in, from floor 2: a boss's, a big mob's */
-  boss: ["jab", "jab", "slam"] as Intent[],
-  big: ["jab", "slam"] as Intent[],
+  /* the order the intents come in, from floor 2: a boss's, a big mob's, the last boss's.
+   * RARER SLAMS (owner, 2026-11-29: "make that like large skill be maybe a little more infrequent
+   * ... it felt like it was like alternating, and it is harder to shield when it's alternating"):
+   * a boss jab, jab, jab, slam (was jab, jab, slam), a big mob jab, jab, slam (was jab, slam). */
+  boss: ["jab", "jab", "jab", "slam"] as Intent[],
+  big: ["jab", "jab", "slam"] as Intent[],
+  /* THE LAST BOSS MAKES YOU SHIELD (owner, 2026-11-29: "especially on the last boss, it needs to be
+   * required that you use it. Not like if you don't, then you're going to die forever, but ... it's
+   * gonna come up, so you should use it"): its slam hits this many times harder, so burning it down
+   * without the shield leaves her near the floor. */
+  last: ["jab", "jab", "slam"] as Intent[],
+  lastSlam: 1.5, // at 1.5 a rower who never shields ends the last boss on about 12 HP at 2:00 (7 at 2:30), one who shields on about 70
 };
 
 export type Diff = "easy" | "medium" | "hard";

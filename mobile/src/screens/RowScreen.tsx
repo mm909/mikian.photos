@@ -7,16 +7,17 @@ import type { DemoCtl, Erg } from "../erg/useErg";
 import type { TelemetryDoc } from "../pm5/session";
 import { arcadeFor } from "../arcade/gate";
 import { PacePicker } from "../crawler/PacePicker";
+import { Playtest } from "../crawler/Playtest";
 import { useSession } from "../session";
 import { panelOff, panelOn } from "../panelTime";
 import { liveView } from "../live/watch";
 import { mono } from "../site";
-import { ApiError, api, rowsChanged } from "../api";
+import { ApiError, api, onRowsChanged, rowsChanged } from "../api";
 import { autoOf, onAuto, sendPiece, type Saved } from "../autolog";
 import * as ble from "../erg/ble";
 import { PENDING_MIN_M, dropPending, loadPending, loadPendingDoc, onPending, type Pending } from "../store";
 import { C, F, MONTHS, fmtClock, fmtInt, fmtPace, onLook } from "../theme";
-import { Btn, Eyebrow, styles, sideways } from "../ui";
+import { Btn, Eyebrow, TelemetryMark, styles, sideways } from "../ui";
 import { FRAME, finishRow, logRow, pacificToday, pickPhoto, pickPhotos, shiftDay, type Picked, type Progress } from "../upload";
 import { SignIn } from "./Account";
 import { GhostRace, useRace } from "./GhostRace";
@@ -91,12 +92,50 @@ const DEMO_SPEED = 10;
 /* Connect your erg, the three steps (each its picture in ergSteps.tsx). */
 const STEPS = ["On the monitor, press Connect.", "Tap Connect below, then your monitor.", "Set a workout and row."];
 
+/* WHAT YOU HAVE DONE ON THIS ERG (owner, 2026-11-29: "when we find that
+ * monitor, maybe that's where we can display, hey, you've connected to this.
+ * You have this many sessions on this erg and this many meters on this
+ * erg"). The site already keeps it: every recording is saved under the
+ * monitor's name as the phone saw it ("PM5 430123456", RowTelemetry.device),
+ * and GET /api/row100k/app/monitors groups the rower's own logged rows by it
+ * (the same numbers as MONITORS ROWED ON in the profile's stats). Read when
+ * the log is in front and again when a row is saved; by the monitor's name.
+ * A monitor never rowed on, or one the phone could only call "PM5", says
+ * nothing. */
+type Tally = { meters: number; pieces: number };
+function useErgTallies(on: boolean): (name: string) => string {
+  const [by, setBy] = useState<Record<string, Tally>>({});
+  const [news, setNews] = useState(0);
+  useEffect(() => onRowsChanged(() => setNews((n) => n + 1)), []);
+  useEffect(() => {
+    if (!on) return;
+    let live = true;
+    api<{ ok: boolean; monitors?: { device: string; meters: number; pieces: number }[] }>("/api/row100k/app/monitors")
+      .then((r) => {
+        if (!live) return;
+        const next: Record<string, Tally> = {};
+        for (const m of r.monitors ?? []) next[m.device] = { meters: m.meters, pieces: m.pieces };
+        setBy(next);
+      })
+      .catch(() => null);
+    return () => {
+      live = false;
+    };
+  }, [on, news]);
+  return (name: string) => {
+    const t = name && name !== "PM5" ? by[name] : undefined;
+    return t && t.pieces > 0 ? `${fmtInt(t.pieces)} ${t.pieces === 1 ? "session" : "sessions"} · ${fmtInt(t.meters)} m on this erg` : "";
+  };
+}
+
 export function RowScreen({ erg, opened, shown = true, onLogged, onLeave, onDemoRead }: { erg: Erg; /* Counts each time the plus opens this screen (App.tsx). */ opened: number; /* The screen is the one in front (App.tsx logOn); it stays mounted behind. */ shown?: boolean; onLogged: (r: Logged) => void; onLeave: () => void; /* A demo row, finished or left: its analytics open, and nothing is logged. */ onDemoRead: (doc: TelemetryDoc, meters: number) => void }) {
   const { ready, me } = useSession();
+  const [playtest, setPlaytest] = useState(false);
   /* A demo's pretend title, the one the form gives it ("November #12"),
    * for a demo DONE from the monitor too (it had none). */
   const demoTitle = me.month && me.totals?.monthSessions !== undefined ? `${me.month.label.split(" ")[0]} #${me.totals.monthSessions + 1}` : "";
   const [form, setForm] = useState<"none" | "manual" | "erg" | "old">("none");
+  const ergTally = useErgTallies(shown && !!me.me);
   /* RESUME LATER HOLDS A DEMO STILL (owner, 2026-11-29: "on the demo row, when I clicked resume
    * later, it still rowing"). RESUME LATER and ← APP only put the monitor away (App.tsx back), and
    * the demo's simulator (erg/link.ts simulate) went on rowing behind the app on its own timer. A
@@ -285,6 +324,7 @@ export function RowScreen({ erg, opened, shown = true, onLogged, onLeave, onDemo
       /* A phone's width of column on an iPad (src/layout.ts): the monitor takes the whole screen, its picker does not. */
       <View style={{ flex: 1, padding: 20, justifyContent: "center", width: "100%", maxWidth: MAX_W, alignSelf: "center" }}>
         <Eyebrow>{erg.demo ? "Demo" : `Connected · ${erg.name || "PM5"}`}</Eyebrow>
+        {!erg.demo && ergTally(erg.name) ? <Text style={{ fontFamily: F.sans, fontSize: 13, color: C.gray, marginTop: 4 }}>{ergTally(erg.name)}</Text> : null}
         <Text style={{ fontFamily: F.black, fontSize: 34, lineHeight: 38, color: C.ink, marginTop: 6, marginBottom: 24 }}>
           What are you <Text style={{ color: C.accent }}>rowing</Text>?
         </Text>
@@ -368,7 +408,12 @@ export function RowScreen({ erg, opened, shown = true, onLogged, onLeave, onDemo
   return (
     <View style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16 }} keyboardShouldPersistTaps="handled">
-        <Eyebrow>Telemetry · Concept2 PM5</Eyebrow>
+        {/* THE TELEMETRY BOX (owner, 2026-11-29: "up top where we say
+            telemetry. Let's make that in the nice box like we have it on
+            the ... homepage"): the same mark a row with a recording wears on
+            the feed (ui.tsx TelemetryMark), where the eyebrow "Telemetry ·
+            Concept2 PM5" was. */}
+        <TelemetryMark />
         <Text style={{ fontFamily: F.black, fontSize: 34, lineHeight: 38, color: C.ink, marginVertical: 6 }}>
           Connect your <Text style={{ color: C.accent }}>erg</Text>
         </Text>
@@ -397,16 +442,27 @@ export function RowScreen({ erg, opened, shown = true, onLogged, onLeave, onDemo
         {/* Shown while the log looks for monitors as it opens, too (it does since 9a535c8): a
             demo row stops the looking first. */}
         {(erg.phase === "idle" || erg.phase === "scanning") && (me.isAdmin || me.isDev) ? (
+          /* GAME OPTIONS (owner, 2026-11-29: "Right now we have game pace,
+             normal hit. What we probably should do is have a game options"):
+             one section, the same gate as before, so a normal rower never
+             sees it: the demo rows, the game's pace, and what the game adds
+             next. */
           <View style={{ marginTop: 18 }}>
-            <Text style={[mono(10, true, C.gray, 0.12), { marginBottom: 8 }]}>DEMO ROW</Text>
+            <Text style={[mono(10, true, C.ink, 0.12), { marginBottom: 10 }]}>GAME OPTIONS</Text>
+            <Text style={[mono(10, false, C.gray), { marginBottom: 6 }]}>Demo row</Text>
             <View style={[styles.row, { gap: 10 }]}>
               <Btn label="Sped up" quiet onPress={() => demoGo(DEMO_SPEED)} style={{ flex: 1 }} />
               <Btn label="Real time" quiet onPress={() => demoGo(1)} style={{ flex: 1 }} />
             </View>
             {/* THE GAME'S PACE, picked before the row while the game is in
                 development (crawler/pace.ts): a demo or a real row. */}
-            <Text style={[mono(10, true, C.gray, 0.12), { marginTop: 14, marginBottom: 8 }]}>GAME PACE · A NORMAL HIT</Text>
+            <Text style={[mono(10, false, C.gray), { marginTop: 14, marginBottom: 6 }]}>Game pace</Text>
             <PacePicker />
+            {/* THE GAME WITHOUT A ROWER (crawler/Playtest.tsx): the turns from buttons, the numbers to turn. */}
+            <Btn label="Play without rowing" quiet onPress={() => setPlaytest(true)} style={{ marginTop: 14 }} />
+            <Modal visible={playtest} animationType="none" onRequestClose={() => setPlaytest(false)}>
+              <Playtest onClose={() => setPlaytest(false)} />
+            </Modal>
           </View>
         ) : null}
         {erg.phase === "connecting" ? (
@@ -419,11 +475,17 @@ export function RowScreen({ erg, opened, shown = true, onLogged, onLeave, onDemo
           <View style={{ marginTop: 18 }}>
             <View style={[styles.row, { gap: 10, marginBottom: 8 }]}>
               <ActivityIndicator color={C.ink} />
-              <Text style={styles.body}>{erg.found.length ? "Tap your monitor" : "Looking for monitors..."}</Text>
+              <Text style={styles.body}>{erg.found.length ? "Tap your monitor" : "Looking for your monitor"}</Text>
             </View>
+            {/* WHAT TO DO ABOUT IT (owner, 2026-11-29: a normal rower sees
+                only this line; "We need to update our looking for monitors
+                little text"): what makes a PM5 show up, and what hides
+                one (a monitor talks to one app at a time). */}
+            {erg.found.length ? null : <Text style={{ fontFamily: F.sans, fontSize: 14, lineHeight: 19, color: C.gray, marginBottom: 8 }}>Not showing? Press Connect on the PM5, and close ErgData.</Text>}
             {erg.found.map((d) => (
-              <Pressable key={d.id} accessibilityRole="button" onPress={() => erg.pick(d)} style={{ borderTopWidth: 1, borderColor: C.line, paddingVertical: 16 }}>
+              <Pressable key={d.id} accessibilityRole="button" onPress={() => erg.pick(d)} style={{ borderTopWidth: 1, borderColor: C.line, paddingVertical: 14 }}>
                 <Text style={{ fontSize: 17, fontFamily: F.bold, color: C.ink }}>{d.name}</Text>
+                {ergTally(d.name) ? <Text style={{ fontFamily: F.sans, fontSize: 13, color: C.gray, marginTop: 3 }}>{ergTally(d.name)}</Text> : null}
               </Pressable>
             ))}
           </View>

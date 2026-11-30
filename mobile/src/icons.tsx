@@ -1,3 +1,4 @@
+import { Logo } from "./logo";
 import { Text, View } from "react-native";
 import Svg, { Circle, Line, Path, Rect } from "react-native-svg";
 import { C, F } from "./theme";
@@ -300,6 +301,20 @@ export function ExpandIcon({ color = C.ink, size = 24 }: P) {
  * the ROW mark (logo.tsx). The tab still opens what it did. */
 export function M2dIcon({ color = C.ink, size = 24 }: P) {
   return <GiftIcon color={color} size={size} />;
+}
+
+/* THE BAR'S MIDDLE TAB IS OUR OWN MARK AGAIN (owner, 2026-11-29, later the
+ * same day: "in the middle here, instead of having the Christmas icon or the
+ * gift icon, we want to leave our app icon there. Just on the bar here,
+ * right? We can leave it as a box in the player profile"): the 23% force
+ * curve (logo.tsx) in the tab's own colour, as it was that morning. The gift
+ * box (M2dIcon) stays on the profile's M2D tab. The tab opens what it did. */
+export function RowTabIcon({ color = C.ink, size = 24 }: P) {
+  return (
+    <View style={{ height: size, justifyContent: "center", alignItems: "center" }}>
+      <Logo size={size * 1.25} color={color} />
+    </View>
+  );
 }
 
 export function GiftIcon({ color = C.ink, size = 24 }: P) {

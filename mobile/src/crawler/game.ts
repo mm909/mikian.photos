@@ -22,7 +22,15 @@ export type CrawlerCfg = {
 };
 export type Input = { dm: number; rest: boolean; ended: boolean; rowT?: number };
 
-export type Mode = "travel" | "enter" | "fight" | "ko" | "over" | "win";
+export type Mode = "travel" | "enter" | "fight" | "ko" | "lap" | "over" | "win";
+/* THE VICTORY LAP (owner, 2026-11-29: "a summary celebratory thing" for the meters between the last
+ * boss and the end of the row; "builds everything that you have proposed here. The ending lap"):
+ * the dive cleared with meters still to row, she runs laps of the last boss's room while the
+ * meters left count down and the summary comes in a line at a time, paced to the time left (all at
+ * once when only a few seconds are left). The meters left when the boss fell are her early-clear
+ * bonus. The row's end turns it into the win. */
+export type Lap = { t: number; at: number; bonus: number; ang: number; shown: number; nextT: number; v: number; confT: number };
+export const LAP_LINES = 6;
 export type Attack = { dur: number; dodge: boolean; dmg: number; rolled: boolean; done: boolean; ux?: number; uy?: number; side?: boolean; intent?: Intent };
 export type MobState = "enter" | "idle" | "move" | "tele" | "lunge" | "back" | "dead";
 export type Mob = {
@@ -126,7 +134,8 @@ export type G = {
   wakeT: number;
   beat: number;
   beatAcc: number;
-  result: { win: boolean } | null;
+  result: { win: boolean; early?: number } | null;
+  lap: Lap | null;
   ttl: Title | null;
   inRoom: Room | null;
   bag: boolean[];
@@ -346,6 +355,7 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
       beat: 0,
       beatAcc: 0,
       result: null,
+      lap: null,
       ttl: null,
       inRoom: null,
       bag: [],
@@ -571,7 +581,7 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
   /* The acting enemy's next intent: floor 1 only jabs; from floor 2 the boss's or the big mob's
    * order (tune.ts INTENT). */
   function nextIntent(m: Mob) {
-    const order = G.fi < 1 ? (["jab"] as Intent[]) : m.type === "boss" ? INTENT.boss : INTENT.big;
+    const order = G.fi < 1 ? (["jab"] as Intent[]) : m.type === "boss" ? (G.fi >= T.floors - 1 ? INTENT.last : INTENT.boss) : INTENT.big;
     const kind = order[m.plan % order.length];
     m.plan++;
     m.intent = { kind, ch: 0, need: INTENT[kind].charge, t: G.t };
@@ -623,7 +633,8 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
       f.intent.ch++;
       if (f.intent.ch >= f.intent.need) {
         const kind2 = f.intent.kind;
-        const dmg = INTENT[kind2].hit * (f.type === "boss" ? 1 : INTENT.mob) * dmgScale();
+        const lastBoss = f.type === "boss" && G.fi >= T.floors - 1;
+        const dmg = INTENT[kind2].hit * (f.type === "boss" ? 1 : INTENT.mob) * (lastBoss && kind2 === "slam" ? INTENT.lastSlam : 1) * dmgScale();
         f.state = "tele";
         f.t = 0;
         f.n++;
@@ -854,9 +865,15 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
     }
     if (!over && (G.meters >= cfg.distance || inp.ended)) {
       G.meters = Math.min(G.meters, cfg.distance);
-      G.mode = "over";
+      const lapped = G.mode === "lap";
+      G.mode = lapped ? "win" : "over";
       G.stateT = 0;
-      G.result = { win: false };
+      G.result = lapped ? { win: true, early: G.lap?.bonus ?? 0 } : { win: false };
+      if (lapped) {
+        if (G.lap) G.lap.shown = LAP_LINES;
+        confetti(70);
+        G.shake = Math.max(G.shake, 1.2);
+      }
     }
     const h = G.hero;
     h.throwT = Math.max(0, h.throwT - dt);
@@ -891,6 +908,9 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
         break;
       case "ko":
         stepKO(dt);
+        break;
+      case "lap":
+        stepLap(dt, dm);
         break;
       default:
         h.vx *= 0.85;
@@ -1499,9 +1519,17 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
     } else G.orbs.push({ x: lx, y: ly, z: 2, vx: 0, vy: 10, vz: 80, t: 0, heal: T.clearHeal });
     G.idx++;
     if (G.idx >= G.rooms.length) {
-      G.mode = "win";
+      const left = cfg.distance - G.meters;
       G.stateT = 0;
-      G.result = { win: true };
+      if (left > 3) {
+        G.mode = "lap";
+        G.lap = { t: 0, at: G.meters, bonus: Math.round(left), ang: Math.atan2(h.y - r.cy, h.x - r.cx), shown: 0, nextT: 1.6, v: 500 / target(), confT: 0 };
+        confetti(40);
+      } else {
+        G.mode = "win";
+        G.result = { win: true, early: 0 };
+        confetti(60);
+      }
       return;
     }
     if (spec.kind === "boss") beginLeg(stairM(), true);
@@ -1509,6 +1537,47 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
       beginLeg(legM(), false);
       const nx = G.rooms[G.idx];
       if (nx.kind === "boss") title("FLOOR " + (G.fi + 1), "Boss ahead", "", 3.0);
+    }
+  }
+  /* Confetti over her: the clear, and the row's end. */
+  function confetti(n: number) {
+    const h = G.hero,
+      cs = ["gold", "heart", "skill:ward", "yellow", "white", "skill:star"];
+    for (let k = 0; k < n; k++) addPart({ x: h.x + (fr() - 0.5) * 120, y: h.y - 40 - fr() * 60, vx: (fr() - 0.5) * 40, vy: -20 - fr() * 40, g: 60 + fr() * 40, life: 1.4 + fr() * 1.2, t: 0, c: cs[k % cs.length], s: k % 3 ? 1 : 2 });
+  }
+  /* THE LAP: round the boss room's middle, as fast as the meters come (the hallways' 10 px a
+   * meter), the summary lines paced so the last lands about two seconds before the row's end. */
+  function stepLap(dt: number, dm: number) {
+    const L = G.lap,
+      h = G.hero,
+      r = G.room;
+    if (!L) return;
+    L.t += dt;
+    if (dt > 0) L.v += (dm / dt - L.v) * Math.min(1, dt * 0.8);
+    const rx = Math.max(TS * 1.5, (r.w / 2 - 2) * TS),
+      ry = Math.max(TS * 1.2, (r.h / 2 - 2.2) * TS);
+    L.ang += (dm * 10) / Math.max(20, (rx + ry) / 2);
+    const tx = r.cx + Math.cos(L.ang) * rx,
+      ty = r.cy + TS * 0.4 + Math.sin(L.ang) * ry;
+    /* eased onto the ring from wherever the boss fell */
+    const k = Math.min(1, dt * 4);
+    const nx = h.x + (tx - h.x) * k,
+      ny = h.y + (ty - h.y) * k;
+    h.vx = (nx - h.x) / dt;
+    h.vy = (ny - h.y) / dt;
+    h.x = nx;
+    h.y = ny;
+    const secsLeft = (cfg.distance - G.meters) / Math.max(1, L.v);
+    while (L.shown < LAP_LINES && L.t >= L.nextT) {
+      L.shown++;
+      const n = LAP_LINES - L.shown;
+      L.nextT = secsLeft < 4 ? L.t : L.t + Math.min(2.2, Math.max(0, (secsLeft - 2) / (n + 1)));
+    }
+    if (secsLeft < 4 && L.t > 0.4) L.shown = LAP_LINES;
+    L.confT += dt;
+    if (L.confT > 0.5) {
+      L.confT = 0;
+      confetti(4);
     }
   }
   function stepKO(dt: number) {

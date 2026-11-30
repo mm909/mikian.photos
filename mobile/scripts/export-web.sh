@@ -21,9 +21,14 @@ EXPO_PUBLIC_API= npx expo export -p web
 
 # Copied, then removed if it will go: with the app's dev server running,
 # Windows holds the folder and refuses a rename.
-cp -r dist/assets/node_modules dist/assets/nm
-rm -rf dist/assets/node_modules 2>/dev/null || true
-sed -i 's#assets/node_modules/#assets/nm/#g' dist/_expo/static/js/web/*.js
+# In a worktree whose node_modules is a junction, Expo writes them under
+# assets/__<worktree>/mobile/node_modules/ instead: the first node_modules
+# folder found is the one.
+SRC=$(find dist/assets -type d -name node_modules -prune | head -1)
+REL=${SRC#dist/assets/}
+cp -r "$SRC" dist/assets/nm
+rm -rf "dist/assets/${REL%%/*}" 2>/dev/null || true
+sed -i "s#assets/$REL/#assets/nm/#g" dist/_expo/static/js/web/*.js
 sed -i 's#<head>#<head><meta name="robots" content="noindex,nofollow">#' dist/index.html
 rm -f dist/metadata.json
 

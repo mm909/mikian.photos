@@ -13,8 +13,8 @@ import { WatchScreen } from "./src/screens/Watch";
 import { useClub, useClubFeed, useClubWarmFeed } from "./src/club";
 import { ClubCountdown, RowClubScreen } from "./src/screens/RowClub";
 import { useErg } from "./src/erg/useErg";
-import { BackIcon, BellIcon, DotsIcon, FeedIcon, M2dIcon, MenuIcon, PlusIcon, ProfileIcon, QuestionIcon, SearchIcon, StatsIcon, VerifiedIcon } from "./src/icons";
-import { BadgeSlot, Mark, RowLockupIn, type MarkKind } from "./src/mark";
+import { BackIcon, BellIcon, DotsIcon, FeedIcon, MenuIcon, PlusIcon, ProfileIcon, QuestionIcon, RowTabIcon, SearchIcon, StatsIcon, VerifiedIcon } from "./src/icons";
+import { BadgeSlot, MARKS_STILL, Mark, RowLockupIn, type MarkKind } from "./src/mark";
 import { LookCtx, loadLook, saveLook } from "./src/look";
 import { BoardScreen, MonthSheet, loadBoardMonths, monthMark, useBoardMonth } from "./src/screens/Board";
 import { M2dFaqPage, M2dScreen } from "./src/screens/M2D";
@@ -44,6 +44,7 @@ import { monitorShown } from "./src/orient";
 import { colW } from "./src/layout";
 import { setInsets, useBleed, useInsets } from "./src/bleed";
 import { Splash } from "./src/splash";
+import { Playtest } from "./src/crawler/Playtest";
 
 /* Android pads the app clear of its own bars (src/insets.tsx); required here
    and only on Android, so an iPhone build without the module never loads it. */
@@ -94,7 +95,9 @@ const TABS: { id: Tab; label: string; Icon: ComponentType<{ color?: string; size
    * that middle tab that's usually the 100K ... M2D is what we'll call
    * it"): the Concept2 Holiday Challenge in dollars (screens/M2D.tsx). The
    * monthly boards are still the title's menu on this tab. */
-  { id: "board", label: "M2D", Icon: M2dIcon },
+  /* Its glyph in the bar is our own mark, not the gift (owner, 2026-11-29;
+   * icons.tsx RowTabIcon); the profile's M2D tab keeps the gift box. */
+  { id: "board", label: "M2D", Icon: RowTabIcon },
   { id: "stats", label: "Stats", Icon: StatsIcon },
   { id: "profile", label: "Profile", Icon: ProfileIcon },
 ];
@@ -160,6 +163,9 @@ export default function App() {
     loadLook().then(setDarkState, () => setDarkState(false));
   }, []);
   if (!fontsIn || dark === null) return <View style={{ flex: 1, backgroundColor: C.paper }} />;
+  /* THE CRAWLER'S PLAYTEST on a computer (src/crawler/Playtest.tsx): the web build opened with
+   * ?playtest is the game alone, played with a controller or the keyboard, no sign-in. */
+  if (Platform.OS === "web" && typeof window !== "undefined" && /[?&]playtest/.test(window.location.search)) return <Playtest />;
   const setDark = (v: boolean) => {
     setLook(v);
     saveLook(v);
@@ -414,6 +420,10 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
       return;
     }
     if (!was) return;
+    /* STATIC HEADERS (owner, 2026-11-29: "we just want to go with static
+     * headers"; mark.tsx STILL): no mark rolls home any more, so the tab's
+     * own head is back the moment the page over it is gone. */
+    if (MARKS_STILL) return;
     setReturning(true);
     if (returnTimer.current) clearTimeout(returnTimer.current);
     returnTimer.current = setTimeout(() => {

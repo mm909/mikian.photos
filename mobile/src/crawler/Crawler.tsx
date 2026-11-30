@@ -4,7 +4,7 @@ import Svg, { Circle, Path } from "react-native-svg";
 import { F } from "../theme";
 import { DARK, FLOORS, GLOW, SHEETS, SHEET_H, SHEET_W, SPRITES } from "./atlas";
 import { TS } from "./floor";
-import { fmtClock, fmtM, fmtPaceW, type Crawler, type G as Game, type Mob } from "./game";
+import { LAP_LINES, fmtClock, fmtM, fmtPaceW, type Crawler, type G as Game, type Mob } from "./game";
 import { HUD, LOOKS, LOOK_IDS, LOOK_NAME, isPaper, lookFor, objPal, partCol, rgb, rgba, shotCol, skillCol, styleOf, tone, zonePal, type Hud, type Look, type LookPick } from "./palette";
 import { clamp, lerp } from "./rng";
 import { SKILL_NAME, T, ZONES, actsOn, bandPace, type Act, type Intent, type Skill } from "./tune";
@@ -968,6 +968,42 @@ function HudLayer({ c, crawled, look, width, height, cam }: { c: Crawler; crawle
       <Text style={{ fontFamily: F.bold, fontSize: 14 * z, color: u.hudk }}>{`Look: ${LOOK_NAME[pick]}  ›`}</Text>
     </Pressable>
   );
+  /* THE VICTORY LAP (game.ts Lap): the clear, the meters left counting down to the row's end, the
+   * early-clear bonus, and the summary a line at a time as the lap paces them. */
+  let lapCard: ReactNode = null;
+  const L = G.lap;
+  if (L && (G.mode === "lap" || (G.mode === "win" && G.stateT <= 1.2))) {
+    const leftM = Math.max(0, Math.ceil(dist - G.meters));
+    const av = G.meters > 0 ? G.rowT / (G.meters / 500) : 0;
+    const lines = [
+      `${T.floors} floors · ${T.floors} bosses down`,
+      `${G.strokes} pulls`,
+      `${G.casts.star || G.stars} shuriken thrown`,
+      G.casts.ward ? `${G.casts.ward} shields · ${G.blocks} blows blocked` : "No shields raised",
+      `${fmtPaceW(av)} /500 average`,
+      G.koN ? `Knocked out ${G.koN} time${G.koN > 1 ? "s" : ""}` : "Never knocked out",
+    ].slice(0, Math.min(LAP_LINES, L.shown));
+    lapCard = (
+      <View pointerEvents="box-none" style={{ position: "absolute", left: padL, right: padR, top: padT + 64 * z, alignItems: "center" }}>
+        <Text style={[{ fontFamily: F.black, fontSize: 30 * z, letterSpacing: 1, color: u.title }, halo]}>DUNGEON CLEARED</Text>
+        <Text style={[{ fontFamily: F.black, fontSize: 64 * z, color: u.hudk, fontVariant: ["tabular-nums"], marginTop: 2 }, halo]}>{fmtM(leftM)} m</Text>
+        <Text style={[{ fontFamily: F.bold, fontSize: 16 * z, color: u.hudk, opacity: 0.85 }, halo]}>to go · victory lap</Text>
+        <Text style={[{ fontFamily: F.black, fontSize: 20 * z, color: u.good, marginTop: 8 }, halo]}>{`Early clear +${fmtM(L.bonus)} m`}</Text>
+        <View style={{ marginTop: 10, alignItems: "center", gap: 3 }}>
+          {lines.map((t) => (
+            <Text key={t} style={[{ fontFamily: F.bold, fontSize: 17 * z, color: u.hudk }, halo]}>
+              {t}
+            </Text>
+          ))}
+        </View>
+        {G.mode === "lap" && leftM >= 1000 ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Dive again" onPress={crawled.again} style={{ marginTop: 14, paddingVertical: 10, paddingHorizontal: 18, borderWidth: 2, borderColor: u.hudk, borderRadius: 8, backgroundColor: u.hud }}>
+            <Text style={{ fontFamily: F.black, fontSize: 18 * z, color: u.hudk }}>Dive again · {fmtM(leftM)} m</Text>
+          </Pressable>
+        ) : null}
+      </View>
+    );
+  }
   let card: ReactNode = null;
   if (end) {
     const won = G.mode === "win";
@@ -979,6 +1015,7 @@ function HudLayer({ c, crawled, look, width, height, cam }: { c: Crawler; crawle
         <View style={{ backgroundColor: u.hud, borderColor: u.line, borderWidth: 2, borderRadius: 12, paddingVertical: 20, paddingHorizontal: 26, maxWidth: "86%", alignItems: "center" }}>
           <Text style={{ fontFamily: F.black, fontSize: 34 * z, color: u.hudk, marginBottom: 10 }}>{won ? "Dive clear" : "Row over"}</Text>
           <Text style={{ fontFamily: F.bold, fontSize: 19 * z, color: u.hudk, marginVertical: 4, fontVariant: ["tabular-nums"] }}>{won ? `${fmtM(G.meters)} m · ${fmtPaceW(av)} /500` : `Floor ${at.floor + 1} · room ${Math.min(G.idx + 1, G.rooms.length)} of ${G.rooms.length}`}</Text>
+          {won && G.result?.early ? <Text style={{ fontFamily: F.black, fontSize: 19 * z, color: u.good, marginVertical: 4 }}>{`Cleared with ${fmtM(G.result.early)} m to spare`}</Text> : null}
           <Text style={{ fontFamily: F.bold, fontSize: 19 * z, color: u.hudk, marginVertical: 4 }}>{G.koN ? `Knocked out ${G.koN} time${G.koN > 1 ? "s" : ""}` : "Never knocked out"}</Text>
           <Text style={{ fontFamily: F.bold, fontSize: 17 * z, color: u.huddim, marginVertical: 4 }}>{(Object.entries(G.casts) as [Skill, number][]).filter(([, n]) => n > 0).sort((a2, b) => b[1] - a2[1]).slice(0, 4).map(([k2, n]) => `${n} ${SKILL_NAME[k2].toLowerCase()}`).join(" · ") || "No skills cast"}</Text>
           {won && leftM >= 1000 ? (
@@ -998,6 +1035,7 @@ function HudLayer({ c, crawled, look, width, height, cam }: { c: Crawler; crawle
       {title}
       {top}
       {foot}
+      {lapCard}
       {fresh && !end ? <View style={{ position: "absolute", left: padL, right: padR, bottom: lb + padB, alignItems: "center" }}>{chips}</View> : null}
       {card}
     </>

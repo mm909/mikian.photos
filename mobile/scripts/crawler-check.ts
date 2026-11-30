@@ -28,7 +28,8 @@ function dive(cfg: CrawlerCfg, policy: Policy, seed: number, spm = cfg.spmT, res
     pulls = 0,
     shields = 0;
   let koFloor = -1;
-  while (c.G.mode !== "over" && c.G.mode !== "win" && n < 500000) {
+  /* the dive is cleared when the last boss falls: the victory lap (game.ts) is not counted */
+  while (c.G.mode !== "over" && c.G.mode !== "win" && c.G.mode !== "lap" && n < 500000) {
     const resting = rest && t % 300 >= 240;
     const pace = policy === "slow" ? tg + 1 : tg;
     const fi0 = c.G.fi;
@@ -54,9 +55,10 @@ function dive(cfg: CrawlerCfg, policy: Policy, seed: number, spm = cfg.spmT, res
   const G = c.G;
   const at = G.rooms[Math.min(G.idx, G.rooms.length - 1)];
   return {
-    win: G.mode === "win",
+    win: G.mode === "win" || G.mode === "lap",
     meters: Math.round(G.meters),
-    reached: G.mode === "win" ? "clear" : `F${at.floor + 1} R${at.k + 1}`,
+    reached: G.mode === "win" || G.mode === "lap" ? "clear" : `F${at.floor + 1} R${at.k + 1}`,
+    lastMin: Math.round(G.floorMin[T.floors - 1] ?? -1),
     ko: G.koN,
     koFloor,
     minHp: Math.round(G.minHp),
@@ -72,7 +74,7 @@ function dive(cfg: CrawlerCfg, policy: Policy, seed: number, spm = cfg.spmT, res
 const pad = (s: string | number, n: number) => String(s).padEnd(n);
 const SEEDS = [12345, 777, 4242];
 const out: string[] = [];
-out.push([pad("median", 7), pad("level", 7), pad("spmT", 5), pad("policy", 16), pad("seed", 6), pad("result", 7), pad("meters", 7), pad("reached", 8), pad("KO", 3), pad("1st KO", 7), pad("minHP", 6), pad("floor end HP", 22), pad("stars", 6), pad("shields", 8), pad("blocks", 7), "min"].join(" "));
+out.push([pad("median", 7), pad("level", 7), pad("spmT", 5), pad("policy", 16), pad("seed", 6), pad("result", 7), pad("meters", 7), pad("reached", 8), pad("KO", 3), pad("1st KO", 7), pad("minHP", 6), pad("floor end HP", 22), pad("F5 min", 7), pad("stars", 6), pad("shields", 8), pad("blocks", 7), "min"].join(" "));
 const cases: { median: number; diff: Diff; spmT: number; policy: Policy; spm?: number; rest?: boolean }[] = [];
 for (const median of [120, 105, 150]) for (const policy of ["target", "smart", "blind", "slow"] as Policy[]) cases.push({ median, diff: "medium", spmT: 24, policy });
 cases.push({ median: 120, diff: "medium", spmT: 30, policy: "smart", spm: 30 });
@@ -96,6 +98,7 @@ for (const k of cases)
         pad(r.koFloor >= 0 ? `F${r.koFloor + 1}` : "-", 7),
         pad(r.minHp, 6),
         pad(r.floorEnd.join(","), 22),
+        pad(r.lastMin, 7),
         pad(r.stars, 6),
         pad(r.wards, 8),
         pad(r.blocks, 7),

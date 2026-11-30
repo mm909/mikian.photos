@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Animated, Easing, Platform, View } from "react-native";
+import { Animated, Easing, Platform, Text, View } from "react-native";
 import Svg, { G, Path } from "react-native-svg";
 import { LOGO_LENGTH, LOGO_PATH } from "./logo";
 import { afterSplash } from "./splash";
@@ -34,6 +34,16 @@ import { BOX, WORD_PATH, Wordmark, lockup } from "./wordmark";
  * that before it starts up. Two words of one length still turn over wheel
  * for wheel, at once. */
 const WHEEL = 32;
+/* STATIC HEADERS (owner, 2026-11-29: "on the homepage the row pops in every
+ * time. We don't want that. Same thing with notifications. That one rolls
+ * in. When we go to log, that one rolls in ... I just don't want to have to
+ * go through every single animation here and pick at it ... we just want to
+ * go with static headers"). Every title in a bar is simply there: no wheel,
+ * no word rolling out, no check rolling in, no ROW drawn in. This one switch
+ * is the whole of it (Mark, RollIn, BadgeSlot, RowLockupIn); the rolling code
+ * below is kept for the day he wants it back. */
+export const MARKS_STILL = true;
+const STILL = MARKS_STILL;
 /* The leaving word: every letter under way inside OUT_SPREAD, each taking
  * OUT_MS; the arriving word starts after the last of it. */
 const OUT_SPREAD = 100;
@@ -77,7 +87,31 @@ const BAR_CAP = 13;
  * where the word changing to it rolled it in, and is now a sheet with a
  * mark of its own, new each time it opens. `enter`: the first draw rolls in
  * from nothing, letter by letter, as a word of another length would. */
-export function Mark({ label, kind, enter = false }: { label: string; kind: MarkKind; enter?: boolean }) {
+export function Mark(p: { label: string; kind: MarkKind; enter?: boolean }) {
+  return STILL ? <StillMark label={p.label} kind={p.kind} /> : <RollingMark {...p} />;
+}
+
+/* The word as it is, at once. */
+function StillMark({ label, kind }: { label: string; kind: MarkKind }) {
+  const now = setting(label, kind);
+  return (
+    <View accessibilityRole="header" accessibilityLabel={label === "ROW" ? "Row" : label} style={{ height: WHEEL, alignItems: "center" }}>
+      <View style={{ flexDirection: "row", height: WHEEL, alignItems: "center" }}>
+        {isRow(label, kind) ? (
+          <Wordmark cap={BAR_CAP} />
+        ) : (
+          label.split("").map((ch, i) => (
+            <Text key={i} style={face(now.size, now.blue(i))}>
+              {ch}
+            </Text>
+          ))
+        )}
+      </View>
+    </View>
+  );
+}
+
+function RollingMark({ label, kind, enter = false }: { label: string; kind: MarkKind; enter?: boolean }) {
   const [pair, setPair] = useState({ from: enter ? "" : label, fromKind: kind, to: label, turn: enter ? 1 : 0 });
   const kindRef = useRef(kind);
   useEffect(() => {
@@ -161,7 +195,8 @@ function Gone({ ch, delay, blue, size }: { ch: string; delay: number; blue: bool
  * mark's last letter lands. Keyed on the mark's word by the caller, so it
  * rolls again each time the word changes. `after` is how many letters the
  * word has. */
-export function RollIn({ children, after, roll = true }: { children: ReactNode; after: number; /* false: simply there, as on the first draw. */ roll?: boolean }) {
+export function RollIn({ children, after, roll: asked = true }: { children: ReactNode; after: number; /* false: simply there, as on the first draw. */ roll?: boolean }) {
+  const roll = asked && !STILL;
   const a = useRef(new Animated.Value(roll ? 0 : 1)).current;
   useEffect(() => {
     if (!roll) return;
@@ -188,6 +223,8 @@ export function BadgeSlot({ word, on, children }: { word: string; on: boolean; c
   useEffect(() => {
     setS((p) => (p.word === word && p.on === on ? p : { word, on, turn: p.turn + 1, was: p.on }));
   }, [word, on]);
+  /* Static: the check is there with its word, or it is not. */
+  if (STILL) return on ? <View style={{ height: WHEEL, justifyContent: "center" }}>{children}</View> : null;
   const leaving = s.turn > 0 && s.was;
   if (!s.on && !leaving) return null;
   return (
@@ -236,6 +273,16 @@ const LETTER_MS = 380;
 const RISE_MS = LETTER_AT + (LETTERS.length - 1) * LETTER_STEP + LETTER_MS;
 
 export function RowLockupIn({ play }: { play: number }) {
+  if (STILL)
+    return (
+      <View accessibilityRole="header" accessibilityLabel="Row" style={{ height: WHEEL, justifyContent: "center" }}>
+        <Wordmark cap={BAR_CAP} />
+      </View>
+    );
+  return <RowLockupDrawn play={play} />;
+}
+
+function RowLockupDrawn({ play }: { play: number }) {
   const l = lockup(BAR_CAP);
   const native = Platform.OS !== "web";
   const draw = useRef(new Animated.Value(play > 0 ? 0 : 1)).current;
