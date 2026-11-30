@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Easing, Platform, View } from "react-native";
 import { C, F } from "./theme";
+import { Wordmark } from "./wordmark";
 
 /* THE MARK (owner, 2026-11-14: "change our logo to ROW with the O in the
  * Rowtember color"), and what it becomes (owner, 2026-11-21: "ROW turns
@@ -60,6 +61,11 @@ function setting(word: string, kind: MarkKind) {
   return { size, blue, step, out };
 }
 
+/* The word ROW in the bar is the wordmark, at the board's bar size: caps 13
+ * tall beside a mark 30 wide (.claude/arcade-art/wordmark-fonts-2.html). */
+const isRow = (word: string, kind: MarkKind) => word === "ROW" && kind === "word";
+const BAR_CAP = 13;
+
 export function Mark({ label, kind }: { label: string; kind: MarkKind }) {
   const [pair, setPair] = useState({ from: label, fromKind: kind, to: label, turn: 0 });
   const kindRef = useRef(kind);
@@ -68,23 +74,41 @@ export function Mark({ label, kind }: { label: string; kind: MarkKind }) {
     kindRef.current = kind;
   }, [label, kind]);
   const chars = pair.to.split("");
-  const same = pair.from.length === pair.to.length;
+  /* ROW IS THE WORDMARK (wordmark.tsx; owner, 2026-11-29: "Anywhere where
+     we have ROW or our logo, let's replace that there"): the curve and the
+     word roll in and out as one piece, the way a word of another length
+     does, never wheel for wheel. */
+  const toMark = isRow(pair.to, kind);
+  const fromMark = isRow(pair.from, pair.fromKind);
+  const same = !toMark && !fromMark && pair.from.length === pair.to.length;
   const now = setting(pair.to, kind);
   const was = setting(pair.from, pair.fromKind);
   return (
     <View accessibilityRole="header" accessibilityLabel={pair.to === "ROW" ? "Row" : pair.to} style={{ height: WHEEL, alignItems: "center" }}>
       <View style={{ flexDirection: "row", height: WHEEL }}>
-        {chars.map((ch, i) => (
-          <Wheel key={`${pair.turn}-${i}`} from={same ? pair.from[i] : ""} to={ch} roll={pair.turn > 0} delay={(same ? 0 : WAIT) + i * now.step} blue={now.blue(i)} fromBlue={was.blue(i)} size={now.size} />
-        ))}
+        {toMark ? (
+          <RollIn key={`mark-${pair.turn}`} after={0} roll={pair.turn > 0}>
+            <Wordmark cap={BAR_CAP} />
+          </RollIn>
+        ) : (
+          chars.map((ch, i) => (
+            <Wheel key={`${pair.turn}-${i}`} from={same ? pair.from[i] : ""} to={ch} roll={pair.turn > 0} delay={(same ? 0 : WAIT) + i * now.step} blue={now.blue(i)} fromBlue={was.blue(i)} size={now.size} />
+          ))
+        )}
       </View>
       {pair.turn > 0 && !same ? (
         /* The word that was here, on its way up and out. Wider than the new
            word or not, it stays centred on the same spot. */
         <View key={`out-${pair.turn}`} pointerEvents="none" style={{ position: "absolute", top: 0, left: -160, right: -160, height: WHEEL, flexDirection: "row", justifyContent: "center" }}>
-          {pair.from.split("").map((ch, i) => (
-            <Gone key={i} ch={ch} delay={i * was.out} blue={was.blue(i)} size={was.size} />
-          ))}
+          {fromMark ? (
+            <View style={{ height: WHEEL, overflow: "hidden", justifyContent: "center" }}>
+              <GoneBadge delay={0}>
+                <Wordmark cap={BAR_CAP} />
+              </GoneBadge>
+            </View>
+          ) : (
+            pair.from.split("").map((ch, i) => <Gone key={i} ch={ch} delay={i * was.out} blue={was.blue(i)} size={was.size} />)
+          )}
         </View>
       ) : null}
     </View>
@@ -126,12 +150,13 @@ function Gone({ ch, delay, blue, size }: { ch: string; delay: number; blue: bool
  * mark's last letter lands. Keyed on the mark's word by the caller, so it
  * rolls again each time the word changes. `after` is how many letters the
  * word has. */
-export function RollIn({ children, after }: { children: ReactNode; after: number }) {
-  const a = useRef(new Animated.Value(0)).current;
+export function RollIn({ children, after, roll = true }: { children: ReactNode; after: number; /* false: simply there, as on the first draw. */ roll?: boolean }) {
+  const a = useRef(new Animated.Value(roll ? 0 : 1)).current;
   useEffect(() => {
+    if (!roll) return;
     const step = Math.min(55, 460 / Math.max(1, after));
     Animated.timing(a, { toValue: 1, duration: 380, delay: WAIT + after * step, easing: EASE, useNativeDriver: Platform.OS !== "web" }).start();
-  }, [a, after]);
+  }, [a, after, roll]);
   return (
     <View style={{ height: WHEEL, overflow: "hidden", justifyContent: "center" }}>
       <Animated.View style={{ transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [WHEEL, 0] }) }] }}>{children}</Animated.View>

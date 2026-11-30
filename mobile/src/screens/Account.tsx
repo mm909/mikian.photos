@@ -7,6 +7,7 @@ import { useSession } from "../session";
 import { useAllTimeMeters, zeroed } from "../splash";
 import { C, F, onLook } from "../theme";
 import { Btn, Eyebrow, styles } from "../ui";
+import { Wordmark } from "../wordmark";
 
 /* SIGNING IN AND JOINING, the two doors in front of a rower's own screens.
  *
@@ -53,9 +54,13 @@ function Masthead() {
   const meters = useAllTimeMeters();
   return (
     <View style={{ alignItems: "center" }}>
-      <Text accessibilityRole="header" accessibilityLabel="Row" style={{ fontFamily: F.black, fontSize: 76, lineHeight: 84, letterSpacing: 1, color: C.ink }}>
-        R<Text style={{ color: C.accent }}>O</Text>W
-      </Text>
+      {/* THE WORDMARK (wordmark.tsx; owner, 2026-11-29: "Anywhere where we
+          have ROW or our logo, let's replace that there"), at the board's big
+          size: caps 48 tall, the mark 84 wide. It was ROW in Archivo Black
+          with the O in the blue. */}
+      <View accessibilityRole="header" accessibilityLabel="Row" style={{ paddingVertical: 16 }}>
+        <Wordmark cap={48} />
+      </View>
       <View style={{ height: 58, alignItems: "center", marginTop: 10 }}>
         {meters > 0 ? (
           <>

@@ -1,20 +1,34 @@
 <!doctype html>
-<!-- THE ROW LOGO as a file (owner, 2026-11-14): ROW, the O in the blue.
-     ?on=paper  ink letters, O #0077B6 (default)   ?on=ink  white letters, O #1A90D4
+<!-- THE ROW LOGO as a file: the wordmark (owner, 2026-11-29: "I'm picking 3 ...
+     Anywhere where we have ROW or our logo, let's replace that there"), the 23%
+     force curve beside ROW in Nunito 800 at +0.06em, at the board's big lockup
+     (.claude/arcade-art/wordmark-fonts-2.html: mark 1.75 of the cap, gap 0.32).
+     The letters are the font's outlines (src/lib/rowWordmark.ts), so nothing is
+     fetched. Until that day it was ROW in Archivo Black, the O in the blue.
+     ?on=paper  ink word #16181b, mark #0077B6 (default)
+     ?on=ink    cream word #f4efe4, mark #2b9ad6
      No ground: the PNG is transparent. Rendered with headless Chrome:
        chrome --headless=new --default-background-color=00000000 --window-size=1600,640
-              --virtual-time-budget=6000 --screenshot=public/row100k/row/row-logo-on-paper.png
+              --virtual-time-budget=2000 --screenshot=public/row100k/row/row-logo-on-paper.png
               "file:///.../scripts/row-logo.html?on=paper" -->
 <meta charset="utf-8" />
-<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&display=block" rel="stylesheet" />
 <style>
   html, body { margin: 0; width: 1600px; height: 640px; overflow: hidden; background: transparent; }
-  body { display: flex; align-items: center; justify-content: center; font: 400 520px/1 "Archivo Black", sans-serif; color: #15171a; }
-  b { font-weight: 400; color: #0077B6; }
-  body.ink { color: #ffffff; }
-  body.ink b { color: #1A90D4; }
+  body { display: flex; align-items: center; justify-content: center; }
+  .mark { stroke: #0077B6; }
+  .word { fill: #16181b; }
+  body.ink .mark { stroke: #2b9ad6; }
+  body.ink .word { fill: #f4efe4; }
 </style>
-<body><span>R<b>O</b>W</span></body>
+<body>
+  <!-- Caps 230 tall: the mark 402.5 wide (view box 4 20 94 58, so 248.4 tall), a gap of 73.6, the word 891.3 wide. -->
+  <svg width="1367.4" height="248.4" viewBox="0 0 1367.4 248.4" role="img" aria-label="Row">
+    <svg x="0" y="0" width="402.5" height="248.4" viewBox="4 20 94 58">
+      <path class="mark" d="M12 70C13.28 44.31 20.07 28.57 29.94 28.57C41.31 28.57 59.69 70 90 70" fill="none" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />
+    </svg>
+    <path class="word" transform="translate(476.1 9.2) scale(0.326241)" d="M149 714L149 714Q111 714 91 693Q71 672 71 634L71 634L71 79Q71 40 91.5 20Q112 0 150 0L150 0L393 0Q511 0 575 57Q639 114 639 216L639 216Q639 282 610 330Q581 378 526.5 404Q472 430 393 430L393 430L401 413L442 413Q484 413 515.5 433.5Q547 454 570 496L570 496L632 611Q646 636 645 660Q644 684 627 699Q610 714 577 714L577 714Q544 714 523.5 700Q503 686 487 657L487 657L391 480Q376 452 354.5 442Q333 432 302 432L302 432L226 432L226 634Q226 672 206.5 693Q187 714 149 714ZM226 121L226 320L365 320Q427 320 458.5 295Q490 270 490 220L490 220Q490 171 458.5 146Q427 121 365 121L365 121L226 121ZM1154 716L1154 716Q1050 716 971.5 670.5Q893 625 849.5 543Q806 461 806 352L806 352Q806 269 830.5 202.5Q855 136 901 88.5Q947 41 1011.5 15Q1076-11 1154-11L1154-11Q1260-11 1338 34Q1416 79 1459.5 160.5Q1503 242 1503 351L1503 351Q1503 434 1478 501Q1453 568 1407 616Q1361 664 1297 690Q1233 716 1154 716ZM1154 584L1154 584Q1213 584 1254.5 556.5Q1296 529 1318.5 476.5Q1341 424 1341 352L1341 352Q1341 242 1292 181.5Q1243 121 1154 121L1154 121Q1096 121 1054 148Q1012 175 990 227Q968 279 968 352L968 352Q968 461 1017 522.5Q1066 584 1154 584ZM1944 714L1944 714Q1912 714 1892 698.5Q1872 683 1860 651L1860 651L1658 83Q1645 45 1663.5 18Q1682-9 1728-9L1728-9Q1760-9 1777.5 6Q1795 21 1806 53L1806 53L1971 544L1928 544L2102 54Q2114 22 2131.5 6.5Q2149-9 2178-9L2178-9Q2206-9 2223 6.5Q2240 22 2252 55L2252 55L2418 544L2381 544L2549 53Q2559 22 2577 6.5Q2595-9 2626-9L2626-9Q2665-9 2683 18Q2701 45 2687 83L2687 83L2483 652Q2472 683 2453 698.5Q2434 714 2401 714L2401 714Q2369 714 2350 698.5Q2331 683 2319 651L2319 651L2161 204L2185 204L2025 652Q2013 683 1994.5 698.5Q1976 714 1944 714Z" />
+  </svg>
+</body>
 <script>
   if (new URLSearchParams(location.search).get("on") === "ink") document.body.classList.add("ink");
 </script>
