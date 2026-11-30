@@ -85,6 +85,8 @@ export type Faked = { title: string; caption: string; seconds: number; photos: {
 /* The demo row's distance, and how many times faster than a clock it runs. */
 const DEMO_METERS = 5000;
 const DEMO_SPEED = 10;
+/* Connect your erg, the three steps (each its picture in ergSteps.tsx). */
+const STEPS = ["On the monitor, press Connect.", "Tap Connect below, then your monitor.", "Set a workout and row."];
 
 export function RowScreen({ erg, opened, onLogged, onLeave, onDemoRead }: { erg: Erg; /* Counts each time the plus opens this screen (App.tsx). */ opened: number; onLogged: (r: Logged) => void; onLeave: () => void; /* A demo row, finished or left: its analytics open, and nothing is logged. */ onDemoRead: (doc: TelemetryDoc, meters: number) => void }) {
   const { ready, me } = useSession();
@@ -92,6 +94,15 @@ export function RowScreen({ erg, opened, onLogged, onLeave, onDemoRead }: { erg:
    * for a demo DONE from the monitor too (it had none). */
   const demoTitle = me.month && me.totals?.monthSessions !== undefined ? `${me.month.label.split(" ")[0]} #${me.totals.monthSessions + 1}` : "";
   const [form, setForm] = useState<"none" | "manual" | "erg" | "old">("none");
+  /* RESUME LATER HOLDS A DEMO STILL (owner, 2026-11-29: "on the demo row, when I clicked resume
+   * later, it still rowing"). RESUME LATER and ← APP only put the monitor away (App.tsx back), and
+   * the demo's simulator (erg/link.ts simulate) went on rowing behind the app on its own timer. A
+   * monitor stops when the rower does, so a real PM5's row is left as it was, recording; the demo
+   * is held at II, and its own bar's 1× or 10× rows it on once the row is opened again. */
+  const leave = () => {
+    if (erg.demoCtl && erg.demoCtl.speed !== 0) erg.demoCtl.setSpeed(0);
+    onLeave();
+  };
   /* THE PLUS OPENS ON CONNECT YOUR ERG (owner, 2026-11-24: "if I click log
    * by hand and then I go back and then I click the plus again, then I'm
    * still on the manual log ... it should come back to the connect your erg
@@ -259,7 +270,7 @@ export function RowScreen({ erg, opened, onLogged, onLeave, onDemoRead }: { erg:
         </Text>
         <Btn label="Free row" quiet onPress={() => setMode("free")} />
         <Btn label="Play the arcade" onPress={() => setMode("arcade")} style={{ marginTop: 12 }} />
-        <Pressable accessibilityRole="button" accessibilityLabel="Back to the app. The row keeps recording." onPress={onLeave} hitSlop={10} style={{ marginTop: 24, alignSelf: "center", paddingVertical: 8 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back to the app. The row keeps recording." onPress={leave} hitSlop={10} style={{ marginTop: 24, alignSelf: "center", paddingVertical: 8 }}>
           <Text style={{ fontFamily: F.monoBold, fontSize: 12, letterSpacing: 2.2, color: C.ink }}>← APP</Text>
         </Pressable>
       </View>
@@ -322,7 +333,7 @@ export function RowScreen({ erg, opened, onLogged, onLeave, onDemoRead }: { erg:
           erg.discard();
           onDemoRead(doc, meters);
         }}
-        onLeave={onLeave}
+        onLeave={leave}
       />
       </View>
     );
@@ -337,14 +348,19 @@ export function RowScreen({ erg, opened, onLogged, onLeave, onDemoRead }: { erg:
         <Text style={{ fontFamily: F.black, fontSize: 34, lineHeight: 38, color: C.ink, marginVertical: 6 }}>
           Connect your <Text style={{ color: C.accent }}>erg</Text>
         </Text>
-        {/* Each step with its picture at the right (ergSteps.tsx; owner,
-            2026-11-29: "Can you provide images on these directions for
-            connect your erg?"). */}
-        {["On the monitor: Menu, then Connect. Leave it on that screen.", "Press CONNECT here and tap your monitor when it shows up.", "Set the piece on the monitor as usual. The app reads what you set."].map((line, i) => (
-          <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, borderBottomWidth: 1, borderColor: C.line }}>
-            <Text style={{ fontFamily: F.black, fontSize: 18, lineHeight: 22, color: C.accent, width: 18, alignSelf: "flex-start" }}>{i + 1}</Text>
-            <Text style={[styles.body, { flex: 1 }]}>{line}</Text>
-            <ErgStepArt step={i as 0 | 1 | 2} />
+        {/* ONE, TWO, THREE, in the order a first time on a PM5 goes (owner,
+            2026-11-29: "Think like 1, 2, 3 instructions for how to ... like
+            we're explaining to someone how to do it"): a big number, one
+            short line to do, and its picture, bigger (ergSteps.tsx). */}
+        {STEPS.map((line, i) => (
+          <View key={i} style={{ paddingVertical: 12, borderBottomWidth: 1, borderColor: C.line }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+              <Text style={{ fontFamily: F.black, fontSize: 30, lineHeight: 34, color: C.accent, width: 22 }}>{i + 1}</Text>
+              <Text style={{ flex: 1, fontFamily: F.bold, fontSize: 18, lineHeight: 23, color: C.ink }}>{line}</Text>
+            </View>
+            <View style={{ marginLeft: 34, marginTop: 6 }}>
+              <ErgStepArt step={i as 0 | 1 | 2} height={100} />
+            </View>
           </View>
         ))}
         {/* THE DEMO ROWS, FOR THE OWNER AND THE REVIEWER ONLY (owner,
@@ -739,7 +755,11 @@ function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone
    * menu, like a pause, submit, stuff like that menu. There could be a
    * resume later function"). It is what the last page, END THE ROW, was,
    * folded in: log it, resume later, discard. */
-  const prodOn = raceFirst || showOn;
+  /* THE SHOW IS RETIRED (owner, 2026-11-29: "I think we're retiring the show ... For now, we
+   * retire the show"): the produced row (Produced.tsx, erg/director.ts) is no page of anybody's
+   * row now. The code stays, unused, for when it comes back: put `raceFirst ||` back here. The
+   * owner's arcade (the crawler, showOn) keeps the "show" slot. */
+  const prodOn = showOn;
   /* THE RIVER RACE, the owner's only (2026-11-29: "I did see a screenshot of the race ... Make
    * sure that's in the UI ... so I can test that"): the race prototype on the race's own field, the
    * page after the race, for a set distance. RiverRace.tsx. */

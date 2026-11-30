@@ -6,24 +6,28 @@ import { C, F } from "./theme";
  * images on these directions for connect your erg? That would be great, but
  * maybe only if they're good images. I could get some if necessary").
  *
- * Line art in the app's one weight (icons.tsx: 2 on the grid, round ends),
- * ink with the accent on the one thing to look at. No maker's logo and no
- * Bluetooth rune: the monitor is drawn as a monitor (the screen, the column
- * of keys at its right, the row under it), the link as radio waves.
+ * ONE, TWO, THREE, AS IF SHOWING SOMEBODY (owner, 2026-11-29: "we went in
+ * the right direction ... I feel like we could do better ... Think like 1,
+ * 2, 3 instructions for how to ... like we're explaining to someone how to
+ * do it"). Each picture is its step and nothing else, drawn bigger:
  *
- * 1. The monitor on its connect screen, the waves lit.
- * 2. The phone on this page: the monitor found, a tap on it, CONNECT under.
+ * 1. The monitor's menu, CONNECT lit (the waves), the key beside it pressed.
+ * 2. The phone: CONNECT pressed at its foot, then the monitor that shows up
+ *    in the list, tapped.
  * 3. A piece set on the monitor, the phone beside it reading along.
  *
- * Drawn, not photographed: the monitor's screen is a sketch of one, not its
- * exact menu. */
+ * Line art in the app's one weight (icons.tsx: 2 on the grid, round ends),
+ * ink with the accent on the one thing to look at; a tap is a ring with a
+ * dot. No maker's logo and no Bluetooth rune: the monitor is drawn as a
+ * monitor (the screen, the column of keys at its right, the row under it),
+ * the link as radio waves. Drawn, not photographed: the monitor's screen is
+ * a sketch of its menu, not the menu. */
 
-const W = 96;
-const H = 64;
 const stroke = (color: string, w = 2) => ({ stroke: color, strokeWidth: w, fill: "none", strokeLinecap: "round" as const, strokeLinejoin: "round" as const });
 
 /* The monitor, its top left at x, y: 52 wide, 44 tall. `screen` draws in
- * the screen's box (x+6, y+6, 32 by 24). */
+ * the screen's box (x+6, y+6, 32 by 24); the keys at its right are at
+ * x+45, y+8 + 5 each. */
 function Monitor({ x, y, screen }: { x: number; y: number; screen: ReactNode }) {
   return (
     <G>
@@ -62,43 +66,79 @@ function Phone({ x, y, children }: { x: number; y: number; children?: ReactNode 
   );
 }
 
-export function ErgStepArt({ step }: { step: 0 | 1 | 2 }) {
+/* A finger's tap: a ring and its dot. */
+function Tap({ x, y, color = C.accent }: { x: number; y: number; /* Ink on the accent's own fill. */ color?: string }) {
   return (
-    <Svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+    <G>
+      <Circle cx={x} cy={y} r={5.5} {...stroke(color, 1.6)} />
+      <Circle cx={x} cy={y} r={1.9} fill={color} />
+    </G>
+  );
+}
+
+/* Each picture's own frame, close round what it draws, so the drawing
+ * fills its height: [x, y, width, height] on the grid above. */
+const BOX: Record<0 | 1 | 2, [number, number, number, number]> = { 0: [34, 9, 62, 54], 1: [12, 7, 108, 58], 2: [10, 7, 114, 58] };
+
+/* `height` is drawn at; the width follows the picture's frame. */
+export function ErgStepArt({ step, height = 72 }: { step: 0 | 1 | 2; height?: number }) {
+  const [bx, by, bw, bh] = BOX[step];
+  return (
+    <Svg width={Math.round((height * bw) / bh)} height={height} viewBox={`${bx} ${by} ${bw} ${bh}`} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {step === 0 ? (
-        /* The monitor on its connect screen. */
-        <Monitor x={22} y={10} screen={<Waves x={39} y={28} color={C.accent} s={1.05} />} />
+        /* The monitor's menu: CONNECT the middle line, lit, and the key
+         * beside it pressed. */
+        <Monitor
+          x={40}
+          y={14}
+          screen={
+            <G>
+              <Line x1={51} y1={25} x2={72} y2={25} {...stroke(C.line, 1.5)} />
+              <Waves x={50} y={32} color={C.accent} s={0.5} />
+              <Line x1={58} y1={32} x2={72} y2={32} {...stroke(C.accent, 2)} />
+              <Line x1={51} y1={39} x2={68} y2={39} {...stroke(C.line, 1.5)} />
+              <Tap x={85} y={32} />
+            </G>
+          }
+        />
       ) : step === 1 ? (
-        /* This page on the phone: the monitor found, tapped; CONNECT under. */
+        /* CONNECT pressed at the phone's foot, then the monitor in the
+         * list, tapped. */
         <G>
-          <Phone x={34} y={7}>
-            <Rect x={37.5} y={13} width={21} height={8} rx={1} fill={C.wash} stroke={C.line} strokeWidth={1} />
-            <Line x1={40} y1={17} x2={45} y2={17} {...stroke(C.ink, 1.5)} />
-            <Line x1={40} y1={25} x2={50} y2={25} {...stroke(C.line, 1.5)} />
-            <Rect x={37.5} y={43} width={21} height={8} fill={C.accent} />
-            <Line x1={42} y1={47} x2={54} y2={47} {...stroke(C.onAccent, 1.4)} />
+          <Phone x={16} y={11}>
+            <Line x1={21} y1={22} x2={34} y2={22} {...stroke(C.ink, 1.5)} />
+            <Line x1={21} y1={28} x2={31} y2={28} {...stroke(C.line, 1.5)} />
+            <Rect x={19.5} y={47} width={21} height={8} fill={C.accent} />
+            <Tap x={30} y={51} color={C.ink} />
           </Phone>
-          {/* The tap, on the monitor's line. */}
-          <Circle cx={51} cy={17} r={5} {...stroke(C.accent, 1.6)} />
-          <Circle cx={51} cy={17} r={1.8} fill={C.accent} />
+          <Line x1={52} y1={36} x2={78} y2={36} {...stroke(C.ink, 1.6)} />
+          <Path d="M73 31 L78 36 L73 41" {...stroke(C.ink, 1.6)} />
+          <Phone x={88} y={11}>
+            <Rect x={91.5} y={19} width={21} height={9} rx={1} fill={C.wash} stroke={C.line} strokeWidth={1} />
+            <SvgText x={93.5} y={25.8} fontSize={5.5} fontFamily={F.monoBold} fill={C.ink}>
+              PM5
+            </SvgText>
+            <Line x1={94} y1={34} x2={106} y2={34} {...stroke(C.line, 1.5)} />
+            <Tap x={108.5} y={23.5} />
+          </Phone>
         </G>
       ) : (
         /* A piece set on the monitor; the phone beside, reading along. */
         <G>
           <Monitor
-            x={2}
-            y={10}
+            x={14}
+            y={14}
             screen={
-              <SvgText x={24} y={31.5} fontSize={9} fontFamily={F.monoBold} fill={C.ink} textAnchor="middle">
+              <SvgText x={36} y={35.5} fontSize={9} fontFamily={F.monoBold} fill={C.ink} textAnchor="middle">
                 5000
               </SvgText>
             }
           />
-          <Waves x={57} y={30} color={C.accent} s={0.75} />
-          <Phone x={66} y={7}>
-            <Line x1={70} y1={20} x2={80} y2={20} {...stroke(C.accent, 2.4)} />
-            <Line x1={70} y1={27} x2={77} y2={27} {...stroke(C.line, 1.5)} />
-            <Line x1={70} y1={32} x2={79} y2={32} {...stroke(C.line, 1.5)} />
+          <Waves x={74} y={34} color={C.accent} s={0.8} />
+          <Phone x={92} y={11}>
+            <Line x1={96} y1={24} x2={106} y2={24} {...stroke(C.accent, 2.4)} />
+            <Line x1={96} y1={31} x2={103} y2={31} {...stroke(C.line, 1.5)} />
+            <Line x1={96} y1={36} x2={105} y2={36} {...stroke(C.line, 1.5)} />
           </Phone>
         </G>
       )}
