@@ -303,11 +303,20 @@ const headline: Mod = {
       const bw = paint.blocks(ctx, 0, 0, fig.shape, 100, { paint: false });
       size = Math.min(tk.headCap * 0.8, Math.floor((100 * maxW) / Math.max(1, bw)));
     } else {
-      size = fitBlack(ctx, paint, fig.text, tk.headCap, maxW, -0.01);
+      /* A long figure fills 98 % and is centred, as charts.ts drawHeadline
+       * sets the community and M2D ones (owner, 2026-11-29: "the numbers on
+       * the poster are a little off-centered"); a short one meets its cap
+       * first and stays flush left. */
+      size = fitBlack(ctx, paint, fig.text, tk.headCap, box.w * 0.98, -0.01);
     }
     const base = box.y + size * 0.74;
+    let x = box.x;
+    if (fig.shape === undefined && size < tk.headCap) {
+      const w = paint.measure(ctx, fig.text, paint.font("black", size), -0.01 * size);
+      x = box.x + Math.max(0, (box.w - w) / 2);
+    }
     if (fig.shape !== undefined) paint.blocks(ctx, box.x, base, fig.shape, size, { fill: PAL.ink });
-    else paint.drawText(ctx, fig.text, box.x, base, paint.font("black", size), PAL.water, -0.01 * size);
+    else paint.drawText(ctx, fig.text, x, base, paint.font("black", size), PAL.water, -0.01 * size);
 
     const lf = paint.font("mono", tk.headLabel);
     const lb = paint.font("monoBold", tk.headLabel);

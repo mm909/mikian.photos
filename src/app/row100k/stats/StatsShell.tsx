@@ -262,7 +262,7 @@ export function StatsShell({
               <span className="st-stamp-n">{data.unavailable ? "—" : `${data.community.meters.toLocaleString("en-US")} m`}</span>
             </span>
             <span className="ph-aside">
-              <StatsShare community={community} prefer="rowtember-community-month" />
+              <StatsShare community={community} prefer="rowtember-community-total" />
             </span>
           </div>
         </div>

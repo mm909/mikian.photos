@@ -190,6 +190,17 @@ export function StatsScreen({ onRower, onRow, onRankings, onScrollDir, onShareab
     </>
   ) : null;
 
+  /* THE MONTH'S SHAREABLES FROM STATS TOO (owner, 2026-11-28: "Where do I
+   * go for shareables on the stats? When I want to share the month."): the
+   * board's link, for the month shown; signed in, a month only. At the
+   * right of FULL RANKINGS, under the women (owner, 2026-11-29: it was "too
+   * in the center ... put it to the right of full rankings ... underneath
+   * women ... right justified"). */
+  const shareChip =
+    month && !m2d && me.signedIn && onShareables ? (
+      <LinkChip label="Shareables" tone="accent" a11y={`Shareables for ${s.month.label}`} onPress={() => onShareables({ month: s.month.key, label: s.month.label, hidden: !!s.blackout?.active })} />
+    ) : null;
+
   return (
     <ScrollView {...dir} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 140 }} refreshControl={<RefreshControl refreshing={loading} onRefresh={pulled(reload)} tintColor={C.ink} />}>
       {/* No stamp of the month and its meters here any more (owner,
@@ -202,21 +213,11 @@ export function StatsScreen({ onRower, onRow, onRankings, onScrollDir, onShareab
       <View style={{ flexDirection: "row", justifyContent: "center", alignItems: "center", flexWrap: "wrap", gap: 10, marginTop: 20 }}>
         {monthWord(C.ink, 12, true, true)}
         {statWord}
-        {/* THE MONTH'S SHAREABLES FROM STATS TOO (owner, 2026-11-28: "Where
-            do I go for shareables on the stats? When I want to share the
-            month."): the board's link, to the same page (Board.tsx
-            MonthSharePage), for the month shown; signed in, a month only.
-            In the row of the two choices, out of the big figure (owner,
-            2026-11-29: "I don't like where the stickers link is sitting on
-            the stats page. Like it's above in the middle of the 233 or
-            223,000 meters for Anthony"). */}
-        {month && !m2d && me.signedIn && onShareables ? (
-          <LinkChip label="Shareables" tone="accent" a11y={`Shareables for ${s.month.label}`} onPress={() => onShareables({ month: s.month.key, label: s.month.label, hidden: !!s.blackout?.active })} style={{ alignSelf: "center" }} />
-        ) : null}
       </View>
 
       {m2d ? <M2dStatsView onRower={onRower} /> : null}
-      {m2d ? null : rec ? <Records key={rec.key} s={s} rec={rec} onRower={onRower} onRow={onRow} onAll={onRankings ? () => onRankings(period || s.period.key, rec.key) : undefined} /> : <ByPeriod s={s} mode={key as "day" | "week"} slot={slot} onSlot={setSlot} onMode={setStat} onRower={onRower} />}
+      {m2d ? null : rec ? <Records key={rec.key} s={s} rec={rec} onRower={onRower} onRow={onRow} onAll={onRankings ? () => onRankings(period || s.period.key, rec.key) : undefined} share={shareChip} /> : <ByPeriod s={s} mode={key as "day" | "week"} slot={slot} onSlot={setSlot} onMode={setStat} onRower={onRower} />}
+      {!m2d && !rec && shareChip ? <View style={{ marginTop: 18, flexDirection: "row", justifyContent: "flex-end" }}>{shareChip}</View> : null}
 
       {/* LIFETIME METERS ONLY ON ALL TIME (owner, 2026-11-29: "Why do we have
           lifetime meters when we filter to just November? ... Probably
@@ -610,7 +611,7 @@ function TimeFig({ rec, r, val }: { rec: (typeof RECORDS)[number]; r: RecordRow;
   );
 }
 
-function Records({ s, rec, onRower, onRow, onAll }: { s: Payload; rec: (typeof RECORDS)[number]; onRower: (n: number) => void; onRow?: (id: string) => void; onAll?: () => void }) {
+function Records({ s, rec, onRower, onRow, onAll, share }: { s: Payload; rec: (typeof RECORDS)[number]; onRower: (n: number) => void; onRow?: (id: string) => void; onAll?: () => void; /* The month's SHAREABLES chip, right of FULL RANKINGS. */ share?: ReactNode }) {
   const open = (r: RecordRow) => openRecord(r, rec.key, onRower, onRow);
   const rows: RecordRow[] = s.records[rec.key] ?? [];
   const first = rows[0];
@@ -656,13 +657,19 @@ function Records({ s, rec, onRower, onRow, onAll }: { s: Payload; rec: (typeof R
           {/* THE FULL RANKINGS are their own page (owner, 2026-11-22: "there
               should be a full rankings button, and that just takes me to
               the full rankings page ... a different view"). */}
-          {onAll && rows.length > 0 ? (
-            <View style={{ marginTop: 18 }}>
-              <LinkChip label="Full rankings" onPress={onAll} />
+          {/* SHAREABLES to the right of it, under the women (owner,
+              2026-11-29: "too in the center ... put it to the right of full
+              rankings ... underneath women ... right justified"). */}
+          {(onAll && rows.length > 0) || share ? (
+            <View style={{ marginTop: 18, flexDirection: "row", alignItems: "center" }}>
+              {onAll && rows.length > 0 ? <LinkChip label="Full rankings" onPress={onAll} /> : null}
+              <View style={{ flex: 1 }} />
+              {share}
             </View>
           ) : null}
         </>
       )}
+      {elite.length > 0 && share ? <View style={{ marginTop: 18, flexDirection: "row", justifyContent: "flex-end" }}>{share}</View> : null}
     </View>
   );
 }

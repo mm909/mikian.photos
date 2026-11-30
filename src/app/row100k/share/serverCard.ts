@@ -71,20 +71,26 @@ export async function renderCardPng(card: ShareCard, data: ShareData): Promise<B
   setCardAccent(cut.accent, capsOn(cut.accent));
   const canvas = createCanvas(card.width, card.height);
   const ctx = canvas.getContext("2d");
-  if (selfShadowed(card.id)) {
-    card.draw(ctx as unknown as CanvasRenderingContext2D, data, SERVER_FONTS);
-    return canvas.toBuffer("image/png");
-  }
   /* EVERY STICKER LIFTS OFF THE PHOTO AS THE BIB DOES (owner, 2026-11-27:
    * "the bib number 001 looks less flat than the 5,000 meters ... a
    * backdrop or like a shadow in the back probably looks good regardless"):
    * the card is drawn on its own, then laid down with the bib's shadow
    * (cards.ts rowBibCard: black at 55%, blur 16, down 3) cast from
-   * everything it drew. A card that casts its own shadow is left as it is. */
+   * everything it drew.
+   *
+   * EVERY ONE, THE STAMP INCLUDED (owner, 2026-11-29: "there's a difference
+   * between how our logo looks when there's a drop shadow versus when
+   * there's not ... it looks a lot better when there's a drop shadow"). The
+   * cards that cast their own shadow (the bib, the club, the elite, lights
+   * out, the boards, the daily lists) cast it on their type and not on the
+   * ROW stamp, and were left unlifted so as not to shadow twice. Now their
+   * own shadows are ignored (stickerGif.ts withoutShadows) and they are
+   * lifted with the rest: one shadow, once, under everything, the stamp
+   * too. */
   const flat = createCanvas(card.width, card.height);
   setCardLifted(true);
   try {
-    card.draw(flat.getContext("2d") as unknown as CanvasRenderingContext2D, data, SERVER_FONTS);
+    card.draw(withoutShadows(flat.getContext("2d")) as unknown as CanvasRenderingContext2D, data, SERVER_FONTS);
   } finally {
     setCardLifted(false);
   }
@@ -113,25 +119,6 @@ export async function renderCardGif(card: ShareCard, data: ShareData): Promise<B
   }
   return stillGif(flat);
 }
-/* The cards that already draw the shadow themselves (cards.ts). The board
- * pages and the daily lists (cards.ts boardCard, drawStickerList) cast it on
- * every line and were lifted again on top, so their type sat on a shadow
- * twice as dark as every other sticker's (2026-11-28, the consistency pass:
- * one shadow, once). */
-const SELF_SHADOWED_PREFIX = ["rowtember-board-", "rowtember-daily-"];
-const selfShadowed = (id: string) => SELF_SHADOWED.has(id) || SELF_SHADOWED_PREFIX.some((p) => id.startsWith(p));
-const SELF_SHADOWED = new Set<string>([
-  "row-bib",
-  "rowtember-bib",
-  "rowtember-logo",
-  "rowtember-club",
-  "rowtember-elite",
-  "rowtember-lights-out",
-  "rowtember-raceday-bill",
-  "rowtember-raceday-name",
-  "rowtember-raceday-wave",
-  "rowtember-community-hours-tall",
-]);
 
 /* WHAT A VIEWER MAY SHARE. The site mounts a share surface on a rower's
  * page for the rower and for an admin, nobody else, so the same two get a
