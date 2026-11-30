@@ -92,13 +92,16 @@ export const appCss = `
 .row100k .al-ask-end .al-icon-end{width:72px;height:72px;margin-bottom:16px}
 
 /* THE ADS (sixth pass, owner: like the App Store pages): a blue frame, a
- * few words at its head, the phone under them running off the foot. In
+ * few words at its head, the phone under them running off the foot. No
+ * blue panel and the words small (owner, 2026-11-30: still has those blue
+ * backgrounds, the screenshots of the app should be bigger, text smaller
+ * or less text): the phone is the picture. In
  * the fold each ad is the height the deck gives it. */
-.row100k .al-ad{position:relative;width:100%;display:flex;flex-direction:column;align-items:center;overflow:hidden;border-radius:30px;background:var(--water);color:#fff}
+.row100k .al-ad{position:relative;width:100%;display:flex;flex-direction:column;align-items:center;overflow:hidden;color:var(--ink)}
 .row100k .al-deck-fit .al-ad{height:calc(100cqh - 22px)}
-.row100k .al-ad-h{flex:none;padding:16px 16px 10px;font-family:var(--row-archivo-black),sans-serif;font-size:clamp(14px,4.2vw,18px);line-height:1.05;letter-spacing:-.01em;text-transform:uppercase;text-align:center;text-wrap:balance}
+.row100k .al-ad-h{flex:none;margin:0;padding:0 4px 8px;font-size:11px;font-weight:700;line-height:1.2;letter-spacing:.14em;text-transform:uppercase;text-align:center;color:var(--ink-soft);text-wrap:balance}
 .row100k .al-ad-phone{flex:1 1 0;min-height:0;width:100%;display:flex;justify-content:center}
-.row100k .al-deck-fit .al-ad .al-phone,.row100k .al-ad .al-phone{width:84%;flex:none;align-self:flex-start;box-shadow:0 10px 24px rgba(0,0,0,.28)}
+.row100k .al-deck-fit .al-ad .al-phone,.row100k .al-ad .al-phone{width:100%;flex:none;align-self:flex-start;box-shadow:0 8px 18px rgba(0,0,0,.14)}
 
 /* THE NEXT ROWER NUMBER, BIG (Bib.tsx): it counts up as it comes into view. */
 .row100k .al-bib{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
@@ -133,7 +136,7 @@ export const appCss = `
  * the height it is given (cqh) and never wider than most of its width
  * (cqw). A phone is its screen (390 by 844) in a 7px frame. */
 .row100k .al-deck-fit{container-type:size}
-.row100k .al-deck-fit .al-deck-row{height:100cqh;padding-top:4px;padding-bottom:18px;--slide-w:min(300px,64cqw,calc((100cqh - 36px) * .4621 + 14px));gap:12px}
+.row100k .al-deck-fit .al-deck-row{height:100cqh;padding-top:4px;padding-bottom:18px;--slide-w:min(320px,72cqw,calc((100cqh - 36px) * .52 + 14px));gap:12px}
 .row100k .al-deck-fit .al-deck-item{align-items:flex-start}
 .row100k .al-deck-fit .al-phone{width:var(--slide-w);box-shadow:0 8px 14px rgba(0,0,0,.12)}
 @media(min-width:900px){
