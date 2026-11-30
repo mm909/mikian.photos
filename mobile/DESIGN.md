@@ -1431,3 +1431,14 @@ Owner, Nov 29: "let's stop the text coming in and out ... let's make the header 
 - The feed's ROW draws in (the curve, then R-O-W) each time you arrive on the feed, after the splash on open (`RowLockupIn`).
 - Every tab stays built once opened; the rest are built in the background one at a time after launch, never mid-drag; tabs redraw only when what they show changes; the slide runs on the native thread.
 - Profile tabs out of sight aren't redrawn; a switch keeps the page height and lands with the selector just above the new tab.
+
+## Round 89 (2026-11-29): the crawler, one slot; shareables round 3
+
+Owner, Nov 29, playing the crawler on his side: "Just one bubble ... one turn per action"; "nothing, a shuriken, or a shield"; "only one enemy is choosing actions"; "We want to reset the whole run"; "We're not explaining this in text, we're just showing"; "make sure that the actual game fills up the full space"; "if I am not on the game view, my game should effectively be paused". On shareables: "it looks a lot better when there's a drop shadow"; "the numbers on the poster are a little off-centered"; "put it to the right of full rankings"; "the top here is a little squished"; "remove the one that has 16 rowers rowing together".
+
+- Crawler: one slot, one pull. By whole-second pace: slower than target does nothing, at target throws a shuriken, 2 s under raises a shield (two pulls, blocks every hit). The shield joins from floor 2. One big circle under the hero's bar shows the last action in its colour (hollow, green, blue).
+- One enemy acts per fight (the boss, or from floor 2 the biggest close mob): its jab or slam charges a dot per pull and lands after your action, shown over its head and mirrored under the room bar. Floor 1 only jabs.
+- "FLOOR n" shows on the walk only; the walk carries a no-words legend (pace, dot, what it does), the newest band ringed. A knockout resets the run to floor 1, first skills, full health.
+- On its side the game runs edge to edge (`src/bleed.ts`), HUD inside the safe area; the walk's shade sits at the bottom only; no rowed time in the HUD; off its page the game is paused.
+- Five looks, each its own art style: Ink & candle, Stone & torch, Pocket, 1-bit, Blueprint. The profile's game tab shows the crawler.
+- Shareables: one soft shadow under every sticker, stamp included; long poster figures centred; Shareables sits right of Full rankings on stats; the sheet starts below the phone's top inset plus 16; stickers ordered by hand-set tiers (`PRIORITY` in `stickers.ts`), then usage; the "N rowers together" calendar is retired.
