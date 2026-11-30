@@ -120,6 +120,28 @@ export function useAllTimeMeters(): number {
 /* Once per launch: a change of look mounts the app afresh, not the opening. */
 let shown = false;
 
+/* WHAT PLAYS AS THE APP OPENS waits for the opening to go (mark.tsx
+ * RowLockupIn, the feed's ROW drawn in): run `f` once the splash has faded,
+ * or at once if it is gone or never came. Returns a way to call it off. */
+let splashDone = false;
+const afterSplashWaiting = new Set<() => void>();
+function splashGone() {
+  splashDone = true;
+  const fs = [...afterSplashWaiting];
+  afterSplashWaiting.clear();
+  fs.forEach((f) => f());
+}
+export function afterSplash(f: () => void): () => void {
+  if (splashDone) {
+    f();
+    return () => undefined;
+  }
+  afterSplashWaiting.add(f);
+  return () => {
+    afterSplashWaiting.delete(f);
+  };
+}
+
 export function Splash() {
   const [on, setOn] = useState(() => {
     if (shown) return false;
@@ -128,6 +150,9 @@ export function Splash() {
     if (Platform.OS === "web" && typeof window !== "undefined" && window.location.search.length > 1) return false;
     return true;
   });
+  useEffect(() => {
+    if (!on) splashGone();
+  }, [on]);
   const [meters, setMeters] = useState(0);
   /* The opening waits only on the kept total (a read off the phone) before
      the line and the count set off together. */

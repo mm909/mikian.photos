@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Alert, Animated, Easing, Image, PanResponder, Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { pulled } from "../buzz";
 import { ROWER_URL, shareLink } from "../files";
@@ -156,6 +156,19 @@ const subsFor = (game: boolean, info: boolean): readonly Sub[] => ALL_SUBS.filte
 
 const m2 = (s: number) => fmtClock(s, false);
 
+/* A COLUMN OUT OF SIGHT IS NOT DRAWN AGAIN (owner, 2026-11-29: "between the
+ * profile tabs, it's just a little bit laggy"): every column is built once
+ * the page settles, and each change of tab drew all of them again, the
+ * gallery, the charts and the badges together. Now only the one in view (or
+ * being built toward) follows the page; the rest keep what they last drew
+ * until they are in view again. */
+const Frozen = memo(
+  function Frozen({ children }: { live: boolean; children: ReactNode }) {
+    return <>{children}</>;
+  },
+  (_was, next) => !next.live,
+);
+
 export function ProfileScreen({
   num,
   onLog,
@@ -254,6 +267,44 @@ export function ProfileScreen({
   const pos = useRef(new Animated.Value(at)).current;
   const [peek, setPeek] = useState<Sub | null>(null);
   const peekRef = useRef<Sub | null>(null);
+  /* NOTHING JUMPS AS A COLUMN LANDS (owner, 2026-11-29: "there's always a
+   * bit of a jump, it's a little jittery"). The column in view holds the
+   * page's height, so landing on a shorter one cut the page short under
+   * where it stood and the page was pulled up to its new end (ui.tsx
+   * useScrollDir); and the column coming in was laid at the selector, off
+   * the top of the screen when the page had been read down. Now the page
+   * keeps the height it needs where it stands, the column coming in is laid
+   * at the top of the screen, and the page lands with the selector just
+   * over it, as Instagram's does. */
+  const scrollY = useRef(0);
+  const viewH = useRef(win.height);
+  const selY = useRef(0);
+  const boxY = useRef(0);
+  const [lift, setLift] = useState(0);
+  const liftRef = useRef(0);
+  liftRef.current = lift;
+  const [floor, setFloor] = useState(0);
+  const sv = useRef<{ scrollTo?: (o: { y: number; animated?: boolean }) => void } | null>(null);
+  const landTo = useRef<number | null>(null);
+  const hold = useCallback(() => {
+    const l = Math.max(0, Math.round(scrollY.current - selY.current));
+    if (l !== liftRef.current) setLift(l);
+  }, []);
+  const land = useCallback(() => {
+    const l = liftRef.current;
+    const y = l > 0 ? selY.current : scrollY.current;
+    setFloor(Math.max(0, Math.ceil(y + viewH.current - boxY.current - 140)));
+    if (l > 0) {
+      landTo.current = selY.current;
+      setLift(0);
+    }
+  }, []);
+  useLayoutEffect(() => {
+    const y = landTo.current;
+    if (y === null) return;
+    landTo.current = null;
+    sv.current?.scrollTo?.({ y, animated: false });
+  }, [tab]);
   /* Whether there are tabs to drag: not on a private or a hidden page. */
   const swipeOk = useRef(false);
   swipeOk.current = false;
@@ -272,10 +323,11 @@ export function ProfileScreen({
     peekRef.current = null;
     setPeek(null);
     if (subsRef.current[to] !== tabRef.current) {
+      land();
       tabRef.current = subsRef.current[to];
       setTab(subsRef.current[to]);
-    }
-  }, [pos]);
+    } else if (liftRef.current) setLift(0);
+  }, [pos, land]);
   const glideTo = useCallback(
     (to: number, ms: number) => {
       glide.current = to;
@@ -309,9 +361,10 @@ export function ProfileScreen({
       const to = subsRef.current.indexOf(t);
       if (to < 0) return;
       if (t === tabRef.current && glide.current === null) return;
+      hold();
       glideTo(to, 280);
     },
-    [glideTo],
+    [glideTo, hold],
   );
   /* EVERY COLUMN READY BEFORE THE FINGER (owner, the same day: "laggy"): a
    * swipe used to build the column it moved toward as it began, and the
@@ -342,6 +395,7 @@ export function ProfileScreen({
       /* The page does not scroll up and down under a drag across it. */
       onPanResponderGrant: () => {
         settle();
+        hold();
         setSideDrag(true);
       },
       onPanResponderMove: (_e, g) => {
@@ -484,6 +538,10 @@ export function ProfileScreen({
   return (
     <ScrollView
       {...dir}
+      ref={(r) => {
+        dir.ref(r);
+        sv.current = r as typeof sv.current;
+      }}
       /* THE GALLERY GOES ON AS IT IS READ (owner, 2026-11-23: "there's a
          button down there that says more rows. I don't want that. I want
          that continuous loading page"): as the end of the page comes near,
@@ -491,6 +549,8 @@ export function ProfileScreen({
       onScroll={(e: NativeSyntheticEvent<NativeScrollEvent>) => {
         dir.onScroll(e);
         const n = e.nativeEvent;
+        scrollY.current = n.contentOffset.y;
+        viewH.current = n.layoutMeasurement.height;
         if (tabRef.current !== "rows" || n.contentOffset.y + n.layoutMeasurement.height < n.contentSize.height - 900) return;
         const now = Date.now();
         if (now - nearAt.current < 350) return;
@@ -549,7 +609,11 @@ export function ProfileScreen({
             </View>
           ) : null}
 
-          {locked ? null : <Tabs value={tab} onPick={pickTab} pos={pos} width={paneW - 32} subs={subsRef.current} />}
+          {locked ? null : (
+            <View onLayout={(e) => (selY.current = e.nativeEvent.layout.y)}>
+              <Tabs value={tab} onPick={pickTab} pos={pos} width={paneW - 32} subs={subsRef.current} />
+            </View>
+          )}
         </>
       )}
 
@@ -561,18 +625,18 @@ export function ProfileScreen({
           ended the drag). Tall enough that a drag under a short tab is
           still a drag on it. */}
       {locked || p.masked ? null : (
-        <View {...swipe.panHandlers} style={{ marginHorizontal: -16, overflow: "hidden", minHeight: Math.max(360, win.height - 300) }}>
+        <View {...swipe.panHandlers} onLayout={(e) => (boxY.current = e.nativeEvent.layout.y)} style={{ marginHorizontal: -16, overflow: "hidden", minHeight: Math.max(360, win.height - 300, floor) }}>
           {subsRef.current.map((t, i) =>
             t === tab || t === peek || allBuilt ? (
               <Animated.View
                 key={t}
                 pointerEvents={t === tab ? "auto" : "none"}
                 style={[
-                  t === tab ? null : { position: "absolute", left: 0, top: 0, width: paneW },
+                  t === tab ? null : { position: "absolute", left: 0, top: lift, width: paneW },
                   { paddingHorizontal: t === "rows" ? 0 : 16, transform: [{ translateX: pos.interpolate({ inputRange: [0, subsRef.current.length - 1], outputRange: [i * paneW, (i - (subsRef.current.length - 1)) * paneW] }) }] },
                 ]}
               >
-                {panel(t)}
+                <Frozen live={t === tab || t === peek}>{panel(t)}</Frozen>
               </Animated.View>
             ) : null,
           )}

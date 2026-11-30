@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Easing, Platform, View } from "react-native";
+import Svg, { G, Path } from "react-native-svg";
+import { LOGO_LENGTH, LOGO_PATH } from "./logo";
+import { afterSplash } from "./splash";
 import { C, F } from "./theme";
-import { Wordmark } from "./wordmark";
+import { BOX, WORD_PATH, Wordmark, lockup } from "./wordmark";
 
 /* THE MARK (owner, 2026-11-14: "change our logo to ROW with the O in the
  * Rowtember color"), and what it becomes (owner, 2026-11-21: "ROW turns
@@ -209,4 +212,89 @@ function GoneBadge({ children, delay }: { children: ReactNode; delay: number }) 
     Animated.timing(a, { toValue: 1, duration: OUT_MS, delay, easing: Easing.in(Easing.quad), useNativeDriver: Platform.OS !== "web" }).start();
   }, [a, delay]);
   return <Animated.View style={{ opacity: a.interpolate({ inputRange: [0, 0.9, 1], outputRange: [1, 1, 0] }), transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [0, -WHEEL] }) }] }}>{children}</Animated.View>;
+}
+
+/* THE FEED'S ROW DRAWS ITSELF IN (owner, 2026-11-29: "when we're loading up
+ * the row icon at the top, like on the home page ... we need to have the
+ * letters come in one by one. Or ... the little swoosh drawn out ... it just
+ * needs to animate when we go to this page"). The bar's lockup (wordmark.tsx,
+ * the same sizes), taken apart: the curve is laid down from the catch to the
+ * finish, as the splash draws it, and R, O and W roll up into their windows
+ * one after the other as it goes, the way the mark's letters do. `play`
+ * counts arrivals on the feed: each new one plays it again; 0 is simply
+ * there. The first waits for the splash to go (splash.tsx afterSplash). */
+const APath = Animated.createAnimatedComponent(Path);
+/* The word's path is five outlines: R and its counter, O and its counter, W. */
+const LETTERS = (() => {
+  const s = WORD_PATH.match(/M[^Z]*Z/g) ?? [];
+  return s.length === 5 ? [s[0] + s[1], s[2] + s[3], s[4]] : [WORD_PATH];
+})();
+const DRAW_MS = 560;
+const LETTER_AT = 160;
+const LETTER_STEP = 110;
+const LETTER_MS = 380;
+const RISE_MS = LETTER_AT + (LETTERS.length - 1) * LETTER_STEP + LETTER_MS;
+
+export function RowLockupIn({ play }: { play: number }) {
+  const l = lockup(BAR_CAP);
+  const native = Platform.OS !== "web";
+  const draw = useRef(new Animated.Value(play > 0 ? 0 : 1)).current;
+  const rise = useRef(new Animated.Value(play > 0 ? 0 : 1)).current;
+  useEffect(() => {
+    if (play <= 0) return;
+    draw.stopAnimation();
+    rise.stopAnimation();
+    draw.setValue(0);
+    rise.setValue(0);
+    const runs: Animated.CompositeAnimation[] = [];
+    const off = afterSplash(() => {
+      /* A dash offset is not a style the native driver carries; the letters' rise is. */
+      runs.push(Animated.timing(draw, { toValue: 1, duration: DRAW_MS, easing: EASE, useNativeDriver: false }));
+      runs.push(Animated.timing(rise, { toValue: 1, duration: RISE_MS, easing: Easing.linear, useNativeDriver: native }));
+      runs.forEach((r) => r.start());
+    });
+    return () => {
+      off();
+      runs.forEach((r) => r.stop());
+    };
+  }, [play, draw, rise, native]);
+  const top = (WHEEL - l.height) / 2;
+  const ms = l.markW / BOX.w;
+  const wx = l.markW + l.gap;
+  const box = `0 0 ${l.width} ${l.height}`;
+  return (
+    <View accessibilityRole="header" accessibilityLabel="Row" style={{ width: l.width, height: WHEEL }}>
+      <Svg width={l.width} height={l.height} viewBox={box} style={{ position: "absolute", left: 0, top }}>
+        <G transform={`translate(0 ${(l.height - l.markH) / 2}) scale(${ms}) translate(${-BOX.x} ${-BOX.y})`}>
+          <APath
+            d={LOGO_PATH}
+            fill="none"
+            stroke={C.accent}
+            strokeWidth={l.stroke}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeDasharray={[LOGO_LENGTH, LOGO_LENGTH * 2]}
+            strokeDashoffset={draw.interpolate({ inputRange: [0, 1], outputRange: [LOGO_LENGTH, 0] })}
+            /* A dash of no length still wears its round cap: the dot waits for the line. */
+            opacity={draw.interpolate({ inputRange: [0, 0.03, 1], outputRange: [0, 1, 1] })}
+          />
+        </G>
+      </Svg>
+      {LETTERS.map((d, i) => {
+        const a = (LETTER_AT + i * LETTER_STEP) / RISE_MS;
+        const b = (LETTER_AT + i * LETTER_STEP + LETTER_MS) / RISE_MS;
+        return (
+          <View key={i} pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, width: l.width, height: WHEEL, overflow: "hidden" }}>
+            <Animated.View style={{ transform: [{ translateY: rise.interpolate({ inputRange: [0, a, b, 1], outputRange: [WHEEL, WHEEL, 0, 0], easing: EASE, extrapolate: "clamp" }) }] }}>
+              <Svg width={l.width} height={l.height} viewBox={box} style={{ marginTop: top }}>
+                <G transform={`translate(${wx} ${l.wordY}) scale(${l.s})`}>
+                  <Path d={d} fill={C.ink} />
+                </G>
+              </Svg>
+            </Animated.View>
+          </View>
+        );
+      })}
+    </View>
+  );
 }
