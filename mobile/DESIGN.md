@@ -1404,3 +1404,12 @@ Owner, Nov 29: "What are these weird iPhone looking on the planner?"; "Can you p
 - Connect-your-erg steps each carry a small line drawing (`mobile/src/ergSteps.tsx`): ink, accent on the thing to look at; a general monitor, no maker's marks.
 - A sticker's stamp is the full lockup, curve then ROW, in the stamp's letter colour; never the word alone.
 - App usage opens with weekly active rowers (the last 4 whole weeks, Monday to Sunday) and a bar toward 100; App usage is the first admin row in settings.
+
+## Round 86 (2026-11-29): chips not underlines; the Bests head
+
+Owner, Nov 29: "I really don't like having these links be just like text with an underline on it ... unless it's an external link"; "here's how you can go to everyone's ranking, here's what we're ranking, and here's who's being ranked"; "the keyboard is covering whatever I'm typing in".
+
+- Internal links are `LinkChip` pills (mono capitals; → another page, ▾ a choice, nothing for an action in place; blue for the one that matters on its line). Only links that leave the app keep the underline (Terms, Privacy, Concept2).
+- Figure pairs sit in `FigTiles` (field, medians, 5K pace/spread), the stats head's look.
+- The Bests head is one tile: who (avatar, name ▾, "Your bests"), EVERYONE → on the right (not on Race day), a hairline, then the best in large capitals ▾ and its count.
+- The rower picker is a page with its field at the top and Cancel, not a dimmed sheet.
