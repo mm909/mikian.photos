@@ -78,9 +78,9 @@ export const TIME_LADDERS: { key: string; label: string; m: number; minutes: num
   { key: "marathon", label: "Marathon", m: 42_195, minutes: [300, 270, 240, 225, 210, 195, 180, 170] },
 ];
 
-/* THE SEASONS (owner, 2026-11-29): each month's 100K is its own badge with
- * its own name and emblem (the app draws the emblem off `month`). */
-export const SEASONS = ["Frost", "Heart", "Clover", "Rain", "Bloom", "Sun", "Fireworks", "Wave", "Harvest", "Lantern", "Maple", "Snow"];
+/* A month's 100K keeps its plain name (owner, 2026-11-29, third pass: "I
+ * don't like calling it November Maple"); its look, a peak of its own, is
+ * the app's (mobile/src/screens/badges.tsx PEAKS), drawn off `month`. */
 const LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 /* The distances a "first" counts at. A row within this much short of the
@@ -130,16 +130,18 @@ export function badgesOf(args: { rows: BadgeRow[]; telemetryEntryIds?: Set<strin
     ["first-half", "First half", HALF],
     ["first-marathon", "First marathon", FULL],
   ];
-  FIRSTS.forEach(([key, name, meters], i) =>
+  FIRSTS.forEach(([key, name, meters]) =>
     out.push({
       key,
       name,
       line: `One row of ${meters.toLocaleString("en-US")} m`,
       family: "firsts",
       ladder: key,
-      /* The firsts climb as a family, for their metal. */
-      tier: i + 1,
-      tiers: FIRSTS.length,
+      /* Each first is its own thing, not a rung over another (owner,
+       * 2026-11-29: "Why does first half have 1 star and first marathon
+       * have 3 stars?"). */
+      tier: 1,
+      tiers: 1,
       group: "distance",
       earned: firstAt((r) => r.meters >= meters - SLACK),
       progress: { have: Math.min(longest, meters), need: meters, unit: "m" },
@@ -195,7 +197,7 @@ export function badgesOf(args: { rows: BadgeRow[]; telemetryEntryIds?: Set<strin
     const word = `${LONG[mo.month - 1]}${mo.year === firstYear ? "" : ` ${mo.year}`}`;
     out.push({
       key: `month-${mo.key}`,
-      name: `${word} ${SEASONS[mo.month - 1]}`,
+      name: `${word} 100K`,
       line: `100,000 m in ${word}`,
       family: "months",
       ladder: `month-${mo.key}`,
