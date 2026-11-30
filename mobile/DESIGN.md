@@ -1360,3 +1360,7 @@ Owner, Nov 29: "all those buttons look the exact same ... it doesn't feel very i
 - Tap a badge and it turns over to the day earned, or to what it takes.
 - The tab: up to three close cards (≥85%, or within 5 rows / 2 days of a live streak / 2,500 m), one line each; the earned strip, top rung of each ladder only, sideways; "X of Y"; the full collection by family, bottom rung first.
 - Ladders: firsts 5K/10K/half/marathon; rows 10–500; meters 50K–1M; day streaks 3–30, week streaks 2–52; 5K, half and marathon time ladders on whole minutes; 10K day, the hour, sub-2:00 10K.
+
+## Round 80 (2026-11-29): the wordmark
+
+Owner, Nov 29: "I'm picking 3 ... Anywhere where we have ROW or our logo, let's replace that there." Option 3 of `.claude/arcade-art/wordmark-fonts-2.html`: ROW in Nunito 800, +0.06em, the 23% curve to its left. The letters are kept as an SVG path (`mobile/src/wordmark.tsx`, `src/lib/rowWordmark.ts`), so no font loads anywhere and the canvases draw it the same. The app's top bar (when it says ROW) and sign-in, the site's bar and footer, the app landing and every sticker's ROW stamp wear it. The tab bar's white mark, the splash (no word) and the native icon and splash are unchanged. Bar size: caps 13, mark 30 (`BAR_CAP` in `mobile/src/mark.tsx`).

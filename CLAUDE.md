@@ -95,4 +95,6 @@ A change the bundle cannot carry needs a new build from him: a native module add
 
 Owner, 2026-11-14: "let's change our logo to row with the o in the Rowtemeber color."
 
-The site signs itself ROW, the O in the accent (`Logo` in `src/app/row100k/Mark.tsx`): the bar and the footer, in every month. The ROWTEMBER wordmark (`Mark`, `MARK`) names the organisation, never a month; since 2026-11-28 the front nameplate is the plain month. The logo files live in `public/row100k/row/` (drawn by `scripts/row-logo.html`); the phone app in `mobile/` wears the same mark and icon.
+Owner, 2026-11-29, of the wordmark round (`.claude/arcade-art/wordmark-fonts-2.html`, option 3): "If I had to pick one today ... I'm picking 3 ... Anywhere where we have ROW or our logo, let's replace that there."
+
+The site signs itself with the ROW lockup: the 23% force curve in the accent, then ROW in Nunito 800 at +0.06em, kept as one SVG path (`src/lib/rowWordmark.ts`, `mobile/src/wordmark.tsx`; `Logo` in `src/app/row100k/Mark.tsx`): the bar and the footer, in every month. The ROWTEMBER wordmark (`Mark`, `MARK`) names the organisation, never a month; since 2026-11-28 the front nameplate is the plain month. The logo files live in `public/row100k/row/` (drawn by `scripts/row-logo.html`); the phone app in `mobile/` wears the same mark and icon.
