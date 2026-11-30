@@ -4,6 +4,7 @@ import { api } from "../api";
 import type { Erg } from "../erg/useErg";
 import { WorkoutState } from "../pm5/pm5";
 import { diveCfg, meanSpm, median5k } from "./difficulty";
+import { gamePaceNow, loadGamePace } from "./pace";
 import { createCrawler, type Crawler } from "./game";
 import { LOOK_IDS, type LookPick } from "./palette";
 
@@ -65,7 +66,9 @@ export function useCrawler(erg: Erg, on: boolean): Crawled {
   const cfgNow = () => {
     const l = now.current.live;
     const total = l.targetM > 0 ? l.targetM : 5000;
-    return diveCfg({ median: known.current.median, spm: known.current.spm, distance: Math.max(500, total - base.current.m) });
+    /* The game's pace picked before the row (pace.ts), else the rower's own median. */
+    const picked = gamePaceNow();
+    return diveCfg({ median: typeof picked === "number" ? picked : known.current.median, spm: known.current.spm, distance: Math.max(500, total - base.current.m) });
   };
   /* A dive not yet begun takes the latest of what is known (the routes, the monitor's distance). */
   const refit = () => {
@@ -78,6 +81,9 @@ export function useCrawler(erg: Erg, on: boolean): Crawled {
   useEffect(() => {
     if (!live) return;
     let alive = true;
+    loadGamePace()
+      .then(() => alive && refit())
+      .catch(() => null);
     api<{ profile?: { logRows: { meters?: number; seconds?: number; masked: boolean }[] } }>("/api/row100k/app/profile?m=all")
       .then((d) => {
         if (!alive || !d.profile) return;

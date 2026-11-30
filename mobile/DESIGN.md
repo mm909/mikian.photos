@@ -1459,3 +1459,9 @@ Owner, Nov 29: "on the demo row, when I clicked resume later, it still rowing"; 
 - Resume later (and ← APP) sets a demo row's speed to 0; the strip reads PAUSED; reopening lands on Pause, held, and 1× or 10× starts it again. A real PM5 keeps recording, as before.
 - The produced "show" page is gone from everyone's row (code kept; `prodOn` carries the dated comment). The owner's game keeps its slot.
 - Connect your erg is three steps, one bold line and one picture each (~100 px): press Connect on the monitor; tap Connect, then your monitor; set a workout and row.
+
+## Round 92 (2026-11-29): the crawler's pace, picked before the row
+Owner, Nov 29: "While we're still developing the game, I need to be able to choose the difficulty ... It needs to be like 2 minutes ... 157, 155 is crazy. It's too fast. So I need to be able to select it."
+
+- Connect your erg, under the demo buttons (owner and reviewer only): GAME PACE · A NORMAL HIT, four chips: Mine, 2:00, 2:05, 2:10. Kept on the phone (`src/crawler/pace.ts`).
+- Mine is what it was: the median logged 5K split, else 2:00. A set pace stands in for the median, so a normal hit asks for that split, the shield 2 s under it, and HP and damage scale off it as they do off a median. It applies to a demo row and a real one, and is read when the dive starts.
