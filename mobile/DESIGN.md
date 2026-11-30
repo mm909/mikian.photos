@@ -1413,3 +1413,12 @@ Owner, Nov 29: "I really don't like having these links be just like text with an
 - Figure pairs sit in `FigTiles` (field, medians, 5K pace/spread), the stats head's look.
 - The Bests head is one tile: who (avatar, name ▾, "Your bests"), EVERYONE → on the right (not on Race day), a hairline, then the best in large capitals ▾ and its count.
 - The rower picker is a page with its field at the top and Cancel, not a dimmed sheet.
+
+## Round 87 (2026-11-29): badges as ladders that climb in place; small fixes
+
+Owner, Nov 29: "label them with the month numbers ... September would be 0926"; "let's remove the tapping details"; "Let's put 5K under 20 as like a 2 minutes per 500 meter ... I want to make them even intervals"; "maybe if it replaced it and I didn't see all of them"; "we don't need the Instagram Plus button on the Stories"; "less round"; "They need to be attached to rows"; "It could be a gift box."
+
+- A month's 100K is named MMYY ("0926"); the peak stays on the plate, unnamed. Badges have no tap action for now.
+- Pace ladders at 5K, 10K, half and marathon: 2:30, 2:20, 2:10, 2:00 /500 (2:00 is the top for now). 10K day and the hour stay.
+- In the collection a ladder is one badge that climbs in place, "Next: …" under it; firsts, months and singles stand alone.
+- Stories: no self-circle without a story (the bar's + logs). TELEMETRY tag corner 5. The telemetry log card chart is 84 tall and starts at 50 m. Monitors count only recordings attached to the rower's logged rows (rower 001: 5 → 2). The M2D tab is a gift box.
