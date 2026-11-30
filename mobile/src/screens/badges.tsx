@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from "react";
 import { Animated, Easing, Platform, Pressable, ScrollView, Text, View } from "react-native";
-import Svg, { Circle, Defs, G, Line, LinearGradient, Path, Polygon, RadialGradient, Rect, Stop, Text as SvgText } from "react-native-svg";
+import Svg, { Circle, ClipPath, Defs, G, Line, LinearGradient, Path, Polygon, RadialGradient, Rect, Stop, Text as SvgText } from "react-native-svg";
 import { api, type Badge, type BadgeFamily } from "../api";
 import { Eye, mono } from "../site";
 import { C, F, MONTHS, fmtInt } from "../theme";
@@ -26,12 +26,6 @@ const FAMILIES: { family: BadgeFamily; label: string; enamel: string }[] = [
 ];
 /* The week streaks wear a deeper orange than the day streaks. */
 const WEEKS_ENAMEL = "#A63C06";
-/* A month's own enamel and emblem, January first ("every month should have
- * its own like icon ... a theme for the season"): frost, heart, clover,
- * rain, bloom, sun, fireworks, wave, harvest, lantern, maple, snow. */
-const MONTH_ENAMEL = ["#4A7FA7", "#C2255C", "#2B8A3E", "#1C7ED6", "#D6336C", "#F59F00", "#3B5BDB", "#0B7285", "#B08900", "#D9480F", "#A2401C", "#1864AB"];
-const SHORT_MONTH = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
-
 /* THE METALS, climbing ("one doesn't look cooler than the other"):
  * bronze, silver, gold, platinum, a deep gold, black and gold. Each a
  * light, a middle and a dark. */
@@ -77,12 +71,6 @@ const poly = (n: number, r: number, rot: number) =>
     const a = ((rot + (360 / n) * i) * Math.PI) / 180;
     return `${(C0 + r * Math.cos(a)).toFixed(2)},${(C0 + r * Math.sin(a)).toFixed(2)}`;
   }).join(" ");
-const star = (cx: number, cy: number, r: number) =>
-  Array.from({ length: 10 }, (_, i) => {
-    const a = ((-90 + 36 * i) * Math.PI) / 180;
-    const rr = i % 2 ? r * 0.45 : r;
-    return `${(cx + rr * Math.cos(a)).toFixed(2)},${(cy + rr * Math.sin(a)).toFixed(2)}`;
-  }).join(" ");
 /* A shape scaled about the middle. */
 const about = (k: number) => `translate(32 32) scale(${k}) translate(-32 -32)`;
 
@@ -110,24 +98,33 @@ function Plate({ family, fill, stroke, strokeWidth, dash }: { family: BadgeFamil
 /* A BADGE, DRAWN ("these buttons look the same ... it doesn't feel very
  * incentivizing"). A metal plate in the family's shape, the family's
  * enamel inside, the badge's picture and figure on that. A rung up the
- * ladder is a richer metal and more on the plate: bronze bare; silver an
- * inner ring; gold a second, beaded ring; platinum and up a star under the
- * plate for each rung past gold; the top black and gold. Locked, the same
- * badge faint ("I could see it ... not highlighted"). */
+ * ladder reads by its metal and its rings alone (third pass, "Let's drop
+ * the stars"): bronze bare; silver an inner ring; gold a second, beaded
+ * ring; platinum and up a fine line on the rim as well; the top black and
+ * gold. A badge alone (a first, a month, a single) is gold. Locked, the
+ * same badge faint ("I could see it ... not highlighted").
+ *
+ * NOTHING AT THE EDGE ("a lot of the items here are getting clipped"): the
+ * whole badge is drawn at 0.9 of the box, so a rim's stroke has room, and
+ * the picture and figure sit inside the beaded ring, the figure's size
+ * fitted to the width the family's shape leaves at its line. */
 export function BadgeArt({ b, size, lit }: { b: Badge; size: number; lit?: boolean }) {
   const uid = useId().replace(/[^A-Za-z0-9]/g, "");
   const on = lit ?? !!b.earned;
+  if (b.family === "months" && b.month) return <MonthArt month={b.month} size={size} on={on} uid={uid} />;
   const lv = levelOf(b.tier ?? 1, b.tiers ?? 1);
   const [light, mid, dark] = METALS[lv];
   const fam = FAMILIES.find((f) => f.family === b.family) ?? FAMILIES[0];
-  const mo = b.month ? Number(b.month.slice(5, 7)) - 1 : -1;
-  const enamel = mo >= 0 ? MONTH_ENAMEL[mo] : b.key.startsWith("weeks-") ? WEEKS_ENAMEL : fam.enamel;
+  const enamel = b.key.startsWith("weeks-") ? WEEKS_ENAMEL : fam.enamel;
   const fig = figureOf(b);
   const word = timeWord(b.key);
-  const stars = Math.max(0, lv - 2);
   /* The drop's middle sits low; the rest at the middle. */
-  const cy = b.family === "meters" ? 38 : 32;
-  const figSize = fig.length >= 4 ? 9 : fig.length === 3 ? 10.5 : 12.5;
+  const cy = b.family === "meters" ? 37 : 32;
+  /* The width free inside the beaded ring at the figure's line, and the
+   * scale the picture and figure are drawn at, family by family. */
+  const room = b.family === "performance" ? 19 : b.family === "meters" ? 21 : b.family === "rows" ? 23 : 24;
+  const inner = b.family === "performance" ? 0.86 : 0.94;
+  const figSize = Math.min(fig.length <= 2 ? 12.5 : 11, room / (Math.max(1, fig.length) * 0.68));
   return (
     <Svg width={size} height={size} viewBox="0 0 64 64" opacity={on ? 1 : 0.3}>
       <Defs>
@@ -141,9 +138,13 @@ export function BadgeArt({ b, size, lit }: { b: Badge; size: number; lit?: boole
           <Stop offset="0.6" stopColor="#FFFFFF" stopOpacity={0} />
         </RadialGradient>
       </Defs>
-      {/* the plate sits a little high, to leave the stars room under it */}
-      <G transform={stars ? "translate(0 -3) translate(32 32) scale(0.9) translate(-32 -32)" : undefined}>
+      <G transform={about(0.9)}>
         <Plate family={b.family} fill={`url(#m${uid})`} stroke={dark} strokeWidth={1} />
+        {lv >= 3 ? (
+          <G transform={about(0.92)}>
+            <Plate family={b.family} fill="none" stroke={dark} strokeWidth={0.7} />
+          </G>
+        ) : null}
         <G transform={about(0.8)}>
           <Plate family={b.family} fill={lv >= 5 ? "#141414" : enamel} stroke={dark} strokeWidth={1.2} />
           {lv >= 5 ? (
@@ -164,34 +165,26 @@ export function BadgeArt({ b, size, lit }: { b: Badge; size: number; lit?: boole
             <Plate family={b.family} fill="none" stroke={light} strokeWidth={1.6} dash="0.1 3.2" />
           </G>
         ) : null}
-        {mo >= 0 ? (
-          <>
-            <MonthEmblem mo={mo} />
-            <SvgText x={C0} y={44} textAnchor="middle" fontFamily={F.monoBold} fontSize={8} fill="#FFFFFF" letterSpacing={0.8}>
-              {SHORT_MONTH[mo]}
-            </SvgText>
-          </>
-        ) : word ? (
-          <>
-            <SvgText x={C0} y={27} textAnchor="middle" fontFamily={F.monoBold} fontSize={6.5} fill="#FFFFFF" letterSpacing={0.6}>
-              {word}
-            </SvgText>
-            <SvgText x={C0} y={38.5} textAnchor="middle" fontFamily={F.black} fontSize={figSize} fill="#FFFFFF">
-              {fig}
-            </SvgText>
-          </>
-        ) : (
-          <>
-            <BadgeGlyph family={b.family} k={b.key} cy={cy} />
-            <SvgText x={C0} y={cy + 8} textAnchor="middle" fontFamily={F.black} fontSize={figSize} fill="#FFFFFF">
-              {fig}
-            </SvgText>
-          </>
-        )}
+        <G transform={about(inner)}>
+          {word ? (
+            <>
+              <SvgText x={C0} y={27.5} textAnchor="middle" fontFamily={F.monoBold} fontSize={6} fill="#FFFFFF" letterSpacing={0.5}>
+                {word}
+              </SvgText>
+              <SvgText x={C0} y={37.5} textAnchor="middle" fontFamily={F.black} fontSize={figSize} fill="#FFFFFF">
+                {fig}
+              </SvgText>
+            </>
+          ) : (
+            <>
+              <BadgeGlyph family={b.family} k={b.key} cy={cy} />
+              <SvgText x={C0} y={cy + 8} textAnchor="middle" fontFamily={F.black} fontSize={figSize} fill="#FFFFFF">
+                {fig}
+              </SvgText>
+            </>
+          )}
+        </G>
       </G>
-      {stars
-        ? Array.from({ length: stars }, (_, i) => <Polygon key={i} points={star(C0 + (i - (stars - 1) / 2) * 9, 59, 3.8)} fill="#F2C230" stroke="#7A5508" strokeWidth={0.6} />)
-        : null}
     </Svg>
   );
 }
@@ -240,122 +233,84 @@ function BadgeGlyph({ family, k, cy }: { family: BadgeFamily; k: string; cy: num
   }
 }
 
-/* THE SEASON'S EMBLEM over a month's name, about (32, 27). */
-function MonthEmblem({ mo }: { mo: number }) {
-  const s = { stroke: "#FFFFFF", strokeWidth: 1.6, fill: "none", strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
-  const W = "#FFFFFF";
-  switch (mo) {
-    case 0: /* frost: icicles */
-      return <Path d="M22 20 H42 M24 20 L26 30 L28 20 M30 20 L32 34 L34 20 M36 20 L38 28 L40 20" {...s} />;
-    case 1: /* a heart */
-      return <Path d="M32 35 C24 29 21 25.5 21 22 C21 19 23.5 17 26.2 17 C28.6 17 30.6 18.4 32 20.6 C33.4 18.4 35.4 17 37.8 17 C40.5 17 43 19 43 22 C43 25.5 40 29 32 35 Z" fill={W} />;
-    case 2: /* clover */
-      return (
-        <>
-          <Circle cx={32} cy={21} r={4.2} fill={W} />
-          <Circle cx={27.4} cy={27} r={4.2} fill={W} />
-          <Circle cx={36.6} cy={27} r={4.2} fill={W} />
-          <Path d="M32 27 C32 31 33 33.5 35 35.5" {...s} />
-        </>
-      );
-    case 3: /* rain: drops under a cloud */
-      return (
-        <>
-          <Path d="M24 26 C21 26 21 21.5 24.5 21.3 C25 17.5 30.5 16.5 32.5 19.5 C35.5 17.5 40 19.5 39.5 23 C42.5 23.5 42 26 39.5 26 Z" fill={W} />
-          <Path d="M26 30 L25 33 M32 30 L31 34 M38 30 L37 33" {...s} />
-        </>
-      );
-    case 4: /* bloom: five petals */
-      return (
-        <>
-          {[0, 1, 2, 3, 4].map((i) => {
-            const a = ((-90 + 72 * i) * Math.PI) / 180;
-            return <Circle key={i} cx={32 + 5.2 * Math.cos(a)} cy={26 + 5.2 * Math.sin(a)} r={3.6} fill={W} />;
-          })}
-          <Circle cx={32} cy={26} r={2.4} fill={MONTH_ENAMEL[4]} />
-        </>
-      );
-    case 5: /* sun */
-      return (
-        <>
-          <Circle cx={32} cy={26} r={4.8} fill={W} />
-          {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
-            const a = (i * 45 * Math.PI) / 180;
-            return <Line key={i} x1={32 + 7.5 * Math.cos(a)} y1={26 + 7.5 * Math.sin(a)} x2={32 + 10 * Math.cos(a)} y2={26 + 10 * Math.sin(a)} {...s} />;
-          })}
-        </>
-      );
-    case 6: /* fireworks */
-      return (
-        <>
-          {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
-            const a = ((i * 45 + 22.5) * Math.PI) / 180;
-            return <Line key={i} x1={32 + 3 * Math.cos(a)} y1={26 + 3 * Math.sin(a)} x2={32 + 8.5 * Math.cos(a)} y2={26 + 8.5 * Math.sin(a)} {...s} />;
-          })}
-          <Circle cx={32} cy={26} r={1.4} fill={W} />
-        </>
-      );
-    case 7: /* a wave */
-      return (
-        <>
-          <Path d="M21 25 C24 21 27 21 29 24 C31 27 34 27 36 24 C38 21 41 21 43 25" {...s} />
-          <Path d="M21 31 C24 27 27 27 29 30 C31 33 34 33 36 30 C38 27 41 27 43 31" {...s} />
-        </>
-      );
-    case 8: /* harvest: a stalk of wheat */
-      return (
-        <>
-          <Line x1={32} y1={18} x2={32} y2={35} {...s} />
-          {[0, 1, 2].map((i) => (
-            <G key={i}>
-              <Path d={`M32 ${21 + i * 4.5} C29 ${20 + i * 4.5} 27.5 ${18 + i * 4.5} 27.5 ${16.5 + i * 4.5} C30 ${17 + i * 4.5} 31.5 ${18.5 + i * 4.5} 32 ${21 + i * 4.5} Z`} fill={W} />
-              <Path d={`M32 ${21 + i * 4.5} C35 ${20 + i * 4.5} 36.5 ${18 + i * 4.5} 36.5 ${16.5 + i * 4.5} C34 ${17 + i * 4.5} 32.5 ${18.5 + i * 4.5} 32 ${21 + i * 4.5} Z`} fill={W} />
-            </G>
-          ))}
-        </>
-      );
-    case 9: /* a lantern pumpkin */
-      return (
-        <>
-          <Path d="M32 21 C26 20 22.5 23 22.5 27.5 C22.5 32 26.5 34.5 32 34.5 C37.5 34.5 41.5 32 41.5 27.5 C41.5 23 38 20 32 21 Z" fill={W} />
-          <Path d="M32 21 C30 24 30 31 32 34.5 C34 31 34 24 32 21" fill="none" stroke={MONTH_ENAMEL[9]} strokeWidth={1} />
-          <Path d="M32 21 C32 19 33 17.5 35 17" {...s} />
-        </>
-      );
-    case 10: {
-      /* a maple leaf */
-      const half = [
-        [32, 15],
-        [34.3, 19.4],
-        [37.6, 17.6],
-        [36.9, 22.4],
-        [41.8, 21.6],
-        [39.6, 25.4],
-        [41.4, 27.2],
-        [35.2, 28.2],
-        [33.4, 31],
-      ];
-      const pts = [...half, [32, 31.2], ...[...half].reverse().map(([x, y]) => [64 - x, y])].map(([x, y]) => `${x},${y}`).join(" ");
-      return (
-        <>
-          <Polygon points={pts} fill={W} />
-          <Line x1={32} y1={30} x2={32} y2={35} {...s} />
-        </>
-      );
-    }
-    default: /* snow: a snowflake */
-      return (
-        <>
-          {[0, 1, 2].map((i) => {
-            const a = ((90 + i * 60) * Math.PI) / 180;
-            const dx = 8.5 * Math.cos(a);
-            const dy = 8.5 * Math.sin(a);
-            return <Line key={i} x1={32 - dx} y1={26 - dy} x2={32 + dx} y2={26 + dy} {...s} />;
-          })}
-          <Circle cx={32} cy={26} r={1.6} fill={W} />
-        </>
-      );
-  }
+/* THE MONTHS' PEAKS (owner, 2026-11-29, third pass: "take inspiration from
+ * things that are finite but still like unique. Like mountain ranges or
+ * rivers or parks ... we don't need to label them after it, but ... this
+ * badge is inspired by Mount McKinley type of deal"). Every month's 100K is
+ * a landscape on a gold plate: one American peak's own skyline over still
+ * water, in its own light. The name stays the month's ("November 100K");
+ * the peak is said only on the badge's back ("Inspired by Whitney").
+ *
+ * September 2026 is Denali and each month after takes the next, in this
+ * order, for good; a thirteenth month comes round to Denali again until
+ * the list is longer. A skyline is the ridge's points left to right in a
+ * unit box (x across, y down, the shore at 0.78); `snow` whitens the
+ * ridge's top. Colours: sky top, sky foot, rock, water, sun or moon. */
+type Peak = { name: string; ridge: [number, number][]; snow: boolean; sky: [string, string]; rock: string; water: string; sun: string; sunAt: [number, number] };
+const PEAKS: Peak[] = [
+  { name: "Denali", snow: true, sky: ["#2E3A87", "#E8A0A8"], rock: "#3B3355", water: "#26305E", sun: "#FFE3B3", sunAt: [0.8, 0.2], ridge: [[0, 0.62], [0.15, 0.5], [0.3, 0.38], [0.42, 0.24], [0.5, 0.2], [0.58, 0.26], [0.66, 0.22], [0.78, 0.36], [0.9, 0.5], [1, 0.58]] },
+  { name: "Rainier", snow: true, sky: ["#F08A4B", "#FDE2B8"], rock: "#5B4B6B", water: "#3D5A80", sun: "#FFF3D6", sunAt: [0.2, 0.18], ridge: [[0, 0.66], [0.18, 0.52], [0.32, 0.36], [0.42, 0.27], [0.5, 0.24], [0.6, 0.26], [0.7, 0.34], [0.84, 0.5], [1, 0.64]] },
+  { name: "Whitney", snow: true, sky: ["#B5562A", "#F5C98B"], rock: "#5A3A22", water: "#4A5A6A", sun: "#FFE8B0", sunAt: [0.78, 0.16], ridge: [[0, 0.6], [0.1, 0.46], [0.16, 0.52], [0.24, 0.38], [0.3, 0.44], [0.38, 0.3], [0.44, 0.36], [0.52, 0.26], [0.58, 0.34], [0.66, 0.3], [0.74, 0.42], [0.82, 0.38], [0.9, 0.5], [1, 0.56]] },
+  { name: "Shasta", snow: true, sky: ["#0E2A47", "#3E6E9E"], rock: "#1C2B3A", water: "#0B1E33", sun: "#F2F5F8", sunAt: [0.22, 0.2], ridge: [[0, 0.74], [0.2, 0.58], [0.34, 0.42], [0.4, 0.38], [0.44, 0.4], [0.5, 0.22], [0.56, 0.24], [0.72, 0.48], [0.88, 0.64], [1, 0.72]] },
+  { name: "Grand Teton", snow: true, sky: ["#7FB6D9", "#E6F2F8"], rock: "#3A4A5C", water: "#2D5C7A", sun: "#FFFFFF", sunAt: [0.82, 0.18], ridge: [[0, 0.62], [0.14, 0.46], [0.22, 0.52], [0.32, 0.34], [0.4, 0.42], [0.5, 0.14], [0.58, 0.38], [0.66, 0.3], [0.76, 0.48], [0.88, 0.5], [1, 0.6]] },
+  { name: "Half Dome", snow: false, sky: ["#E98A84", "#FCE1D4"], rock: "#6B5E62", water: "#4E6A85", sun: "#FFF0E0", sunAt: [0.2, 0.2], ridge: [[0, 0.7], [0.2, 0.6], [0.34, 0.42], [0.46, 0.3], [0.58, 0.26], [0.66, 0.28], [0.68, 0.62], [0.8, 0.66], [1, 0.7]] },
+  { name: "Hood", snow: true, sky: ["#6CC3AE", "#E8F7EF"], rock: "#2F5D50", water: "#2C6E7F", sun: "#FFFFFF", sunAt: [0.8, 0.2], ridge: [[0, 0.72], [0.2, 0.62], [0.36, 0.46], [0.48, 0.2], [0.52, 0.2], [0.62, 0.42], [0.8, 0.6], [1, 0.7]] },
+  { name: "Longs Peak", snow: true, sky: ["#4F9BE0", "#CFE8FA"], rock: "#4B4F6B", water: "#2E6DA4", sun: "#FFF6C9", sunAt: [0.18, 0.18], ridge: [[0, 0.68], [0.18, 0.54], [0.32, 0.42], [0.38, 0.3], [0.56, 0.28], [0.62, 0.34], [0.72, 0.44], [0.86, 0.58], [1, 0.64]] },
+  { name: "Mount Washington", snow: false, sky: ["#8CCB5E", "#EAF7D9"], rock: "#3F5B3A", water: "#33707A", sun: "#FFF8C2", sunAt: [0.8, 0.18], ridge: [[0, 0.66], [0.2, 0.5], [0.36, 0.4], [0.5, 0.36], [0.64, 0.4], [0.8, 0.5], [1, 0.62]] },
+  { name: "Pikes Peak", snow: false, sky: ["#FF9F40", "#FFE7A8"], rock: "#8C3B2A", water: "#2F6F8F", sun: "#FFFFFF", sunAt: [0.2, 0.18], ridge: [[0, 0.64], [0.12, 0.56], [0.2, 0.6], [0.34, 0.4], [0.46, 0.3], [0.6, 0.32], [0.72, 0.44], [0.82, 0.5], [0.9, 0.48], [1, 0.58]] },
+  { name: "Mount Mitchell", snow: false, sky: ["#5E95CC", "#D9E9F7"], rock: "#2E4A6B", water: "#24577A", sun: "#FFE8A3", sunAt: [0.8, 0.2], ridge: [[0, 0.56], [0.14, 0.48], [0.28, 0.54], [0.44, 0.4], [0.58, 0.46], [0.72, 0.38], [0.86, 0.48], [1, 0.46]] },
+  { name: "Mauna Kea", snow: false, sky: ["#1B1F4A", "#7A4E8C"], rock: "#2A1E2E", water: "#18234A", sun: "#FFD9A0", sunAt: [0.76, 0.2], ridge: [[0, 0.7], [0.2, 0.56], [0.36, 0.46], [0.5, 0.44], [0.64, 0.46], [0.8, 0.56], [1, 0.68]] },
+];
+/* The peak a month ("2026-11") is inspired by: September 2026 the first. */
+export function peakOf(month: string): Peak {
+  const n = (Number(month.slice(0, 4)) - 2026) * 12 + (Number(month.slice(5, 7)) - 9);
+  return PEAKS[((n % PEAKS.length) + PEAKS.length) % PEAKS.length];
+}
+
+/* A month's badge: the gold plate (a badge alone is gold), and in it the
+ * peak's sky, its sun, the snow along its ridge, the rock under the snow,
+ * the shore and the water with the peak's light on it. Drawn at 0.9 of the
+ * box, the scene clipped to the plate's window. */
+function MonthArt({ month, size, on, uid }: { month: string; size: number; on: boolean; uid: string }) {
+  const p = peakOf(month);
+  const [light, mid, dark] = METALS[2];
+  /* The window: the plate's square at 0.8, in the 64 box. */
+  const X = 14.4;
+  const S = 35.2;
+  const at = (u: number, v: number) => `${(X + u * S).toFixed(2)},${(X + v * S).toFixed(2)}`;
+  const shore = 0.78;
+  const ridge = (dv: number) => [at(0, shore), ...p.ridge.map(([u, v]) => at(u, Math.min(shore, v + dv))), at(1, shore)].join(" ");
+  return (
+    <Svg width={size} height={size} viewBox="0 0 64 64" opacity={on ? 1 : 0.3}>
+      <Defs>
+        <LinearGradient id={`m${uid}`} x1="0" y1="0" x2="1" y2="1">
+          <Stop offset="0" stopColor={light} />
+          <Stop offset="0.55" stopColor={mid} />
+          <Stop offset="1" stopColor={dark} />
+        </LinearGradient>
+        <LinearGradient id={`s${uid}`} x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor={p.sky[0]} />
+          <Stop offset="1" stopColor={p.sky[1]} />
+        </LinearGradient>
+        <ClipPath id={`w${uid}`}>
+          <Rect x={X} y={X} width={S} height={S} rx={8.8} />
+        </ClipPath>
+      </Defs>
+      <G transform={about(0.9)}>
+        <Plate family="months" fill={`url(#m${uid})`} stroke={dark} strokeWidth={1} />
+        <G clipPath={`url(#w${uid})`}>
+          <Rect x={X} y={X} width={S} height={S} fill={`url(#s${uid})`} />
+          <Circle cx={X + p.sunAt[0] * S} cy={X + p.sunAt[1] * S} r={3.4} fill={p.sun} />
+          {p.snow ? <Polygon points={ridge(0)} fill="#FFFFFF" /> : null}
+          <Polygon points={ridge(p.snow ? 0.09 : 0)} fill={p.rock} />
+          <Rect x={X} y={X + shore * S} width={S} height={S * (1 - shore)} fill={p.water} />
+          <Line x1={X + S * 0.3} y1={X + S * 0.86} x2={X + S * 0.7} y2={X + S * 0.86} stroke={p.sun} strokeOpacity={0.6} strokeWidth={1} strokeLinecap="round" />
+          <Line x1={X + S * 0.4} y1={X + S * 0.93} x2={X + S * 0.6} y2={X + S * 0.93} stroke={p.sun} strokeOpacity={0.4} strokeWidth={1} strokeLinecap="round" />
+        </G>
+        <Rect x={X} y={X} width={S} height={S} rx={8.8} fill="none" stroke={dark} strokeWidth={1} />
+      </G>
+    </Svg>
+  );
 }
 
 const dateOf = (day: string) => `${MONTHS[Number(day.slice(5, 7)) - 1].slice(0, 3)} ${Number(day.slice(8, 10))}`;
@@ -386,6 +341,8 @@ function FlipBadge({ b, size }: { b: Badge; size: number }) {
     backfaceVisibility: "hidden" as const,
   });
   const e = b.earned;
+  /* A month's back says what its look is inspired by, and only there. */
+  const peak = b.family === "months" && b.month ? peakOf(b.month).name : null;
   return (
     <Pressable onPress={turn} accessibilityRole="button" accessibilityLabel={`${b.name}. ${e ? `Earned ${dateOf(e)}, ${e.slice(0, 4)}` : b.line}`} hitSlop={4}>
       <View style={{ width: size, height: size }}>
@@ -394,7 +351,7 @@ function FlipBadge({ b, size }: { b: Badge; size: number }) {
         </Animated.View>
         <Animated.View
           style={[
-            { position: "absolute", top: 0, left: 0, width: size, height: size, borderRadius: size, backgroundColor: C.tint, borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center", padding: size * 0.08 },
+            { position: "absolute", top: size * 0.05, left: size * 0.05, width: size * 0.9, height: size * 0.9, borderRadius: peak ? size * 0.2 : size, backgroundColor: C.tint, borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center", padding: size * 0.08 },
             face("180deg", "360deg", [0, 0, 1, 1]),
           ]}
         >
@@ -403,13 +360,18 @@ function FlipBadge({ b, size }: { b: Badge; size: number }) {
               <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: size * 0.17, color: C.ink }}>
                 {dateOf(e)}
               </Text>
-              <Text style={mono(Math.max(8, size * 0.12), false, C.gray)}>{e.slice(0, 4)}</Text>
+              <Text style={mono(Math.max(8, size * 0.11), false, C.gray)}>{e.slice(0, 4)}</Text>
             </>
           ) : (
-            <Text numberOfLines={4} adjustsFontSizeToFit style={{ fontFamily: F.semi, fontSize: size * 0.13, lineHeight: size * 0.165, color: C.ink, textAlign: "center" }}>
+            <Text numberOfLines={peak ? 2 : 4} adjustsFontSizeToFit style={{ fontFamily: F.semi, fontSize: size * 0.12, lineHeight: size * 0.155, color: C.ink, textAlign: "center" }}>
               {b.line}
             </Text>
           )}
+          {peak ? (
+            <Text numberOfLines={2} adjustsFontSizeToFit style={{ fontFamily: F.sans, fontSize: size * 0.105, lineHeight: size * 0.14, color: C.gray, textAlign: "center", marginTop: size * 0.04 }}>
+              Inspired by {peak}
+            </Text>
+          ) : null}
         </Animated.View>
       </View>
     </Pressable>
