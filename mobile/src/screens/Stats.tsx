@@ -7,7 +7,7 @@ import { Columns, Density, HourGrid, MonthGrid, kdeAtShare, kdePeak, kdeShareUnd
 import { useSession } from "../session";
 import { Cols, Dash, Dot, Eye, Fig, Lead, TableHead, Tr, WordMenu, mono, Ctl, Chip } from "../site";
 import { C, F, MONTHS, fmtClock, fmtInt } from "../theme";
-import { Blocks, Waiting, scrub, useLoad, useScrollDir } from "../ui";
+import { Blocks, FigTiles, LinkChip, Waiting, scrub, useLoad, useScrollDir } from "../ui";
 import { pacificToday } from "../pacific";
 import { Flip } from "./Field";
 import { Box } from "./reviewBits";
@@ -211,9 +211,7 @@ export function StatsScreen({ onRower, onRow, onRankings, onScrollDir, onShareab
             the stats page. Like it's above in the middle of the 233 or
             223,000 meters for Anthony"). */}
         {month && !m2d && me.signedIn && onShareables ? (
-          <Pressable accessibilityRole="link" accessibilityLabel={`Shareables for ${s.month.label}`} hitSlop={10} onPress={() => onShareables({ month: s.month.key, label: s.month.label, hidden: !!s.blackout?.active })} style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}>
-            <Text style={[mono(10, true, C.accent, 0.12), { textDecorationLine: "underline" }]}>Shareables ↗</Text>
-          </Pressable>
+          <LinkChip label="Shareables" tone="accent" a11y={`Shareables for ${s.month.label}`} onPress={() => onShareables({ month: s.month.key, label: s.month.label, hidden: !!s.blackout?.active })} style={{ alignSelf: "center" }} />
         ) : null}
       </View>
 
@@ -270,11 +268,14 @@ export function StatsScreen({ onRower, onRow, onRankings, onScrollDir, onShareab
               "length median row and pace median split can be on the same
               line"). */}
           {s.field.length || s.field.pace ? (
-            <View style={{ flexDirection: "row", borderTopWidth: 2, borderBottomWidth: 2, borderColor: C.ink }}>
-              {s.field.length ? <Half k="Median row" v={fmtInt(s.field.length.median)} u="m" /> : null}
-              {s.field.length && s.field.pace ? <View style={{ width: 1, backgroundColor: C.ink }} /> : null}
-              {s.field.pace ? <Half k="Median split" v={m2(s.field.pace.median)} u="/500m" pad={!!s.field.length} /> : null}
-            </View>
+            /* In tiles, as the profile's field (owner, 2026-11-29: "put
+               them into some nice looking boxes"). */
+            <FigTiles
+              cells={[
+                ...(s.field.length ? [{ k: "Median row", v: fmtInt(s.field.length.median), u: "m" }] : []),
+                ...(s.field.pace ? [{ k: "Median split", v: m2(s.field.pace.median), u: "/500m" }] : []),
+              ]}
+            />
           ) : null}
           <View onLayout={(e) => setCardW(Math.round(e.nativeEvent.layout.width))} style={{ marginTop: 10 }}>
             <FieldCards
@@ -332,7 +333,7 @@ function Lifetime({ meId, onRower, onAll }: { meId: string | null; onRower: (n: 
       ))}
       {onAll ? (
         <View style={{ marginTop: 18 }}>
-          <Ctl label="Full rankings →" onPress={onAll} />
+          <LinkChip label="Full rankings" onPress={onAll} />
         </View>
       ) : null}
     </>
@@ -390,19 +391,6 @@ function YearHeat({ byDay }: { byDay: Record<string, number> }) {
 function marksOf(byDay: Record<string, number>): [number, number, number] {
   const max = Math.max(1, ...Object.values(byDay));
   return [max * 0.25, max * 0.5, max * 0.75];
-}
-
-/* One of two figures on a line, as the profile's standings are set. */
-function Half({ k, v, u, pad }: { k: string; v: string; u: string; pad?: boolean }) {
-  return (
-    <View style={{ flex: 1, paddingVertical: 14, paddingLeft: pad ? 12 : 0 }}>
-      <Text style={mono(10, false, C.gray, 0.14)}>{k}</Text>
-      <View style={{ flexDirection: "row", alignItems: "baseline", gap: 5, marginTop: 6 }}>
-        <Text style={{ fontFamily: F.black, fontSize: 26, color: C.ink, fontVariant: ["tabular-nums"] }}>{v}</Text>
-        <Text style={{ fontFamily: F.bold, fontSize: 12, color: C.gray }}>{u}</Text>
-      </View>
-    </View>
-  );
 }
 
 /* A figure of the field with its line of spread, between ink rules. */
@@ -670,7 +658,7 @@ function Records({ s, rec, onRower, onRow, onAll }: { s: Payload; rec: (typeof R
               the full rankings page ... a different view"). */}
           {onAll && rows.length > 0 ? (
             <View style={{ marginTop: 18 }}>
-              <Ctl label="Full rankings →" onPress={onAll} />
+              <LinkChip label="Full rankings" onPress={onAll} />
             </View>
           ) : null}
         </>

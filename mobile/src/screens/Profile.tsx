@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Alert, Animated, Easing, Image, PanResponder, Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { Alert, Animated, BackHandler, Easing, Image, PanResponder, Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { pulled } from "../buzz";
 import { ROWER_URL, shareLink } from "../files";
 import Svg, { Line, Path, Rect } from "react-native-svg";
@@ -13,7 +13,7 @@ import { LiveTag } from "./Watch";
 import { useSession } from "../session";
 import { Chip, Ctl, Dash, Eye, WordMenu, mono } from "../site";
 import { C, F, MONTHS, fmtClock, fmtInt, isDark } from "../theme";
-import { Avatar, Bar, Blocks, Btn, PhotoViewer, Waiting, modals, scrub, setSideDrag, Thumb, useLoad, useScrollDir } from "../ui";
+import { Avatar, Bar, Blocks, Btn, FigTiles, LinkChip, PhotoViewer, Waiting, modals, scrub, setSideDrag, Thumb, useLoad, useScrollDir } from "../ui";
 import { colW } from "../layout";
 import { RowGrid } from "./Feed";
 import { Join, SignIn } from "./Account";
@@ -442,11 +442,15 @@ export function ProfileScreen({
               {/* The two standings side by side (owner, 2026-11-21: "average
                   row and average pace might be able to get moved on the same
                   line"). */}
-              <View style={{ flexDirection: "row", borderTopWidth: 2, borderBottomWidth: 2, borderColor: C.ink }}>
-                <Standing k="Average row" v={fmtInt(p.field.you.avgLen)} u="m" line={`Longer than ${p.field.you.lenPct}%`} />
-                <View style={{ width: 1, backgroundColor: C.ink }} />
-                <Standing k="Average pace" v={m2(p.field.you.avgPace)} u="/500m" line={`Faster than ${p.field.you.pacePct}%`} pad />
-              </View>
+              {/* In tiles, the stats head's and the bests' look (owner,
+                  2026-11-29: "Let's put them into some nice looking
+                  boxes"); they were two cells between ink rules. */}
+              <FigTiles
+                cells={[
+                  { k: "Average row", v: fmtInt(p.field.you.avgLen), u: "m", line: `Longer than ${p.field.you.lenPct}%` },
+                  { k: "Average pace", v: m2(p.field.you.avgPace), u: "/500m", line: `Faster than ${p.field.you.pacePct}%` },
+                ]}
+              />
               {/* The stats tab's own cards, the rower first and everyone a
                   swipe away (owner, 2026-11-23: "make the user page ... the
                   exact same KDEs ... but starts with their data, and then
@@ -913,11 +917,12 @@ function Ratings({ p, onLocker }: { p: Profile; onLocker?: () => void }) {
         <Text style={[mono(11, false, C.gray), { paddingVertical: 16 }]}>No 5Ks yet.</Text>
       ) : (
         <>
-          <View style={{ flexDirection: "row", borderTopWidth: 2, borderBottomWidth: 2, borderColor: C.ink }}>
-            <Standing k="Average pace" v={fmtClock(five.meanPace)} u="/500m" line={`A ${fmtClock(five.meanPace * 10)} 5K`} />
-            <View style={{ width: 1, backgroundColor: C.ink }} />
-            <Standing k="Spread" v={five.sdPace === null ? "-" : `±${five.sdPace.toFixed(1)}`} u="s /500m" line={five.sdPace === null ? "Needs a second 5K" : `±${five.sdPace * 10 < 60 ? `${Math.round(five.sdPace * 10)} s` : fmtClock(five.sdPace * 10, false)} over the 5K`} pad />
-          </View>
+          <FigTiles
+            cells={[
+              { k: "Average pace", v: fmtClock(five.meanPace), u: "/500m", line: `A ${fmtClock(five.meanPace * 10)} 5K` },
+              { k: "Spread", v: five.sdPace === null ? "-" : `±${five.sdPace.toFixed(1)}`, u: "s /500m", line: five.sdPace === null ? "Needs a second 5K" : `±${five.sdPace * 10 < 60 ? `${Math.round(five.sdPace * 10)} s` : fmtClock(five.sdPace * 10, false)} over the 5K` },
+            ]}
+          />
           <Text style={[mono(10, false, C.gray, 0.1), { marginTop: 10 }]}>
             From {n} {n === 1 ? "5K" : "5Ks"}: rows within 50 m of 5,000 m. Spread is one standard deviation of their paces.
           </Text>
@@ -1059,7 +1064,7 @@ function BlockedPage({ b, onChange }: { b: Blocked; onChange: () => void }) {
         <>
           <Text style={{ fontFamily: F.sans, fontSize: 15, lineHeight: 21, color: C.soft, marginTop: 8 }}>Neither of you sees the other's rows or page. Unblocking does not bring back a follow.</Text>
           <View style={{ marginTop: 18 }}>
-            <Ctl label={busy ? "Unblocking" : "Unblock"} disabled={busy} onPress={unblock} />
+            <LinkChip label={busy ? "Unblocking" : "Unblock"} mark="" disabled={busy} onPress={unblock} />
           </View>
         </>
       ) : null}
@@ -1096,23 +1101,6 @@ function Odometer({ meters }: { meters: number }) {
         <Text style={{ opacity: isDark() ? 0.5 : 0.28 }}>{printed.slice(0, faint)}</Text>
         {printed.slice(faint)}
       </Text>
-    </View>
-  );
-}
-
-/* Where the rower stands in the field on one measure: one of two cells. */
-function Standing({ k, v, u, line, pad }: { k: string; v: string; u: string; line: string; pad?: boolean }) {
-  return (
-    <View style={{ flex: 1, paddingVertical: 14, paddingLeft: pad ? 12 : 0 }}>
-      <Text style={mono(10, false, C.gray, 0.14)}>{k}</Text>
-      <View style={{ flexDirection: "row", alignItems: "baseline", gap: 5, marginTop: 6 }}>
-        {/* In the ink, white on the dark look (owner, 2026-11-23: "Let's
-            change the color of average row and average pace, make them
-            white"); they were the blue. */}
-        <Text style={{ fontFamily: F.black, fontSize: 26, color: C.ink, fontVariant: ["tabular-nums"] }}>{v}</Text>
-        <Text style={{ fontFamily: F.bold, fontSize: 12, color: C.ink }}>{u}</Text>
-      </View>
-      <Text style={[mono(10, false, C.gray, 0.1), { marginTop: 6 }]}>{line}</Text>
     </View>
   );
 }
@@ -1273,43 +1261,80 @@ export function BestsScreen({ num, best, onRow, onRower, onRankings }: { num: nu
     }
     lines = [...days.values()].sort((a, b) => b.meters - a.meters).map((d) => ({ id: null, head: d.head, sub: `${d.n} ${d.n === 1 ? "row" : "rows"}`, value: `${fmtInt(d.meters)} m` }));
   }
+  /* PICKING ANOTHER ROWER IS A PAGE OF ITS OWN, the field at its top
+   * (owner, 2026-11-29: "whenever I'm on the best and I click to go search
+   * for a name, the keyboard is covering whatever I'm typing in"; "if I
+   * click to search my name and then I click off of it, the darkening of
+   * the background stays"). It was a sheet from the foot, dimming the page
+   * behind: the field sat under the keyboard, and the dim could outlive the
+   * sheet. Now nothing dims, and the field is at the top of the screen. */
+  if (picking) {
+    return (
+      <RowerPick
+        onPick={(n) => {
+          setWho(n);
+          setPicking(false);
+        }}
+        onClose={() => setPicking(false)}
+      />
+    );
+  }
+  const count = `${lines.length} ${def.key === "bigday" ? (lines.length === 1 ? "day" : "days") : lines.length === 1 ? "row" : "rows"} · all time`;
   return (
-    <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 20, paddingBottom: 140 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-        <Pressable accessibilityRole="button" accessibilityLabel={`${p.rower.displayName}'s bests. Pick another rower`} onPress={() => setPicking(true)} hitSlop={6} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 4, height: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: C.pale, maxWidth: "100%", opacity: pressed ? 0.6 : 1 })}>
-          <Text numberOfLines={1} style={{ fontFamily: F.semi, fontSize: 13.5, color: C.ink, flexShrink: 1 }}>
-            {p.rower.displayName}
-          </Text>
-          <Text style={{ fontFamily: F.semi, fontSize: 11, color: C.gray }}>▾</Text>
-        </Pressable>
-        <WordMenu options={options} value={key} onPick={setKey} ariaLabel="Which best" chip />
-      </View>
-      {/* EVERYBODY'S, A PRESS AWAY (owner, 2026-11-23: "I need a link to
-          that rankings page after my best, so that way I can see where I
-          fall"), at the head of the page (2026-11-29: "that call out
-          shouldn't be here. It needs to be somewhere else on the page ...
-          on the top half"). */}
-      {onRankings && key !== RACE.key ? (
-        <Pressable accessibilityRole="link" accessibilityLabel={`Everyone's ${def.label.toLowerCase()}, ranked`} onPress={() => onRankings("all", RANK_OF[def.key] ?? "total")} hitSlop={6} style={({ pressed }) => ({ alignSelf: "flex-start", marginTop: 12, opacity: pressed ? 0.5 : 1 })}>
-          <Text style={[mono(10, true, C.accent, 0.12), { textDecorationLine: "underline" }]}>Everyone's rankings →</Text>
-        </Pressable>
-      ) : null}
-      {picking ? (
-        <RowerPick
-          onPick={(n) => {
-            setWho(n);
-            setPicking(false);
-          }}
-          onClose={() => setPicking(false)}
+    <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 140 }}>
+      {/* THE HEAD, ONE TILE (owner, 2026-11-29: "Let's take another pass at
+          what this header looks like on the best ... here's how you can go
+          to everyone's ranking, here's what we're ranking, and here's who's
+          being ranked"). WHO across its top: the face and the name, a press
+          to switch rower; EVERYONE at its right, everybody's board for this
+          best. WHAT under a hairline, large, a press to pick the best; the
+          count and the stretch under it. In the stats head's and the bests'
+          look. It was a name pill, a boxed menu, an underlined link and a
+          ruled count line. */}
+      <View style={{ borderRadius: 14, borderCurve: "continuous", backgroundColor: C.tint, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 14 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`${p.rower.displayName}'s bests. Pick another rower`} onPress={() => setPicking(true)} hitSlop={6} style={({ pressed }) => ({ flex: 1, flexDirection: "row", alignItems: "center", gap: 10, opacity: pressed ? 0.6 : 1 })}>
+            <Avatar uri={p.avatar} name={p.rower.displayName} num={p.rower.rowerNumber} size={34} />
+            <View style={{ flexShrink: 1 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+                <Text numberOfLines={1} style={{ fontFamily: F.bold, fontSize: 16, color: C.ink, flexShrink: 1 }}>
+                  {p.rower.displayName}
+                </Text>
+                <Text style={{ fontFamily: F.semi, fontSize: 11, color: C.gray }}>▾</Text>
+              </View>
+              <Text numberOfLines={1} style={[mono(9.5, false, C.gray, 0.12), { marginTop: 1 }]}>
+                {who === num ? "Your bests" : `Rower ${String(p.rower.rowerNumber).padStart(3, "0")}`}
+              </Text>
+            </View>
+          </Pressable>
+          {/* EVERYBODY'S, A PRESS AWAY (owner, 2026-11-23: "I need a link
+              to that rankings page after my best, so that way I can see
+              where I fall"; 2026-11-29: "on the top half"). Race day is
+              everybody already. */}
+          {onRankings && key !== RACE.key ? <LinkChip label="Everyone" tone="accent" a11y={`Everyone's ${def.label.toLowerCase()}, ranked`} onPress={() => onRankings("all", RANK_OF[def.key] ?? "total")} /> : null}
+        </View>
+        <View style={{ height: 1, backgroundColor: C.line, marginVertical: 12 }} />
+        <WordMenu
+          options={options}
+          value={key}
+          onPick={setKey}
+          ariaLabel="Which best"
+          face={(word) => (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 26, lineHeight: 31, color: C.ink, textTransform: "uppercase", flexShrink: 1 }}>
+                {word}
+              </Text>
+              <Text style={{ fontFamily: F.semi, fontSize: 13, color: C.gray }}>▾</Text>
+            </View>
+          )}
         />
-      ) : null}
+        <Text style={[mono(10, true, C.gray, 0.14), { marginTop: 6 }]}>{key === RACE.key ? "Everyone who raced" : count}</Text>
+      </View>
       {key === RACE.key ? (
         <RaceDay num={who} onRower={onRower} />
       ) : (
         <>
-      <Text style={[mono(11, true), { borderBottomWidth: 2, borderColor: C.ink, paddingBottom: 8, marginTop: 20 }]}>
-        {lines.length} {def.key === "bigday" ? (lines.length === 1 ? "day" : "days") : lines.length === 1 ? "row" : "rows"} · all time
-      </Text>
+      <View style={{ height: 2, backgroundColor: C.ink, marginTop: 18 }} />
       {lines.length === 0 ? <Text style={[mono(11, false, C.gray), { paddingVertical: 16 }]}>{closed ? (p.masked ? "Hidden while the lights are out." : "Private account.") : "None yet."}</Text> : null}
       {lines.map((l, i) => (
         <Pressable key={`${l.id ?? l.head}${i}`} accessibilityRole={l.id ? "link" : undefined} disabled={!l.id} onPress={() => l.id && onRow(l.id)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 54, borderBottomWidth: 1, borderColor: C.line, backgroundColor: i === 0 ? C.pale : "transparent", paddingHorizontal: 6, opacity: pressed ? 0.6 : 1 })}>
@@ -1329,7 +1354,7 @@ export function BestsScreen({ num, best, onRow, onRower, onRankings }: { num: nu
   );
 }
 
-/* ANOTHER ROWER'S BESTS: a sheet with the roster's search in it (the
+/* ANOTHER ROWER'S BESTS: the page with the roster's search at its top (the
  * search tab's own read, api/row100k/app/people?q=), a press on a line
  * picks that rower. */
 function RowerPick({ onPick, onClose }: { onPick: (n: number) => void; onClose: () => void }) {
@@ -1350,20 +1375,37 @@ function RowerPick({ onPick, onClose }: { onPick: (n: number) => void; onClose: 
     }, 220);
     return () => clearTimeout(wait);
   }, [text]);
+  /* Back (Android) closes it; so does leaving the field with nothing in
+   * it, which is a tap off it. With a name typed the list stays, to be
+   * read with the keyboard down. */
+  useEffect(() => {
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      onClose();
+      return true;
+    });
+    return () => sub.remove();
+  }, [onClose]);
   return (
-    <Sheet title="Rower" onClose={onClose}>
-      <TextInput
-        autoFocus
-        value={text}
-        onChangeText={setText}
-        placeholder="Name or number"
-        placeholderTextColor={C.gray}
-        autoCapitalize="none"
-        autoCorrect={false}
-        accessibilityLabel="Search rowers"
-        style={{ height: 40, borderRadius: 10, backgroundColor: C.pale, paddingHorizontal: 12, fontFamily: F.sans, fontSize: 15, color: C.ink, marginTop: 8 }}
-      />
-      <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: 320, marginTop: 6 }}>
+    <View style={{ flex: 1, paddingHorizontal: 20, paddingTop: 16 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <TextInput
+          autoFocus
+          value={text}
+          onChangeText={setText}
+          onBlur={() => {
+            if (!text.trim()) onClose();
+          }}
+          placeholder="Search a rower: name or number"
+          placeholderTextColor={C.gray}
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="search"
+          accessibilityLabel="Search rowers"
+          style={{ flex: 1, height: 42, borderRadius: 12, borderCurve: "continuous", backgroundColor: C.tint, paddingHorizontal: 14, fontFamily: F.sans, fontSize: 15, color: C.ink }}
+        />
+        <LinkChip label="Cancel" tone="quiet" mark="" onPress={onClose} style={{ alignSelf: "center" }} />
+      </View>
+      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" style={{ flex: 1, marginTop: 8 }} contentContainerStyle={{ paddingBottom: 140 }}>
         {found && !found.length ? <Text style={[mono(11, false, C.gray), { paddingVertical: 14 }]}>Nobody by that name.</Text> : null}
         {(found ?? []).map((r) => (
           <Pressable key={r.rowerNumber} accessibilityRole="button" accessibilityLabel={`${r.name}'s bests`} onPress={() => onPick(r.rowerNumber)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 52, borderBottomWidth: 1, borderColor: C.line, opacity: pressed ? 0.6 : 1 })}>
@@ -1375,7 +1417,7 @@ function RowerPick({ onPick, onClose }: { onPick: (n: number) => void; onClose: 
           </Pressable>
         ))}
       </ScrollView>
-    </Sheet>
+    </View>
   );
 }
 
