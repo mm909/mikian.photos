@@ -343,7 +343,7 @@ export function RowScreen({ erg, opened, onLogged, onLeave, onDemoRead }: { erg:
   const looking = erg.phase === "scanning" || erg.phase === "connecting";
   return (
     <View style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16 }} keyboardShouldPersistTaps="handled">
         {pending.length ? <Unlogged rows={pending} sending={sending} onLog={openOld} /> : null}
         <Eyebrow>Telemetry · Concept2 PM5</Eyebrow>
         <Text style={{ fontFamily: F.black, fontSize: 34, lineHeight: 38, color: C.ink, marginVertical: 6 }}>
@@ -353,15 +353,15 @@ export function RowScreen({ erg, opened, onLogged, onLeave, onDemoRead }: { erg:
             2026-11-29: "Think like 1, 2, 3 instructions for how to ... like
             we're explaining to someone how to do it"): a big number, one
             short line to do, and its picture, bigger (ergSteps.tsx). */}
+        {/* ON ONE PAGE (owner, 2026-11-29: "Close but it needs to fit on one
+            page"): each step's picture sits beside its line, not under it,
+            so the three steps, the demo buttons and a found monitor all show
+            without a scroll on a phone. */}
         {STEPS.map((line, i) => (
-          <View key={i} style={{ paddingVertical: 12, borderBottomWidth: 1, borderColor: C.line }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-              <Text style={{ fontFamily: F.black, fontSize: 30, lineHeight: 34, color: C.accent, width: 22 }}>{i + 1}</Text>
-              <Text style={{ flex: 1, fontFamily: F.bold, fontSize: 18, lineHeight: 23, color: C.ink }}>{line}</Text>
-            </View>
-            <View style={{ marginLeft: 34, marginTop: 6 }}>
-              <ErgStepArt step={i as 0 | 1 | 2} height={100} />
-            </View>
+          <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, borderBottomWidth: 1, borderColor: C.line }}>
+            <Text style={{ fontFamily: F.black, fontSize: 30, lineHeight: 34, color: C.accent, width: 22 }}>{i + 1}</Text>
+            <Text style={{ flex: 1, fontFamily: F.bold, fontSize: 17, lineHeight: 22, color: C.ink }}>{line}</Text>
+            <ErgStepArt step={i as 0 | 1 | 2} height={66} />
           </View>
         ))}
         {/* THE DEMO ROWS, FOR THE OWNER AND THE REVIEWER ONLY (owner,
