@@ -29,7 +29,9 @@ export const T = {
   stairM: 40, // boss room → stairs down
   descS: 0.9, // seconds she takes going down the stairs, once she stands on them
   combo: 3, // pulls of shuriken a "throw" of mob HP is worth (the rooms below are counted in throws)
-  bombBy: 2, // the shield band: target − 2 s or faster, once the shield is taught
+  /* 3 s, not 2 (owner, 2026-11-29: "let's make the bands a little larger ... Let's go to 3 seconds now
+   * for the bands"): a normal hit is the target and the two seconds under it, the shield 3 s under. */
+  bombBy: 3, // the shield band: target − 3 s or faster, once the shield is taught
   rooms: [
     [2, 2, 1, 1],
     [2, 2, 1, 1],

@@ -1465,3 +1465,10 @@ Owner, Nov 29: "While we're still developing the game, I need to be able to choo
 
 - Connect your erg, under the demo buttons (owner and reviewer only): GAME PACE · A NORMAL HIT, four chips: Mine, 2:00, 2:05, 2:10. Kept on the phone (`src/crawler/pace.ts`).
 - Mine is what it was: the median logged 5K split, else 2:00. A set pace stands in for the median, so a normal hit asks for that split, the shield 2 s under it, and HP and damage scale off it as they do off a median. It applies to a demo row and a real one, and is read when the dive starts.
+
+## Round 93 (2026-11-29): 3 s bands; the game pace is a scale
+Owner, Nov 29: "Let's go to 3 seconds now for the bands"; "I want the pace picker to be a scale ... I need to be able to put in like 159, 201".
+
+- The crawler's bands are 3 s: a normal hit is the target and the two seconds under it, the shield 3 s under the target or faster (`tune.ts` bombBy 3). crawler-check still clears a 5K at target.
+- GAME PACE is a scale from 1:35 to 2:45, set to the second: drag or tap the track, or − and + a second at a time; Mine is the rower's own median 5K (`src/crawler/PacePicker.tsx`). Plain views, no native slider, so no rebuild.
+- The demo buttons and the scale show while the log looks for monitors as it opens; a demo row stops the looking first.

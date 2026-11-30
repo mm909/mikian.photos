@@ -3,7 +3,7 @@
  * 60/spm s, and prints how far each got.
  *
  * ONE PULL, ONE ACTION (owner, 2026-11-29; tune.ts actOf): slower than target does nothing, at
- * target throws a shuriken, target − 2 s raises the shield once the first boss is down. The acting
+ * target throws a shuriken, target − T.bombBy s raises the shield once the first boss is down. The acting
  * enemy (the boss; from floor 2 the room's big mob) charges a jab or a slam on her pulls. The
  * policies below: every pull at target; at target but the shield on the pull before a slam lands
  * ("smart"); the shield blind every 4th pull; one second slow (never throws).

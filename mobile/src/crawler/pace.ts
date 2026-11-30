@@ -8,13 +8,15 @@ import { useEffect, useState } from "react";
  * to be able to select it."). The crawler's target split, the pace a normal
  * hit asks for, in whole seconds a 500: "mine" is the rower's own (their
  * median 5K, else 2:00, as before: difficulty.ts); the rest are set paces
- * that stand in for the median (the shield is still tune.ts bombBy under
+ * that stand in for the median, set to the second on a scale (the shield is still tune.ts bombBy under
  * it, and HP and damage scale off it as they do off a median). Kept on the
  * phone; picked beside the demo buttons on the connect page, before a row,
  * while the game is in development. */
 
 export type GamePace = "mine" | number;
-export const GAME_PACES: GamePace[] = ["mine", 120, 125, 130];
+/* The scale's ends (PacePicker.tsx), whole seconds a 500. */
+export const PACE_MIN = 95;
+export const PACE_MAX = 165;
 const KEY = "arcade/pace/1";
 let cache: GamePace | null = null;
 const subs = new Set<(p: GamePace) => void>();

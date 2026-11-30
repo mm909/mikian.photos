@@ -6,7 +6,7 @@ import { ErgStepArt } from "../ergSteps";
 import type { DemoCtl, Erg } from "../erg/useErg";
 import type { TelemetryDoc } from "../pm5/session";
 import { arcadeFor } from "../arcade/gate";
-import { GAME_PACES, setGamePace, useGamePace } from "../crawler/pace";
+import { PacePicker } from "../crawler/PacePicker";
 import { useSession } from "../session";
 import { panelOff, panelOn } from "../panelTime";
 import { liveView } from "../live/watch";
@@ -93,7 +93,6 @@ const STEPS = ["On the monitor, press Connect.", "Tap Connect below, then your m
 
 export function RowScreen({ erg, opened, shown = true, onLogged, onLeave, onDemoRead }: { erg: Erg; /* Counts each time the plus opens this screen (App.tsx). */ opened: number; /* The screen is the one in front (App.tsx logOn); it stays mounted behind. */ shown?: boolean; onLogged: (r: Logged) => void; onLeave: () => void; /* A demo row, finished or left: its analytics open, and nothing is logged. */ onDemoRead: (doc: TelemetryDoc, meters: number) => void }) {
   const { ready, me } = useSession();
-  const gamePace = useGamePace();
   /* A demo's pretend title, the one the form gives it ("November #12"),
    * for a demo DONE from the monitor too (it had none). */
   const demoTitle = me.month && me.totals?.monthSessions !== undefined ? `${me.month.label.split(" ")[0]} #${me.totals.monthSessions + 1}` : "";
@@ -361,6 +360,11 @@ export function RowScreen({ erg, opened, shown = true, onLogged, onLeave, onDemo
   }
 
   const looking = erg.phase === "scanning" || erg.phase === "connecting";
+  /* A demo row from the connect page: the looking for monitors stopped first. */
+  const demoGo = (speed: number) => {
+    if (erg.phase === "scanning") erg.discard();
+    erg.startDemo(DEMO_METERS, speed);
+  };
   return (
     <View style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16 }} keyboardShouldPersistTaps="handled">
@@ -390,26 +394,19 @@ export function RowScreen({ erg, opened, shown = true, onLogged, onLeave, onDemo
         {/* AS BUTTONS (owner, 2026-11-29: "Can I get better demo buttons
             instead of these like links?"): sped up and in real time, side
             by side. */}
-        {erg.phase === "idle" && (me.isAdmin || me.isDev) ? (
+        {/* Shown while the log looks for monitors as it opens, too (it does since 9a535c8): a
+            demo row stops the looking first. */}
+        {(erg.phase === "idle" || erg.phase === "scanning") && (me.isAdmin || me.isDev) ? (
           <View style={{ marginTop: 18 }}>
             <Text style={[mono(10, true, C.gray, 0.12), { marginBottom: 8 }]}>DEMO ROW</Text>
             <View style={[styles.row, { gap: 10 }]}>
-              <Btn label="Sped up" quiet onPress={() => erg.startDemo(DEMO_METERS, DEMO_SPEED)} style={{ flex: 1 }} />
-              <Btn label="Real time" quiet onPress={() => erg.startDemo(DEMO_METERS, 1)} style={{ flex: 1 }} />
+              <Btn label="Sped up" quiet onPress={() => demoGo(DEMO_SPEED)} style={{ flex: 1 }} />
+              <Btn label="Real time" quiet onPress={() => demoGo(1)} style={{ flex: 1 }} />
             </View>
             {/* THE GAME'S PACE, picked before the row while the game is in
                 development (crawler/pace.ts): a demo or a real row. */}
             <Text style={[mono(10, true, C.gray, 0.12), { marginTop: 14, marginBottom: 8 }]}>GAME PACE · A NORMAL HIT</Text>
-            <View style={[styles.row, { gap: 8 }]}>
-              {GAME_PACES.map((p) => {
-                const on = p === gamePace;
-                return (
-                  <Pressable key={String(p)} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => void setGamePace(p)} style={{ flex: 1, alignItems: "center", paddingVertical: 10, borderRadius: 8, borderWidth: 2, borderColor: C.ink, backgroundColor: on ? C.ink : "transparent" }}>
-                    <Text style={{ fontFamily: F.bold, fontSize: 15, color: on ? C.paper : C.ink }}>{p === "mine" ? "Mine" : `${Math.floor(p / 60)}:${String(p % 60).padStart(2, "0")}`}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+            <PacePicker />
           </View>
         ) : null}
         {erg.phase === "connecting" ? (
