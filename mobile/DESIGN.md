@@ -1364,3 +1364,11 @@ Owner, Nov 29: "all those buttons look the exact same ... it doesn't feel very i
 ## Round 80 (2026-11-29): the wordmark
 
 Owner, Nov 29: "I'm picking 3 ... Anywhere where we have ROW or our logo, let's replace that there." Option 3 of `.claude/arcade-art/wordmark-fonts-2.html`: ROW in Nunito 800, +0.06em, the 23% curve to its left. The letters are kept as an SVG path (`mobile/src/wordmark.tsx`, `src/lib/rowWordmark.ts`), so no font loads anywhere and the canvases draw it the same. The app's top bar (when it says ROW) and sign-in, the site's bar and footer, the app landing and every sticker's ROW stamp wear it. The tab bar's white mark, the splash (no word) and the native icon and splash are unchanged. Bar size: caps 13, mark 30 (`BAR_CAP` in `mobile/src/mark.tsx`).
+
+## Round 81 (2026-11-29): badges without stars, peaks for the months; You · Everyone
+
+Owner, Nov 29: "What do the stars mean? ... Let's drop the stars"; "a lot of the items here are getting clipped by their containers"; "take inspiration from things that are finite but still like unique. Like mountain ranges"; "I need shareables for my lifetime meters"; "maybe we need another control for everyone versus just you ... tastefully".
+
+- Badges: no stars; a rung reads by metal and rings only. The four firsts are each a single gold badge. Every badge is drawn at 0.9 of its box so nothing clips.
+- A month's 100K is named plainly ("November 100K") and drawn as one American peak over still water, named only on the back ("Inspired by Whitney"): Sep Denali, Oct Rainier, Nov Whitney, Dec Shasta, Jan Grand Teton, Feb Half Dome, Mar Hood, Apr Longs Peak, May Washington, Jun Pikes Peak, Jul Mitchell, Aug Mauna Kea.
+- SHAREABLES: "You · Everyone", two words under the chips, on Month and M2D only. "All time" (every meter the rower has logged) is the month total's twin. The month total and calendar both show (the recommender no longer folds one into the other). Days left count today (Pacific).
