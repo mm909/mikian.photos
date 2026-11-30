@@ -17,7 +17,7 @@ import {
   type RecordBadge,
 } from "@/lib/row100k";
 import { monthFromKey } from "@/lib/rowPeriod";
-import { fillWord, wordWidth } from "@/lib/rowWordmark";
+import { fillLockup, lockupWidth } from "@/lib/rowWordmark";
 import { ELITE_LABEL, clockShape, digitCount, shapeOf } from "@/lib/blackoutRules";
 
 /* Shareable cards for /row100k — the images themselves.
@@ -300,9 +300,16 @@ const MARK = "ROW";
  * ROW in Nunito 800 at +0.06em, drawn from its outlines (lib/rowWordmark.ts)
  * at the cap height the Archivo Black caps stood at, 0.72 of the size, in
  * the browser and on the server alike. The stamp's box and its lean stay.
- * markWidth is the word's width at a size, for the cards that lay out round
- * the box before they draw it. */
-const markWidth = (size: number): number => wordWidth(size * 0.72);
+ *
+ * AND THE CURVE GOES BACK BESIDE IT (owner, 2026-11-29, of the stamp as the
+ * word alone: "we changed the logo on these shareables, huh? ... We
+ * definitely want our logo there on the shareable ... our logo somewhere
+ * there with row ... we definitely should include the logo"): the whole
+ * lockup, the 23% curve then ROW (rowWordmark.ts fillLockup), in the caps'
+ * colour on the stamp's box. The box keeps its height and lean and grows
+ * the curve's width. markWidth is the lockup's width at a size, for the
+ * cards that lay out round the box before they draw it. */
+const markWidth = (size: number): number => lockupWidth(size * 0.72);
 
 export type ShareFonts = { black: string; mono: string };
 
@@ -377,7 +384,7 @@ function drawMark(
   ctx.textBaseline = "alphabetic";
   ctx.textAlign = "left";
 
-  /* The mark alone is the wordmark's word, drawn; anything else is type. */
+  /* The mark alone is the lockup, drawn; anything else is type. */
   const isWord = (s: { text: string; strike?: boolean }) => s.text === MARK && !s.strike;
   const widths = segments.map((s) => (isWord(s) ? markWidth(size) : ctx.measureText(s.text).width));
   const textWidth = widths.reduce((a, b) => a + b, 0);
@@ -399,7 +406,7 @@ function drawMark(
   let x = -boxW / 2 + padX;
   ctx.fillStyle = textColor;
   segments.forEach((seg, i) => {
-    if (isWord(seg)) fillWord(ctx, x, baseline, capHeight);
+    if (isWord(seg)) fillLockup(ctx, x, baseline, capHeight);
     else ctx.fillText(seg.text, x, baseline);
     if (seg.strike) {
       // Through the middle of the caps, at the weight of the letterforms —
@@ -3735,9 +3742,9 @@ const rowtemberTags: ShareCard = {
         else ctx.stroke();
         ctx.font = font(t);
         ctx.fillStyle = t.fill ? INK : "#ffffff";
-        /* The filled tag is the mark: the wordmark's word, its caps on the
+        /* The filled tag is the mark: the lockup, its caps on the
            capsule's middle. */
-        if (t.text === MARK) fillWord(ctx, x + pad, y + r + size * 0.36, size * 0.72);
+        if (t.text === MARK) fillLockup(ctx, x + pad, y + r + size * 0.36, size * 0.72);
         else ctx.fillText(t.text, x + pad, y + r + 2);
         x += w + gap;
       }

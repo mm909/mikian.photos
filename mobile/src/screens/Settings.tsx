@@ -109,6 +109,11 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
             we should have a glossary ... put that in settings ... They can
             turn it off"). */}
         <Go label="Glossary" sub="Rowing words, in plain English" onPress={() => onPage("glossary")} />
+        {/* APP USAGE, FIRST OF AN ADMIN'S ROWS (owner, 2026-11-29: "Where's my
+            ... weekly active users ... I just need to know where I'm supposed
+            to look for that. I just don't see it"): weekly active rowers is
+            its headline. Still on Developer, under Analytics, too. */}
+        {me.isAdmin ? <Go label="App usage" sub="Weekly active rowers, a day and a week. Only you see this." onPress={() => onPage("usage")} /> : null}
         {/* THE CONCEPT2 LOGBOOK (2026-11-26, ../concept2.tsx): in
             development, an admin only until the owner says it goes live. */}
         {me.isAdmin ? <Go label="Concept2 Logbook" sub="Send your rows there by themselves" onPress={() => onPage("concept2")} /> : null}

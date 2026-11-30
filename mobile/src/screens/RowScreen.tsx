@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState, type ComponentRef, type ReactNod
 import { ActivityIndicator, Animated, Easing, Image, Modal, PanResponder, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewStyle } from "react-native";
 import { useKeepAwake } from "expo-keep-awake";
 import { milestone, projectedMeters } from "../erg/milestone";
+import { ErgStepArt } from "../ergSteps";
 import type { DemoCtl, Erg } from "../erg/useErg";
 import type { TelemetryDoc } from "../pm5/session";
 import { arcadeFor } from "../arcade/gate";
@@ -336,10 +337,14 @@ export function RowScreen({ erg, opened, onLogged, onLeave, onDemoRead }: { erg:
         <Text style={{ fontFamily: F.black, fontSize: 34, lineHeight: 38, color: C.ink, marginVertical: 6 }}>
           Connect your <Text style={{ color: C.accent }}>erg</Text>
         </Text>
+        {/* Each step with its picture at the right (ergSteps.tsx; owner,
+            2026-11-29: "Can you provide images on these directions for
+            connect your erg?"). */}
         {["On the monitor: Menu, then Connect. Leave it on that screen.", "Press CONNECT here and tap your monitor when it shows up.", "Set the piece on the monitor as usual. The app reads what you set."].map((line, i) => (
-          <View key={i} style={{ flexDirection: "row", gap: 12, paddingVertical: 10, borderBottomWidth: 1, borderColor: C.line }}>
-            <Text style={{ fontFamily: F.black, fontSize: 18, lineHeight: 22, color: C.accent, width: 18 }}>{i + 1}</Text>
+          <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, borderBottomWidth: 1, borderColor: C.line }}>
+            <Text style={{ fontFamily: F.black, fontSize: 18, lineHeight: 22, color: C.accent, width: 18, alignSelf: "flex-start" }}>{i + 1}</Text>
             <Text style={[styles.body, { flex: 1 }]}>{line}</Text>
+            <ErgStepArt step={i as 0 | 1 | 2} />
           </View>
         ))}
         {/* THE DEMO ROWS, FOR THE OWNER AND THE REVIEWER ONLY (owner,

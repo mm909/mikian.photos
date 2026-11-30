@@ -84,6 +84,17 @@ export function BackIcon({ color = C.ink, size = 24 }: P) {
   );
 }
 
+/* A chevron, the back arrow's head alone: the planner's day steppers
+ * (owner, 2026-11-29, of the ◀ ▶ there: "some weird iPhone left or right
+ * buttons"). */
+export function ChevronIcon({ color = C.ink, size = 24, right }: P & { right?: boolean }) {
+  return (
+    <Svg {...box(size)}>
+      <Path d={right ? "M9 5 L16 12 L9 19" : "M15 5 L8 12 L15 19"} {...line(color)} />
+    </Svg>
+  );
+}
+
 export function CloseIcon({ color = C.ink, size = 24 }: P) {
   return (
     <Svg {...box(size)}>

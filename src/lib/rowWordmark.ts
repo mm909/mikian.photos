@@ -105,3 +105,47 @@ export function fillWord(ctx: PathCtx, x: number, baseline: number, cap: number)
 
 /* The word's width at a cap height, for laying out round it. */
 export const wordWidth = (cap: number): number => (WORD_W * cap) / WORD_CAP;
+
+/* THE WHOLE LOCKUP ON A CANVAS: the curve, then ROW (owner, 2026-11-29, of
+ * the stickers' stamp drawn as the word alone: "We definitely want our logo
+ * there on the shareable ... our logo somewhere there with row"). The
+ * board's sizes (lockup above); the curve centred on the caps' middle, as
+ * the page sets it. One colour for both, the context's fillStyle: on a stamp the box is the accent already, so the
+ * curve cannot be the blue. `x` is the lockup's left, `baseline` the word's
+ * baseline, `cap` its cap height in px. Returns the width drawn. */
+type StrokeCtx = PathCtx & {
+  save(): void;
+  restore(): void;
+  bezierCurveTo(c1x: number, c1y: number, c2x: number, c2y: number, x: number, y: number): void;
+  stroke(): void;
+  lineWidth: number;
+  lineCap: CanvasLineCap;
+  lineJoin: CanvasLineJoin;
+  fillStyle: unknown;
+  strokeStyle: unknown;
+};
+
+export function fillLockup(ctx: StrokeCtx, x: number, baseline: number, cap: number): number {
+  const l = lockup(cap);
+  const s = l.mark.w / MARK_BOX.w;
+  const top = baseline - cap / 2 - l.mark.h / 2;
+  const X = (v: number) => x + (v - MARK_BOX.x) * s;
+  const Y = (v: number) => top + (v - MARK_BOX.y) * s;
+  ctx.save();
+  ctx.strokeStyle = ctx.fillStyle;
+  ctx.lineWidth = l.mark.stroke * s;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  /* MARK_PATH's two cubics, replayed. */
+  ctx.beginPath();
+  ctx.moveTo(X(12), Y(70));
+  ctx.bezierCurveTo(X(13.28), Y(44.31), X(20.07), Y(28.57), X(29.94), Y(28.57));
+  ctx.bezierCurveTo(X(41.31), Y(28.57), X(59.69), Y(70), X(90), Y(70));
+  ctx.stroke();
+  ctx.restore();
+  fillWord(ctx, x + l.word.x, baseline, cap);
+  return l.width;
+}
+
+/* The lockup's width at a cap height. */
+export const lockupWidth = (cap: number): number => lockup(cap).width;

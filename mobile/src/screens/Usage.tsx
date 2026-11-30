@@ -56,8 +56,25 @@ function Rowing({ head, row }: { head: (s: string, aside?: string) => ReactNode;
   const r = data.rowers;
   const w = data.weekly;
   const live = w?.weeks.find((x) => x.live);
+  /* FIRST ON THE PAGE, THE WEEK AS THE HEADLINE (owner, 2026-11-29: "Where's
+   * my ... weekly active users ... Rower who rode a day in the last 7 days,
+   * a week, the last 4. Where am I? ... I just don't see it"): rowers a
+   * week, the last four whole weeks averaged, against the goal of 100. */
   return (
     <>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", marginTop: 8 }}>
+        <Text style={mono(10, true, C.ink, 0.12)}>Weekly active rowers</Text>
+        {w ? <Text style={mono(9.5, false, C.gray, 0.08)}>{`goal ${w.goal}`}</Text> : null}
+      </View>
+      <Text style={{ fontFamily: F.black, fontSize: 56, lineHeight: 62, color: C.accent, fontVariant: ["tabular-nums"], marginTop: 6 }}>{w ? fmtInt(w.avg4) : "—"}</Text>
+      <Text style={[mono(10, false, C.gray, 0.1), { marginTop: 4, lineHeight: 16 }]}>
+        {`A week, the last 4 whole weeks averaged: rowers who logged a row Monday to Sunday${live ? ` · ${live.rowers} so far this week` : ""}${w?.prev4 != null ? ` · ${w.prev4} the 4 before` : ""}.`}
+      </Text>
+      {w ? (
+        <View style={{ height: 8, backgroundColor: C.line, marginTop: 10 }}>
+          <View style={{ height: 8, width: `${Math.min(100, (w.avg4 / w.goal) * 100)}%`, backgroundColor: C.accent }} />
+        </View>
+      ) : null}
       {head("Rowers who rowed", "one row or more")}
       {row("A day, the last 7", fmtInt(r.weeks[0] ?? 0), `${r.last24 ?? r.today} in the last 24 h · ${r.weeks[1] ?? 0} the week before`)}
       {w ? row("A week, the last 4", fmtInt(w.avg4), `goal ${w.goal}${w.prev4 != null ? ` · ${w.prev4} the 4 before` : ""}${live ? ` · ${live.rowers} this week` : ""}`) : null}
@@ -108,8 +125,12 @@ export function AppUsage() {
   };
   return (
     <View>
-      <Text style={[mono(10, true, C.ink, 0.12), { marginTop: 8 }]}>Accounts on the app</Text>
-      <Text style={{ fontFamily: F.black, fontSize: 56, lineHeight: 62, color: C.accent, fontVariant: ["tabular-nums"], marginTop: 6 }}>{fmtInt(d.accounts)}</Text>
+      {/* Rowers who rowed first, the weekly figure as the headline; the
+          accounts after it, a section like the rest. */}
+      <Rowing head={head} row={row} />
+
+      {head("Accounts on the app")}
+      <Text style={{ fontFamily: F.black, fontSize: 40, lineHeight: 44, color: C.ink, fontVariant: ["tabular-nums"], marginTop: 10 }}>{fmtInt(d.accounts)}</Text>
       <Text style={[mono(10, false, C.gray, 0.1), { marginTop: 4, lineHeight: 16 }]}>
         {`${d.byPlatform.ios} iPhone · ${d.byPlatform.android} Android${d.byPlatform.phone ? ` · ${d.byPlatform.phone} not known yet` : ""}${d.byPlatform.web ? ` · ${d.byPlatform.web} web` : ""}. On the app by an open, a phone set for notifications, or something only the app does (a like, a comment, a follow, a recording, a row logged there). A download nobody signed in on is only in Apple's and Google's consoles.`}
       </Text>
@@ -183,8 +204,6 @@ export function AppUsage() {
           {row("Times it was opened", fmtInt(d.todayOpens), "Each time it comes to the front, a minute apart at least.")}
         </>
       )}
-
-      <Rowing head={head} row={row} />
 
       {head("The last 14 days", d.since ? `Counted from ${short(d.since)}` : "Counts from today")}
       <View style={{ marginTop: 12 }}>

@@ -2,6 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Platform, Pressable, Text, TextInput, View } from "react-native";
 import { api } from "../api";
+import { ChevronIcon } from "../icons";
 import { addDays, DEFAULT_STEP, digitsOfSplit, dow, fmtK, holidayOf, inRange, layOut, longDate, monthOf, parseSplit, phoneToday, restSplit, revive, setDay, shortDate, SPLIT_DIGITS, splitClock, splitOfDigits, type MPlan, type PlanDay, type Rowed } from "../planner";
 import { Chip, Ctl, Eye, Lead, Ledger, mono } from "../site";
 import { C, F, fmtInt } from "../theme";
@@ -102,7 +103,7 @@ export function PlannerPage({ rower }: { rower: number }) {
   }, [plan]);
 
   /* The rower's own rows in the range, a moment after the dates stop
-   * moving (each ◀ ▶ is a new range). */
+   * moving (each â—€ â–¶ is a new range). */
   const from = plan?.from;
   const to = plan?.to;
   useEffect(() => {
@@ -153,9 +154,9 @@ export function PlannerPage({ rower }: { rower: number }) {
 
   return (
     <>
-      <Eye style={{ marginTop: 0 }} left="Planner" right="In development · only you" />
+      <Eye style={{ marginTop: 0 }} left="Planner" right="In development Â· only you" />
       <Lead value={fmtInt(laid.left)} unit="m to go">
-        {`${shortDate(plan.from)} – ${shortDate(plan.to)} · ${daysOn} ${daysOn === 1 ? "day" : "days"} of rowing left`}
+        {`${shortDate(plan.from)} â€“ ${shortDate(plan.to)} Â· ${daysOn} ${daysOn === 1 ? "day" : "days"} of rowing left`}
       </Lead>
       <View style={{ marginTop: 18 }}>
         <Ledger cells={[[fmtK(plan.goal), "Goal"], [fmtK(laid.rowed), "Rowed"]]} />
@@ -164,7 +165,7 @@ export function PlannerPage({ rower }: { rower: number }) {
       {readErr ? <Text style={[mono(11, false, C.accent, 0.1), { marginTop: 10 }]}>{readErr} The plan counts nothing rowed until they are.</Text> : null}
 
       {/* THE CALENDAR, first. */}
-      <Eye left={`${shortDate(plan.from)} – ${shortDate(plan.to)}`} right="Tap a day · 0 is off" />
+      <Eye left={`${shortDate(plan.from)} â€“ ${shortDate(plan.to)}`} right="Tap a day Â· 0 is off" />
       <Calendar days={laid.days} editing={editing} onDay={onDay} onTyped={onTyped} />
       {line ? <Text style={note()}>{line}</Text> : null}
       {Object.keys(plan.set).length || plan.off.length ? (
@@ -184,7 +185,7 @@ export function PlannerPage({ rower }: { rower: number }) {
       <DateStep label="To" value={plan.to} onChange={setTo} />
 
       {/* THE PACE: optional, the average split for the whole goal. */}
-      <Eye left="Target pace" right="Optional · per 500 m" />
+      <Eye left="Target pace" right="Optional Â· per 500 m" />
       <PaceField value={plan.pace} onCommit={(v) => edit((p) => ({ ...p, pace: v }))} />
       {split && rest !== null ? <Text style={note()}>{rest < 60 ? "Out of reach on the rows so far." : `The rest at ${splitClock(rest)} to average it.`}</Text> : null}
 
@@ -241,7 +242,7 @@ const cellBox = (d: PlanDay, done: boolean) => ({ flex: 1, minHeight: 52, paddin
 
 function Cell({ d, editing, onPress, onTyped }: { d: PlanDay; editing: boolean; onPress: () => void; onTyped: (digits: string) => void }) {
   const done = d.when === "past" || (d.when === "today" && d.rowed > 0);
-  const big = done ? (d.rowed ? fmtK(d.rowed) : "—") : d.off ? "—" : d.plan ? fmtK(d.plan) : "REST";
+  const big = done ? (d.rowed ? fmtK(d.rowed) : "â€”") : d.off ? "â€”" : d.plan ? fmtK(d.plan) : "REST";
   const color = done ? (d.rowed ? C.ink : C.gray) : d.off || !d.plan ? C.gray : d.own ? C.accent : C.ink;
   const date = <Text style={mono(9, false, C.gray, 0.05)}>{Number(d.day.slice(8, 10))}</Text>;
   if (editing) return <EditCell d={d} date={date} onTyped={onTyped} />;
@@ -307,22 +308,24 @@ function MetersField({ label, value, onCommit }: { label: string; value: number;
   );
 }
 
-/* A DAY, STEPPED: never typed. ◀ and ▶ move it a day. */
+/* A DAY, STEPPED: never typed. The two squares move it a day: the chip's
+ * square and ink rule with the app's own chevron (owner, 2026-11-29, of the
+ * â—€ â–¶ glyphs they replace: "some weird iPhone left or right buttons"). */
 function DateStep({ label, value, onChange }: { label: string; value: string; onChange: (d: string) => void }) {
-  const arrow = (t: string, n: number) => (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${label} ${n < 0 ? "a day earlier" : "a day later"}`} hitSlop={8} onPress={() => onChange(addDays(value, n))} style={({ pressed }) => ({ paddingHorizontal: 14, paddingVertical: 8, opacity: pressed ? 0.5 : 1 })}>
-      <Text style={{ fontFamily: F.black, fontSize: 16, color: C.ink }}>{t}</Text>
+  const arrow = (n: number) => (
+    <Pressable accessibilityRole="button" accessibilityLabel={`${label} ${n < 0 ? "a day earlier" : "a day later"}`} hitSlop={6} onPress={() => onChange(addDays(value, n))} style={({ pressed }) => ({ width: 40, height: 40, borderWidth: 2, borderColor: C.ink, alignItems: "center", justifyContent: "center", backgroundColor: pressed ? C.ink : "transparent" })}>
+      {({ pressed }) => <ChevronIcon right={n > 0} size={20} color={pressed ? C.paper : C.ink} />}
     </Pressable>
   );
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", marginTop: 14, borderBottomWidth: 1, borderColor: C.line, paddingBottom: 6 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", marginTop: 14, borderBottomWidth: 1, borderColor: C.line, paddingBottom: 8 }}>
       <Text style={[mono(10, false, C.gray, 0.14), { width: 48 }]}>{label}</Text>
       <View style={{ flex: 1 }} />
-      {arrow("◀", -1)}
-      <Text accessibilityLiveRegion="polite" style={{ fontFamily: F.bold, fontSize: 16, color: C.ink, minWidth: 116, textAlign: "center", fontVariant: ["tabular-nums"] }}>
+      {arrow(-1)}
+      <Text accessibilityLiveRegion="polite" style={{ fontFamily: F.bold, fontSize: 16, color: C.ink, minWidth: 124, textAlign: "center", fontVariant: ["tabular-nums"] }}>
         {longDate(value)}
       </Text>
-      {arrow("▶", 1)}
+      {arrow(1)}
     </View>
   );
 }
