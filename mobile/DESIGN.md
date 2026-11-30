@@ -1387,3 +1387,11 @@ Owner, Nov 29: "it doesn't animate when it pops up, but before it used to"; "We 
 
 - A sheet's title is the bar's mark and rolls in as the sheet opens (`Mark enter`), the same from every way in. It had stopped when SHAREABLES became one sheet: a mark only rolled when its word changed, and a fresh sheet never changes its word.
 - Story circles: face 68 in a ring 76 on a phone (about four and a half across), ring 92 on an iPad.
+
+## Round 84 (2026-11-29): River Race
+
+Owner, Nov 29: "I did see a screenshot of the race. Let's make sure that's in ... That's in the app, so I can test that."
+
+- The race prototype (`.claude/arcade-art/race-prototype.html`) is a page, RIVER RACE, after RACE on a set-distance row, owner only (`arcadeFor(me)`), from the demo buttons or a PM5. `mobile/src/screens/RiverRace.tsx`.
+- It reads the race's rivals and never changes them, so both pages show the same four boats; it keeps its own estimate of the rower to draw at 30 fps. The river winds through the crawler's ten zones (500 m each, named as they come). The hero rows a scull whose oars follow the drive and recovery; his best is a red line.
+- Gaps in whole seconds, only inside 10 s; farther boats show a name; a close boat off screen is an edge chip. A pass throws stars and a buzz. Place, time and metres to go across the top; current pace big at the bottom. Looks: Stone (default), Moss, Ink. No Plain/Game switch: the RACE page is the plain view.
