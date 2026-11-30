@@ -28,13 +28,32 @@ export async function POST(req: Request) {
     const version = typeof body?.version === "string" ? body.version.slice(0, 40) : "";
     const day = pacificDay(nowMs());
     const userId = viewer.actor ? viewer.actor.photographerId : `device:${device}`;
+    const place = placeOf(req);
     await db.rowAppSeen.upsert({
       where: { userId_day_platform: { userId, day, platform } },
-      create: { userId, day, platform, version },
-      update: { opens: { increment: 1 }, version },
+      create: { userId, day, platform, version, ...place },
+      update: { opens: { increment: 1 }, version, ...place },
     });
   } catch (err) {
     console.error("row app: an open was not counted", err);
   }
   return NextResponse.json({ ok: true, counted: true }, { headers: NO_STORE });
+}
+
+/* WHERE THE PHONE IS (owner, 2026-11-29: "I need to know where users are
+ * from ... based off their IP ... I don't need live location data"): the
+ * city, region and country Vercel reads off the request's IP. Nothing is
+ * asked of the phone and no IP is kept. Off Vercel (local) there is none. */
+function placeOf(req: Request): { city?: string; region?: string; country?: string } {
+  const h = (k: string) => {
+    const v = req.headers.get(k);
+    if (!v) return undefined;
+    try {
+      return decodeURIComponent(v).slice(0, 80);
+    } catch {
+      return v.slice(0, 80);
+    }
+  };
+  const place = { city: h("x-vercel-ip-city"), region: h("x-vercel-ip-country-region"), country: h("x-vercel-ip-country") };
+  return Object.fromEntries(Object.entries(place).filter(([, v]) => v)) as typeof place;
 }

@@ -28,11 +28,11 @@ export async function GET(req: Request) {
     const viewer = await resolveViewer();
     if (!viewer.actor) return no("Sign in first.", 401);
     const rl = await rateLimit({ key: `row-app-card:${viewer.actor.photographerId}`, limit: 240, windowSec: 3600 });
-    if (!rl.ok) return no("Too many stickers at once. Try again in a bit.", 429);
+    if (!rl.ok) return no("Too many shareables at once. Try again in a bit.", 429);
     const data = await shareDataFor(viewer, q.get("row"));
     if (!data) return no("That is not yours to share.", 404);
     const card = (await serverCards(data)).find((c) => c.id === id);
-    if (!card) return no("No such sticker.", 404);
+    if (!card) return no("No such shareable.", 404);
     const gif = q.get("gif") === "1";
     const art = gif ? await renderCardGif(card, data) : await renderCardPng(card, data);
     return new NextResponse(new Uint8Array(art), {
@@ -45,6 +45,6 @@ export async function GET(req: Request) {
     });
   } catch (err) {
     console.error("row app: failed to draw a sticker", err);
-    return no("That sticker could not be drawn just now.", 500);
+    return no("That shareable could not be drawn just now.", 500);
   }
 }

@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
-import { ActivityIndicator, Modal, Platform, Pressable, SafeAreaView, ScrollView, StatusBar, Text, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Image, Modal, Platform, Pressable, SafeAreaView, ScrollView, StatusBar, Text, View, useWindowDimensions } from "react-native";
 import { CloseIcon } from "../icons";
 import { pacificToday } from "../pacific";
 import { useSession } from "../session";
 import { Chip, Dash, Eye, mono } from "../site";
 import { Mark } from "../mark";
-import { M2D_REELS, copySticker, deck, monthDeck, monthReels, rankStickers, sawStickers, shareSticker, shareStickerGif, type ReelSource, type Sticker } from "../stickers";
+import { M2D_REELS, OWNER_PICS, ownerPicUrl, shareOwnerPic, sharePostRowPack, copySticker, deck, monthDeck, monthReels, rankStickers, sawStickers, shareSticker, shareStickerGif, type ReelSource, type Sticker } from "../stickers";
 import { C } from "../theme";
 import { Btn, sideways, useLoad, useModalHold } from "../ui";
 import { MAX_W, colW } from "../layout";
@@ -49,7 +49,7 @@ import { Reels, StickerImage, stickerGround } from "./RowPage";
  * posters tab on the profile ... is now condensed into the shareables
  * menu"). */
 
-export type ShareCat = "row" | "month" | "m2d" | "reels" | "posters";
+export type ShareCat = "row" | "month" | "m2d" | "reels" | "posters" | "mine";
 export type ShareMenuProps = {
   /* The row it was opened from; none is the viewer's own deck. */
   rowId?: string;
@@ -134,7 +134,7 @@ export function StickerStrip({ rowId, onOpen, onShare }: { rowId: string; onOpen
       <ScrollView horizontal {...sideways} showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 10 }}>
         {top
           ? top.map((c) => (
-              <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={`Sticker: ${c.label}`} onPress={() => onOpen(c.id)} style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
+              <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={`Shareable: ${c.label}`} onPress={() => onOpen(c.id)} style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
                 <View style={box}>
                   <StickerImage id={c.id} rowId={rowId} ratio={c.width / c.height} fill />
                 </View>
@@ -142,7 +142,7 @@ export function StickerStrip({ rowId, onOpen, onShare }: { rowId: string; onOpen
             ))
           : [0, 1, 2].map((k) =>
               error && k === 0 ? (
-                <Pressable key={k} accessibilityRole="button" accessibilityLabel="The stickers did not load. Try again" onPress={() => reload()}>
+                <Pressable key={k} accessibilityRole="button" accessibilityLabel="The shareables did not load. Try again" onPress={() => reload()}>
                   <View style={box}>
                     <Text style={[mono(10, true, C.gray, 0.12), { textAlign: "center", lineHeight: 15 }]}>{"Did not load\nTap to try again"}</Text>
                   </View>
@@ -194,6 +194,9 @@ export function ShareMenu({ rowId, rowReel, month, monthLabel, hidden, cat: firs
     ["m2d", "M2D"],
     ["reels", "Reels"],
     ["posters", "Posters"],
+    /* The owner's own (stickers.ts OWNER_PICS, the post-row pack): an
+     * admin's, last. */
+    ...(me.isAdmin ? ([["mine", "Mine"]] as [ShareCat, string][]) : []),
   ];
   const opened = first ?? (rowId || me.signedIn ? "row" : "month");
   const [cat, setCat] = useState<ShareCat>(opened);
@@ -240,19 +243,21 @@ export function ShareMenu({ rowId, rowReel, month, monthLabel, hidden, cat: firs
         <WhoSwitch who={who[cat]} onWho={(w) => setWho((o) => ({ ...o, [cat]: w }))} />
       ) : null}
       {cat === "row" ? (
-        <Pager key="row" deckKey={rowId} keep={notM2d} tag="row" start={opened === "row" ? start : undefined} empty={rowId ? "No stickers for this row." : "Log a row for your stickers."} />
+        <Pager key="row" deckKey={rowId} keep={notM2d} tag="row" start={opened === "row" ? start : undefined} empty={rowId ? "No shareables for this row." : "Log a row for your shareables."} />
       ) : cat === "month" && mineMonth && who.month === "me" ? (
         <Pager key={`month-me${m}`} deckKey={rowId} keep={isMyMonth} tag="month-me" start={opened === "month" ? start : undefined} empty={`Nothing of yours to share for ${monthLabel ?? "this month"} yet.`} />
       ) : cat === "month" ? (
         <Pager key={`month${m}`} deckKey={monthDeck(m)} keep={anyId} tag="month" start={opened === "month" ? start : undefined} empty={`Nothing to share for ${monthLabel ?? "this month"} yet.`} />
       ) : cat === "m2d" ? (
-        <Pager key={`m2d-${who.m2d}`} deckKey={rowId} keep={who.m2d === "all" ? isM2dAll : isM2dMine} tag={`m2d-${who.m2d}`} start={opened === "m2d" ? start : undefined} empty="The M2D stickers come with your first M2D meters." />
+        <Pager key={`m2d-${who.m2d}`} deckKey={rowId} keep={who.m2d === "all" ? isM2dAll : isM2dMine} tag={`m2d-${who.m2d}`} start={opened === "m2d" ? start : undefined} empty="The M2D shareables come with your first M2D meters." />
       ) : cat === "reels" ? (
         <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 60 }}>
           {rowReel ? <Reels src={rowReel} title="This row" /> : null}
           {hidden ? null : <Reels src={monthSrc} title={monthLabel ?? "The month"} />}
           {me.signedIn ? <Reels src={M2D_REELS} title="M2D" /> : null}
         </ScrollView>
+      ) : cat === "mine" ? (
+        <OwnerShelf rowId={rowId} rowerNumber={me.me?.rowerNumber} />
       ) : (
         <View style={{ flex: 1 }}>
           <PostersScreen start={posterStart} />
@@ -433,5 +438,42 @@ function Pager({ deckKey, keep, tag, start, empty }: { deckKey?: string; keep: (
         {pill("Copy", "copy", true)}
       </View>
     </View>
+  );
+}
+
+/* MINE, the owner's shelf (owner, 2026-11-29: "there should probably be a
+ * sticker page that's just like for me"): the post-row pack for the row it
+ * was opened from, and his own pictures, each with SHARE. An admin's only. */
+export function OwnerShelf({ rowId, rowerNumber }: { rowId?: string; rowerNumber?: number }) {
+  const win = useWindowDimensions();
+  const w = colW(win.width) - 40;
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState("");
+  const run = async (key: string, job: () => Promise<string>) => {
+    setBusy(key);
+    setNote("");
+    try {
+      setNote(await job());
+    } catch (err) {
+      setNote(err instanceof Error ? err.message : "That did not work.");
+    }
+    setBusy("");
+  };
+  return (
+    <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 60 }}>
+      <Eye left="Post-row pack" style={{ marginTop: 10 }} />
+      <Text style={[mono(10, false, C.gray, 0.06), { lineHeight: 15 }]}>{rowId ? "The logo, this row, the month total. Save each in turn." : "Open SHARE from a row for its pack."}</Text>
+      {rowId ? <Btn label={busy === "pack" ? "Drawing" : "Download the pack"} disabled={!!busy} onPress={() => run("pack", async () => `${await sharePostRowPack(rowId, rowerNumber)} of 3 handed over.`)} style={{ marginTop: 12 }} /> : null}
+      {OWNER_PICS.map((p) => (
+        <View key={p.file} style={{ marginTop: 30 }}>
+          <Eye left={p.label} />
+          <View style={{ borderRadius: 12, borderCurve: "continuous", overflow: "hidden", backgroundColor: stickerGround(), padding: 10 }}>
+            <Image source={{ uri: ownerPicUrl(p.file) }} style={{ width: w - 20, height: (w - 20) / p.ratio }} resizeMode="contain" accessibilityLabel={p.label} />
+          </View>
+          <Btn label={busy === p.file ? "Opening" : "Share"} disabled={!!busy} onPress={() => run(p.file, async () => ((await shareOwnerPic(p.file)) === "download" ? "Saved to your downloads." : ""))} style={{ marginTop: 12 }} />
+        </View>
+      ))}
+      {note ? <Text style={[mono(10, false, C.gray, 0.06), { marginTop: 14, textAlign: "center" }]}>{note}</Text> : null}
+    </ScrollView>
   );
 }

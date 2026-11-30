@@ -47,6 +47,6 @@ export async function GET(req: Request) {
     );
   } catch (err) {
     console.error("row app: failed to list the stickers", err);
-    return NextResponse.json({ ok: false, error: "The stickers could not be read just now." }, { status: 500, headers: NO_STORE });
+    return NextResponse.json({ ok: false, error: "The shareables could not be read just now." }, { status: 500, headers: NO_STORE });
   }
 }

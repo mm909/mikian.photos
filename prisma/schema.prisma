@@ -1806,6 +1806,13 @@ model RowAppSeen {
   platform  String
   version   String   @default("")
   opens     Int      @default(1)
+  /// WHERE FROM (owner, 2026-11-29: "I need to know where users are from
+  /// ... based off their IP ... how many users outside of Vegas"): the
+  /// place Vercel reads off the phone's IP at its last open that day
+  /// (x-vercel-ip-*). A city, not a position; null before Nov 29.
+  city      String?
+  region    String?
+  country   String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

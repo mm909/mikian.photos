@@ -368,11 +368,10 @@ function BadgeCell({ b, width, art, next }: { b: Badge; width: number; art: numb
  *            a line that scrolls across ("when I have 100 rows, we
  *            shouldn't show the 50 rows")
  *   X OF Y   the count, not first
- *   POSTER   family by family, a ladder ONE badge: the highest rung earned,
- *            or its first rung faint, the next rung said under it, moving
- *            up in place ("there's just so many here ... maybe if it
- *            replaced it and I didn't see all of them"); a first, a month
- *            and a badge alone each their own */
+ *   POSTER   family by family, every rung of a ladder earned, smallest
+ *            to largest, then the next rung faint (11-29, a later pass;
+ *            until then one badge a ladder); a first, a month and a badge
+ *            alone each their own */
 export function Badges({ num }: { num: number }) {
   const path = `/api/row100k/app/badges?num=${num}`;
   const { data, error } = useLoad(() => api<{ badges: Badge[] | null; next: string | null; close?: string[] }>(path), [path], path);
@@ -440,21 +439,27 @@ export function Badges({ num }: { num: number }) {
         ? FAMILIES.map((f) => {
             const on = badges.filter((b) => b.family === f.family);
             if (!on.length) return null;
-            /* One slot a ladder, in the order the ladders came: its
-             * highest rung earned (or its first, faint) and the rung after. */
+            /* EVERY RUNG EARNED, smallest to largest, left to right, and
+             * the rung after it faint (owner, 2026-11-29: "we still want
+             * to show the badges for the ones that they've already gotten,
+             * even if it's not the latest one ... in the individual
+             * categories, we should have multiple there ... it just goes
+             * left to right, smallest to largest"). A ladder with nothing
+             * earned shows its first rung, faint. Only EARNED, at the top,
+             * keeps one a ladder, the highest. */
             const ladders = new Map<string, Badge[]>();
             for (const b of on) ladders.set(b.ladder, [...(ladders.get(b.ladder) ?? []), b]);
-            const slots = [...ladders.values()].map((l) => {
+            const slots = [...ladders.values()].flatMap((l) => {
               const rungs = [...l].sort((a, b) => a.tier - b.tier);
               const hi = rungs.reduce<number>((at, b, i) => (b.earned ? i : at), -1);
-              return { show: rungs[Math.max(0, hi)], next: hi >= 0 ? (rungs[hi + 1] ?? null) : null };
+              return rungs.slice(0, hi + 2).map((b) => ({ show: b, next: null as Badge | null }));
             });
             return (
               <View key={f.family}>
                 <Eye left={f.label} right={`${on.filter((b) => b.earned).length} of ${on.length}`} style={{ marginTop: 30 }} />
                 <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: 16 }}>
                   {slots.map((s) => (
-                    <BadgeCell key={s.show.ladder} b={s.show} next={s.next} width={cell} art={art} />
+                    <BadgeCell key={s.show.key} b={s.show} next={s.next} width={cell} art={art} />
                   ))}
                 </View>
               </View>

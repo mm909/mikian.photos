@@ -161,7 +161,12 @@ export async function GET(req: Request) {
     const n = viewer.me?.rowerNumber ?? null;
     const [counts, own] = await Promise.all([everyone(), n ? mine(n).catch(() => new Map<string, number>()) : Promise.resolve(new Map<string, number>())]);
     const r = rank(ids, counts, own);
-    return NextResponse.json({ ok: true, order: r.order, hidden: r.hidden, explore: r.explore }, { headers: NO_STORE });
+    /* YOURS, most-used first (owner, 2026-11-29: "I download the same
+     * shareables every time ... those should rise to the top, and for me
+     * ... at first it's the user preferences, and then it defaults to
+     * everyone's"): the app puts these ahead of its own best guess. */
+    const yours = r.order.filter((id) => (own.get(id) ?? 0) > 0);
+    return NextResponse.json({ ok: true, order: r.order, hidden: r.hidden, explore: r.explore, mine: yours }, { headers: NO_STORE });
   } catch (err) {
     console.error("row app: the sticker order could not be read", err);
     return NextResponse.json({ ok: true, order: ids, hidden: [], explore: null }, { headers: NO_STORE });

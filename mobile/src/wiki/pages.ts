@@ -114,7 +114,7 @@ export const PAGES: Page[] = [
       ] },
       { h: "What follows from it" },
       { list: [
-        "Every marketing surface leads with data, then coaching, then a better rower; social and stickers come after.",
+        "Every marketing surface leads with data, then coaching, then a better rower; social and shareables come after.",
         "The landing page is judged on downloads: \"I need the most amount of conversions as possible.\" The download buttons sit above the fold on every phone, measured to the screen.",
         "Shareables are \"our free marketing ... we spend $0 on that\": order them by what rowers actually copy and download, and aim for a share after every row.",
         "Telemetry analysis is where the paid tier lives (the Nov 22 plan: subscriber-first, about $5 a month).",
@@ -182,7 +182,7 @@ export const PAGES: Page[] = [
         "Against rowers is still there: your profile, the arcade tab, AGAINST ROWERS. It uses the same bar now, no cooldown.",
         "Demo rows no longer touch your rating, and the rating started again at 1200 (every game it had was a demo).",
         "No chest mid-row any more: one at the very end.",
-        "The row's page has the arcade after the stickers and reels: XP, the item, EQUIP.",
+        "The row's page has the arcade after the shareables and reels: XP, the item, EQUIP.",
         "The arcade tab shows your piece and CHANGE THE LOOK. The locker keeps the piece up top with BOX, SHOT, HAT, TRAIL under it; the counts and rarity words are gone.",
         "The arcade's type is about a fifth smaller.",
         "The opening screen's version is fixed when an update ships (the meters that day), not live.",

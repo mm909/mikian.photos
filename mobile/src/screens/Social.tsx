@@ -12,6 +12,7 @@ import { C, F, MONTHS, fmtClock, fmtInt } from "../theme";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Avatar, Waiting, useKeyboardHeight, useLoad, useModalHold, useScrollDir } from "../ui";
 import { sheetLook, useWide } from "../layout";
+import { sharePostRowPack } from "../stickers";
 import { ExploreView } from "./Explore";
 
 /* FOLLOWING, SEARCH, THE NOTIFICATION CENTRE, PRIVACY, BLOCK AND REPORT
@@ -804,6 +805,7 @@ export type RowMenuChange = "rel" | "muted" | "blocked" | "row-gone" | "photo";
 export function RowMenu({ row, onClose, onRower, onRow, onShare, onEdit, onChange }: { row: RowMenuRow; onClose: () => void; onRower?: (n: number) => void; onRow?: (id: string) => void; onShare?: () => void; /* The rower's own row, on its page: EDIT ROW. */ onEdit?: () => void; onChange: (what: RowMenuChange, rel?: { following: FollowState; bell: boolean }) => void }) {
   const { me, refresh } = useSession();
   const [step, setStep] = useState<"" | "report" | "row" | number>("");
+  const [packing, setPacking] = useState(false);
   const num = row.rowerNumber;
   const go = async (body: Record<string, unknown>, what: RowMenuChange) => {
     try {
@@ -898,6 +900,25 @@ export function RowMenu({ row, onClose, onRower, onRow, onShare, onEdit, onChang
       {me.isAdmin ? (
         <>
           <Text style={[mono(10, false, C.gray, 0.14), { marginTop: 18 }]}>Owner</Text>
+          {/* THE POST-ROW PACK (owner, 2026-11-29: "where I click those 3
+              dots, maybe that's a good place for it ... just for me"):
+              the logo, the row, the month total, to the share sheet in
+              turn (stickers.ts sharePostRowPack). */}
+          {row.mine ? (
+            <Act
+              label={packing ? "Drawing the post-row pack" : "Download post-row pack"}
+              onPress={() => {
+                if (packing) return;
+                setPacking(true);
+                void sharePostRowPack(row.id, row.rowerNumber)
+                  .catch(() => 0)
+                  .finally(() => {
+                    setPacking(false);
+                    onClose();
+                  });
+              }}
+            />
+          ) : null}
           {Array.from({ length: row.photos }, (_, i) => (
             <Act key={i} label={`Remove photo ${i + 1}`} danger onPress={() => setStep(i)} />
           ))}

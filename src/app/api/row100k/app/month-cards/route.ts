@@ -43,16 +43,16 @@ export async function GET(req: Request) {
   try {
     const q = new URL(req.url).searchParams;
     const month = shareMonth(q.get("m"));
-    if (!month) return no("There are no stickers for that month.", 400);
+    if (!month) return no("There are no shareables for that month.", 400);
     const rl = await rateLimit({ key: `row-app-month-cards:${viewer.actor.photographerId}`, limit: 240, windowSec: 3600 });
-    if (!rl.ok) return no("Too many stickers at once. Try again in a bit.", 429);
+    if (!rl.ok) return no("Too many shareables at once. Try again in a bit.", 429);
 
     const stats = await monthStatsKept(month);
     const cards = monthStickers(stats);
     const id = q.get("id");
     if (id) {
       const card = cards.find((c) => c.id === id);
-      if (!card) return no("No such sticker.", 404);
+      if (!card) return no("No such shareable.", 404);
       const gif = q.get("gif") === "1";
       return new NextResponse(new Uint8Array(await stickerPng(card, gif)), {
         headers: { "Content-Type": gif ? "image/gif" : "image/png", "Content-Disposition": `inline; filename="${month.key}-${card.id}.${gif ? "gif" : "png"}"`, "Cache-Control": "private, max-age=60" },
@@ -80,6 +80,6 @@ export async function GET(req: Request) {
     );
   } catch (err) {
     console.error("row app: failed to make the month's stickers", err);
-    return no("The month's stickers could not be made just now.", 500);
+    return no("The month's shareables could not be made just now.", 500);
   }
 }

@@ -36,8 +36,22 @@ export type UsagePerson = {
    * used the app 15 or more times ... in a month"): 15 or more uses (opens
    * and things done) in the last 28 days. */
   power: boolean;
+  /* Where they last opened the app from ("Las Vegas, NV"), off the IP;
+   * null when not known yet. `vegas`: in the Las Vegas valley. */
+  place: string | null;
+  vegas: boolean | null;
 };
 export const POWER_USES = 15;
+
+/* THE LAS VEGAS VALLEY (owner, 2026-11-29: "how many users outside of
+ * Vegas ... the active users that I have ideally are people that I don't
+ * know or outside of Vegas"): the cities Vercel names for an IP in the
+ * valley. Anywhere else in Nevada is outside. */
+const VEGAS = new Set(["las vegas", "north las vegas", "henderson", "paradise", "spring valley", "enterprise", "summerlin", "summerlin south", "sunrise manor", "whitney", "winchester", "boulder city"]);
+const inVegas = (city: string | null, region: string | null, country: string | null) => (country === "US" && region === "NV" && !!city && VEGAS.has(city.toLowerCase()));
+const placeName = (city: string | null, region: string | null, country: string | null) =>
+  [city, country === "US" ? region : null, country && country !== "US" ? country : null].filter(Boolean).join(", ") || null;
+export type UsagePlace = { place: string; vegas: boolean; rowers: number; active28: number };
 export const WEEKLY_GOAL = 100;
 /* AGAINST FOUR WEEKS (owner, 2026-11-26: "You can include things like
  * likes and comments on rows as well as part of the usage stats. And I
@@ -76,6 +90,10 @@ export type AppUsage = {
   days: { day: string; users: number; opens: number }[];
   people: UsagePerson[];
   android: { have: number; goal: number; testers: { name: string; sent: boolean; onApp: boolean }[]; installs: number };
+  /* WHERE THEY ARE (owner, 2026-11-29): each account's place at its last
+   * open with one, counted by place; and the count inside and outside the
+   * valley, all and in the last 28 days. Known only from Nov 29. */
+  where: { places: UsagePlace[]; outside: { rowers: number; active28: number }; inside: { rowers: number; active28: number }; unknown: number };
 };
 
 /* TODAY IS THE LAST 24 HOURS (owner, 2026-11-29: "Make sure the usage stats
@@ -109,7 +127,7 @@ export async function appUsage(): Promise<AppUsage> {
     (await db.rowParticipant.findMany({ where: { userId: { in: [...notMe] } }, select: { id: true } })).map((p) => p.id),
   );
   const [seenAll, pushAll, testers] = await Promise.all([
-    db.rowAppSeen.findMany({ select: { userId: true, day: true, platform: true, opens: true, updatedAt: true } }),
+    db.rowAppSeen.findMany({ select: { userId: true, day: true, platform: true, opens: true, updatedAt: true, city: true, region: true, country: true } }),
     db.rowPushToken.findMany({ select: { userId: true, platform: true, createdAt: true, updatedAt: true } }),
     androidTesters(),
   ]);
@@ -201,11 +219,22 @@ export async function appUsage(): Promise<AppUsage> {
   const acct = new Map(accounts.map((a) => [a.id, a]));
   const rower = new Map(rowers.map((r) => [r.userId, r]));
 
+  /* Each account's place: the latest open that had one. */
+  const at = new Map<string, { t: number; city: string | null; region: string | null; country: string | null }>();
+  for (const s of seen) {
+    if (!s.city && !s.country) continue;
+    const t = s.updatedAt.getTime();
+    const had = at.get(s.userId);
+    if (!had || t > had.t) at.set(s.userId, { t, city: s.city, region: s.region, country: s.country });
+  }
   const people: UsagePerson[] = ids
     .map((id) => {
       const p = by.get(id)!;
       const r = rower.get(id);
+      const w = at.get(id);
       return {
+        place: w ? placeName(w.city, w.region, w.country) : null,
+        vegas: w ? inVegas(w.city, w.region, w.country) : null,
         name: r?.displayName ?? acct.get(id)?.name ?? "An account",
         rowerNumber: r?.rowerNumber ?? null,
         platforms: [...p.platforms].sort(),
@@ -373,7 +402,28 @@ export async function appUsage(): Promise<AppUsage> {
     pm.set(p.panel, e);
   }
   const panels = [...pm.entries()].map(([panel, e]) => ({ panel, minutes: Math.round(e.s / 6) / 10, rowers: e.who.size })).sort((a, b) => b.minutes - a.minutes);
+  const placed = new Map<string, UsagePlace>();
+  const outside = { rowers: 0, active28: 0 };
+  const inside = { rowers: 0, active28: 0 };
+  let unknown = 0;
+  for (const p of people) {
+    if (!p.place) {
+      unknown++;
+      continue;
+    }
+    const e = placed.get(p.place) ?? { place: p.place, vegas: !!p.vegas, rowers: 0, active28: 0 };
+    e.rowers++;
+    const side = p.vegas ? inside : outside;
+    side.rowers++;
+    if (p.days28 > 0) {
+      e.active28++;
+      side.active28++;
+    }
+    placed.set(p.place, e);
+  }
+  const where = { places: [...placed.values()].sort((a, b) => b.rowers - a.rowers || a.place.localeCompare(b.place)), outside, inside, unknown };
   return {
+    where,
     today,
     weekly,
     powerUses: POWER_USES,

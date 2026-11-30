@@ -911,8 +911,12 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
         ) : null}
         {monitor ? null : (
           /* No rule under the bar (owner, 2026-11-22: "I don't need that
-             line at the top"). It folds away with the feed. */
-          <Animated.View style={{ overflow: "hidden", height: tuck.interpolate({ inputRange: [0, 1], outputRange: [54, 0] }), opacity: tuck.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }}>
+             line at the top"). THE HEAD STAYS PUT (owner, 2026-11-29: "the
+             header is just always going to be static for now ... before we
+             had it rolling up, rolling out ... let's have it consistent
+             everywhere"): it no longer folds away with the feed; only the
+             bar at the foot still grows small. */
+          <Animated.View style={{ overflow: "hidden", height: 54 }}>
             {/* THE TABS' OWN HEADS, side by side, each moved by `pos` with
                 its pane, and dragged with it (the same swipe). */}
             <View

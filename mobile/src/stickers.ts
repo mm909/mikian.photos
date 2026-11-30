@@ -133,6 +133,43 @@ export async function copySticker(id: string, rowId: string | undefined, rowerNu
   return "copy";
 }
 
+/* ---- the owner's own --------------------------------------------------- */
+
+/* THE POST-ROW PACK (owner, 2026-11-29: "I download the same shareables
+ * every time, because I make a reel that looks the exact same every time
+ * ... the row logo, the sticker after a row ... the meters up top ... the
+ * pace ... the time ... Then I need my total meters for the month ... We
+ * should call this just the post row sticker pack"; for him, not public).
+ * The three he had saved after every row that month, read off his own
+ * share history: the logo, this row, the month total. All three are drawn
+ * first, then handed to the share sheet one after another (Save Image on
+ * each): the build has no photo library module to save them in one go, and
+ * one would need a store build. Each counts as a share, as any other. */
+export const POST_ROW_PACK = ["rowtember-logo", "rowtember-row", "rowtember-total"] as const;
+export async function sharePostRowPack(rowId: string, rowerNumber: number | undefined, step?: (n: number) => void): Promise<number> {
+  await Promise.all(POST_ROW_PACK.map((id) => sticker(id, rowId)));
+  let done = 0;
+  for (const id of POST_ROW_PACK) {
+    step?.(done);
+    const did = await shareSticker(id, rowId, rowerNumber);
+    if (did === "none") break;
+    done += 1;
+  }
+  return done;
+}
+
+/* THE OWNER'S OWN PICTURES (owner, 2026-11-29: "I want this Google Play
+ * Store one just in my stickers. Like there should probably be a sticker
+ * page that's just like for me"): files on the site under /row100k/owner/
+ * (public/), shown under MINE in the shareables, for an admin only. A new
+ * one is a file there and a line here. */
+export const OWNER_PICS: { file: string; label: string; ratio: number }[] = [{ file: "android-testers.png", label: "Android testers, 10 of 12", ratio: 1080 / 520 }];
+export const ownerPicUrl = (file: string) => `${API}/row100k/owner/${file}`;
+export async function shareOwnerPic(file: string): Promise<"share" | "download" | "none"> {
+  const f = await once(`owner|${file}`, () => fetchFile(ownerPicUrl(file), file));
+  return shareFile(f, file, "image/png", "public.png");
+}
+
 /* ---- the recommender --------------------------------------------------- */
 
 /* WHICH STICKERS, IN WHAT ORDER (owner, 2026-11-29: "the order of these
@@ -166,10 +203,16 @@ const PRIORITY: string[][] = [
 ];
 const TIER = new Map<string, number>();
 PRIORITY.forEach((t, i) => t.forEach((id) => TIER.set(id, i)));
-export const byPriority = (order: string[]): string[] => {
+/* WHAT YOU USE COMES FIRST (owner, 2026-11-29: "I download the same
+ * shareables every time ... those should rise to the top ... at first it's
+ * the user preferences, and then it defaults to everyone's"): the ones this
+ * rower has shared, copied or saved before (`mine`, the site's, most-used
+ * first) lead, ahead of the tiers; the tiers order the rest. */
+export const byPriority = (order: string[], mine: string[] = []): string[] => {
   const at = new Map(order.map((id, i) => [id, i]));
-  const tier = (id: string) => TIER.get(id) ?? PRIORITY.length;
-  return [...order].sort((a, b) => tier(a) - tier(b) || at.get(a)! - at.get(b)!);
+  const own = new Map(mine.map((id, i) => [id, i]));
+  const tier = (id: string) => (own.has(id) ? -1 : (TIER.get(id) ?? PRIORITY.length));
+  return [...order].sort((a, b) => tier(a) - tier(b) || (own.get(a) ?? 0) - (own.get(b) ?? 0) || at.get(a)! - at.get(b)!);
 };
 
 const ranks = new Map<string, { at: number; p: Promise<string[]> }>();
@@ -178,11 +221,11 @@ export function rankStickers(ids: string[]): Promise<string[]> {
   const key = ids.join(",");
   const had = ranks.get(key);
   if (had && Date.now() - had.at < 300_000) return had.p;
-  const p = api<{ order?: string[] }>(`/api/row100k/app/stickers?ids=${encodeURIComponent(key)}`)
+  const p = api<{ order?: string[]; mine?: string[] }>(`/api/row100k/app/stickers?ids=${encodeURIComponent(key)}`)
     .then((r) => {
       const known = new Set(ids);
       const order = (r.order ?? []).filter((id) => known.has(id));
-      return byPriority(order.length ? order : ids);
+      return byPriority(order.length ? order : ids, (r.mine ?? []).filter((id) => known.has(id)));
     })
     .catch(() => byPriority(ids));
   ranks.set(key, { at: Date.now(), p });

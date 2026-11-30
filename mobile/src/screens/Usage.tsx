@@ -13,7 +13,7 @@ import { Waiting, useLoad } from "../ui";
  * place inside of settings that shows me the Android status, like how many
  * people we have and if they've ... downloaded the app"). The owner's
  * alone, in settings. The figures are the site's (row100k/appUsage.ts). */
-type Person = { name: string; rowerNumber: number | null; platforms: string[]; firstDay: string; lastDay: string; days: number; opens: number; days28?: number; opens28?: number; acts28?: number; power?: boolean };
+type Person = { name: string; rowerNumber: number | null; platforms: string[]; firstDay: string; lastDay: string; days: number; opens: number; days28?: number; opens28?: number; acts28?: number; power?: boolean; place?: string | null; vegas?: boolean | null };
 type Versus = { key: string; label: string; today: number; avgDay: number | null; week: number; avgWeek: number | null };
 type Usage = {
   today: string;
@@ -33,6 +33,7 @@ type Usage = {
   days: { day: string; users: number; opens: number }[];
   people: Person[];
   android: { have: number; goal: number; testers: { name: string; sent: boolean; onApp: boolean }[]; installs: number };
+  where?: { places: { place: string; vegas: boolean; rowers: number; active28: number }[]; outside: { rowers: number; active28: number }; inside: { rowers: number; active28: number }; unknown: number };
 };
 const PATH = "/api/row100k/app/usage";
 const STORIES = "/api/row100k/app/stories";
@@ -135,6 +136,32 @@ export function AppUsage() {
         {`${d.byPlatform.ios} iPhone · ${d.byPlatform.android} Android${d.byPlatform.phone ? ` · ${d.byPlatform.phone} not known yet` : ""}${d.byPlatform.web ? ` · ${d.byPlatform.web} web` : ""}. On the app by an open, a phone set for notifications, or something only the app does (a like, a comment, a follow, a recording, a row logged there). A download nobody signed in on is only in Apple's and Google's consoles.`}
       </Text>
 
+      {/* WHERE THEY ARE (owner, 2026-11-29: "I need to know where users
+          are from ... based off their IP ... how many users outside of
+          Vegas ... the active users that I have ideally are people that I
+          don't know or outside of Vegas"). Each account's place at its
+          last open, off the IP (api/row100k/app/seen), known from Nov 29
+          on; a map can come later. */}
+      {d.where ? (
+        <>
+          {head("Where they are", "off the IP, from Nov 29")}
+          <View style={{ flexDirection: "row", columnGap: 18, marginTop: 10 }}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontFamily: F.black, fontSize: 40, lineHeight: 44, color: C.accent, fontVariant: ["tabular-nums"] }}>{fmtInt(d.where.outside.rowers)}</Text>
+              <Text style={mono(10, false, C.gray, 0.08)}>{`outside Vegas · ${d.where.outside.active28} active in 28 days`}</Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontFamily: F.black, fontSize: 40, lineHeight: 44, color: C.ink, fontVariant: ["tabular-nums"] }}>{fmtInt(d.where.inside.rowers)}</Text>
+              <Text style={mono(10, false, C.gray, 0.08)}>{`in Vegas · ${d.where.inside.active28} active in 28 days`}</Text>
+            </View>
+          </View>
+          {d.where.places.map((p) => row(p.place, fmtInt(p.rowers), `${p.vegas ? "Las Vegas valley · " : ""}${p.active28} active in 28 days`))}
+          <Text style={[mono(9.5, false, C.gray, 0.08), { marginTop: 8, lineHeight: 15 }]}>
+            {`${d.where.unknown} ${d.where.unknown === 1 ? "account has" : "accounts have"} not opened the app since Nov 29, so no place yet. A place is the city the phone's internet connection says, not where the phone is.`}
+          </Text>
+        </>
+      ) : null}
+
       {/* AGAINST FOUR WEEKS (owner, 2026-11-26: "include things like likes
           and comments on rows ... compare most of these numbers to a ...
           4-week average"). */}
@@ -233,7 +260,7 @@ export function AppUsage() {
             <Text style={mono(10, true, C.ink, 0.06)}>{p.platforms.map((x) => PLAT[x] ?? x).join(" · ")}</Text>
           </View>
           <Text style={[mono(9.5, false, C.gray, 0.06), { marginTop: 3 }]}>
-            {`${p.power ? "POWER · " : ""}${p.days28 ?? 0} day${p.days28 === 1 ? "" : "s"}, ${(p.opens28 ?? 0) + (p.acts28 ?? 0)} uses in 28 · since ${short(p.firstDay)} · last ${short(p.lastDay)}`}
+            {`${p.power ? "POWER · " : ""}${p.days28 ?? 0} day${p.days28 === 1 ? "" : "s"}, ${(p.opens28 ?? 0) + (p.acts28 ?? 0)} uses in 28 · since ${short(p.firstDay)} · last ${short(p.lastDay)}${p.place ? ` · ${p.place}` : ""}`}
           </Text>
         </View>
       ))}
