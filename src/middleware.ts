@@ -44,6 +44,11 @@ const ALLOWED_PREFIXES = [
    * live"). Unlisted like the three before it. */
   "/sea-to-pdx",
   "/tsp",
+  /* Secret Santa (owner, 2026-11-29): the member pages (/santa/<token>,
+   * the token is the key), the owner's /santa/admin (gated in the page)
+   * and their API. */
+  "/santa",
+  "/api/santa",
   "/moab240",
   "/privacy",
   "/api/auth",
@@ -251,6 +256,13 @@ export function middleware(req: NextRequest) {
   if (req.headers.get("x-row-view") === "rower" && req.method !== "GET" && req.method !== "HEAD" && req.method !== "OPTIONS" && !req.nextUrl.pathname.endsWith("/api/row100k/app/seen")) {
     return NextResponse.json({ ok: false, error: "Viewing as a rower: nothing is saved." }, { status: 403 });
   }
+  /* TODO(santa domain): the owner wants Secret Santa on its own domain
+   * (2026-11-29), not set up yet. When it is: add the host to the Vercel
+   * project, then here, on that host, rewrite / → /santa and /<token> →
+   * /santa/<token> (leave /api/santa alone), and set SANTA_BASE_URL to the
+   * domain and SANTA_PATH_PREFIX to "" (src/lib/santa.ts) so the emailed
+   * links read https://<domain>/<token>. Links already sent keep working
+   * on mikianmusser.com/santa/<token>. */
   const moved = toRowtember(req) ?? stripPrefix(req);
   if (moved) return moved;
   const row = rowRewrite(req);

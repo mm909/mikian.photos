@@ -2005,3 +2005,36 @@ model Concept2Push {
 
   @@index([userId, state])
 }
+
+/// SECRET SANTA (owner, 2026-11-29: "I'm going to give it a list of email
+/// addresses and names, and then I want the email sent out with here's who
+/// you have and a link to go fill out what you want"). One group per year
+/// or family; the owner draws and sends from /santa/admin. Additive.
+model SantaGroup {
+  id        String        @id @default(cuid())
+  name      String
+  createdAt DateTime      @default(now())
+  /// Set when names are drawn; cleared when the draw is undone.
+  drawnAt   DateTime?
+  members   SantaMember[]
+}
+
+/// One person in a group. `token` is the whole key to their page
+/// (/santa/<token>): no sign-in. `giftToId` is who they give to.
+model SantaMember {
+  id             String        @id @default(cuid())
+  groupId        String
+  group          SantaGroup    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  name           String
+  email          String
+  token          String        @unique
+  wants          String        @default("") @db.Text
+  wantsUpdatedAt DateTime?
+  giftToId       String?
+  giftTo         SantaMember?  @relation("SantaGift", fields: [giftToId], references: [id], onDelete: SetNull)
+  giftFrom       SantaMember[] @relation("SantaGift")
+  emailedAt      DateTime?
+  createdAt      DateTime      @default(now())
+
+  @@index([groupId])
+}

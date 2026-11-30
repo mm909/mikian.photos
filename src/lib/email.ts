@@ -148,7 +148,10 @@ export async function sendPlainEmail(
   to: string,
   subject: string,
   text: string,
-  html?: string
+  html?: string,
+  /* `bccOwner: false` leaves the owner off — the Secret Santa mails
+   * (2026-11-29), where a BCC would tell him who has whom. */
+  opts?: { bccOwner?: boolean }
 ): Promise<SendResult> {
   const client = getClient();
   if (!client) {
@@ -156,7 +159,7 @@ export async function sendPlainEmail(
     return { ok: true };
   }
   const owner = (process.env.OWNER_EMAIL || DEFAULT_REPLY_TO).toLowerCase().trim();
-  const bcc = owner && owner !== to.toLowerCase().trim() ? [owner] : undefined;
+  const bcc = opts?.bccOwner !== false && owner && owner !== to.toLowerCase().trim() ? [owner] : undefined;
   try {
     const res = await client.emails.send({
       from: fromAddr(),
