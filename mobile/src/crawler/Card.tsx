@@ -100,8 +100,8 @@ export function CrawlerCard({ width }: { width: number }) {
           );
         })}
       </View>
-      {/* WHAT A PULL DOES: slower than target nothing, at target a shuriken, 3 s under it the
-          shield from floor 2 (tune.ts); the dive's target is the rower's median 5K */}
+      {/* WHAT A PULL DOES: nothing, light (a shuriken) or, from floor 2, heavy (the shield), by
+          the pace bands (tune.ts T.band); the dive's target is the rower's median 5K */}
       <Text style={[mono(11, true), { marginTop: 18 }]}>A pull, a turn</Text>
       {ACTS_BY_FLOOR.map((acts, f) => (
         <View key={f} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8, borderBottomWidth: 1, borderColor: C.line }}>
@@ -121,7 +121,7 @@ export function CrawlerCard({ width }: { width: number }) {
           })}
         </View>
       ))}
-      <Text style={[mono(10, false, C.gray, 0.1), { marginTop: 8 }]}>Target: your median 5K pace · the shield 3 s under it</Text>
+      <Text style={[mono(10, false, C.gray, 0.1), { marginTop: 8 }]}>Target: your median 5K pace</Text>
     </View>
   );
 }

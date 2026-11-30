@@ -2,8 +2,8 @@
  * mobile/. Rows whole dives through the pure rules a thirtieth of a second at a time, a pull every
  * 60/spm s, and prints how far each got.
  *
- * ONE PULL, ONE ACTION (owner, 2026-11-29; tune.ts actOf): slower than target does nothing, at
- * target throws a shuriken, target − T.bombBy s raises the shield once the first boss is down. The acting
+ * ONE PULL, ONE ACTION (owner, 2026-11-29; tune.ts actOf): a light pull (the light band)
+ * throws a shuriken, a heavy one (the heavy band's slow end here) raises the shield once the first boss is down. The acting
  * enemy (the boss; from floor 2 the room's big mob) charges a jab or a slam on her pulls. The
  * policies below: every pull at target; at target but the shield on the pull before a slam lands
  * ("smart"); the shield blind every 4th pull; one second slow (never throws).
@@ -43,8 +43,8 @@ function dive(cfg: CrawlerCfg, policy: Policy, seed: number, spm = cfg.spmT, res
         acc -= per;
         let p = pace;
         const f = c.G.foe;
-        if (policy === "smart" && c.fighting() && f && f.intent && f.intent.kind === "slam" && f.intent.ch === f.intent.need - 1 && c.G.ward === 0) p = tg - T.bombBy;
-        if (policy === "blind" && c.fighting() && pulls % 4 === 3) p = tg - T.bombBy;
+        if (policy === "smart" && c.fighting() && f && f.intent && f.intent.kind === "slam" && f.intent.ch === f.intent.need - 1 && c.G.ward === 0) p = tg + T.band.heavy.slow;
+        if (policy === "blind" && c.fighting() && pulls % 4 === 3) p = tg + T.band.heavy.slow;
         if (p < tg) shields++;
         pulls++;
         c.stroke(wobble ? Math.max(90, p + (wr() * 2 - 1) * 1.5) : p);

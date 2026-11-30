@@ -29,9 +29,18 @@ export const T = {
   stairM: 40, // boss room → stairs down
   descS: 0.9, // seconds she takes going down the stairs, once she stands on them
   combo: 3, // pulls of shuriken a "throw" of mob HP is worth (the rooms below are counted in throws)
-  /* 3 s, not 2 (owner, 2026-11-29: "let's make the bands a little larger ... Let's go to 3 seconds now
-   * for the bands"): a normal hit is the target and the two seconds under it, the shield 3 s under. */
-  bombBy: 3, // the shield band: target − 3 s or faster, once the shield is taught
+  /* THE PACE BANDS (owner, 2026-11-30: "We're just going to call it light and heavy ... a light
+   * stroke versus a heavy stroke. I need to be able to say light strokes happen between 2 minutes
+   * and 1:58, and heavy strokes happen between this and this"). Each band is a range of whole
+   * seconds a 500, kept as offsets from the dive's target (0 = the target, −2 = two seconds
+   * faster), so a new game pace moves them: `slow` its slow end, `fast` its fast end, both inside.
+   * A pull in neither does nothing. As they were until then (3 s bands, 2026-11-29): light the
+   * target and the two seconds under it, heavy 3 s under the target or faster. Turned on the
+   * owner's Game tuning page (tuning.ts). */
+  band: {
+    light: { slow: 0, fast: -2 },
+    heavy: { slow: -3, fast: -60 },
+  },
   rooms: [
     [2, 2, 1, 1],
     [2, 2, 1, 1],
@@ -60,7 +69,7 @@ export const T = {
   shieldPulls: 2, // pulls the shield stays up: the one it went up on and the next
   /* THE EIGHT SKILLS (owner, 2026-11-28: "8 different spells that I can cast by changing my pace
    * ... Shuriken can be like you rowed all 3 at the normal pace"). Each of the three strokes is
-   * NORMAL (at target, not bomb pace) or FAST (bomb pace, target − bombBy or faster): 2³ patterns,
+   * NORMAL (the light band) or FAST (the heavy band): 2³ patterns,
    * each its own skill. Hits are in throws; every pattern with a fast stroke does at least what
    * the shuriken does, so rowing on target still clears. */
   skill: {
@@ -77,16 +86,17 @@ export const T = {
 
 export type Skill = "star" | "twin" | "chain" | "mend" | "frost" | "ward" | "spear" | "bomb";
 export const SKILLS: Skill[] = ["star", "twin", "chain", "mend", "frost", "ward", "spear", "bomb"];
-export const SKILL_NAME: Record<Skill, string> = { star: "Shuriken", twin: "Twin stars", chain: "Chain spark", mend: "Mend", frost: "Frost", ward: "Shield", spear: "Spear", bomb: "Bomb" };
+export const SKILL_NAME: Record<Skill, string> = { star: "Light", twin: "Twin stars", chain: "Chain spark", mend: "Mend", frost: "Frost", ward: "Heavy", spear: "Spear", bomb: "Bomb" };
 
 /* ONE ACTION SLOT, ONE PULL AN ACTION (owner, 2026-11-29, playing it on his phone: "we only want
  * the player to have one skill at the moment ... Just one bubble ... one turn per action. We only
  * want the skills to take one pull"). Every pull in a fight is a turn, read by its pace in whole
  * seconds against the dive's target:
- *   NONE    slower than target: nothing happens (no dot);
- *   STAR    at target or faster: a shuriken (a green dot), a third of a throw;
- *   SHIELD  target − bombBy or faster, once taught: the shield (a blue dot), up for T.shieldPulls
- *           pulls, every blow on her blocked while it is up; it does no damage.
+ *   NOTHING  outside both bands (T.band): nothing happens (no dot);
+ *   LIGHT    in the light band: a shuriken (a green dot), a third of a throw;
+ *   HEAVY    in the heavy band, once taught: the shield (a blue dot), up for T.shieldPulls
+ *            pulls, every blow on her blocked while it is up; it does no damage.
+ * The player reads them as LIGHT and HEAVY (owner, 2026-11-30); the keys stay "star" and "ward".
  * THE SKILLS COME WITH THE BOSSES ("at first it's just a nothing or a throw a shuriken ... all the
  * way up to the first boss. Then second boss, we introduce shielding ... the enemy is going to do a
  * big attack here. You should probably use your shield instead of throwing an attack"): floor 1,
@@ -103,15 +113,38 @@ export const ACTS_BY_FLOOR: Act[][] = [
   ["none", "star", "ward"],
 ];
 export const actsOn = (fi: number): Act[] => ACTS_BY_FLOOR[Math.min(Math.max(0, fi), ACTS_BY_FLOOR.length - 1)];
+export type Band = { slow: number; fast: number };
+const inBand = (off: number, b: Band): boolean => off <= b.slow && off >= b.fast;
 /* What a pull of `pace` (s/500 m) does on floor `fi` against `target`: whole seconds, so 2:00.9
- * counts as 2:00. A fast pull before the shield is taught is a shuriken. */
+ * counts as 2:00. A heavy pull before the shield is taught is a light one; where the bands
+ * overlap, heavy wins. */
 export function actOf(pace: number, target: number, fi: number): Act {
-  const whole = Math.floor(pace + 1e-9);
-  if (whole <= target - T.bombBy && actsOn(fi).includes("ward")) return "ward";
-  return whole <= target ? "star" : "none";
+  const off = Math.floor(pace + 1e-9) - target;
+  if (inBand(off, T.band.heavy)) return actsOn(fi).includes("ward") ? "ward" : "star";
+  return inBand(off, T.band.light) ? "star" : "none";
 }
-/* The pace a band starts at, for the walk's legend: slower than target is nothing. */
-export const bandPace = (a: Act, target: number): number => (a === "none" ? target + 1 : a === "star" ? target : target - T.bombBy);
+/* The pace a band starts at (its slow end), for the walk's legend: a second slower than the
+ * slowest band is nothing. */
+export const bandPace = (a: Act, target: number): number =>
+  a === "none" ? target + Math.max(T.band.light.slow, T.band.heavy.slow) + 1 : a === "star" ? target + T.band.light.slow : target + T.band.heavy.slow;
+/* A band's two ends as paces, slow end first. */
+export const bandEnds = (a: "star" | "ward", target: number): [number, number] => {
+  const b = a === "star" ? T.band.light : T.band.heavy;
+  return [target + b.slow, target + b.fast];
+};
+/* A pace that does `a` (the Playtest's turns, the check's policies): the middle of the light
+ * band; the heavy band's middle when it is narrow, else a second inside its slow end (its fast
+ * end is far off, and the meters come at this pace); for nothing, 3 s slower than both. A light
+ * band wholly inside the heavy one has no pace of its own: its middle is then a heavy pull. */
+export function paceFor(a: Act, target: number): number {
+  const { light, heavy } = T.band;
+  if (a === "none") return target + Math.max(light.slow, heavy.slow) + 3;
+  if (a === "ward") return target + (heavy.slow - heavy.fast <= 6 ? Math.round((heavy.slow + heavy.fast) / 2) : heavy.slow - 1);
+  const mid = Math.round((light.slow + light.fast) / 2);
+  if (!inBand(mid, heavy)) return target + mid;
+  for (let o = light.slow; o >= light.fast; o--) if (!inBand(o, heavy)) return target + o;
+  return target + mid;
+}
 
 /* THE ENEMY'S INTENT (owner, 2026-11-29: "I also need to see the enemy's action ... above the
  * enemy's head ... always being shown"; "rats probably don't deserve an action slot, but the

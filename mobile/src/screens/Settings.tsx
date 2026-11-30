@@ -1,6 +1,7 @@
 import Constants from "expo-constants";
 import { M2dPlanner, M2dReturn } from "./M2D";
 import { AppUsage } from "./Usage";
+import { GameTuning } from "../crawler/GameTuning";
 import { PlannerPage } from "./Planner";
 import { ChurnPage, CostsPage } from "./Analytics";
 import * as Updates from "expo-updates";
@@ -51,7 +52,7 @@ import { Concept2Card } from "../concept2";
 /* DEVELOPER is one page (owner, 2026-11-24: every developer option "into
  * one submenu", like the others): the arcade's resets, the Developer
  * account's reset, and the way to PASSWORD. */
-export type SettingsPage = "account" | "privacy" | "notifications" | "appearance" | "concept2" | "developer" | "password" | "planner" | "return" | "m2d" | "usage" | "analytics" | "costs" | "churn" | "utilities" | "plan" | "about" | "arcade" | "glossary";
+export type SettingsPage = "account" | "privacy" | "notifications" | "appearance" | "concept2" | "developer" | "password" | "planner" | "return" | "m2d" | "usage" | "analytics" | "costs" | "churn" | "utilities" | "plan" | "about" | "arcade" | "glossary" | "tuning";
 
 const KIND: Record<string, [string, string]> = {
   passed: ["A rower I follow passes me", "At most one a day, however many passed."],
@@ -64,7 +65,7 @@ const KIND: Record<string, [string, string]> = {
 const WEB_NO_RING = (Platform.OS === "web" ? { outlineStyle: "none" } : {}) as object;
 const PATH = "/api/row100k/app/settings";
 
-export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, onLocker, onClub }: { page?: SettingsPage; /* Row Club's lobby (screens/RowClub.tsx), for an admin to open one. */ onClub?: () => void; onPage: (p: SettingsPage) => void; onPeople: (list: PeopleList) => void; onSignedOut: () => void; /* The owner's wiki (screens/Wiki.tsx), for an admin only. */ onWiki?: () => void; /* The skins won from the arcade's chests (screens/Locker.tsx), for an admin only while the arcade is his. */ onLocker?: () => void }) {
+export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, onLocker, onClub, onRower }: { page?: SettingsPage; /* A rower pressed on the usage page: their profile. */ onRower?: (num: number) => void; /* Row Club's lobby (screens/RowClub.tsx), for an admin to open one. */ onClub?: () => void; onPage: (p: SettingsPage) => void; onPeople: (list: PeopleList) => void; onSignedOut: () => void; /* The owner's wiki (screens/Wiki.tsx), for an admin only. */ onWiki?: () => void; /* The skins won from the arcade's chests (screens/Locker.tsx), for an admin only while the arcade is his. */ onLocker?: () => void }) {
   const { refresh, signOut, me } = useSession();
   const look = useLookSwitch();
   const { data, error, reload } = useLoad(() => api<{ settings: SocialSettings }>(PATH), [], PATH);
@@ -97,7 +98,13 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
     </ScrollView>
   );
 
-  /* THE LIST. */
+  /* THE LIST, IN GROUPS BY WHO SEES WHAT (owner, 2026-11-30: "in the settings
+   * page, I do kind of want separated the stuff that the normal people have
+   * and what I have ... they're still like touching glossary, appearance,
+   * notifications ... And same thing with like developer ... privacy policy,
+   * terms of use, about can be grouped up together, and then sign out can be
+   * at the bottom"): every rower's rows; the owner's, under a heading of
+   * their own; the policy, the terms and About; the way out, last. */
   if (!page) {
     return wrap(
       <>
@@ -109,33 +116,34 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
             we should have a glossary ... put that in settings ... They can
             turn it off"). */}
         <Go label="Glossary" sub="Rowing words, in plain English" onPress={() => onPage("glossary")} />
-        {/* APP USAGE, FIRST OF AN ADMIN'S ROWS (owner, 2026-11-29: "Where's my
-            ... weekly active users ... I just need to know where I'm supposed
-            to look for that. I just don't see it"): weekly active rowers is
-            its headline. Still on Developer, under Analytics, too. */}
-        {me.isAdmin ? <Go label="App usage" sub="Weekly active rowers, a day and a week. Only you see this." onPress={() => onPage("usage")} /> : null}
-        {/* THE CONCEPT2 LOGBOOK (2026-11-26, ../concept2.tsx): in
-            development, an admin only until the owner says it goes live. */}
-        {me.isAdmin ? <Go label="Concept2 Logbook" sub="Send your rows there by themselves" onPress={() => onPage("concept2")} /> : null}
-        {/* UTILITIES (owner, 2026-11-28: "for now, let's just put it in the
-            settings, and we'll put like a settings category for utilities,
-            and this is one of the utilities ... a planning utility"). In
-            development, an admin's only (CLAUDE.md). */}
-        {me.isAdmin ? <Go label="Utilities" sub="The meters planner. In development." onPress={() => onPage("utilities")} /> : null}
-        {/* ROW CLUB, ANALYTICS, THE ARCADE AND THE WIKI live on DEVELOPER
-            now (owner, 2026-11-28: "I'm thinking we can throw the Row Club
-            concept to the analytics, the wiki. I think all that can be
-            inside of the developer settings page ... if they're like all for
-            the arcade, in its own category as well. Like the locker can go
-            with the arcade as well"). The day the arcade opens to everybody
-            (arcade/gate.ts), the Locker comes back to the list for them. */}
+        {/* The day the arcade opens to everybody (arcade/gate.ts), the
+            Locker is on the list for them; the owner's is on Developer. */}
         {arcadeFor(me) && !me.isAdmin && onLocker ? <Go label="Locker" sub="Your piece's skins from the arcade's chests." onPress={onLocker} /> : null}
-        <View style={{ height: 26 }} />
-        {/* What the store asks to be a press away: the policy and the terms. */}
+        {/* THE OWNER'S. Each row keeps the gate it had: an admin's alone,
+            but Developer, which rower 000 (the reviewer's account) sees too.
+            App usage (2026-11-29: "Where's my ... weekly active users"),
+            the Concept2 Logbook (2026-11-26, ../concept2.tsx, in
+            development), Utilities (2026-11-28, the planner), Game tuning
+            (2026-11-30, crawler/GameTuning.tsx) and Developer (2026-11-28: Row
+            Club, analytics, the arcade and the wiki live there). */}
+        {me.isAdmin || me.isDev ? (
+          <>
+            <View style={{ height: 34 }} />
+            <Eye style={{ marginTop: 0, marginBottom: 0 }} left={me.isAdmin ? "Owner" : "Developer"} right={me.isAdmin ? "Only you" : undefined} />
+            {me.isAdmin ? <Go label="App usage" onPress={() => onPage("usage")} /> : null}
+            {me.isAdmin ? <Go label="Concept2 Logbook" sub="Send your rows there by themselves" onPress={() => onPage("concept2")} /> : null}
+            {me.isAdmin ? <Go label="Utilities" sub="The meters planner" onPress={() => onPage("utilities")} /> : null}
+            {me.isAdmin ? <Go label="Game tuning" sub="Row Crawler" onPress={() => onPage("tuning")} /> : null}
+            <Go label="Developer" sub={me.isAdmin ? "Row Club, analytics, the arcade, the wiki" : "Reset this account"} onPress={() => onPage("developer")} />
+          </>
+        ) : null}
+        <View style={{ height: 34 }} />
+        {/* What the store asks to be a press away: the policy and the terms;
+            and About with them. */}
         <Go label="Privacy policy" onPress={() => Linking.openURL(SITE + "/row100k/app-privacy").catch(() => null)} />
         <Go label="Terms of use" onPress={() => Linking.openURL(SITE + "/row100k/app-terms").catch(() => null)} />
-        {me.isDev || me.isAdmin ? <Go label="Developer" sub={me.isAdmin ? "Row Club, analytics, the arcade, the wiki, the Developer account. Only you see this." : "Reset this account"} onPress={() => onPage("developer")} /> : null}
-        <View style={{ height: 26 }} />
+        <Go label="About" sub={`Version ${nativeVersion() || "—"} · ${STAMP}`} onPress={() => onPage("about")} />
+        <View style={{ height: 34 }} />
         <Act
           label="Sign out"
           onPress={async () => {
@@ -143,8 +151,6 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
             onSignedOut();
           }}
         />
-        <View style={{ height: 26 }} />
-        <Go label="About" sub={`Version ${nativeVersion() || "—"} · ${STAMP}`} onPress={() => onPage("about")} />
         {/* THE FOOT OF SETTINGS (owner, 2026-11-24: "we just put it just not
             a link to my Instagram. We just put for yourself and others as a
             footer there in the settings tab"): the splash's line, plain. */}
@@ -168,7 +174,9 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
         </>
       ) : null,
     );
-  if (page === "usage") return wrap(me.isAdmin ? <AppUsage /> : null);
+  if (page === "usage") return wrap(me.isAdmin ? <AppUsage onRower={onRower} /> : null);
+  /* GAME TUNING, the owner's alone (crawler/GameTuning.tsx). */
+  if (page === "tuning") return wrap(me.isAdmin ? <GameTuning /> : null);
   if (page === "costs") return wrap(me.isAdmin ? <CostsPage /> : null);
   if (page === "churn") return wrap(me.isAdmin ? <ChurnPage /> : null);
   /* The Analytics page of before (2026-11-26), kept so a page pushed to it
@@ -600,7 +608,7 @@ function DeleteSheet({ num, onClose, onDeleted }: { num: number; onClose: () => 
 function AnalyticsRows({ onPage }: { onPage: (p: SettingsPage) => void }) {
   return (
     <>
-      <Go label="App usage" sub="Who uses the app and how much, weekly users against 100, where the meters are logged." onPress={() => onPage("usage")} />
+      <Go label="App usage" onPress={() => onPage("usage")} />
       <Go label="M2D" sub="What the match can cost, and what it buys: cost per rower, who keeps rowing." onPress={() => onPage("m2d")} />
       <Go label="Costs" sub="What it costs a month to run, service by service." onPress={() => onPage("costs")} />
       <Go label="Churn" sub="Who signs up and never rows, the odds of another row, month to month." onPress={() => onPage("churn")} />

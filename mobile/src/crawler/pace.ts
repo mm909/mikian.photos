@@ -8,8 +8,8 @@ import { useEffect, useState } from "react";
  * to be able to select it."). The crawler's target split, the pace a normal
  * hit asks for, in whole seconds a 500: "mine" is the rower's own (their
  * median 5K, else 2:00, as before: difficulty.ts); the rest are set paces
- * that stand in for the median, set to the second on a scale (the shield is still tune.ts bombBy under
- * it, and HP and damage scale off it as they do off a median). Kept on the
+ * that stand in for the median, set to the second on a scale (the bands are offsets from it, tune.ts T.band,
+ * and HP and damage scale off it as they do off a median). Kept on the
  * phone; picked beside the demo buttons on the connect page, before a row,
  * while the game is in development. */
 

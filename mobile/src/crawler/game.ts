@@ -590,8 +590,8 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
 
   /* ---------- strokes: a pull is a turn ----------
      ONE PULL, ONE ACTION (owner, 2026-11-29; tune.ts actOf): in a fight every pull is read by its
-     pace in whole seconds and does one thing: nothing (slower than target), a shuriken (at target
-     or faster) or, once the first boss is down, the shield (target − T.bombBy s or faster). Then the acting
+     pace in whole seconds and does one thing: nothing, a light pull (a shuriken, in the light band)
+     or, once the first boss is down, a heavy one (the shield, in the heavy band; tune.ts T.band). Then the acting
      enemy's intent charges a dot, and lands if that filled it. Walking between rooms a pull does
      nothing but walk. */
   const working = () => !G.rest && G.mode !== "over" && G.mode !== "win";

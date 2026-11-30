@@ -978,8 +978,8 @@ function HudLayer({ c, crawled, look, width, height, cam }: { c: Crawler; crawle
     const lines = [
       `${T.floors} floors · ${T.floors} bosses down`,
       `${G.strokes} pulls`,
-      `${G.casts.star || G.stars} shuriken thrown`,
-      G.casts.ward ? `${G.casts.ward} shields · ${G.blocks} blows blocked` : "No shields raised",
+      `${G.casts.star || G.stars} light`,
+      G.casts.ward ? `${G.casts.ward} heavy · ${G.blocks} blows blocked` : "No heavy pulls",
       `${fmtPaceW(av)} /500 average`,
       G.koN ? `Knocked out ${G.koN} time${G.koN > 1 ? "s" : ""}` : "Never knocked out",
     ].slice(0, Math.min(LAP_LINES, L.shown));

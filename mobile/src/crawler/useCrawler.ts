@@ -5,6 +5,7 @@ import type { Erg } from "../erg/useErg";
 import { WorkoutState } from "../pm5/pm5";
 import { diveCfg, meanSpm, median5k } from "./difficulty";
 import { gamePaceNow, loadGamePace } from "./pace";
+import { loadTuning } from "./tuning";
 import { createCrawler, type Crawler } from "./game";
 import { LOOK_IDS, type LookPick } from "./palette";
 
@@ -81,7 +82,8 @@ export function useCrawler(erg: Erg, on: boolean): Crawled {
   useEffect(() => {
     if (!live) return;
     let alive = true;
-    loadGamePace()
+    /* the pace picked and the owner's tuning (tuning.ts), both on before the dive is made */
+    Promise.all([loadGamePace(), loadTuning()])
       .then(() => alive && refit())
       .catch(() => null);
     api<{ profile?: { logRows: { meters?: number; seconds?: number; masked: boolean }[] } }>("/api/row100k/app/profile?m=all")

@@ -65,6 +65,13 @@ export type AppUsage = {
   today: string;
   versus: Versus[];
   weekly: { thisWeek: number; avg4: number; goal: number; weeks: { start: string; end: string; users: number }[] };
+  /* WEEKLY ACTIVE ROWERS (owner, 2026-11-30: "weekly active rowers should be
+   * how many rowers submitted rows this week, and I want that against the
+   * 4-week average"): the different rowers who sent in a row, on the app or
+   * the site, in the last 7 days (today and the six before), and the
+   * average of the four 7-day stretches before those. His own left out, as
+   * everywhere here. */
+  rowersWeek: { week: number; avg4: number | null; goal: number };
   powerUses: number;
   since: string | null;
   accounts: number;
@@ -355,6 +362,9 @@ export async function appUsage(): Promise<AppUsage> {
     one("comments", "Comments", ev(comments), "count", "2000-01-01"),
   ];
 
+  const sent = one("sent", "Rowers who sent in a row", ev(allLogged), "people", "2000-01-01");
+  const rowersWeek = { week: sent.week, avg4: sent.avgWeek, goal: WEEKLY_GOAL };
+
   /* An Android tester is on the app when the account with their email has
    * an Android phone in either record. */
   const androidIds = new Set([...by.entries()].filter(([, p]) => p.platforms.has("android")).map(([id]) => id));
@@ -426,6 +436,7 @@ export async function appUsage(): Promise<AppUsage> {
     where,
     today,
     weekly,
+    rowersWeek,
     powerUses: POWER_USES,
     versus,
     meterShare,

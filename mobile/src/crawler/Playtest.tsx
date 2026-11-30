@@ -7,7 +7,9 @@ import { diveCfg } from "./difficulty";
 import { createCrawler, type Crawler } from "./game";
 import { gamePaceNow, loadGamePace } from "./pace";
 import type { LookPick } from "./palette";
-import { INTENT, SKILL_NAME, T, type Act } from "./tune";
+import { TuningRows, tuningSaid } from "./GameTuning";
+import { SKILL_NAME, paceFor, type Act } from "./tune";
+import { loadTuning, useTuning } from "./tuning";
 import type { Crawled } from "./useCrawler";
 
 /* THE CRAWLER WITHOUT A ROWER (owner, 2026-11-29: "can we build that into executable and let me
@@ -16,23 +18,27 @@ import type { Crawled } from "./useCrawler";
  * take to the rower where the turns are the actual polls"; "We should allow me to choose no option,
  * neutral, and then the shield").
  *
- * The same rules and drawing as the row (game.ts, Crawler.tsx). The turns come on the beat of a
- * stroke rate, as a rower's pulls do, and each turn takes the action picked: the pick STAYS until
- * another is pressed, as a pace held on the erg does, so going from a hit to the shield and back
- * is the same work it is on the rower. The meters come at the pace of the pick, so a hallway is as
- * long as it is on a 2:00 row; the halls can be sped up, the fights keep their own speed.
+ * The same rules and drawing as the row (game.ts, Crawler.tsx).
  *
- *   controller  A hit · B shield · X nothing · LB/RB hall speed · Start pause · Back restart
- *   keyboard    2 or S hit · 3 or D shield · 1 or A nothing · [ ] hall speed · Space pause · R restart
+ * A PRESS IS A TURN (owner, 2026-11-30: "Let's hold actions unless I'm pressing it. And every
+ * time I press it, allow that to be a turn. So if I press very fast, that's okay. Like if I'm
+ * spamming to like turn, I think that's okay"). Each press of Light, Heavy or Nothing (a button,
+ * a key, the controller) is one pull, at once, at a pace inside that action's band (tune.ts
+ * paceFor). Between presses nothing is pulled, so the enemy's intent does not charge. Until then
+ * the turns came on the beat of a stroke rate and the pick stayed; the beat, the sticky pick, the
+ * hold switch and the stroke-rate chips are gone. The meters come with time at the target pace,
+ * so a hallway is as long as it is on a row at target; the halls can be sped up, the fights keep
+ * their own speed. The button lit is the last one pressed.
  *
- * The numbers below the game turn the rules while it plays (tune.ts T and INTENT, put back as
- * they were when the page closes), so he can say "slam 18 felt right". Damage is live; health and
- * the shield's turns take effect on a restart.
+ *   controller  A light · B heavy · X nothing · LB/RB hall speed · Start pause · Back restart
+ *   keyboard    2 or S light · 3 or D heavy · 1 or A nothing · [ ] hall speed · Space pause · R restart
+ *
+ * The numbers below the game are the stored tuning (tuning.ts, the rows of Settings → Game
+ * tuning; owner, 2026-11-30): turned here they stay, for a real row too, until reset. Damage,
+ * casting and the bands are live; health takes effect on a restart.
  *
  * On the web: the app's build at /row100k/app/?playtest (App.tsx); in the app: GAME OPTIONS on
  * the log, "Play without rowing". */
-
-type Knob = { k: string; label: string; get: () => number; set: (v: number) => void; step: number; min: number; max: number; fmt?: (v: number) => string; restart?: boolean };
 
 const HALL_SPEEDS = [1, 2, 4, 8];
 const FIGHT_SPEEDS = [0.5, 0.75, 1, 1.5, 2];
@@ -45,52 +51,39 @@ export function Playtest({ onClose }: { onClose?: () => void }) {
   const listeners = useRef(new Set<() => void>());
   const paused = useRef(false);
   const [look, setLook] = useState<LookPick>("auto");
-  const [pick, setPickState] = useState<Act>("star");
-  const pickRef = useRef<Act>("star");
-  const [hold, setHoldState] = useState(false);
+  /* the last action pressed, lit; none before the first press */
+  const [pick, setPick] = useState<Act | null>(null);
   const [hall, setHall] = useState(2);
   const [fight, setFight] = useState(1);
-  const [spm, setSpm] = useState(24);
   const [stop, setStop] = useState(false);
   const [, setN] = useState(0);
-  const sp = useRef({ hall: 2, fight: 1, spm: 24, stop: false });
-  sp.current = { hall, fight, spm, stop };
-  const setPick = (a: Act) => {
-    pickRef.current = a;
-    setPickState(a);
+  const sp = useRef({ hall: 2, fight: 1, stop: false });
+  sp.current = { hall, fight, stop };
+  /* A PRESS: one pull, now, at the action's pace. Nothing while paused. */
+  const act = (a: Act) => {
+    setPick(a);
+    const c = crawler.current;
+    if (!c || sp.current.stop || paused.current) return;
+    c.stroke(paceFor(a, c.target()));
   };
 
-  /* The rules' numbers as they were, put back when the page closes. */
-  const saved = useMemo(() => ({ jab: INTENT.jab.hit, slam: INTENT.slam.hit, lastSlam: INTENT.lastSlam, boss: T.boss, roomFit: T.roomFit, shield: T.shieldPulls, mob: INTENT.mob }), []);
-  useEffect(
-    () => () => {
-      INTENT.jab.hit = saved.jab;
-      INTENT.slam.hit = saved.slam;
-      INTENT.lastSlam = saved.lastSlam;
-      INTENT.mob = saved.mob;
-      T.boss = saved.boss;
-      T.roomFit = saved.roomFit;
-      T.shieldPulls = saved.shield;
-    },
-    [saved],
-  );
+  const tuned = useTuning();
 
   const fresh = () => {
     const picked = gamePaceNow();
-    crawler.current = createCrawler(diveCfg({ median: typeof picked === "number" ? picked : 120, spm: sp.current.spm, distance: 5000 }));
+    crawler.current = createCrawler(diveCfg({ median: typeof picked === "number" ? picked : 120, spm: 24, distance: 5000 }));
   };
   const restart = () => {
     fresh();
-    setPick("star");
+    setPick(null);
   };
 
   useEffect(() => {
-    loadGamePace()
+    Promise.all([loadGamePace(), loadTuning()])
       .catch(() => null)
       .then(() => fresh());
     let raf = 0,
       last = Date.now(),
-      beat = 0,
       drawn = 0;
     const btn: boolean[] = [];
     const frame = () => {
@@ -110,31 +103,24 @@ export function Playtest({ onClose }: { onClose?: () => void }) {
           btn[i] = d;
           return d && !was;
         };
-        if (edge(0) || edge(12)) setPick("star");
-        if (edge(1) || edge(15)) setPick("ward");
-        if (edge(2) || edge(13)) setPick("none");
+        if (edge(0) || edge(12)) act("star");
+        if (edge(1) || edge(15)) act("ward");
+        if (edge(2) || edge(13)) act("none");
         if (edge(9) || edge(3)) setStop((s) => !s);
         if (edge(8)) restart();
         if (edge(4)) setHall((h) => HALL_SPEEDS[Math.max(0, HALL_SPEEDS.indexOf(h) - 1)]);
         if (edge(5)) setHall((h) => HALL_SPEEDS[Math.min(HALL_SPEEDS.length - 1, HALL_SPEEDS.indexOf(h) + 1)]);
       }
       if (!c || sp.current.stop || paused.current) return;
-      const tg = c.target();
-      const a = pickRef.current;
-      const pace = a === "none" ? tg + 3 : a === "ward" ? tg - T.bombBy : tg;
+      /* the meters come with time, at the target pace; the pulls only from presses (act) */
+      const pace = c.target();
       const inFight = c.fighting() || c.G.mode === "ko";
       const speed = inFight ? sp.current.fight : sp.current.hall;
       let left = rdt * speed;
       const n = Math.max(1, Math.ceil(left / (1 / 30)));
       const each = left / n;
-      const per = 60 / sp.current.spm;
       for (let i = 0; i < n; i++) {
         c.step(each, { dm: (500 / pace) * each, rest: false, ended: false });
-        beat += each;
-        if (beat >= per) {
-          beat -= per;
-          c.stroke(pace);
-        }
         left -= each;
       }
       if (wall - drawn >= 30) {
@@ -147,9 +133,11 @@ export function Playtest({ onClose }: { onClose?: () => void }) {
     /* the keyboard, on the web */
     const key = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
-      if (k === "2" || k === "s") setPick("star");
-      else if (k === "3" || k === "d") setPick("ward");
-      else if (k === "1" || k === "a") setPick("none");
+      /* a key held down is one press, not a stream of them */
+      if (e.repeat) return;
+      if (k === "2" || k === "s") act("star");
+      else if (k === "3" || k === "d") act("ward");
+      else if (k === "1" || k === "a") act("none");
       else if (k === " ") {
         e.preventDefault();
         setStop((s) => !s);
@@ -164,9 +152,6 @@ export function Playtest({ onClose }: { onClose?: () => void }) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  /* A hold, for the phone: press and the pick is that action until let go, then a hit again. */
-  const setHold = (v: boolean) => setHoldState(v);
 
   const crawled: Crawled = useMemo(
     () => ({
@@ -188,23 +173,13 @@ export function Playtest({ onClose }: { onClose?: () => void }) {
     [look],
   );
 
-  const knobs: Knob[] = [
-    { k: "jab", label: "Jab damage", get: () => INTENT.jab.hit, set: (v) => (INTENT.jab.hit = v), step: 1, min: 0, max: 20 },
-    { k: "slam", label: "Slam damage", get: () => INTENT.slam.hit, set: (v) => (INTENT.slam.hit = v), step: 1, min: 0, max: 50 },
-    { k: "last", label: "Last boss slam ×", get: () => INTENT.lastSlam, set: (v) => (INTENT.lastSlam = v), step: 0.25, min: 1, max: 4, fmt: (v) => v.toFixed(2) },
-    { k: "mob", label: "Big mob hits ×", get: () => INTENT.mob, set: (v) => (INTENT.mob = v), step: 0.1, min: 0, max: 2, fmt: (v) => v.toFixed(1) },
-    { k: "boss", label: "Boss health", get: () => T.boss, set: (v) => (T.boss = v), step: 1, min: 1, max: 20, restart: true },
-    { k: "room", label: "Room health ×", get: () => T.roomFit, set: (v) => (T.roomFit = v), step: 0.05, min: 0.2, max: 2, fmt: (v) => v.toFixed(2), restart: true },
-    { k: "shield", label: "Shield turns", get: () => T.shieldPulls, set: (v) => (T.shieldPulls = v), step: 1, min: 1, max: 5 },
-  ];
-  const changed = knobs.filter((k) => Math.abs(k.get() - (saved as Record<string, number>)[k.k === "last" ? "lastSlam" : k.k === "room" ? "roomFit" : k.k] ) > 1e-9);
-
   const wide = width >= 900;
   const panelW = wide ? 340 : width;
   const gameW = wide ? width - panelW : width;
   const gameH = wide ? height : Math.round(Math.min(height * 0.62, width * 1.6));
   const c = crawler.current;
   const G = c?.G;
+  const tg0 = c ? c.target() : 120;
 
   const chip = (label: string, on: boolean, press: () => void, key?: string) => (
     <Pressable key={key ?? label} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={press} style={{ paddingVertical: 8, paddingHorizontal: 10, borderRadius: 8, borderWidth: 2, borderColor: C.ink, backgroundColor: on ? C.ink : "transparent" }}>
@@ -219,9 +194,7 @@ export function Playtest({ onClose }: { onClose?: () => void }) {
         key={a}
         accessibilityRole="button"
         accessibilityState={{ selected: on }}
-        onPress={() => !hold && setPick(a)}
-        onPressIn={() => hold && setPick(a)}
-        onPressOut={() => hold && setPick("star")}
+        onPressIn={() => act(a)}
         style={{ flex: 1, alignItems: "center", paddingVertical: 14, borderRadius: 10, borderWidth: 3, borderColor: on ? col : C.line, backgroundColor: on ? col : "transparent" }}
       >
         <Text style={{ fontFamily: F.black, fontSize: 18, color: on ? "#fff" : C.ink }}>{NAME[a]}</Text>
@@ -231,51 +204,31 @@ export function Playtest({ onClose }: { onClose?: () => void }) {
   };
 
   const panel = (
-    <ScrollView style={{ width: panelW, backgroundColor: C.paper }} contentContainerStyle={{ padding: 16, gap: 14 }}>
+    <ScrollView keyboardShouldPersistTaps="handled" style={{ width: panelW, backgroundColor: C.paper }} contentContainerStyle={{ padding: 16, gap: 14 }}>
       <View style={{ flexDirection: "row", alignItems: "center" }}>
         <Text style={{ fontFamily: F.black, fontSize: 22, color: C.ink, flex: 1 }}>Playtest</Text>
         {onClose ? chip("Close", false, onClose) : null}
       </View>
-      <Text style={mono(10, true, C.gray, 0.12)}>EACH TURN</Text>
+      <Text style={mono(10, true, C.gray, 0.12)}>A PRESS, A TURN</Text>
       <View style={{ flexDirection: "row", gap: 8 }}>{(["none", "star", "ward"] as Act[]).map(actBtn)}</View>
       <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
-        {chip(hold ? "Hold to act" : "Tap to switch", hold, () => setHold(!hold), "hold")}
         {chip(stop ? "Resume" : "Pause", stop, () => setStop(!stop), "pause")}
         {chip("Restart", false, restart, "restart")}
       </View>
       {G ? (
         <Text style={mono(11, false, C.ink, 0.05)}>
-          {`${G.mode.toUpperCase()} · floor ${G.fi + 1} · ${Math.round(G.meters)} m · HP ${Math.round(G.hp)} · KO ${G.koN} · shields ${G.casts.ward} · blocked ${G.blocks}`}
+          {`${G.mode.toUpperCase()} · floor ${G.fi + 1} · ${Math.round(G.meters)} m · HP ${Math.round(G.hp)} · KO ${G.koN} · heavy ${G.casts.ward} · blocked ${G.blocks}`}
         </Text>
       ) : null}
       <Text style={mono(10, true, C.gray, 0.12)}>HALL SPEED</Text>
       <View style={{ flexDirection: "row", gap: 8 }}>{HALL_SPEEDS.map((s) => chip(`${s}×`, hall === s, () => setHall(s), `h${s}`))}</View>
       <Text style={mono(10, true, C.gray, 0.12)}>FIGHT SPEED</Text>
       <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>{FIGHT_SPEEDS.map((s) => chip(`${s}×`, fight === s, () => setFight(s), `f${s}`))}</View>
-      <Text style={mono(10, true, C.gray, 0.12)}>{`STROKE RATE · A TURN EVERY ${(60 / spm).toFixed(1)} S`}</Text>
-      <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>{[18, 20, 24, 28, 32].map((s) => chip(`${s}`, spm === s, () => setSpm(s), `s${s}`))}</View>
-      <Text style={mono(10, true, C.gray, 0.12)}>THE NUMBERS</Text>
-      {knobs.map((k) => {
-        const v = k.get();
-        const nudge = (d: number) => {
-          k.set(Math.min(k.max, Math.max(k.min, Math.round((v + d) * 100) / 100)));
-          setN((x) => x + 1);
-        };
-        return (
-          <View key={k.k} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <Text style={{ fontFamily: F.bold, fontSize: 15, color: C.ink, flex: 1 }}>
-              {k.label}
-              {k.restart ? <Text style={{ color: C.gray, fontSize: 12 }}> · on restart</Text> : null}
-            </Text>
-            {chip("−", false, () => nudge(-k.step), `${k.k}-`)}
-            <Text style={{ fontFamily: F.black, fontSize: 18, color: C.ink, minWidth: 48, textAlign: "center" }}>{k.fmt ? k.fmt(v) : String(v)}</Text>
-            {chip("+", false, () => nudge(k.step), `${k.k}+`)}
-          </View>
-        );
-      })}
-      {changed.length ? <Text style={mono(11, false, C.ink, 0.05)}>{`Changed: ${changed.map((k) => `${k.label} ${k.fmt ? k.fmt(k.get()) : k.get()}`).join(" · ")}`}</Text> : null}
+      <View style={{ height: 6 }} />
+      <TuningRows target={tg0} />
+      {tuningSaid(tuned, tg0) ? <Text style={mono(11, false, C.ink, 0.05)}>{`Changed: ${tuningSaid(tuned, tg0)}`}</Text> : null}
       {Platform.OS === "web" ? (
-        <Text style={mono(10, false, C.gray, 0.05)}>{"Controller: A hit · B shield · X nothing · LB/RB hall speed · Start pause · Back restart.\nKeys: 2/S hit · 3/D shield · 1/A nothing · [ ] hall speed · Space pause · R restart."}</Text>
+        <Text style={mono(10, false, C.gray, 0.05)}>{"Controller: A light · B heavy · X nothing · LB/RB hall speed · Start pause · Back restart.\nKeys: 2/S light · 3/D heavy · 1/A nothing · [ ] hall speed · Space pause · R restart."}</Text>
       ) : null}
     </ScrollView>
   );
