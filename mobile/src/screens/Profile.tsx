@@ -152,7 +152,10 @@ import { BestsBlock, DragLine, MedalIcon, Milestones, StatsHead, TelemetryLog } 
  * everybody whose rows are open to the viewer (profileCards.tsx). */
 const ALL_SUBS = ["rows", "stats", "badges", "m2d", "ratings", "info"] as const;
 type Sub = (typeof ALL_SUBS)[number];
-const subsFor = (game: boolean, info: boolean): readonly Sub[] => ALL_SUBS.filter((t) => (t === "info" ? info : t === "ratings" ? game && !info : true));
+/* BADGES ARE THE OWNER'S UNTIL HE SAYS (owner, 2026-11-30: "hide the
+ * badges from everyone. ATM we only have test users"): the tab is drawn for
+ * an admin alone; the 100K months stay off the stats for now. */
+const subsFor = (game: boolean, info: boolean, admin: boolean): readonly Sub[] => ALL_SUBS.filter((t) => (t === "info" ? info : t === "ratings" ? game && !info : t === "badges" ? admin : true));
 
 const m2 = (s: number) => fmtClock(s, false);
 
@@ -224,8 +227,8 @@ export function ProfileScreen({
   /* The columns this viewer gets: the game only where the arcade is drawn. */
   const own = num === undefined;
   const info = !own && !!me.isAdmin && num !== me.me?.rowerNumber;
-  const subsRef = useRef<readonly Sub[]>(subsFor(arcadeFor(me), info));
-  subsRef.current = subsFor(arcadeFor(me), info);
+  const subsRef = useRef<readonly Sub[]>(subsFor(arcadeFor(me), info, !!me.isAdmin));
+  subsRef.current = subsFor(arcadeFor(me), info, !!me.isAdmin);
   /* ALL TIME FIRST (owner, 2026-11-23: "On the stats page on the profile,
    * we should default to all-time first"). */
   const [period, setPeriod] = useState<string>("all");
