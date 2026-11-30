@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
-import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Modal, Platform, Pressable, SafeAreaView, ScrollView, StatusBar, Text, View, useWindowDimensions } from "react-native";
 import { CloseIcon } from "../icons";
 import { pacificToday } from "../pacific";
 import { useSession } from "../session";
@@ -165,12 +165,22 @@ export function ShareModal(props: ShareMenuProps & { onClose: () => void }) {
   useModalHold();
   return (
     <Modal visible animationType="slide" onRequestClose={props.onClose}>
-      <View style={{ flex: 1, backgroundColor: C.paper, paddingTop: 44, alignItems: "center" }}>
-        {/* The app's column on an iPad (src/layout.ts), as its pages are. */}
-        <View style={{ flex: 1, width: "100%", maxWidth: MAX_W }}>
-          <ShareMenu {...props} />
+      {/* CLEAR OF THE CAMERA, WITH ROOM (owner, 2026-11-29: "there needs to
+          be some more white space on the shareables ... the top here is a
+          little squished. Like shareables is right next to my Claude app").
+          It sat a fixed 44 down, which on a phone with the Dynamic Island
+          put the title against the status bar. Now the phone's own top
+          inset (react-native's SafeAreaView, in every build; on Android the
+          status bar's height, which SafeAreaView does not give), then 16 of
+          air. */}
+      <SafeAreaView style={{ flex: 1, backgroundColor: C.paper }}>
+        <View style={{ flex: 1, paddingTop: (Platform.OS === "android" ? (StatusBar.currentHeight ?? 24) : 0) + 16, alignItems: "center" }}>
+          {/* The app's column on an iPad (src/layout.ts), as its pages are. */}
+          <View style={{ flex: 1, width: "100%", maxWidth: MAX_W }}>
+            <ShareMenu {...props} />
+          </View>
         </View>
-      </View>
+      </SafeAreaView>
     </Modal>
   );
 }

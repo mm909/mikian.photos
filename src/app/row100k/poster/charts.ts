@@ -295,11 +295,24 @@ export function drawHeadline(
     const w = paint.blocks(ctx, 0, 0, value.shape, 100, { paint: false });
     size = Math.max(4, Math.min(cap * 0.8, Math.floor((100 * box.w) / Math.max(1, w))));
   } else {
-    size = fitCap(ctx, paint, value.text, "black", cap, box.w * 0.94, -0.01);
+    size = fitCap(ctx, paint, value.text, "black", cap, box.w * 0.98, -0.01);
   }
   const base = box.y + size * 0.74;
+  /* A LONG FIGURE IS CENTRED ON THE MEASURE (owner, 2026-11-29: "the
+   * numbers on the poster are a little off-centered ... the poster
+   * shareable for all time, everyone ... definitely ... off-centered"). A
+   * figure the width stopped short of its cap was set flush left at 94 % of
+   * the measure, so its right edge fell short of the nameplate's and the
+   * rules': the eye read it as pushed left. Now it fills 98 % and sits in
+   * the middle. A short figure that met its cap first stays flush left,
+   * the newspaper's way. */
+  let x = box.x;
+  if (value.shape === undefined && size < cap) {
+    const w = paint.measure(ctx, value.text, paint.font("black", size), -0.01 * size);
+    x = box.x + Math.max(0, (box.w - w) / 2);
+  }
   if (value.shape !== undefined) paint.blocks(ctx, box.x, base, value.shape, size * 0.98, { fill: C.ink });
-  else paint.drawText(ctx, value.text, box.x, base, paint.font("black", size), C.water, -0.01 * size);
+  else paint.drawText(ctx, value.text, x, base, paint.font("black", size), C.water, -0.01 * size);
   const y = base + size * 0.08 + tk.headLabel * 1.2;
   const lFont = paint.font("mono", tk.headLabel);
   const lm = paint.metricsOf(ctx, lFont, tk.headLabel);

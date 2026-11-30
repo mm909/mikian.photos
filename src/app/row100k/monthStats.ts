@@ -118,7 +118,9 @@ export function monthStatsKept(month: Month): Promise<MonthStats> {
 }
 
 /* The sticker ids and the count-up clips, here (no canvas) so the share
- * counter (api/row100k/share-event) can know the ids without drawing. */
+ * counter (api/row100k/share-event) can know the ids without drawing.
+ * "month-grid-rowers" is retired (2026-11-29, monthShare.ts) and kept here
+ * only so its id stays known and is never reused. */
 export const MONTH_CARD_IDS = ["month-m", "month-m-solo", "month-rowers", "month-to-go", "month-day", "month-calendar", "month-calendar-card", "month-grid", "month-grid-rowers"] as const;
 export const MONTH_CLIPS = ["m", "m-rowers", "calendar"] as const;
 export type MonthClip = (typeof MONTH_CLIPS)[number];

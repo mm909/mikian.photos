@@ -64,7 +64,7 @@ const MAX_IDS = 80;
  * just this month ... my meters for just this month"): the meters alone,
  * mine (rowtember-total) and everyone's (month-m), are always offered. */
 const TWINS: string[][] = [
-  ["month-grid-rowers", "month-calendar", "month-calendar-card"],
+  ["month-calendar", "month-calendar-card"],
   ["rowtember-receipt", "rowtember-stack"],
   ["rowtember-row", "rowtember-row-full"],
   ["rowtember-community-hours", "rowtember-community-hours-tall"],

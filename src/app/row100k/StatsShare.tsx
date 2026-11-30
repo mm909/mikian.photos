@@ -13,8 +13,13 @@ import type { ShareData } from "./share/cards";
  * has to remember it; a caller that already knows (a server page reading
  * the same clock) may pass `days` and it is kept. */
 
+/* "rowtember-community-month", the month calendar with N ROWERS TOGETHER
+ * under it, is RETIRED from every picker (owner, 2026-11-29: "Let's just
+ * remove the one that has 16 rowers rowing together and keep the other
+ * one"). The card stays in cards.ts CARDS under its id, so the counts
+ * logged against it still read; nothing offers it, and the id is not
+ * reused. */
 export const COMMUNITY_CARD_IDS = [
-  "rowtember-community-month",
   "rowtember-community-total",
   // Everyone's meters today. This list is the `only` filter for every
   // community picker on the site, so a card missing from it is a card no

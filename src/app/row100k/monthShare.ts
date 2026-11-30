@@ -93,7 +93,12 @@ export function monthStickers(s: MonthStats): MonthSticker[] {
   const data = monthShareData(s);
   if (data) {
     out.push({ id: "month-grid", label: "The month", width: 1080, height: 1080, big: "", share: { card: "rowtember-month", data } });
-    out.push({ id: "month-grid-rowers", label: "The month, rowers", width: 1080, height: 1080, big: "", share: { card: "rowtember-community-month", data } });
+    /* "month-grid-rowers" (the same grid with N ROWERS TOGETHER under it) is
+     * RETIRED (owner, 2026-11-29: "We have 2 different versions of the
+     * calendar. One that has meters 16 rowers together, one that doesn't.
+     * Let's just remove the one that has 16 rowers rowing together"). Its id
+     * stays in MONTH_CARD_IDS, so the counts already logged against it still
+     * read, and is never given to another sticker. */
   }
   return out;
 }

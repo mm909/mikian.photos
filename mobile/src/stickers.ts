@@ -143,6 +143,35 @@ export async function copySticker(id: string, rowId: string | undefined, rowerNu
  * the near-duplicates it hides. Kept five minutes for the same set, and let
  * go when anything is shared, so the next look follows. A failed ask keeps
  * the deck's own order. */
+/* OUR GUESS FIRST, THEN USE (owner, 2026-11-29: "all of these sheets
+ * should be ... ordered based off of ... first ... what do we think
+ * they're going to use, and then 2 it's usage"). Tiers, best guess first;
+ * inside a tier the recommender's order (usage) decides, and a sticker in
+ * no tier comes after every tier, in that order too. A sheet shows only
+ * its own kind (ShareMenu.tsx), so one list serves every chip:
+ *
+ *   1. this row: the row, the receipt, the splits; M2D: this row
+ *   2. the meters: my month total, all time, today; M2D: my total;
+ *      everyone's month (month-m); M2D: everyone's total
+ *   3. the calendars: my month, everyone's month (the clear calendar)
+ *   4. who I am: the bib, the pace, the stack; the month's rowers, the day
+ *   5. the rest of each kind's variants (the $ and m twins, the marks, the
+ *      solo figures, the calendar card, the boards)
+ */
+const PRIORITY: string[][] = [
+  ["rowtember-row", "rowtember-receipt", "rowtember-splits", "m2d-row", "m2d-row-m", "m2d-receipt"],
+  ["rowtember-total", "row-lifetime", "rowtember-today", "m2d-me", "m2d-me-m", "month-m", "m2d-all", "m2d-all-m"],
+  ["rowtember-month", "month-calendar", "month-grid"],
+  ["row-bib", "rowtember-pace", "rowtember-stack", "month-rowers", "month-day", "m2d-day", "month-to-go"],
+];
+const TIER = new Map<string, number>();
+PRIORITY.forEach((t, i) => t.forEach((id) => TIER.set(id, i)));
+export const byPriority = (order: string[]): string[] => {
+  const at = new Map(order.map((id, i) => [id, i]));
+  const tier = (id: string) => TIER.get(id) ?? PRIORITY.length;
+  return [...order].sort((a, b) => tier(a) - tier(b) || at.get(a)! - at.get(b)!);
+};
+
 const ranks = new Map<string, { at: number; p: Promise<string[]> }>();
 export function rankStickers(ids: string[]): Promise<string[]> {
   if (!ids.length) return Promise.resolve([]);
@@ -153,9 +182,9 @@ export function rankStickers(ids: string[]): Promise<string[]> {
     .then((r) => {
       const known = new Set(ids);
       const order = (r.order ?? []).filter((id) => known.has(id));
-      return order.length ? order : ids;
+      return byPriority(order.length ? order : ids);
     })
-    .catch(() => ids);
+    .catch(() => byPriority(ids));
   ranks.set(key, { at: Date.now(), p });
   return p;
 }
