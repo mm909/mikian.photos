@@ -325,10 +325,13 @@ const toGo = (b: Badge) => {
 };
 
 /* The rung after this one, in a word or two, for the line under a ladder's
- * badge ("2:00", "100 rows", "500K"), one line that fits a cell. */
+ * badge ("46:40", "100 rows", "500K"), one line that fits a cell.
+ * A pace rung says its finish time, as its name does (owner, 2026-11-29:
+ * "we can still say a 10K and under this time ... That's how ... they're
+ * gonna think of the achievement"). */
 function nextWord(b: Badge): string {
   const k = b.key;
-  if (k.startsWith("time-")) return figureOf(b);
+  if (k.startsWith("time-")) return b.name.includes(" under ") ? b.name.split(" under ")[1] : figureOf(b);
   if (k.startsWith("rows-")) return `${k.slice(5)} rows`;
   if (k.startsWith("streak-")) return `${k.slice(7)} days`;
   if (k.startsWith("weeks-")) return `${k.slice(6)} weeks`;

@@ -261,8 +261,8 @@ export function badgesOf(args: { rows: BadgeRow[]; telemetryEntryIds?: Set<strin
   for (const L of TIME_LADDERS) {
     ladder("performance", `time-${L.key}`, PACE_LADDER, (pace) => ({
       key: `time-${L.key}-${pace}`,
-      name: `${L.label} at ${clockSec(pace)} pace`,
-      line: `A ${L.word} under ${clockSec((pace * L.m) / 500)}`,
+      name: `${L.label} under ${clockSec((pace * L.m) / 500)}`,
+      line: `A ${L.word} at ${clockSec(pace)} a 500 m`,
       group: "speed",
       earned: firstAt((r) => near(r, L.m) && paceOf(r) < pace),
     }));
