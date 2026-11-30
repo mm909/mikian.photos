@@ -33,7 +33,7 @@ import { fmtGap, fmtHold, fmtSplit, type ErgAnalysis } from "../pm5/analysis";
 import { meanOf, type Craft } from "../pm5/craft";
 import { fmtPace } from "../pm5/pm5";
 import { addDays, layOut, parseSplit, shortDate, type MPlan, type Rowed } from "../planner";
-import { fmtInt } from "../theme";
+import { daysLeftIn, fmtInt } from "../theme";
 import type { XY } from "./reviewGeom";
 
 export type Cue = { goal: string; act: string; why: string };
@@ -77,10 +77,9 @@ export function monthCue(a: ErgAnalysis, m: MonthNow | null, now: Date = new Dat
   if (!m || !(m.goal > 0)) return null;
   const left = m.goal - m.meters;
   if (left <= 0) return null;
-  const [y, mo] = m.key.split("-").map(Number);
-  if (!y || !mo) return null;
-  if (now.getFullYear() !== y || now.getMonth() + 1 !== mo) return null;
-  const daysLeft = new Date(y, mo, 0).getDate() - now.getDate() + 1;
+  /* Today counted, on the Pacific clock (theme.ts daysLeftIn). */
+  const daysLeft = daysLeftIn(m.key, now);
+  if (!daysLeft) return null;
   const perDay = Math.ceil(left / daysLeft / 100) * 100;
   const pace = num(a.avgPaceTenths) && a.avgPaceTenths > 0 ? a.avgPaceTenths : null;
   const mins = pace ? Math.max(1, Math.round(((perDay / 500) * pace) / 600)) : null;

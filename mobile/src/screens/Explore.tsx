@@ -3,7 +3,7 @@ import { Animated, Easing, FlatList, Pressable, RefreshControl, Text, View } fro
 import { pulled } from "../buzz";
 import { useSession } from "../session";
 import { api, type Person, type Photo } from "../api";
-import { C, F, fmtInt, wholeSplit } from "../theme";
+import { C, F, daysLeftIn, fmtInt, wholeSplit } from "../theme";
 import { Avatar, Thumb, Waiting, useLoad, useScrollDir } from "../ui";
 import { gridCols } from "../layout";
 
@@ -84,15 +84,24 @@ function LatestCard({ it, onRow, onRower }: { it: Latest; onRow: (id: string) =>
   );
 }
 
+/* THE MONTH LINE (owner, 2026-11-29: "when we say November 2026, 1 day
+ * left, there's 2 days. There's today and tomorrow. So I don't need the 16
+ * rowers in November. I don't need the day 29 of 30 November"): the month
+ * and the days left in it, today counted, Pacific (theme.ts daysLeftIn);
+ * the meters under it with no count of rowers, and no day of the month. */
 function CommunityCard({ c }: { c: Community }) {
+  const left = daysLeftIn(c.monthKey);
   return (
     <View style={{ flex: 1, backgroundColor: C.ink, paddingHorizontal: 18, paddingVertical: 18, justifyContent: "space-between" }}>
-      <Text style={{ fontFamily: F.monoBold, fontSize: 11, letterSpacing: 1.6, color: C.paper }}>{c.month.toUpperCase()}</Text>
+      <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+        <Text style={{ fontFamily: F.monoBold, fontSize: 11, letterSpacing: 1.6, color: C.paper }}>{c.month.toUpperCase()}</Text>
+        {left !== null ? <Text style={{ fontFamily: F.monoBold, fontSize: 11, letterSpacing: 1.6, color: C.paper, opacity: 0.75 }}>{`${left} ${left === 1 ? "DAY" : "DAYS"} LEFT`}</Text> : null}
+      </View>
       <View>
         <Text adjustsFontSizeToFit numberOfLines={1} style={{ fontFamily: F.black, fontSize: 52, lineHeight: 58, color: C.paper, fontVariant: ["tabular-nums"] }}>
           {fmtInt(c.monthMeters)}
         </Text>
-        <Text style={{ fontFamily: F.mono, fontSize: 12, color: C.paper, opacity: 0.75 }}>meters by {fmtInt(c.monthRowers)} rowers</Text>
+        <Text style={{ fontFamily: F.mono, fontSize: 12, color: C.paper, opacity: 0.75 }}>meters</Text>
       </View>
       <View style={{ flexDirection: "row", gap: 22 }}>
         <View>
