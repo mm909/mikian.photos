@@ -341,7 +341,7 @@ export function LinkChip({ label, onPress, tone = "ink", mark = "→", disabled,
       disabled={disabled}
       onPress={onPress}
       hitSlop={8}
-      style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", minHeight: 30, paddingHorizontal: 12, borderRadius: 15, borderCurve: "continuous", backgroundColor: C.pale, opacity: disabled ? 0.4 : pressed ? 0.6 : 1 }, style]}
+      style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", minHeight: 30, paddingHorizontal: 12, borderRadius: 7, borderCurve: "continuous", backgroundColor: C.pale, opacity: disabled ? 0.4 : pressed ? 0.6 : 1 }, style]}
     >
       <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={{ fontFamily: F.monoBold, fontSize: 10, letterSpacing: 1.2, color, textTransform: "uppercase", flexShrink: 1 }}>
         {label}

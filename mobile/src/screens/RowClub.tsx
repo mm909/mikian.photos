@@ -256,11 +256,11 @@ export function RowClubScreen({ erg, onRow }: { erg: Erg; onRow: () => void }) {
                 <Btn label={busy ? "STARTING…" : "START NOW"} disabled={busy} onPress={() => go("start")} />
                 <Eyebrow>Or set a start time</Eyebrow>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-                  <Pressable accessibilityRole="button" accessibilityLabel="Five minutes earlier" onPress={() => setAt((v) => Math.max(nextMark(Date.now()), v - STEP_MIN * 60_000))} hitSlop={8} style={{ width: 44, height: 44, borderRadius: 22, borderWidth: 2, borderColor: C.ink, alignItems: "center", justifyContent: "center" }}>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Five minutes earlier" onPress={() => setAt((v) => Math.max(nextMark(Date.now()), v - STEP_MIN * 60_000))} hitSlop={8} style={{ width: 44, height: 44, borderRadius: 10, borderWidth: 2, borderColor: C.ink, alignItems: "center", justifyContent: "center" }}>
                     <Text style={[big1, { fontSize: 22, lineHeight: 26 }]}>−</Text>
                   </Pressable>
                   <Text style={[big1, { fontSize: 28, lineHeight: 34, minWidth: 140, textAlign: "center" }]}>{timeOfDay(at)}</Text>
-                  <Pressable accessibilityRole="button" accessibilityLabel="Five minutes later" onPress={() => setAt((v) => Math.min(limit, v + STEP_MIN * 60_000))} hitSlop={8} style={{ width: 44, height: 44, borderRadius: 22, borderWidth: 2, borderColor: C.ink, alignItems: "center", justifyContent: "center" }}>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Five minutes later" onPress={() => setAt((v) => Math.min(limit, v + STEP_MIN * 60_000))} hitSlop={8} style={{ width: 44, height: 44, borderRadius: 10, borderWidth: 2, borderColor: C.ink, alignItems: "center", justifyContent: "center" }}>
                     <Text style={[big1, { fontSize: 22, lineHeight: 26 }]}>+</Text>
                   </Pressable>
                 </View>
