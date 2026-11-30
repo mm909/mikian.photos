@@ -366,9 +366,14 @@ function PieceCard({ r, w, onPress }: { r: TelemetryPiece; w: number; onPress?: 
           </Text>
         ) : null}
       </View>
+      {/* A LITTLE BIGGER (owner, 2026-11-29: "if we're going to show this
+          pace or this distribution chart on the telemetry log, it's got to be
+          a little bit bigger"): 84 tall (it was 46), and out past the card's
+          padding to 8 from its edge. The spark starts at 50 m (the
+          telemetry-log route). */}
       {r.spark.length >= 2 && w > 32 ? (
-        <View style={{ marginTop: 10 }}>
-          <PaceArea values={r.spark} w={w - 34} h={46} avg={pace} sd={sd} />
+        <View style={{ marginTop: 12, marginHorizontal: -8 }}>
+          <PaceArea values={r.spark} w={w - 18} h={84} avg={pace} sd={sd} />
         </View>
       ) : null}
       {facts.length ? (
