@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Modal, Pressable, Text, View } from "react-native";
+import { BugJuicePlaytest } from "../arcade/BugJuiceScreen";
 import { mono } from "../site";
 import { C, F } from "../theme";
 import { Btn } from "../ui";
@@ -34,12 +35,15 @@ export function ArcadeOptions({ onTuning, onDemo, telemetry, admin }: { /* Game 
   /* THE KART RACE WITHOUT A ROWER (owner, 2026-11-30: the race screen played like Mario Kart; in
    * development, so the owner's alone): arcade/KartRace.tsx. */
   const [kart, setKart] = useState(false);
+  /* BUG JUICE, IN DEVELOPMENT (owner, 2026-11-30, mobile/BUG-JUICE.md; single player built 2026-12-01): ../arcade/BugJuiceScreen.tsx, the owner's alone. */
+  const [juice, setJuice] = useState(false);
   return (
     <View>
       <Text style={[mono(11, true), { marginBottom: 8 }]}>Game pace</Text>
       <PacePicker />
       <Btn label="Play without rowing" quiet onPress={() => setPlaytest(true)} style={{ marginTop: 18 }} />
       {admin ? <Btn label="Kart race" quiet onPress={() => setKart(true)} style={{ marginTop: 10 }} /> : null}
+      {admin ? <Btn label="Bug Juice" quiet onPress={() => setJuice(true)} style={{ marginTop: 10 }} /> : null}
       {telemetry ? <Btn label="Telemetry demo" onPress={() => void openTelemetry()} style={{ marginTop: 10 }} /> : null}
       <Modal visible={playtest} animationType="none" onRequestClose={() => setPlaytest(false)}>
         <Playtest onClose={() => setPlaytest(false)} />
@@ -47,6 +51,11 @@ export function ArcadeOptions({ onTuning, onDemo, telemetry, admin }: { /* Game 
       {admin ? (
         <Modal visible={kart} animationType="none" supportedOrientations={["portrait", "landscape"]} onRequestClose={() => setKart(false)}>
           <KartPlaytest onClose={() => setKart(false)} />
+        </Modal>
+      ) : null}
+      {admin ? (
+        <Modal visible={juice} animationType="none" supportedOrientations={["portrait", "landscape-left", "landscape-right"]} onRequestClose={() => setJuice(false)}>
+          <BugJuicePlaytest onClose={() => setJuice(false)} />
         </Modal>
       ) : null}
       {onDemo ? (
