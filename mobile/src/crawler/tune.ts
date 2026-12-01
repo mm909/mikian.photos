@@ -67,6 +67,10 @@ export const T = {
   restHeal: 1.5, // health a second at camp in a rest interval
   splash: 0.5, // a bomb's hit on every other mob, in throws
   shieldPulls: 2, // pulls the shield stays up: the one it went up on and the next
+  /* THE PULLS A SPELL TAKES, A SWITCH (owner, 2026-11-30, mobile/BUG-JUICE.md section 4): 1 is one
+   * pull, one action (below, actOf); 2 is two-slot casting (cast.ts). Turned on Settings → Game
+   * tuning as "Casting: One pull / Two pulls" (tuning.ts); one pull unless he turns it. */
+  casting: 1,
   /* THE EIGHT SKILLS (owner, 2026-11-28: "8 different spells that I can cast by changing my pace
    * ... Shuriken can be like you rowed all 3 at the normal pace"). Each of the three strokes is
    * NORMAL (the light band) or FAST (the heavy band): 2³ patterns,

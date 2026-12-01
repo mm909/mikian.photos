@@ -27,6 +27,8 @@ export type Tuning = {
   shieldPulls: number;
   boss: number; // boss health, in throws
   roomFit: number; // room health ×
+  /* The pulls a spell takes: 1 one pull, 2 two-slot casting (cast.ts; owner, 2026-11-30). */
+  casting: number;
 };
 export type TuneKey = keyof Tuning;
 
@@ -44,6 +46,7 @@ const read = (): Tuning => ({
   shieldPulls: T.shieldPulls,
   boss: T.boss,
   roomFit: T.roomFit,
+  casting: T.casting,
 });
 /* As tune.ts has them, read before anything is applied. */
 export const TUNE_DEFAULTS: Tuning = read();
@@ -63,6 +66,7 @@ export const TUNE_LIMIT: Record<TuneKey, { min: number; max: number; step: numbe
   shieldPulls: { min: 1, max: 6, step: 1 },
   boss: { min: 1, max: 20, step: 1 },
   roomFit: { min: 0.2, max: 2, step: 0.05 },
+  casting: { min: 1, max: 2, step: 1 },
 };
 
 const KEY = "arcade/tuning/1";
@@ -98,6 +102,7 @@ function apply(t: Tuning) {
   T.shieldPulls = t.shieldPulls;
   T.boss = t.boss;
   T.roomFit = t.roomFit;
+  T.casting = t.casting;
   subs.forEach((f) => f(t));
 }
 const changedOf = (t: Tuning): Partial<Tuning> => {

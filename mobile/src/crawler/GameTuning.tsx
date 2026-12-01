@@ -70,11 +70,36 @@ export function useTuneTarget(): number {
   return typeof p === "number" ? p : 120;
 }
 const say = (r: RowDef, v: number, target: number) => (r.pace ? clock(target + v) : r.fmt ? r.fmt(v) : String(v));
-/* What is changed, to read out: "Slam 18 · Light, fast end 1:57". */
+/* What is changed, to read out: "Two pulls · Slam 18 · Light, fast end 1:57". */
 export const tuningSaid = (t: Tuning, target: number): string =>
-  ROWS.filter((r) => tuningChanged(t).includes(r.k))
-    .map((r) => `${r.said ?? r.label} ${say(r, t[r.k], target)}`)
-    .join(" · ");
+  [
+    ...(tuningChanged(t).includes("casting") ? [castingSaid(t.casting)] : []),
+    ...ROWS.filter((r) => tuningChanged(t).includes(r.k)).map((r) => `${r.said ?? r.label} ${say(r, t[r.k], target)}`),
+  ].join(" · ");
+const castingSaid = (v: number) => (v >= 2 ? "Two pulls" : "One pull");
+
+/* CASTING: ONE PULL / TWO PULLS (owner, 2026-11-30, mobile/BUG-JUICE.md section 4: "sketch what a
+ * two-slot casting game would look like"; built behind a switch so he can play one against the
+ * other). One pull is the game as it was; two pulls reads a spell off a pair of pulls (cast.ts).
+ * Stored with the rest of the tuning (tuning.ts `casting`); the next pull reads it. */
+function CastingSwitch({ t }: { t: Tuning }) {
+  const opt = (v: number) => {
+    const on = (t.casting >= 2 ? 2 : 1) === v;
+    return (
+      <Pressable key={v} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => void setTuning({ casting: v })} style={({ pressed }) => ({ flex: 1, minHeight: 48, alignItems: "center", justifyContent: "center", borderRadius: 8, borderWidth: 2, borderColor: C.ink, backgroundColor: on ? C.ink : "transparent", opacity: pressed ? 0.6 : 1 })}>
+        <Text style={{ fontFamily: F.black, fontSize: 17, color: on ? C.paper : C.ink }}>{castingSaid(v)}</Text>
+      </Pressable>
+    );
+  };
+  return (
+    <View style={{ marginBottom: 26 }}>
+      <View style={{ borderBottomWidth: 1, borderColor: C.ink, paddingBottom: 6, marginBottom: 12 }}>
+        <Text style={mono(11, true)}>Casting</Text>
+      </View>
+      <View style={{ flexDirection: "row", gap: 10 }}>{[1, 2].map(opt)}</View>
+    </View>
+  );
+}
 
 function Step({ r, t, target }: { r: RowDef; t: Tuning; target: number }) {
   const [typing, setTyping] = useState<string | null>(null);
@@ -133,6 +158,7 @@ export function TuningRows({ target }: { target: number }) {
   const anyChanged = tuningChanged(t).length > 0;
   return (
     <View>
+      <CastingSwitch t={t} />
       {GROUPS.map((g, i) => (
         <View key={g.head} style={{ marginTop: i ? 26 : 0 }}>
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", borderBottomWidth: 1, borderColor: C.ink, paddingBottom: 6 }}>

@@ -10,6 +10,7 @@ import type { LookPick } from "./palette";
 import { TuningRows, tuningSaid } from "./GameTuning";
 import { SKILL_NAME, paceFor, type Act } from "./tune";
 import { loadTuning, useTuning } from "./tuning";
+import { SPELL_NAME, pullsOf } from "./cast";
 import type { Crawled } from "./useCrawler";
 
 /* THE CRAWLER WITHOUT A ROWER (owner, 2026-11-29: "can we build that into executable and let me
@@ -36,6 +37,10 @@ import type { Crawled } from "./useCrawler";
  * The numbers below the game are the stored tuning (tuning.ts, the rows of Settings → Game
  * tuning; owner, 2026-11-30): turned here they stay, for a real row too, until reset. Damage,
  * casting and the bands are live; health takes effect on a restart.
+ *
+ * TWO PULLS (owner, 2026-11-30, mobile/BUG-JUICE.md section 4): the Casting switch at the top of
+ * those rows turns two-slot casting on (cast.ts). A press is still one pull: Nothing, Light and
+ * Heavy are N, L and H, and two presses cast; the panel lists the spells the room knows.
  *
  * On the web: the app's build at /row100k/app/?playtest (App.tsx); in the app: Arcade on
  * the log, "Play without rowing". */
@@ -218,6 +223,18 @@ export function Playtest({ onClose }: { onClose?: () => void }) {
       {G ? (
         <Text style={mono(11, false, C.ink, 0.05)}>
           {`${G.mode.toUpperCase()} · floor ${G.fi + 1} · ${Math.round(G.meters)} m · HP ${Math.round(G.hp)} · KO ${G.koN} · heavy ${G.casts.ward} · blocked ${G.blocks}`}
+        </Text>
+      ) : null}
+      {/* TWO PULLS (cast.ts; Settings → Game tuning, Casting, or the switch below): the spells this
+       * room knows, as their two presses, so the pairs can be tried without a rower. Nothing,
+       * Light and Heavy are N, L and H. */}
+      {c && G && c.twoPull() ? (
+        <Text style={mono(11, false, C.ink, 0.05)}>
+          {`TWO PULLS · ${c
+            .known()
+            .filter((s) => s !== "rest")
+            .map((s) => `${pullsOf(s).replace(" ", "")} ${SPELL_NAME[s]}`)
+            .join(" · ")}`}
         </Text>
       ) : null}
       <Text style={mono(10, true, C.gray, 0.12)}>HALL SPEED</Text>

@@ -8,6 +8,7 @@ import { LAP_LINES, fmtClock, fmtM, fmtPaceW, type Crawler, type G as Game, type
 import { HUD, LOOKS, LOOK_IDS, LOOK_NAME, isPaper, lookFor, objPal, partCol, rgb, rgba, shotCol, skillCol, styleOf, tone, zonePal, type Hud, type Look, type LookPick } from "./palette";
 import { clamp, lerp } from "./rng";
 import { SKILL_NAME, T, ZONES, actsOn, bandPace, heavyName, type Act, type Intent, type Skill } from "./tune";
+import { SPELL_NAME, pullsOf, type Pull, type Spell } from "./cast";
 import type { Crawled } from "./useCrawler";
 import { hudScale } from "../layout";
 import { useInsets, type Insets } from "../bleed";
@@ -38,6 +39,33 @@ function heavyCol(s: Skill, paper: boolean): string {
       return paper ? "#0077B6" : "#4aa8ff";
   }
 }
+/* TWO PULLS (cast.ts): each spell its colour, kept clear of the enemy's orange and red; the strike
+ * the light pull's green, the shield the heavy pull's blue. */
+export function spellCol(s: Spell, look: Look): string {
+  const paper = isPaper(look);
+  switch (s) {
+    case "strike":
+      return actCol("star", look);
+    case "heavy":
+      return heavyCol("chain", paper);
+    case "heal":
+      return heavyCol("mend", paper);
+    case "frost":
+      return heavyCol("frost", paper);
+    case "bomb":
+      return heavyCol("bomb", paper);
+    case "dash":
+      return paper ? "#3d6b2a" : "#c8f06a";
+    case "mark":
+      return paper ? "#7a5230" : "#e8c49a";
+    case "rest":
+      return HUD[look].huddim;
+    default:
+      return heavyCol("ward", paper);
+  }
+}
+/* A pull's colour in the two slots: N none, L the light green, H the heavy blue. */
+const pullCol = (p: Pull, look: Look): string => (p === "L" ? actCol("star", look) : p === "H" ? actCol("ward", look) : HUD[look].huddim);
 /* What the player reads for a heavy pull: HEAVY · FROST. */
 const heavyLabel = (s: Skill): string => `HEAVY · ${heavyName(s).toUpperCase()}`;
 /* The acting enemy's intent: a jab orange, a slam red. */
@@ -439,20 +467,26 @@ function World({ c, look, width, height, cam }: { c: Crawler; look: Look; width:
    * the screen-wide wash, ring and name are kept for the shield, which is rarer and saves her. */
   /* Since 2026-11-30 the heavy pull's skill changes every room (tune.ts HEAVY_ROTATION): the
    * wash, the ring and the name are every heavy cast's, in its colour. */
-  const fx = G.castFx && G.castFx.skill !== "star" ? G.castFx : null;
+  /* TWO PULLS (cast.ts): the spell the second pull cast, its name big in its colour, the strike
+   * too; the wash and the ring for the others. One cast at a time: the newest replaces it. */
+  const two = c.twoPull();
+  const tc = two && G.two.cast && G.t - G.two.cast.t < 0.9 ? G.two.cast : null;
+  const fx = two ? (tc ? { t: G.t - tc.t, n: tc.n } : null) : G.castFx && G.castFx.skill !== "star" ? G.castFx : null;
   if (fx && fx.t < 0.9) {
-    const fc = actCol("ward", look, fx.skill);
+    const fc = tc ? spellCol(tc.spell, look) : actCol("ward", look, G.castFx?.skill);
+    const fname = tc ? SPELL_NAME[tc.spell].toUpperCase() : heavyLabel(G.castFx?.skill ?? "ward");
+    const plain = !!tc && tc.spell === "strike";
     const u = fx.t;
     const R2 = 24 + (u / 0.6) * Math.max(width, height) * 0.9;
-    if (u < 0.35) k.out.push(<View key="cfw" pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, width, height, backgroundColor: fc, opacity: 0.22 * (1 - u / 0.35) }} />);
-    if (u < 0.6)
+    if (!plain && u < 0.35) k.out.push(<View key="cfw" pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, width, height, backgroundColor: fc, opacity: 0.22 * (1 - u / 0.35) }} />);
+    if (!plain && u < 0.6)
       k.out.push(
         <View key={`cfr${fx.n}`} pointerEvents="none" style={{ position: "absolute", left: hx - R2, top: hy - 4 * S - R2, width: R2 * 2, height: R2 * 2, borderRadius: R2, borderWidth: Math.max(6, 5 * S), borderColor: fc, opacity: 0.85 * (1 - u / 0.6) }} />,
       );
     const ta = clamp(Math.min(u / 0.08, (0.9 - u) / 0.25), 0, 1);
     k.out.push(
       <Text key="cfn" pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: height * 0.4, textAlign: "center", fontFamily: F.black, fontSize: Math.min(56, width * 0.12), letterSpacing: 2, color: fc, opacity: ta, textShadowColor: isPaper(look) ? "#fffaf0" : "#000000", textShadowRadius: 8, transform: [{ scale: 1 + 0.25 * clamp(1 - u / 0.15, 0, 1) }] }}>
-        {heavyLabel(fx.skill)}
+        {fname}
       </Text>,
     );
   }
@@ -723,6 +757,26 @@ export function ActIcon({ kind, u, col, skill }: { kind: Act; u: Hud; col: strin
   if (kind === "none") return <NoneIcon col={col} />;
   return <SkillIcon kind={kind === "ward" && skill ? skill : kind} u={u} col={col} />;
 }
+/* A two-pull spell's mark (cast.ts): the skills' marks where one fits, a dash's chevrons and a
+ * mark's crosshair of their own. */
+export function SpellIcon({ spell, u, col }: { spell: Spell; u: Hud; col: string }) {
+  if (spell === "dash")
+    return (
+      <Svg width="100%" height="100%" viewBox="0 0 24 24">
+        <Path d="M3 4.5 10.5 12 3 19.5M12 4.5 19.5 12 12 19.5" stroke={col} strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+      </Svg>
+    );
+  if (spell === "mark")
+    return (
+      <Svg width="100%" height="100%" viewBox="0 0 24 24">
+        <Circle cx={12} cy={12} r={7.5} stroke={col} strokeWidth={2.6} fill="none" />
+        <Path d="M12 1.5v6M12 16.5v6M1.5 12h6M16.5 12h6" stroke={col} strokeWidth={2.6} strokeLinecap="round" />
+      </Svg>
+    );
+  if (spell === "rest") return <NoneIcon col={col} />;
+  const sk: Skill = spell === "strike" ? "star" : spell === "heavy" ? "chain" : spell === "shield" ? "ward" : spell === "heal" ? "mend" : spell;
+  return <SkillIcon kind={sk} u={u} col={col} />;
+}
 /* A big round slot: the ring and fill in `col`, a mark inside. */
 function Slot({ d, ring, fill, children, scale = 1, glow }: { d: number; ring: string; fill: string; children: ReactNode; scale?: number; glow?: string }) {
   return (
@@ -845,7 +899,7 @@ function HudLayer({ c, crawled, look, width, height, cam }: { c: Crawler; crawle
   const hvy = c.heavy();
   const hvyOn = actsOn(G.fi).includes("ward");
   const hvyCol = actCol("ward", look, hvy);
-  const slot = fightOn ? (
+  const slot1 = fightOn ? (
     <View style={{ alignItems: "center", gap: 6 }}>
       <Slot d={slotD} ring={shieldUp ? actCol("ward", look) : a ? aCol : u.huddim} fill={a && aKind !== "none" ? aCol : u.track} scale={aPing} glow={shieldUp ? actCol("ward", look) : undefined}>
         {a ? <ActIcon kind={aKind} skill={a.skill} u={u} col={aKind === "none" ? u.huddim : u.track} /> : null}
@@ -861,6 +915,50 @@ function HudLayer({ c, crawled, look, width, height, cam }: { c: Crawler; crawle
       ) : null}
     </View>
   ) : null;
+  /* THE TWO SLOTS (two pulls, cast.ts; owner, 2026-11-30, mobile/BUG-JUICE.md section 4: "The HUD
+   * shows two empty slots that fill left to right; the second pull casts and both clear"). Read
+   * from the seat (3 to 6 feet), so two big slots: an empty one a dim ring, a pull its colour and
+   * its letter (N, L, H). For a moment after a cast the pair stays lit, ringed in the spell's
+   * colour, then both clear; the spell's name goes up big in the middle of the screen (World).
+   * Under them only what is waiting on her: the shield's turns, a dash ready, a mark. */
+  const two = c.twoPull();
+  const tw = G.two;
+  const castAge = tw.cast ? G.t - tw.cast.t : 9;
+  const showPair = !tw.slots.length && tw.cast && castAge < 0.45 ? tw.cast : null;
+  const held: (Pull | null)[] = showPair ? showPair.pair : [tw.slots[0] ?? null, null];
+  const d2 = Math.round(slotD * 0.86);
+  const ringOf = (p: Pull | null) => (showPair ? spellCol(showPair.spell, look) : p ? pullCol(p, look) : u.huddim);
+  const waiting: { k: string; col: string }[] = [];
+  if (two && tw.dash > 0) waiting.push({ k: "DASH", col: spellCol("dash", look) });
+  if (two && tw.mark) waiting.push({ k: "×2", col: spellCol("mark", look) });
+  const slots2 = fightOn ? (
+    <View style={{ alignItems: "center", gap: 6 }}>
+      <View style={{ flexDirection: "row", gap: Math.round(d2 * 0.14) }}>
+        {held.map((p, q) => (
+          <Slot key={q} d={d2} ring={ringOf(p)} fill={p && p !== "N" ? pullCol(p, look) : u.track} scale={showPair ? 1 + 0.12 * clamp(1 - castAge / 0.3, 0, 1) : p && q === 0 && aAge < 0.35 ? aPing : 1} glow={showPair ? spellCol(showPair.spell, look) : undefined}>
+            {p ? <Text style={{ fontFamily: F.black, fontSize: d2 * 0.5, lineHeight: d2 * 0.62, color: p === "N" ? u.huddim : u.track }}>{p}</Text> : null}
+          </Slot>
+        ))}
+      </View>
+      {shieldUp ? (
+        <View style={{ flexDirection: "row", gap: 6 }}>
+          {Array.from({ length: T.shieldPulls }, (_, q) => (
+            <View key={q} style={{ width: 14 * z, height: 14 * z, borderRadius: 7 * z, borderWidth: 2, borderColor: actCol("ward", look), backgroundColor: q < G.ward ? actCol("ward", look) : u.track }} />
+          ))}
+        </View>
+      ) : null}
+      {waiting.length ? (
+        <View style={{ flexDirection: "row", gap: 12 }}>
+          {waiting.map((w) => (
+            <Text key={w.k} style={{ fontFamily: F.black, fontSize: 18 * z, letterSpacing: 1.5, color: w.col, ...halo }}>
+              {w.k}
+            </Text>
+          ))}
+        </View>
+      ) : null}
+    </View>
+  ) : null;
+  const slot = two ? slots2 : slot1;
   /* THE ENEMY'S INTENT, mirrored in the HUD: the acting enemy's jab or slam and its charge */
   const foe = G.foe;
   const it = fightOn && G.mode === "fight" && foe && foe.state !== "dead" ? foe.intent : null;
@@ -880,7 +978,8 @@ function HudLayer({ c, crawled, look, width, height, cam }: { c: Crawler; crawle
   ) : null;
   /* THE WALK'S LEGEND: each band this floor knows, slowest first: its pace (whole seconds), its
    * dot, what it does; the newest band lit and pulsing. No words. */
-  const acts = actsOn(G.fi);
+  /* two pulls: the bands as the three pulls, the heavy one once a spell takes it, each its letter */
+  const acts: Act[] = two ? (c.known().some((s) => pullsOf(s).includes("H")) ? ["none", "star", "ward"] : ["none", "star"]) : actsOn(G.fi);
   const newest = acts[acts.length - 1];
   const lp = (land ? 30 : narrow ? 26 : 30) * z;
   const dotD = Math.round(lp * 0.95);
@@ -899,9 +998,13 @@ function HudLayer({ c, crawled, look, width, height, cam }: { c: Crawler; crawle
             <Text style={{ fontFamily: F.black, fontSize: lp, minWidth: lp * 2.3, color: u.title, fontVariant: ["tabular-nums"], ...halo }}>{fmtPaceW(bandPace(k2, tg))}</Text>
             <View style={{ width: dotD, height: dotD, borderRadius: dotD / 2, borderWidth: 3, borderColor: k2 === "none" ? u.huddim : col, backgroundColor: k2 === "none" ? "transparent" : col }} />
             <Text style={{ fontFamily: F.black, fontSize: lp * 0.8, color: u.title, opacity: 0.8, ...halo }}>›</Text>
-            <View style={{ width: lp * 1.35, height: lp * 1.35 }}>
-              <ActIcon kind={k2} skill={hvy} u={u} col={k2 === "none" ? u.huddim : col} />
-            </View>
+            {two ? (
+              <Text style={{ fontFamily: F.black, fontSize: lp, minWidth: lp * 1.35, color: k2 === "none" ? u.title : col, ...halo }}>{k2 === "none" ? "N" : k2 === "star" ? "L" : "H"}</Text>
+            ) : (
+              <View style={{ width: lp * 1.35, height: lp * 1.35 }}>
+                <ActIcon kind={k2} skill={hvy} u={u} col={k2 === "none" ? u.huddim : col} />
+              </View>
+            )}
           </View>
         );
       })}
@@ -942,18 +1045,20 @@ function HudLayer({ c, crawled, look, width, height, cam }: { c: Crawler; crawle
   /* a NEW SKILLS title (the room's heavy pull, game.ts announceHeavy): its mark over the name,
    * the name in its colour */
   const tSk = tt && tt.cls === "skill" && tt.sk && tt.sk.length ? tt.sk[0] : null;
-  const tSkCol = tSk ? actCol("ward", look, tSk) : u.title;
+  /* two pulls: NEW SPELL, its mark, its name in its colour and its two pulls big under it */
+  const tSp = tt && tt.cls === "skill" && tt.sp ? tt.sp : null;
+  const tSkCol = tSp ? spellCol(tSp, look) : tSk ? actCol("ward", look, tSk) : u.title;
   const title =
     tt && tOn > 0 ? (
       <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: height * (land ? 0.27 : 0.31), alignItems: "center", paddingHorizontal: 16, opacity: tOn, transform: [{ translateY: (1 - tOn) * 12 }] }}>
-        {tSk ? (
+        {tSk || tSp ? (
           <View style={{ width: 54 * z, height: 54 * z, borderRadius: 27 * z, backgroundColor: tSkCol, padding: 9 * z, marginBottom: 8 }}>
-            <SkillIcon kind={tSk} u={u} col={u.track} />
+            {tSp ? <SpellIcon spell={tSp} u={u} col={u.track} /> : tSk ? <SkillIcon kind={tSk} u={u} col={u.track} /> : null}
           </View>
         ) : null}
         <Text style={{ fontFamily: F.black, fontSize: 18 * z, letterSpacing: 5, color: tCol, textShadowColor: u.glow, textShadowRadius: 14 * sh }}>{tt.k}</Text>
-        {tt.n ? <Text style={{ fontFamily: F.black, fontSize: (land ? 34 : narrow ? 30 : 38) * z, color: tSk ? tSkCol : u.title, textAlign: "center", marginTop: 8, marginBottom: 6, textShadowColor: u.glow, textShadowRadius: 14 * sh }}>{tt.n}</Text> : null}
-        {tt.s ? <Text style={{ fontFamily: F.black, fontSize: 21 * z, color: u.title, opacity: 0.95, textShadowColor: u.glow, textShadowRadius: 14 * sh }}>{tt.s}</Text> : null}
+        {tt.n ? <Text style={{ fontFamily: F.black, fontSize: (land ? 34 : narrow ? 30 : 38) * z, color: tSk || tSp ? tSkCol : u.title, textAlign: "center", marginTop: 8, marginBottom: 6, textShadowColor: u.glow, textShadowRadius: 14 * sh }}>{tt.n}</Text> : null}
+        {tt.s ? <Text style={{ fontFamily: F.black, fontSize: (tSp ? 34 : 21) * z, letterSpacing: tSp ? 6 : 0, color: u.title, opacity: 0.95, textShadowColor: u.glow, textShadowRadius: 14 * sh }}>{tt.s}</Text> : null}
       </View>
     ) : null;
   /* the letterbox: the foot only, so nothing shades the bars at the top */
@@ -1052,7 +1157,9 @@ function HudLayer({ c, crawled, look, width, height, cam }: { c: Crawler; crawle
           <Text style={{ fontFamily: F.bold, fontSize: 19 * z, color: u.hudk, marginVertical: 4, fontVariant: ["tabular-nums"] }}>{won ? `${fmtM(G.meters)} m · ${fmtPaceW(av)} /500` : `Floor ${at.floor + 1} · room ${Math.min(G.idx + 1, G.rooms.length)} of ${G.rooms.length}`}</Text>
           {won && G.result?.early ? <Text style={{ fontFamily: F.black, fontSize: 19 * z, color: u.good, marginVertical: 4 }}>{`Cleared with ${fmtM(G.result.early)} m to spare`}</Text> : null}
           <Text style={{ fontFamily: F.bold, fontSize: 19 * z, color: u.hudk, marginVertical: 4 }}>{G.koN ? `Knocked out ${G.koN} time${G.koN > 1 ? "s" : ""}` : "Never knocked out"}</Text>
-          <Text style={{ fontFamily: F.bold, fontSize: 17 * z, color: u.huddim, marginVertical: 4 }}>{(Object.entries(G.casts) as [Skill, number][]).filter(([, n]) => n > 0).sort((a2, b) => b[1] - a2[1]).slice(0, 4).map(([k2, n]) => `${n} ${(k2 === "star" ? SKILL_NAME.star : heavyName(k2)).toLowerCase()}`).join(" · ") || "No skills cast"}</Text>
+          <Text style={{ fontFamily: F.bold, fontSize: 17 * z, color: u.huddim, marginVertical: 4 }}>{two
+              ? (Object.entries(G.two.spells) as [Spell, number][]).filter(([k2, n]) => n > 0 && k2 !== "rest").sort((a2, b) => b[1] - a2[1]).slice(0, 4).map(([k2, n]) => `${n} ${SPELL_NAME[k2].toLowerCase()}`).join(" · ") || "No spells cast"
+              : (Object.entries(G.casts) as [Skill, number][]).filter(([, n]) => n > 0).sort((a2, b) => b[1] - a2[1]).slice(0, 4).map(([k2, n]) => `${n} ${(k2 === "star" ? SKILL_NAME.star : heavyName(k2)).toLowerCase()}`).join(" · ") || "No skills cast"}</Text>
           {won && leftM >= 1000 ? (
             <Pressable accessibilityRole="button" accessibilityLabel="Dive again" onPress={crawled.again} style={{ marginTop: 14, paddingVertical: 10, paddingHorizontal: 18, borderWidth: 2, borderColor: u.hudk, borderRadius: 8 }}>
               <Text style={{ fontFamily: F.black, fontSize: 18 * z, color: u.hudk }}>Dive again · {fmtM(leftM)} m</Text>

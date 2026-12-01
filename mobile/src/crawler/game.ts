@@ -9,6 +9,7 @@
  * dives through it with no phone. */
 import { TS, astar, genFloor, walkable, type Door, type Floor, type Room, type RoomSpec } from "./floor";
 import { clamp, lerp, mulberry, type Rnd } from "./rng";
+import { CAST, knownAt, pullOf, pushPull, taughtAt, SPELL_NAME, pullsOf, type Pull, type Spell } from "./cast";
 import { DIFF, ENTER, FLOOR_SEED, HEAVY_ROTATION, HEAVY_SHARE, INTENT, MOBDEF, SKILLS, T, ZONES, actOf, actsOn, heavyName, type Act, type Diff, type Foe, type Intent, type MobType, type Skill } from "./tune";
 
 export type CrawlerCfg = {
@@ -70,7 +71,7 @@ export type Part = { x: number; y: number; vx: number; vy: number; g: number; li
 export type Pop = { x: number; y: number; txt: string; col: "hurt" | "heal" | "dmg" | "big"; size: number; t: number; dur: number };
 export type Orb = { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; heal: number; got?: boolean; mt?: number };
 /* sk: the skills a NEW SKILLS title shows, each with its mark and its three strokes. */
-export type Title = { k: string; n: string; s: string; dur: number; cls: "" | "boss" | "ko" | "skill"; t: number; id: number; sk?: Skill[] };
+export type Title = { k: string; n: string; s: string; dur: number; cls: "" | "boss" | "ko" | "skill"; t: number; id: number; sk?: Skill[]; sp?: Spell };
 export type Leg = { pts: [number, number][]; cum: number[]; L: number; meters: number; m: number; door: Door | null; room: Room | null; toStairs: boolean; arrive: boolean; doorS: number; ci: number; qs: Float64Array; N: number; s: number; wait?: number };
 export type Dir = "d" | "u" | "r" | "l";
 export type Hero = { x: number; y: number; vx: number; vy: number; dir: Dir; dist: number; speed: number; throwT: number; throwAt: Mob | null; rollT: number; hurtT: number; sink: number; th: number; omK: number; sgn: number; lx: number; ly: number; rx: number; ry: number; lb: number; rho0: number };
@@ -94,7 +95,8 @@ export type G = {
   /* the enemy choosing actions this fight, if any */
   foe: Mob | null;
   blocks: number;
-  queue: Skill[];
+  /* casts waiting to be thrown; `sc`, two pulls' share of the skill's numbers (else the default) */
+  queue: { s: Skill; sc?: number }[];
   fireSeq: number;
   failSeq: number;
   failT: number;
@@ -151,6 +153,11 @@ export type G = {
   castFx: { skill: Skill; t: number; n: number } | null;
   ttlQ: Title[];
   descT: number;
+  /* TWO-SLOT CASTING (cast.ts; T.casting 2): the slots' pulls, left first; the last cast (its
+   * spell and the pair, for the name and the HUD's moment before the slots clear; `n` counts
+   * them); a dash ready (the next blow on her misses); a mark (the next hit ×CAST.mark); and every
+   * spell cast. Untouched in one pull. */
+  two: { slots: Pull[]; cast: { spell: Spell; pair: [Pull, Pull]; t: number; n: number } | null; dash: number; mark: boolean; spells: Record<Spell, number> };
 };
 
 export type Pose = "idle" | "walk" | "run" | "wind" | "throw" | "hurt" | "roll" | "sit" | "fall";
@@ -239,6 +246,9 @@ export type Crawler = {
   legLeft: () => { m: number; stairs: boolean } | null;
   /* The skill a heavy pull casts in the room she is in or walking to (tune.ts HEAVY_ROTATION). */
   heavy: () => Skill;
+  /* Two pulls on (T.casting 2), and the spells known in the room she is in or walking to. */
+  twoPull: () => boolean;
+  known: () => Spell[];
   snapshot: () => { seed: number; mode: Mode; meters: number; floor: number; room: number; rooms: number; hp: number; ko: number; casts: Record<Skill, number>; x: number; y: number; dir: Dir };
 };
 
@@ -369,6 +379,7 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
       castFx: null,
       ttlQ: [],
       descT: 0,
+      two: { slots: [], cast: null, dash: 0, mark: false, spells: { strike: 0, heavy: 0, shield: 0, dash: 0, heal: 0, frost: 0, mark: 0, bomb: 0, rest: 0 } },
     };
     startFloor(0);
   }
@@ -377,8 +388,8 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
     G.ttl = { k, n, s, dur, cls, t: 0, id: ++ttlId, sk };
   }
   /* A title after the one up now. */
-  function titleNext(k: string, n: string, s: string, dur: number, cls: Title["cls"] = "", sk?: Skill[]) {
-    G.ttlQ.push({ k, n, s, dur, cls, t: 0, id: ++ttlId, sk });
+  function titleNext(k: string, n: string, s: string, dur: number, cls: Title["cls"] = "", sk?: Skill[], sp?: Spell) {
+    G.ttlQ.push({ k, n, s, dur, cls, t: 0, id: ++ttlId, sk, sp });
   }
   function startFloor(f: number) {
     G.fi = f;
@@ -401,9 +412,15 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
     G.chest = null;
     G.camp = null;
     G.boom = null;
-    G.hp = T.hpMax;
-    G.hpTrail = T.hpMax;
-    G.floorMin[f] = T.hpMax;
+    /* IN TWO PULLS HEALTH COMES BACK ONLY AT A CAMP (owner, 2026-11-30: "I need to be in danger a
+     * little more"; BUG-JUICE.md: "Health only refills at a camp (a rest on the monitor), not
+     * between rooms"): a new floor keeps what she has; the dive's start and a knockout (floor 1,
+     * the owner's reset, 2026-11-29) are full. */
+    if (!twoPull() || f === 0) {
+      G.hp = T.hpMax;
+      G.hpTrail = T.hpMax;
+    }
+    G.floorMin[f] = G.hp;
     G.descT = 0;
     G.ttlQ = [];
     G.ward = 0;
@@ -411,6 +428,10 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
     G.queue = [];
     G.act = null;
     G.foe = null;
+    G.two.slots = [];
+    G.two.cast = null;
+    G.two.dash = 0;
+    G.two.mark = false;
     beginLeg(legM(), false, true);
     /* What the floor teaches is not said in words (owner, 2026-11-29: "We're not explaining this in
      * text, we're just showing"): the walk's legend shows it (Crawler.tsx). */
@@ -432,10 +453,20 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
   /* Said in the hallway to every room once heavy is taught, after the title up now: the
    * NEW SKILLS title (cls "skill"), its mark and its name in its own colour (Crawler.tsx). */
   function announceHeavy() {
+    if (twoPull()) return announceSpell();
     const r = G.rooms[G.idx];
     if (!r || !actsOn(r.floor).includes("ward")) return;
     const s = heavy();
     titleNext("HEAVY", heavyName(s), "", 2.6, "skill", [s]);
+  }
+  /* TWO PULLS: what is known in the room she is in or walking to (cast.ts knownAt), and the new
+   * spell its room teaches, said in the hallway: NEW SPELL, its name, its two pulls. */
+  const twoPull = () => T.casting >= 2;
+  const known = (): Spell[] => knownAt(Math.min(G.idx, G.rooms.length - 1));
+  function announceSpell() {
+    const s = taughtAt(G.idx);
+    if (!s) return;
+    titleNext("NEW SPELL", SPELL_NAME[s], pullsOf(s), 3.0, "skill", undefined, s);
   }
   function reveal(r: Room) {
     r.seen = true;
@@ -592,6 +623,9 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
      * or more (a rat on floor 1 is only a chip). */
     let foe: Mob | null = G.mobs.find((m) => m.type === "boss") ?? null;
     if (!foe && G.fi >= 1) for (const m of G.mobs) if (MOBDEF[m.type].melee && m.max >= 2 && (!foe || m.max > foe.max)) foe = m;
+    /* TWO PULLS: an enemy acts in every room, floor 1 too ("The acting enemy always shows what it's
+     * about to do"; BUG-JUICE.md): the biggest melee mob, whatever its size. */
+    if (!foe && twoPull()) for (const m of G.mobs) if (MOBDEF[m.type].melee && (!foe || m.max > foe.max)) foe = m;
     G.foe = foe;
     if (foe) {
       foe.acts = true;
@@ -605,7 +639,10 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
   /* The acting enemy's next intent: floor 1 only jabs; from floor 2 the boss's or the big mob's
    * order (tune.ts INTENT). */
   function nextIntent(m: Mob) {
-    const order = G.fi < 1 ? (["jab"] as Intent[]) : m.type === "boss" ? (G.fi >= T.floors - 1 ? INTENT.last : INTENT.boss) : INTENT.big;
+    /* in two pulls the slams start in the room that teaches the shield ("Every room has one attack
+     * that hurts if you don't answer it"), not on floor 2 */
+    const slams = twoPull() ? known().includes("shield") : G.fi >= 1;
+    const order = !slams ? (["jab"] as Intent[]) : m.type === "boss" ? (G.fi >= T.floors - 1 ? INTENT.last : INTENT.boss) : INTENT.big;
     const kind = order[m.plan % order.length];
     m.plan++;
     m.intent = { kind, ch: 0, need: INTENT[kind].charge, t: G.t };
@@ -622,6 +659,8 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
   const fighting = () => G.mode === "fight" || G.mode === "enter";
   function stroke(p: number) {
     if (!working() || !(p > 0)) return;
+    if (twoPull()) return stroke2(p);
+    G.two.slots = [];
     const now = G.t,
       gap = G.lastStrokeT == null ? 60 / cfg.spmT : clamp(now - G.lastStrokeT, 1.0, 5);
     G.lastStrokeT = now;
@@ -636,7 +675,7 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
     G.act = { kind, t: now, n: (G.act?.n ?? 0) + 1, skill: hs };
     if (kind === "star" || (hs && hs !== "ward")) {
       /* a light pull's shuriken, or this room's heavy skill thrown the same way */
-      if (G.queue.length < 2) G.queue.push(hs ?? "star");
+      if (G.queue.length < 2) G.queue.push({ s: hs ?? "star" });
       G.fireSeq++;
     } else if (kind === "ward") {
       G.ward = T.shieldPulls;
@@ -653,7 +692,10 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
       G.failT = G.t;
       fizzle();
     }
-    /* the acting enemy's turn, after hers */
+    foeTurn();
+  }
+  /* The acting enemy's turn, after hers: its intent charges a dot, and lands if that filled it. */
+  function foeTurn() {
     const f = G.foe;
     if (G.mode === "fight" && f && f.intent && f.state !== "dead" && f.state !== "enter") {
       f.intent.ch++;
@@ -669,6 +711,88 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
       }
     }
   }
+  /* ---------- TWO-SLOT CASTING (cast.ts; T.casting 2) ----------
+     Each pull is read N, L or H and goes in the next slot; the second casts the pair's spell and
+     both clear. A lone L is a jab at once (cast.ts pushPull). Then, as in one pull, the acting
+     enemy's turn: it gets one between her two pulls, so reading it matters more. */
+  function stroke2(p: number) {
+    const now = G.t,
+      gap = G.lastStrokeT == null ? 60 / cfg.spmT : clamp(now - G.lastStrokeT, 1.0, 5);
+    G.lastStrokeT = now;
+    const m = (500 / p) * gap,
+      raw = pullOf(p, target());
+    G.ls = { p, ok: raw !== "N", bomb: raw === "H", t: now, m, n: ++G.strokes };
+    if (!fighting()) {
+      /* walking, a pull does nothing but walk; the slots wait empty for the next room */
+      G.two.slots = [];
+      return;
+    }
+    if (G.ward > 0) G.ward--;
+    const r = pushPull(G.two.slots, raw, known());
+    G.two.slots = r.slots;
+    /* what the pull was read as, for the pool at her feet */
+    const read: Pull = r.pair ? r.pair[1] : r.slots[0];
+    G.act = { kind: read === "H" ? "ward" : read === "L" ? "star" : "none", t: now, n: (G.act?.n ?? 0) + 1 };
+    if (r.jab) queueHit("star", CAST.jab / T.skill.star.hit);
+    let frozen = false;
+    if (r.spell && r.pair) {
+      const s = r.spell;
+      G.two.spells[s]++;
+      if (s !== "rest") G.two.cast = { spell: s, pair: r.pair, t: now, n: (G.two.cast?.n ?? 0) + 1 };
+      const h = G.hero;
+      if (s === "strike") queueHit("star", CAST.strike / T.skill.star.hit);
+      else if (s === "heavy") queueHit("star", CAST.heavy / T.skill.star.hit);
+      else if (s === "bomb") queueHit("bomb", CAST.bomb / T.skill.bomb.hit);
+      else if (s === "shield") {
+        G.ward = T.shieldPulls;
+        G.casts.ward++;
+        ring("skill:ward");
+      } else if (s === "dash") {
+        G.two.dash = 1;
+        heroRoll(h.vx || 1, h.vy);
+        ring("skill:chain");
+      } else if (s === "heal") {
+        heal(CAST.heal);
+        pop(h.x, h.y - 26, "+" + Math.round(CAST.heal), "heal", 32);
+        ring("skill:mend");
+      } else if (s === "frost") {
+        const f = G.foe;
+        if (f && f.intent && f.state !== "dead") {
+          f.intent.ch = Math.max(0, f.intent.ch - CAST.frost);
+          frozen = true;
+        }
+        for (let k = 0; k < 14; k++) addPart({ x: h.x, y: h.y - 10, vx: (fr() - 0.5) * 120, vy: (fr() - 0.5) * 80, g: 0, life: 0.6, t: 0, c: "frost", s: 2 });
+      } else if (s === "mark") {
+        G.two.mark = true;
+        ring("skill:spear");
+      }
+    } else if (!r.jab && r.pair && r.pair.join("") !== "NN") {
+      /* a pair not taught yet, with no L in it: nothing */
+      G.fails++;
+      G.failSeq++;
+      G.failT = G.t;
+      fizzle();
+    }
+    /* frost: the frozen enemy loses this pull's turn */
+    if (!frozen) foeTurn();
+  }
+  /* A hit for the throw queue, `sc` times its skill's base; a mark doubles it and is spent. */
+  function queueHit(skill: Skill, sc: number) {
+    if (G.two.mark) {
+      sc *= CAST.mark;
+      G.two.mark = false;
+    }
+    if (G.queue.length < 3) G.queue.push({ s: skill, sc });
+    G.fireSeq++;
+  }
+  /* a ring of the spell's colour out from her */
+  function ring(c: string) {
+    const h = G.hero;
+    for (let k = 0; k < 16; k++) {
+      const a2 = (k / 16) * 6.28;
+      addPart({ x: h.x + Math.cos(a2) * 13, y: h.y - 8 + Math.sin(a2) * 13, vx: Math.cos(a2) * 30, vy: Math.sin(a2) * 30, g: 0, life: 0.4, t: 0, c, s: 2 });
+    }
+  }
   function addPart(p: Part) {
     G.parts.push(p);
   }
@@ -676,11 +800,11 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
     const h = G.hero;
     for (let k = 0; k < 8; k++) addPart({ x: h.x + (h.dir === "l" ? -6 : 6), y: h.y - 9, vx: (fr() - 0.5) * 40, vy: -10 - fr() * 30, g: -20, life: 0.5, t: 0, c: k % 2 ? "metalDark" : "grey", s: k % 3 ? 1 : 2 });
   }
-  function throwNow(skill: Skill) {
+  function throwNow(skill: Skill, scIn?: number) {
     const h = G.hero,
       bomb = skill === "bomb",
-      /* a heavy pull's skill: HEAVY_SHARE of the old three-pull spell (tune.ts) */
-      sc = skill === "star" ? 1 : HEAVY_SHARE,
+      /* a heavy pull's skill: HEAVY_SHARE of the old three-pull spell (tune.ts); two pulls say their own */
+      sc = scIn ?? (skill === "star" ? 1 : HEAVY_SHARE),
       K = T.skill;
     const tg = targets().sort((a, b) => a.hp - a.pend - (b.hp - b.pend) || Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y));
     /* What each mob is owed by this cast, booked now so the next cast picks another. */
@@ -823,6 +947,14 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
       G.shake = Math.max(G.shake, big ? 3 : 1);
       return;
     }
+    /* A DASH (two pulls, H L): she rolls out of the next blow, whatever it is */
+    if (G.two.dash > 0) {
+      G.two.dash--;
+      G.dodges++;
+      heroRoll(m ? h.x - m.x : 1, m ? h.y - m.y : 0);
+      pop(h.x, h.y - 24, "DODGE", "heal", big ? 40 : 28);
+      return;
+    }
     if (big) G.shake = Math.max(G.shake, 5);
     G.hp -= d;
     G.hits++;
@@ -858,6 +990,9 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
     G.shots = [];
     G.queue = [];
     G.ward = 0;
+    G.two.slots = [];
+    G.two.dash = 0;
+    G.two.mark = false;
     for (const m of G.mobs)
       if (m.state !== "enter" && m.state !== "dead") {
         m.state = "idle";
@@ -1203,7 +1338,8 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
       startLoop();
     }
     if (G.queue.length && G.throwCd <= 0 && !G.rest && targets().length) {
-      throwNow(G.queue.shift()!);
+      const q = G.queue.shift()!;
+      throwNow(q.s, q.sc);
       G.throwCd = 0.35;
     }
     if (G.mode === "fight" && G.mobs.every((m) => m.state === "dead") && !G.shots.some((s) => s.kind !== "foe")) roomCleared();
@@ -1540,11 +1676,14 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
     for (const m of G.mobs) if (m.deadT <= lastM.deadT) lastM = m;
     const lx = lastM ? lastM.x : h.x,
       ly = lastM ? lastM.y : h.y;
+    G.two.slots = [];
+    /* two pulls: no heart from a cleared room and no chest of them after a boss; health comes back at
+     * a camp only (owner, 2026-11-30: "I need to be in danger a little more") */
     if (spec.kind === "boss") {
       G.floorEnd[G.fi] = Math.round(G.hp);
       G.floor.stairs.open = 1;
-      G.chest = { x: lx, y: ly + 4, t: 0, open: false };
-    } else G.orbs.push({ x: lx, y: ly, z: 2, vx: 0, vy: 10, vz: 80, t: 0, heal: T.clearHeal });
+      if (!twoPull()) G.chest = { x: lx, y: ly + 4, t: 0, open: false };
+    } else if (!twoPull()) G.orbs.push({ x: lx, y: ly, z: 2, vx: 0, vy: 10, vz: 80, t: 0, heal: T.clearHeal });
     G.idx++;
     if (G.idx >= G.rooms.length) {
       const left = cfg.distance - G.meters;
@@ -1713,6 +1852,8 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
     floorRooms,
     legLeft,
     heavy,
+    twoPull,
+    known,
     snapshot,
   };
 }
