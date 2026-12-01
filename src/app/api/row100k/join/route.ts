@@ -117,7 +117,22 @@ export async function POST(req: Request) {
       { status: 400 },
     );
   }
-  const division = parseDivision(body.division);
+  /* THE APP'S JOIN IS A NAME (owner, 2026-11-30, of the phone's sign-up:
+   * "I don't think that I like asking for gender up front or birthday.
+   * Let's just get their name ... No man, woman, just their name"). The
+   * app sends `nameOnly`: no board is picked (a new rower is on the overall
+   * boards, X, and can pick one later in settings; a rower already on one
+   * keeps it) and no birthday is asked. The site's own sign-up is as it
+   * was. */
+  const nameOnly = req.headers.get("x-row-client") === "app" && (body as { nameOnly?: unknown }).nameOnly === true;
+  let division: string | null = parseDivision(body.division);
+  if (!division && nameOnly) {
+    const had = await db.rowParticipant.findUnique({
+      where: { challenge_userId: { challenge: CHALLENGE, userId: actor.photographerId } },
+      select: { division: true },
+    });
+    division = had?.division ?? "X";
+  }
   if (!division) {
     return NextResponse.json(
       { ok: false, error: "Pick which board you're competing on.", field: "division" },
@@ -174,7 +189,7 @@ export async function POST(req: Request) {
     // A FIRST JOIN NEEDS A BIRTHDAY, and only a read can tell a first join
     // from a settings save before the row exists. One extra findUnique;
     // the create itself stays race-safe inside ensureParticipant.
-    if (birthday === undefined) {
+    if (birthday === undefined && !nameOnly) {
       const already = await db.rowParticipant.findUnique({
         where: { challenge_userId: { challenge: CHALLENGE, userId: actor.photographerId } },
         select: { id: true },

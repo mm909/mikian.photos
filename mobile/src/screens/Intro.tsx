@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Image, Pressable, SafeAreaView, ScrollView, Text, View, useWindowDimensions, type GestureResponderEvent, type ImageSourcePropType } from "react-native";
+import { Animated, Easing, Image, Pressable, SafeAreaView, ScrollView, Text, View, useWindowDimensions, type GestureResponderEvent, type ImageSourcePropType } from "react-native";
 import { api } from "../api";
 import { ErgStepArt } from "../ergSteps";
 import { PlusIcon } from "../icons";
@@ -8,7 +8,9 @@ import { Logo } from "../logo";
 import { pacificToday } from "../pacific";
 import { useSession } from "../session";
 import { C, F, daysLeftIn, fmtInt } from "../theme";
-import { Eyebrow } from "../ui";
+import { BigBtn } from "../ui";
+import Svg, { Path, Circle } from "react-native-svg";
+import type { BoardData } from "../api";
 import { Join, SignIn } from "./Account";
 import { M2D_PATH } from "./M2D";
 
@@ -47,7 +49,6 @@ type Step = "row" | "log" | "live" | "after" | "month" | "m2d" | "signin" | "joi
  * text screenshots"): the landing page's own pictures (public/row100k/
  * app-landing live-race and coaching), bundled. */
 const LIVE_PIC = require("../../assets/intro/live.jpg") as ImageSourcePropType;
-const COACH_PIC = require("../../assets/intro/coaching.jpg") as ImageSourcePropType;
 
 /* The Holiday Challenge, while it is on: the site says (M2D's own route). */
 function useM2dOn(): boolean {
@@ -111,6 +112,15 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
     if (!preview) markDone();
     onClose();
   };
+  const [opting, setOpting] = useState(false);
+  const optIn = async () => {
+    if (!preview) {
+      setOpting(true);
+      await api("/api/row100k/month-optin", { body: {} }).catch(() => null);
+      setOpting(false);
+    }
+    close();
+  };
 
   /* Signed in, or joined: on to the next screen by itself. */
   useEffect(() => {
@@ -150,7 +160,7 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
         <Way art={<ErgStepArt step={0} height={52} />} title="Or log by hand" line="The time and meters off the monitor." />
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 22 }}>
           <PlusIcon color={C.ink} size={22} />
-          <Text style={{ fontFamily: F.mono, fontSize: 12, letterSpacing: 1, color: C.gray }}>BOTH START FROM THE + AT THE TOP</Text>
+          <Text style={{ fontFamily: F.monoBold, fontSize: 13, letterSpacing: 1.2, color: C.ink }}>BOTH START FROM THE + AT THE TOP</Text>
         </View>
       </Page>
     );
@@ -163,17 +173,16 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
     );
   else if (step === "after")
     body = (
-      <Page pic={<Shot src={COACH_PIC} aspect={720 / 1368} />}>
+      <Page pic={<CoachCard />}>
         <Head>Coached after every row</Head>
-        <Line>Every stroke read: what to change next time, and what is working.</Line>
       </Page>
     );
   else if (step === "month")
     body = (
       <Page>
-        <Eyebrow>{`${monthName(monthKey)}${left !== null ? ` · ${left} ${left === 1 ? "day" : "days"} left` : ""}`}</Eyebrow>
+        <Text style={{ fontFamily: F.monoBold, fontSize: 14, letterSpacing: 1.6, color: C.ink }}>{`${monthName(monthKey).toUpperCase()}${left !== null ? ` · ${left} ${left === 1 ? "DAY" : "DAYS"} LEFT` : ""}`}</Text>
         <Text numberOfLines={1} style={{ textAlign: "center", fontFamily: F.black, fontSize: 60, lineHeight: 66, color: C.accent, fontVariant: ["tabular-nums"], marginTop: 8 }}>100,000</Text>
-        <Text style={{ fontFamily: F.mono, fontSize: 12, color: C.gray }}>meters</Text>
+        <Text style={{ fontFamily: F.monoBold, fontSize: 14, letterSpacing: 1.6, color: C.ink }}>METERS</Text>
         <Head>Row it in a month</Head>
         <Line>Every month starts again. Every rower is on the board, and every meter counts toward the total.</Line>
       </Page>
@@ -192,25 +201,19 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
     body = preview ? (
       /* Replayed: the sign-in as a new rower sees it, nothing pressable. */
       <View style={{ flex: 1 }} pointerEvents="none">
-        <SignIn why="" />
+        <SignIn why="" bare />
       </View>
     ) : (
-      <SignIn why="" />
+      <SignIn why="" bare />
     );
   else if (step === "join")
     body = (
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingTop: 20 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         <Join preview={preview} onPreviewJoin={next} />
       </ScrollView>
     );
   else
-    body = (
-      <Page>
-        <Eyebrow>You are rower</Eyebrow>
-        <Text style={{ fontFamily: F.black, fontSize: 96, lineHeight: 104, color: C.accent, fontVariant: ["tabular-nums"], marginTop: 4 }}>{n != null && !preview ? String(n).padStart(3, "0") : "142"}</Text>
-        <Line>Your number on the board, on every row and every poster.</Line>
-      </Page>
-    );
+    body = <RowerNumber n={n != null && !preview ? n : 142} lifetime={lifetime} />;
 
   return (
     <View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: C.paper }}>
@@ -244,34 +247,15 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
             <View key={s} style={{ width: i === at ? 18 : 6, height: 6, backgroundColor: i === at ? C.accent : C.line }} />
           ))}
         </View>
-        {explaining || (step === "signin" && preview) ? <Big label="Next" onPress={next} /> : null}
-        {step === "signin" && !preview ? <Big label="Look around first" quiet onPress={close} /> : null}
-        {step === "number" ? (
-          <>
-            <Big
-              label="Log your first row"
-              onPress={() => {
-                close();
-                if (!preview) onFirstRow();
-              }}
-            />
-            <Big label="Look around" quiet onPress={close} />
-          </>
-        ) : null}
+        {explaining || (step === "signin" && preview) ? <BigBtn label="Next" onPress={next} /> : null}
+        {step === "signin" && !preview ? <BigBtn label="Look around first" quiet onPress={close} /> : null}
+        {/* OPT IN, and nothing else (owner, 2026-11-30: "It should be
+            opt-in ... The button is opt-in. And it's big"): this month's
+            100K, as the board's own OPT IN; then into the app. */}
+        {step === "number" ? <BigBtn label="Opt in" busy={opting} onPress={optIn} /> : null}
       </View>
       </SafeAreaView>
     </View>
-  );
-}
-
-/* THE BUTTON AT THE FOOT, big (owner, 2026-11-30: "next button too small
- * ... that text needs to be bigger ... It can't be too thin"): a tall bar
- * and heavy type, not the app's thin mono. */
-function Big({ label, onPress, quiet }: { label: string; onPress: () => void; quiet?: boolean }) {
-  return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ height: 64, alignItems: "center", justifyContent: "center", backgroundColor: quiet ? "transparent" : C.accent, borderWidth: quiet ? 1 : 0, borderColor: C.line, opacity: pressed ? 0.7 : 1 })}>
-      <Text maxFontSizeMultiplier={1.3} style={{ fontFamily: F.black, fontSize: 20, letterSpacing: 0.5, color: quiet ? C.ink : C.onAccent }}>{label}</Text>
-    </Pressable>
   );
 }
 
@@ -287,24 +271,127 @@ function Page({ children, pic }: { children: ReactNode; pic?: ReactNode }) {
  * the height there is and keeps its shape. */
 function Shot({ src, aspect, phone }: { src: ImageSourcePropType; aspect: number; phone?: boolean }) {
   return (
-    <View style={{ flex: 1, aspectRatio: aspect, maxHeight: "100%", borderRadius: phone ? 30 : 14, borderWidth: phone ? 6 : 1, borderColor: phone ? C.ink : C.line, overflow: "hidden", backgroundColor: "#fff", marginTop: 8 }}>
+    <View style={{ flex: 1, aspectRatio: aspect, maxHeight: "100%", borderRadius: phone ? 34 : 20, borderCurve: "continuous", borderWidth: phone ? 6 : 1, borderColor: phone ? C.ink : C.line, overflow: "hidden", backgroundColor: "#fff", marginTop: 8 }}>
       <Image source={src} resizeMode="cover" accessibilityIgnoresInvertColors style={{ width: "100%", height: "100%" }} />
     </View>
   );
 }
 function Head({ children }: { children: ReactNode }) {
-  return <Text style={{ fontFamily: F.black, fontSize: 30, lineHeight: 34, color: C.ink, textAlign: "center", marginTop: 22 }}>{children}</Text>;
+  return <Text style={{ fontFamily: F.black, fontSize: 32, lineHeight: 36, color: C.ink, textAlign: "center", marginTop: 22 }}>{children}</Text>;
 }
 function Line({ children }: { children: ReactNode }) {
-  return <Text style={{ fontFamily: F.sans, fontSize: 16, lineHeight: 23, color: C.soft, textAlign: "center", marginTop: 10 }}>{children}</Text>;
+  /* Heavier and bigger (owner, 2026-11-30: "our text is too thin and small ... thin text has got to be used really sparingly"). */
+  return <Text style={{ fontFamily: F.bold, fontSize: 18, lineHeight: 25, color: C.soft, textAlign: "center", marginTop: 12 }}>{children}</Text>;
 }
 function Way({ art, title, line }: { art: ReactNode; title: string; line: string }) {
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 16, alignSelf: "stretch", marginTop: 22, paddingBottom: 18, borderBottomWidth: 1, borderColor: C.line }}>
       <View style={{ width: 118, alignItems: "center", overflow: "hidden" }}>{art}</View>
       <View style={{ flex: 1 }}>
-        <Text style={{ fontFamily: F.bold, fontSize: 18, color: C.ink }}>{title}</Text>
-        <Text style={{ fontFamily: F.sans, fontSize: 14, lineHeight: 20, color: C.gray, marginTop: 2 }}>{line}</Text>
+        <Text style={{ fontFamily: F.black, fontSize: 19, color: C.ink }}>{title}</Text>
+        <Text style={{ fontFamily: F.bold, fontSize: 15, lineHeight: 21, color: C.soft, marginTop: 3 }}>{line}</Text>
+      </View>
+    </View>
+  );
+}
+
+/* COACHED AFTER EVERY ROW, DRAWN (owner, 2026-11-30, of the landing page's
+ * picture used here: "why we got 5 things here? Only ... 2 with a graph ...
+ * none of these things where we got all these decimals ... present them
+ * with dumb numbers ... text that's way too close to these boundaries"):
+ * a card of its own, a row's split as a line, and two things to do, in
+ * whole seconds. */
+function CoachCard() {
+  /* A 5K's split, 500 m at a time: out too fast, then fading. */
+  const splits = [118, 119, 121, 122, 123, 124, 124, 125, 124, 121];
+  const lo = 116, hi = 127, W = 280, H = 96;
+  const pts = splits.map((s, i) => [12 + (i / (splits.length - 1)) * (W - 24), 10 + ((s - lo) / (hi - lo)) * (H - 20)] as const);
+  const d = pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join(" ");
+  const goal = 10 + ((121 - lo) / (hi - lo)) * (H - 20);
+  const cue = (n: number, top: string, act: string) => (
+    <View style={{ flexDirection: "row", columnGap: 12, paddingTop: 14 }}>
+      <Text style={{ width: 20, fontFamily: F.black, fontSize: 20, color: C.accent }}>{n}</Text>
+      <View style={{ flex: 1 }}>
+        <Text style={{ fontFamily: F.bold, fontSize: 14, color: C.gray }}>{top}</Text>
+        <Text style={{ fontFamily: F.black, fontSize: 19, lineHeight: 24, color: C.ink, marginTop: 2 }}>{act}</Text>
+      </View>
+    </View>
+  );
+  return (
+    <View style={{ alignSelf: "stretch", borderRadius: 22, borderCurve: "continuous", borderWidth: 1.5, borderColor: C.line, backgroundColor: C.card, padding: 20, marginTop: 8 }}>
+      <Text style={{ fontFamily: F.monoBold, fontSize: 13, letterSpacing: 1.4, color: C.ink }}>YOUR 5K · EVERY 500 M</Text>
+      <Svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} style={{ marginTop: 10 }}>
+        <Path d={`M0 ${goal} H${W}`} stroke={C.accent} strokeWidth={2} strokeDasharray="6 6" />
+        <Path d={d} stroke={C.ink} strokeWidth={3.5} fill="none" strokeLinejoin="round" strokeLinecap="round" />
+        <Circle cx={pts[0][0]} cy={pts[0][1]} r={5} fill={C.ink} />
+      </Svg>
+      {cue(1, "For a faster 5K", "Start at 2:01, and hold it.")}
+      {cue(2, "What is working", "Your rate held at 24 the whole way.")}
+    </View>
+  );
+}
+
+/* YOUR NUMBER, ON THE BOARD (owner, 2026-11-30: "terrible presentation of
+ * my rower number. It needs to tick up. It also needs to show ... the total
+ * number of meters being rowed, and ... other bib numbers ... faded in the
+ * background ... the leaderboard with different bib numbers and meters
+ * they've rowed ... and then it can like scroll down to their place"). The
+ * month's board runs faded behind, and slides down to where the new rower
+ * stands; the number counts up to theirs; every meter rowed counts on over
+ * it. */
+const ROW_H = 46;
+function RowerNumber({ n, lifetime }: { n: number; lifetime: number | null }) {
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    const t0 = Date.now(), dur = 1400;
+    const id = setInterval(() => {
+      const k = Math.min(1, (Date.now() - t0) / dur);
+      setShown(Math.round(n * (1 - Math.pow(1 - k, 3))));
+      if (k >= 1) clearInterval(id);
+    }, 33);
+    return () => clearInterval(id);
+  }, [n]);
+  const [rows, setRows] = useState<{ num: number; m: number; me: boolean }[]>([]);
+  useEffect(() => {
+    api<BoardData>("/api/row100k/app/board").then(
+      (b) => {
+        const list = b.rows.filter((r) => !r.me).map((r) => ({ num: r.rowerNumber, m: r.meters, me: false }));
+        /* The new rower, at the foot with nothing rowed yet. */
+        setRows([...list.slice(0, 60), { num: n, m: 0, me: true }]);
+      },
+      () => null,
+    );
+  }, [n]);
+  const [h, setH] = useState(0);
+  const y = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!rows.length || !h) return;
+    const meAt = rows.length - 1;
+    const to = -(meAt * ROW_H - h * 0.72);
+    Animated.timing(y, { toValue: Math.min(0, to), duration: 3200, delay: 300, easing: Easing.inOut(Easing.cubic), useNativeDriver: true }).start();
+  }, [rows, h, y]);
+  return (
+    <View style={{ flex: 1 }} onLayout={(e) => setH(e.nativeEvent.layout.height)}>
+      {/* the board, faded, behind */}
+      <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, overflow: "hidden" }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <Animated.View style={{ transform: [{ translateY: y }], paddingHorizontal: 28 }}>
+          {rows.map((r, i) => (
+            <View key={`${r.num}-${i}`} style={{ height: ROW_H, flexDirection: "row", alignItems: "center", opacity: r.me ? 1 : 0.1, borderRadius: 14, paddingHorizontal: 14, backgroundColor: r.me ? C.accent : "transparent" }}>
+              <Text style={{ width: 52, fontFamily: F.black, fontSize: 18, color: r.me ? C.onAccent : C.ink, fontVariant: ["tabular-nums"] }}>{i + 1}</Text>
+              <Text style={{ flex: 1, fontFamily: F.black, fontSize: 18, color: r.me ? C.onAccent : C.ink, fontVariant: ["tabular-nums"] }}>{String(r.num).padStart(3, "0")}</Text>
+              <Text style={{ fontFamily: F.black, fontSize: 18, color: r.me ? C.onAccent : C.ink, fontVariant: ["tabular-nums"] }}>{fmtInt(r.m)} m</Text>
+            </View>
+          ))}
+        </Animated.View>
+      </View>
+      {/* over it: every meter, and the number */}
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 60 }}>
+        <View style={{ alignItems: "center" }}>
+          <Text style={{ fontFamily: F.black, fontSize: 22, color: C.ink, fontVariant: ["tabular-nums"] }}>{lifetime === null ? " " : `${fmtInt(lifetime)} m`}</Text>
+          <Text style={{ fontFamily: F.monoBold, fontSize: 12, letterSpacing: 1.6, color: C.gray, marginTop: 2 }}>ROWED TOGETHER</Text>
+          <Text style={{ fontFamily: F.monoBold, fontSize: 15, letterSpacing: 2, color: C.ink, marginTop: 22 }}>YOU ARE ROWER</Text>
+          <Text style={{ fontFamily: F.black, fontSize: 104, lineHeight: 112, color: C.accent, fontVariant: ["tabular-nums"] }}>{String(shown).padStart(3, "0")}</Text>
+        </View>
       </View>
     </View>
   );

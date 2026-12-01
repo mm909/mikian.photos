@@ -9,6 +9,7 @@ import { C, F, daysLeftIn, fmtInt, wholeSplit } from "../theme";
 import { Avatar, Thumb, Waiting, useLoad, useScrollDir } from "../ui";
 import { gridCols } from "../layout";
 import { pacificToday } from "../pacific";
+import { useLiveNow } from "../live/watch";
 
 /* THE EXPLORE PAGE, under the search field when nothing is typed (owner,
  * 2026-11-29: "What would it look like if we copied Instagram's search
@@ -108,7 +109,11 @@ function LatestCard({ it, onRow, onRower }: { it: Latest; onRow: (id: string) =>
  * across, frames trimmed. `at` is where the words sit, looked at photo by
  * photo in the card's 4:5: low where the lower part is floor, erg or blur,
  * high where a face or a light top sits low (m07 the face is low and the
- * top is dark chest; m08 the face is mid and the top is dark ceiling). */
+ * top is dark chest). m08 MOVED LOW (owner, 2026-11-30, a screenshot of
+ * the words across her face: "Yo why would this happen"): her face sits
+ * mid-frame, and the block with its stats under it ran down from the dark
+ * ceiling onto it; the foot is her arms and the handle, and the shade
+ * carries the words there. */
 const MONTH_PICS: { src: ImageSourcePropType; at: "top" | "bottom" }[] = [
   { src: require("../../assets/months/m01.jpg"), at: "bottom" },
   { src: require("../../assets/months/m02.jpg"), at: "bottom" },
@@ -117,7 +122,7 @@ const MONTH_PICS: { src: ImageSourcePropType; at: "top" | "bottom" }[] = [
   { src: require("../../assets/months/m05.jpg"), at: "bottom" },
   { src: require("../../assets/months/m06.jpg"), at: "bottom" },
   { src: require("../../assets/months/m07.jpg"), at: "top" },
-  { src: require("../../assets/months/m08.jpg"), at: "top" },
+  { src: require("../../assets/months/m08.jpg"), at: "bottom" },
   { src: require("../../assets/months/m09.jpg"), at: "bottom" },
   { src: require("../../assets/months/m10.jpg"), at: "bottom" },
 ];
@@ -136,8 +141,14 @@ const dayIndex = () => Math.floor(Date.parse(`${pacificToday()}T00:00:00Z`) / 86
  * for M2D"): each tap the next photo and the next figure, round again. The
  * month first, then every meter ever, then M2D while the Holiday Challenge
  * is on. Today's photo opens it, so the first look still changes daily. */
-type Figure = { eyebrow: string; big: string; unit: string; stats: [number | string, string][] };
-function CommunityCard({ c, w, h }: { c: Community; w: number; h: number }) {
+type Figure = { eyebrow: string; big: string; unit: string; stats: [number | string, string][]; last?: string };
+function CommunityCard({ c, w, h, latest }: { c: Community; w: number; h: number; latest: Latest | null }) {
+  /* WHO ROWED LAST, AND HOW MANY ARE ROWING (owner, 2026-11-30: "let's add
+   * one of those stats for the last person that rowed. And also the number
+   * of people that are rowing"): ROWING NOW is everyone on a monitor this
+   * minute (api/row100k/app/live/now, the feed's ROWING NOW strip), shown
+   * when anybody is; the last row is a line under the stats. */
+  const rowingNow = useLiveNow(true).length;
   const [turn, setTurn] = useState(0);
   const [allTime, setAllTime] = useState<number | null>(null);
   const [m2d, setM2d] = useState<M2dView | null>(null);
@@ -147,7 +158,7 @@ function CommunityCard({ c, w, h }: { c: Community; w: number; h: number }) {
   }, []);
   const left = daysLeftIn(c.monthKey);
   const figures: Figure[] = [
-    { eyebrow: `${c.month.toUpperCase()}${left !== null ? ` · ${left} ${left === 1 ? "DAY" : "DAYS"} LEFT` : ""}`, big: fmtInt(c.monthMeters), unit: "meters", stats: [[c.todayRowers, "ROWERS TODAY"], [c.todayMeters, "METERS TODAY"]] },
+    { eyebrow: `${c.month.toUpperCase()}${left !== null ? ` · ${left} ${left === 1 ? "DAY" : "DAYS"} LEFT` : ""}`, big: fmtInt(c.monthMeters), unit: "meters", stats: [...(rowingNow > 0 ? ([[rowingNow, "ROWING NOW"]] as [number, string][]) : []), [c.todayRowers, "ROWERS TODAY"], [c.todayMeters, "METERS TODAY"]], last: latest ? `LAST ROW · ${latest.name.split(" ")[0].toUpperCase()} · ${fmtInt(latest.meters)} M · ${ago(latest.absIso).toUpperCase()}` : undefined },
     ...(allTime ? [{ eyebrow: "ALL TIME", big: fmtInt(allTime), unit: "meters", stats: [] as [number | string, string][] }] : []),
     ...(m2d ? [{ eyebrow: `M2D · DAY ${m2d.window.day} OF ${m2d.window.days}`, big: usd(totalOf(m2d)), unit: "raised for Las Vegas charities", stats: [[m2d.totals.rowers, "ROWERS"], [m2d.totals.meters, "METERS"]] as [number | string, string][] }] : []),
   ];
@@ -176,17 +187,18 @@ function CommunityCard({ c, w, h }: { c: Community; w: number; h: number }) {
         <Text accessibilityElementsHidden numberOfLines={1} adjustsFontSizeToFit style={[{ alignSelf: "stretch", textAlign: "center", fontFamily: F.black, fontSize: bigSize, lineHeight: Math.round(bigSize * 1.1), color: "#FFFFFF", fontVariant: ["tabular-nums"], marginTop: 4 }, shadow]}>
           {f.big}
         </Text>
-        <Text style={[{ fontFamily: F.mono, fontSize: 12, color: "rgba(255,255,255,0.88)", textAlign: "center" }, shadow]}>{f.unit}</Text>
+        <Text style={[{ fontFamily: F.monoBold, fontSize: 13, color: "rgba(255,255,255,0.92)", textAlign: "center" }, shadow]}>{f.unit}</Text>
         {f.stats.length ? (
-          <View style={{ flexDirection: "row", justifyContent: "center", gap: 28, marginTop: 12 }}>
+          <View style={{ flexDirection: "row", justifyContent: "center", gap: f.stats.length > 2 ? 18 : 28, marginTop: 12 }}>
             {f.stats.map(([n, label]) => (
               <View key={label} style={{ alignItems: "center" }}>
                 <Text style={[{ fontFamily: F.bold, fontSize: 20, color: "#FFFFFF", fontVariant: ["tabular-nums"] }, shadow]}>{typeof n === "number" ? fmtInt(n) : n}</Text>
-                <Text style={[{ fontFamily: F.mono, fontSize: 10, letterSpacing: 1, color: "rgba(255,255,255,0.85)" }, shadow]}>{label}</Text>
+                <Text style={[{ fontFamily: F.monoBold, fontSize: 10, letterSpacing: 1, color: "rgba(255,255,255,0.9)" }, shadow]}>{label}</Text>
               </View>
             ))}
           </View>
         ) : null}
+        {f.last ? <Text numberOfLines={1} style={[{ fontFamily: F.monoBold, fontSize: 11, letterSpacing: 1, color: "#FFFFFF", marginTop: 12, textAlign: "center" }, shadow]}>{f.last}</Text> : null}
         {/* Which of the figures this is: a dot each, the one shown white. */}
         {figures.length > 1 ? (
           <View style={{ flexDirection: "row", gap: 6, marginTop: 14 }}>
@@ -225,7 +237,7 @@ function Hero({ data, width, onRow, onRower }: { data: ExploreData; width: numbe
    * is kept below, unused, should he want it back. */
   void LatestCard;
   const tallH = Math.min(640, Math.round(width * 1.25));
-  cards.push(<CommunityCard key="community" c={data.community} w={width} h={tallH} />);
+  cards.push(<CommunityCard key="community" c={data.community} w={width} h={tallH} latest={data.latest} />);
   const [at, setAt] = useState(0);
   const fade = useRef(new Animated.Value(1)).current;
   const n = cards.length;

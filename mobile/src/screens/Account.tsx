@@ -6,7 +6,7 @@ import { SAME_ORIGIN, SITE, api } from "../api";
 import { useSession } from "../session";
 import { useAllTimeMeters, zeroed } from "../splash";
 import { C, F, onLook } from "../theme";
-import { Btn, Eyebrow, LinkChip, styles } from "../ui";
+import { BigBtn, Btn, Eyebrow, LinkChip, styles } from "../ui";
 import { Wordmark } from "../wordmark";
 
 /* SIGNING IN AND JOINING, the two doors in front of a rower's own screens.
@@ -89,7 +89,12 @@ function Working() {
   );
 }
 
-export function SignIn(_props: { why: string }) {
+/* THE SIGN-IN, REDONE (owner, 2026-11-30: "terrible login screen. So bad
+ * ... Fix the login screen"): the two sign-ins as the first touch's big
+ * rounded buttons, centred where the thumbs are, the developer's door and
+ * the terms small under them. `bare` (the first touch) leaves the
+ * masthead out: the intro opened on the count already. */
+export function SignIn({ bare }: { why: string; bare?: boolean }) {
   const { signInDev, signInSite, signInApple, signInReview } = useSession();
   const [email, setEmail] = useState("");
   /* The Developer's sign-in, a password alone, folded away until asked
@@ -129,10 +134,18 @@ export function SignIn(_props: { why: string }) {
        top half and stands on the middle; the buttons start just under it.
        A scroll, so the Developer's field is never under the keyboard. */
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, padding: 20, paddingBottom: 96 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
-      <View style={{ flex: 1, justifyContent: "flex-end", paddingTop: 24, paddingBottom: 34 }}>
-        <Masthead />
-      </View>
-      <View style={{ flex: 1, width: "100%", maxWidth: 400, alignSelf: "center" }}>
+      {bare ? (
+        <View style={{ flex: 1, justifyContent: "flex-end", paddingBottom: 28 }}>
+          <Text style={{ textAlign: "center", fontFamily: F.black, fontSize: 34, lineHeight: 38, color: C.ink }}>
+            Sign in to keep your <Text style={{ color: C.accent }}>rows</Text>
+          </Text>
+        </View>
+      ) : (
+        <View style={{ flex: 1, justifyContent: "flex-end", paddingTop: 24, paddingBottom: 34 }}>
+          <Masthead />
+        </View>
+      )}
+      <View style={{ flex: 1, width: "100%", maxWidth: 400, alignSelf: "center", rowGap: 12 }}>
       {/* SIGN IN WITH APPLE, on an iPhone (2026-11-21: Apple asks for it
           beside any other sign-in). Apple's own button, as Apple draws it.
           Closing the sheet is not an error. */}
@@ -140,8 +153,8 @@ export function SignIn(_props: { why: string }) {
         <AppleAuthentication.AppleAuthenticationButton
           buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
           buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
-          cornerRadius={0}
-          style={{ height: 52, marginBottom: 12 }}
+          cornerRadius={18}
+          style={{ height: 64 }}
           onPress={async () => {
             setBusy(true);
             setError("");
@@ -157,7 +170,7 @@ export function SignIn(_props: { why: string }) {
         />
       ) : null}
       {SAME_ORIGIN ? (
-        <Btn
+        <BigBtn
           label="Sign in with Google"
           onPress={() => {
             const back = typeof window !== "undefined" ? window.location.pathname : "/row100k/app/";
@@ -169,9 +182,9 @@ export function SignIn(_props: { why: string }) {
       ) : Platform.OS !== "web" ? (
         /* ON A PHONE: the site's own sign-in, in the phone's sign-in sheet,
            which hands the app its token when it is done. */
-        <Btn
+        <BigBtn
           label={busy ? "Signing in" : "Sign in with Google"}
-          disabled={busy}
+          busy={busy}
           onPress={async () => {
             setBusy(true);
             setError("");
@@ -230,18 +243,22 @@ export function SignIn(_props: { why: string }) {
  * is sent, and SIGN OUT is not drawn. */
 export function Join({ preview, onPreviewJoin }: { preview?: boolean; onPreviewJoin?: () => void } = {}) {
   const { me, refresh, signOut } = useSession();
-  const [name, setName] = useState(preview ? "" : (me.name ?? ""));
-  const [division, setDivision] = useState<"M" | "F" | "">("");
-  const [birthday, setBirthday] = useState("");
+  /* YOUR NAME, AND THAT IS ALL (owner, 2026-11-30: "Let's just get their
+   * name on the board. No man, woman, just their name"; "why am I typing in
+   * a birthday on a keyboard"; "Why are we so high on the screen? Get me in
+   * the middle where my thumbs are"; "no one more step"). The name the
+   * sign-in gave (Google's, Apple's) is in the field already; the board and
+   * the birthday are for settings, later (join route `nameOnly`). */
+  const [name, setName] = useState(me.name ?? "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const ok = name.trim().length >= 2 && division !== "" && /^\d{4}-\d{2}-\d{2}$/.test(birthday);
+  const ok = name.trim().length >= 2;
   const join = async () => {
     if (preview) return onPreviewJoin?.();
     setBusy(true);
     setError("");
     try {
-      await api("/api/row100k/join", { body: { displayName: name, division, birthday } });
+      await api("/api/row100k/join", { body: { displayName: name, nameOnly: true } });
       await refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "That did not work.");
@@ -249,26 +266,31 @@ export function Join({ preview, onPreviewJoin }: { preview?: boolean; onPreviewJ
     setBusy(false);
   };
   return (
-    <View style={{ padding: 20 }}>
-      <Eyebrow>One more step</Eyebrow>
-      <Text style={{ fontFamily: F.black, fontSize: 32, lineHeight: 36, color: C.ink, marginTop: 6, marginBottom: 18 }}>
-        Your <Text style={{ color: C.accent }}>rower</Text>
+    <View style={{ flex: 1, justifyContent: "center", padding: 24, paddingTop: 80, width: "100%", maxWidth: 440, alignSelf: "center" }}>
+      <Text style={{ textAlign: "center", fontFamily: F.black, fontSize: 34, lineHeight: 38, color: C.ink }}>
+        Your name on the <Text style={{ color: C.accent }}>board</Text>
       </Text>
-      <Eyebrow>Name on the board</Eyebrow>
-      <TextInput style={field} value={name} onChangeText={setName} maxLength={40} accessibilityLabel="Name on the board" />
-      <Eyebrow>Board</Eyebrow>
-      <View style={{ flexDirection: "row", gap: 10, marginTop: 8, marginBottom: 16 }}>
-        {(["M", "F"] as const).map((d) => (
-          <Pressable key={d} accessibilityRole="radio" accessibilityState={{ selected: division === d }} onPress={() => setDivision(d)} style={{ flex: 1, minHeight: 48, borderWidth: 1.5, borderColor: division === d ? C.accent : C.line, alignItems: "center", justifyContent: "center" }}>
-            <Text style={{ fontFamily: F.monoBold, fontSize: 12, letterSpacing: 2.2, color: division === d ? C.accent : C.soft }}>{d === "M" ? "MEN" : "WOMEN"}</Text>
-          </Pressable>
-        ))}
-      </View>
-      <Eyebrow>Birthday (YYYY-MM-DD)</Eyebrow>
-      <TextInput style={field} value={birthday} onChangeText={setBirthday} placeholder="1994-06-30" placeholderTextColor={C.line} maxLength={10} accessibilityLabel="Birthday" />
-      <Btn label={busy ? "Joining" : "Join"} disabled={!ok || busy} onPress={join} />
-      {error ? <Text style={[styles.body, { color: C.accent, marginTop: 12 }]}>{error}</Text> : null}
-      {preview ? null : <Btn label="Sign out" quiet onPress={signOut} style={{ marginTop: 10 }} />}
+      <TextInput
+        style={[{ marginTop: 28, marginBottom: 14, height: 64, borderWidth: 2, borderColor: C.ink, borderRadius: 18, borderCurve: "continuous", paddingHorizontal: 18, fontFamily: F.bold, fontSize: 22, color: C.ink, textAlign: "center", backgroundColor: C.paper }, Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]}
+        value={name}
+        onChangeText={setName}
+        maxLength={40}
+        placeholder="Your name"
+        placeholderTextColor={C.gray}
+        autoCapitalize="words"
+        autoComplete="name"
+        textContentType="name"
+        returnKeyType="done"
+        onSubmitEditing={() => ok && join()}
+        accessibilityLabel="Name on the board"
+      />
+      <BigBtn label={busy ? "Joining" : "Join"} busy={busy} disabled={!ok} onPress={join} />
+      {error ? <Text style={[styles.body, { color: C.accent, marginTop: 12, textAlign: "center" }]}>{error}</Text> : null}
+      {preview ? null : (
+        <Text accessibilityRole="button" onPress={signOut} suppressHighlighting style={{ textAlign: "center", fontFamily: F.bold, fontSize: 15, color: C.gray, paddingVertical: 18 }}>
+          Sign out
+        </Text>
+      )}
     </View>
   );
 }

@@ -80,6 +80,19 @@ export function Card({ children, style }: { children: ReactNode; style?: StylePr
   return <View style={[styles.card, style]}>{children}</View>;
 }
 
+/* THE BIG BUTTON (owner, 2026-11-30, of the first touch: "next button too
+ * small ... that text needs to be bigger ... It can't be too thin"; "our
+ * corners are too square, a little more rounded"): a tall rounded bar and
+ * heavy type. The first touch, the sign-in and the join use it. */
+export function BigBtn({ label, onPress, quiet, disabled, busy }: { label: string; onPress: () => void; quiet?: boolean; disabled?: boolean; busy?: boolean }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!disabled, busy: !!busy }} disabled={disabled || busy} onPress={onPress} style={({ pressed }) => ({ height: 64, borderRadius: 18, borderCurve: "continuous", flexDirection: "row", columnGap: 10, alignItems: "center", justifyContent: "center", backgroundColor: quiet ? "transparent" : C.accent, borderWidth: quiet ? 2 : 0, borderColor: C.line, opacity: disabled ? 0.4 : pressed ? 0.75 : 1 })}>
+      {busy ? <ActivityIndicator color={quiet ? C.ink : C.onAccent} /> : null}
+      <Text maxFontSizeMultiplier={1.3} style={{ fontFamily: F.black, fontSize: 20, letterSpacing: 0.3, color: quiet ? C.ink : C.onAccent }}>{label}</Text>
+    </Pressable>
+  );
+}
+
 /* The blue button acts; the quiet one is an outline, like the site's. */
 export function Btn({ label, onPress, quiet, disabled, style }: { label: string; onPress: () => void; quiet?: boolean; disabled?: boolean; style?: StyleProp<ViewStyle> }) {
   return (
