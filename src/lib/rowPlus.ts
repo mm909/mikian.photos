@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { CHALLENGE } from "@/lib/row100k";
 
 /* WHO WEARS THE BLACK CHECK (owner, 2026-11-22: "we should denote
  * somewhere here if they are a telemetry subscriber ... definitely never
@@ -12,12 +13,24 @@ import { db } from "@/lib/db";
  *
  * Takes account ids (RowParticipant.userId) and answers the ones that wear
  * it. Never throws: a failed read is nobody. */
+/* THE CHECK IS EARNED: 250,000 METERS ROWED (owner, 2026-11-30: "I think
+ * check marks come from getting 250K ... if you have 250 plus, then I think
+ * we get this black check mark. For now, it's 250 ... because I want other
+ * people to have it. You know, we can make a different one for 500K
+ * later"). Every meter a rower has logged, all months, against the line;
+ * the admins-only stand-in above is gone. Other versions of the check, for
+ * more meters, come later as their own lines. */
+export const PLUS_METERS = 250_000;
+
 export async function plusUsers(userIds: string[]): Promise<Set<string>> {
   const ids = [...new Set(userIds.filter(Boolean))];
   if (!ids.length) return new Set();
   try {
-    const rows = await db.photographer.findMany({ where: { id: { in: ids }, isAdmin: true }, select: { id: true } });
-    return new Set(rows.map((r) => r.id));
+    const people = await db.rowParticipant.findMany({ where: { challenge: CHALLENGE, userId: { in: ids } }, select: { id: true, userId: true } });
+    if (!people.length) return new Set();
+    const sums = await db.rowEntry.groupBy({ by: ["participantId"], where: { challenge: CHALLENGE, participantId: { in: people.map((p) => p.id) } }, _sum: { meters: true } });
+    const over = new Set(sums.filter((x) => (x._sum.meters ?? 0) >= PLUS_METERS).map((x) => x.participantId));
+    return new Set(people.filter((p) => over.has(p.id)).map((p) => p.userId));
   } catch (err) {
     console.error("rowPlus: failed to read who wears the check", err);
     return new Set();

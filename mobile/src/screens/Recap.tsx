@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { Animated, Easing, Image, Modal, PanResponder, Platform, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, View, useWindowDimensions, type TextStyle } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { api, peek } from "../api";
@@ -84,7 +84,6 @@ function ago(iso: string): string {
   if (m < 60) return `${m}m`;
   return `${Math.min(24, Math.floor(m / 60))}h`;
 }
-const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
 
 /* THE CIRCLES. `again` moves when the feed is pulled down or a row is
  * logged, and the recap reads again with it.
@@ -119,6 +118,8 @@ export function RecapStrip({ again, onRow, onRower, onWatch, live: watchLive = t
   const [open, setOpen] = useState<number | null>(null);
   const onAir = useLiveNow(!!onWatch && watchLive && !!me.me);
   const { wide } = useLayout();
+  const strip = useRef<ComponentRef<typeof ScrollView>>(null);
+  const skipped = useRef(false);
   useEffect(() => {
     readSeen().then((ids) => setSeen(new Set(ids)));
   }, []);
@@ -147,6 +148,16 @@ export function RecapStrip({ again, onRow, onRower, onWatch, live: watchLive = t
   /* The stories after the live ones: the viewer's own first, a live
    * rower's left out while they are on the water. */
   const stories = rowers.filter((r) => !liveNums.has(r.rowerNumber)).sort((a, b) => Number(isMine(b)) - Number(isMine(a)));
+  /* THEIR NAME AS THEY WROTE IT (owner, 2026-11-30: "their names should
+   * be like their username ... their name that they put in there is ...
+   * their username that they present as, and they can change it"): the
+   * name on the board, whole, not the first word of it. */
+  /* YOUR OWN, SEEN, WAITS TO THE LEFT (owner, 2026-11-30: "you should have
+   * my story to the left, right? So like I could still scroll to it, but
+   * ... the first person" is somebody else): the strip opens scrolled past
+   * the viewer's own circle once there is nothing new in it. */
+  const mineAt = stories.findIndex((r) => isMine(r));
+  const skipMine = !onAir.length && mineAt === 0 && stories.length > 1 && stories[0].rows.every((x) => seen.has(x.id));
   if (!onAir.length && !stories.length) return null;
   const done = (r: RecapRower) => r.rows.every((x) => seen.has(x.id));
   /* A LITTLE BIGGER, AS INSTAGRAM'S ARE (owner, 2026-11-29: "We can make
@@ -155,12 +166,14 @@ export function RecapStrip({ again, onRow, onRower, onWatch, live: watchLive = t
    * 70), the ring hugging it as Instagram's does; about four and a half to a
    * phone's width, the next one cut at the edge to say there are more. On
    * an iPad's column (layout.ts), a fifth bigger again. */
-  const RING = wide ? 92 : 76;
+  /* Instagram's own (owner, 2026-11-30: "are these like Instagram size?
+   * ... they just look a little small"): a ring about 86 across. */
+  const RING = wide ? 100 : 86;
   const FACE = RING - 8;
   const cell = { width: RING + 4, alignItems: "center" as const };
   const ring = (on: boolean) => ({ width: RING, height: RING, borderRadius: RING / 2, borderWidth: on ? 2.5 : 1.5, borderColor: on ? C.accent : C.line, alignItems: "center" as const, justifyContent: "center" as const });
   const name = (text: string, on: boolean) => (
-    <Text numberOfLines={1} style={[mono(wide ? 12 : 11, false, on ? C.ink : C.gray, 0.08), { marginTop: 6, maxWidth: RING + 4 }]}>
+    <Text numberOfLines={1} style={{ fontFamily: F.bold, fontSize: wide ? 13 : 12, color: on ? C.ink : C.gray, marginTop: 6, maxWidth: RING + 4 }}>
       {text}
     </Text>
   );
@@ -168,7 +181,15 @@ export function RecapStrip({ again, onRow, onRower, onWatch, live: watchLive = t
     /* No rule under the circles (owner, 2026-11-23: "I don't like the line
        that's underneath the stories"). */
     <View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} {...sideways} contentContainerStyle={{ paddingHorizontal: 10, paddingTop: 12, paddingBottom: 10, gap: 6 }}>
+      <ScrollView
+        ref={strip}
+        onContentSizeChange={() => {
+          if (skipMine && !skipped.current) {
+            skipped.current = true;
+            strip.current?.scrollTo({ x: 10 + RING + 4 + 6 - 10, animated: false });
+          }
+        }}
+        horizontal showsHorizontalScrollIndicator={false} {...sideways} contentContainerStyle={{ paddingHorizontal: 10, paddingTop: 12, paddingBottom: 10, gap: 6 }}>
         {onAir.map((r) => (
           <Pressable key={`live-${r.rowerNumber}`} accessibilityRole="button" accessibilityLabel={`${isMine(r) ? "You" : r.name}, rowing now, ${fmtInt(r.m)} meters. Watch live.`} onPress={() => onWatch?.(r.rowerNumber)} style={({ pressed }) => ({ ...cell, opacity: pressed ? 0.6 : 1 })}>
             <View style={ring(true)}>
@@ -177,7 +198,7 @@ export function RecapStrip({ again, onRow, onRower, onWatch, live: watchLive = t
             <View style={{ marginTop: -9 }}>
               <LiveTag small />
             </View>
-            {name(isMine(r) ? "You" : firstName(r.name), true)}
+            {name(isMine(r) ? "You" : r.name, true)}
           </Pressable>
         ))}
         {stories.map((r) => {
@@ -188,7 +209,7 @@ export function RecapStrip({ again, onRow, onRower, onWatch, live: watchLive = t
               <View style={ring(fresh)}>
                 <Face r={r} size={FACE} />
               </View>
-              {name(isMine(r) ? "You" : firstName(r.name), fresh)}
+              {name(isMine(r) ? "You" : r.name, fresh)}
             </Pressable>
           );
         })}

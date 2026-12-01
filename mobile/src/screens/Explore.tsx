@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
-import { Animated, Easing, FlatList, Image, Pressable, RefreshControl, Text, View, type ImageSourcePropType } from "react-native";
+import { Animated, Easing, FlatList, Image, Pressable, RefreshControl, ScrollView, Text, View, type ImageSourcePropType } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { pulled } from "../buzz";
 import { M2D_PATH, totalOf, usd, type M2dView } from "./M2D";
@@ -359,15 +359,19 @@ export function ExploreView({ recent, onRecent, onForget, onRower, onRow, onScro
             <View>
               {recent.length ? (
                 /* The rowers lately opened from here, as faces in a line. */
-                <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12, gap: 14 }}>
-                  <View style={{ flex: 1, flexDirection: "row", gap: 12, overflow: "hidden" }}>
-                    {recent.slice(0, 6).map((p) => (
-                      <Pressable key={p.rowerNumber} accessibilityRole="link" accessibilityLabel={`${p.name}, rower ${p.numStr}`} onPress={() => onRecent(p)} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
-                        <Avatar uri={p.avatar} name={p.name} num={p.numStr} size={44} />
+                /* BIGGER (owner, 2026-11-30: "those like search history bubbles,
+                   they need to be way bigger"): a face the size of a story's,
+                   the name under it, a line that scrolls. */
+                <View style={{ flexDirection: "row", alignItems: "center", paddingTop: 10, paddingBottom: 14 }}>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 14 }}>
+                    {recent.map((p) => (
+                      <Pressable key={p.rowerNumber} accessibilityRole="link" accessibilityLabel={`${p.name}, rower ${p.numStr}`} onPress={() => onRecent(p)} style={({ pressed }) => ({ width: 68, alignItems: "center", opacity: pressed ? 0.6 : 1 })}>
+                        <Avatar uri={p.avatar} name={p.name} num={p.numStr} size={64} />
+                        <Text numberOfLines={1} style={{ fontFamily: F.bold, fontSize: 12, color: C.ink, marginTop: 5, maxWidth: 68 }}>{p.name}</Text>
                       </Pressable>
                     ))}
-                  </View>
-                  <Pressable accessibilityRole="button" accessibilityLabel="Clear the recent rowers" onPress={onForget} hitSlop={10}>
+                  </ScrollView>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Clear the recent rowers" onPress={onForget} hitSlop={10} style={{ paddingHorizontal: 14, alignSelf: "flex-start", paddingTop: 22 }}>
                     <Text style={{ fontFamily: F.monoBold, fontSize: 14, color: C.gray }}>✕</Text>
                   </Pressable>
                 </View>

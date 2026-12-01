@@ -821,8 +821,9 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
            search text box actually goes ... we can still have that blue
            magnifying glass, but maybe that gets moved to the left"). */
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-          <View style={{ flexDirection: "row", alignItems: "center", alignSelf: "stretch", gap: 8, height: 38, paddingHorizontal: 12, borderRadius: 19, backgroundColor: C.card, borderWidth: 1, borderColor: C.line }}>
-            <SearchIcon color={C.accent} size={18} />
+          <View style={{ flexDirection: "row", alignItems: "center", alignSelf: "stretch", gap: 10, height: 44, paddingHorizontal: 14, borderRadius: 22, backgroundColor: C.card, borderWidth: 1, borderColor: C.line }}>
+            {/* 44 tall, the touch size a phone's own search bars keep (owner, 2026-11-30: "the search bar can probably be a little bit bigger"). */}
+            <SearchIcon color={C.accent} size={20} />
             <TextInput
               accessibilityLabel="Search rowers by name, Instagram or number"
               value={find}
@@ -832,7 +833,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
               returnKeyType="search"
               placeholder="Search"
               placeholderTextColor={C.gray}
-              style={[{ flex: 1, fontFamily: F.bold, fontSize: 16, color: C.ink, paddingVertical: 0 }, Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]}
+              style={[{ flex: 1, fontFamily: F.bold, fontSize: 17, color: C.ink, paddingVertical: 0 }, Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]}
             />
             {find ? (
               <Pressable accessibilityRole="button" accessibilityLabel="Clear the search" onPress={() => setFind("")} hitSlop={10}>
