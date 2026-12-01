@@ -1,0 +1,232 @@
+import { useState } from "react";
+import { Text, View } from "react-native";
+import Svg, { Path } from "react-native-svg";
+import { api } from "../api";
+import { letterOf, LETTERS, SCORE_CUTS, type Letter } from "../erg/grades";
+import { adviceOf, bandAt, IDEAL, IDEAL_PEAK, readShape, rmsAtScore, shapeOf, verdictOf, type ShapeRead, type ShapeSpread } from "../pm5/shape";
+import { Eye, mono } from "../site";
+import { C, F, fmtInt } from "../theme";
+import { useLoad } from "../ui";
+import { Key, Lab } from "./reviewBits";
+
+/* THE FORCE CURVE AS A SHAPE, drawn (owner, 2026-11-30: "Can we show our
+ * force curve and its deviation? then maybe examples of rows that are more
+ * consistent??"; "can we show a ideal force curve somewhere?"; "a section
+ * on the user stat page for the force curve. Compare it to the optimal
+ * show our variations?"). The figures are pm5/shape.ts's; here is only the
+ * picture and the one line under it. The rower is the blue, the ideal and
+ * anything older the grey. */
+
+const pct1 = (v: number) => `± ${(v * 100).toFixed(1)}%`;
+
+/* ONE SHAPE CHART: the average stroke as the blue line, its band (± one
+ * standard deviation at each place of the drive) washed round it, the
+ * ideal as a faint grey hump behind, an older stroke dashed grey, and the
+ * rows' own lines as faint blue threads. Every line is a share of its own
+ * peak, so the axis is the drive and the peak, no pounds. `mini` drops the
+ * axis words for the small ones side by side. */
+export function ShapeChart({ mean, band, ideal, compare, threads, w, h, mini }: { mean: number[]; band?: number[] | null; ideal?: boolean; compare?: number[] | null; threads?: number[][] | null; w: number; h: number; mini?: boolean }) {
+  const pad = mini ? { l: 2, r: 2, t: 4, b: 4 } : { l: 8, r: 8, t: 8, b: 20 };
+  const pw = w - pad.l - pad.r;
+  const ph = h - pad.t - pad.b;
+  if (pw < 30 || mean.length < 2) return null;
+  const top = Math.max(1.08, ...mean.map((v, i) => v + (band?.[i] ?? 0))) * 1.03;
+  const sx = (i: number, n: number) => pad.l + (i / (n - 1)) * pw;
+  const sy = (v: number) => pad.t + (1 - Math.max(0, v) / top) * ph;
+  const line = (pts: number[]) => pts.map((v, i) => `${i ? "L" : "M"}${sx(i, pts.length).toFixed(1)} ${sy(v).toFixed(1)}`).join(" ");
+  const base = sy(0);
+  const hill = (pts: number[]) => `${line(pts)} L${sx(pts.length - 1, pts.length).toFixed(1)} ${base.toFixed(1)} L${pad.l.toFixed(1)} ${base.toFixed(1)} Z`;
+  const wash = band && band.length === mean.length ? `${line(mean.map((v, i) => v + band[i]))} ${[...mean]
+    .map((v, i) => ({ v: Math.max(0, v - band[i]), i }))
+    .reverse()
+    .map(({ v, i }) => `L${sx(i, mean.length).toFixed(1)} ${sy(v).toFixed(1)}`)
+    .join(" ")} Z` : null;
+  return (
+    <Svg width={w} height={h}>
+      <Path d={`M${pad.l} ${base} L${w - pad.r} ${base}`} stroke={C.ink} strokeWidth={mini ? 1 : 1.5} />
+      {ideal ? (
+        <>
+          <Path d={hill(IDEAL)} fill={C.ink} opacity={0.06} />
+          <Path d={line(IDEAL)} stroke={C.gray} strokeWidth={mini ? 1.4 : 2.2} fill="none" opacity={0.7} strokeLinejoin="round" />
+        </>
+      ) : null}
+      {(threads ?? []).map((t, k) => (t.length >= 2 ? <Path key={k} d={line(t)} stroke={C.accent} strokeWidth={1} fill="none" opacity={0.22} strokeLinejoin="round" /> : null))}
+      {wash ? <Path d={wash} fill={C.accent} opacity={0.2} /> : null}
+      {compare && compare.length >= 2 ? <Path d={line(compare)} stroke={C.gray} strokeWidth={1.4} strokeDasharray="5 4" fill="none" strokeLinejoin="round" /> : null}
+      <Path d={line(mean)} stroke={C.accent} strokeWidth={mini ? 1.6 : 2.2} fill="none" strokeLinejoin="round" strokeLinecap="round" />
+      {mini
+        ? null
+        : [0, 50, 100].map((p) => (
+            <Lab key={p} x={pad.l + (p / 100) * pw} y={h - 6} anchor={p === 0 ? "start" : p === 100 ? "end" : "middle"}>
+              {p === 100 ? "100% OF THE DRIVE" : `${p}%`}
+            </Lab>
+          ))}
+    </Svg>
+  );
+}
+
+/* ---- the stroke consistency sheet ---------------------------------------- */
+
+/* THE BAND, AND THE BANDS THAT EARN MORE (owner, 2026-11-30: "the pace
+ * steadiness shows me the numbers I need to be under but the stroke
+ * consistency doesn idk what we do there"): this row's average stroke with
+ * its stroke-to-stroke band, then the same stroke at the score each letter
+ * up takes (pm5/shape.ts bandAt: the score's own formula, so "an A takes a
+ * band this wide" is the measurement, not a picture of one). Each says the
+ * figure to be under, as the pace's ladder says its split spread. */
+export function ConsistencyBands({ spread, score }: { spread: ShapeSpread; score: number }) {
+  const [w, setW] = useState(0);
+  const mine = letterOf(score);
+  /* The letters above this one, nearest first; three at most, A always. */
+  const above = LETTERS.slice(0, LETTERS.indexOf(mine)).reverse();
+  const ups: Letter[] = above.length > 3 ? [above[0], above[1], above[above.length - 1]] : above;
+  const cutOf = (L: Letter) => SCORE_CUTS.find(([l]) => l === L)?.[1] ?? 60;
+  const gap = 10;
+  const mw = ups.length ? Math.floor((w - gap * (ups.length - 1)) / ups.length) : 0;
+  return (
+    <View onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))} style={{ marginTop: 12 }}>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" }}>
+        <Text style={mono(10, true, C.accent, 0.1)}>{`YOU · ${mine}`}</Text>
+        <Text style={mono(10, false, C.gray, 0.06)}>{`strokes ${pct1(spread.rms)} of peak`}</Text>
+      </View>
+      {w > 0 ? <ShapeChart mean={spread.mean} band={spread.sd} w={w} h={150} /> : null}
+      {ups.length && w > 0 ? (
+        <>
+          <Text style={[mono(10, false, C.gray, 0.1), { marginTop: 14, marginBottom: 6 }]}>MORE CONSISTENT</Text>
+          <View style={{ flexDirection: "row", gap }}>
+            {ups.map((L) => (
+              <View key={L} accessible accessibilityLabel={`${L} takes ${cutOf(L)} or more: strokes within ${pct1(rmsAtScore(cutOf(L)))} of peak`} style={{ width: mw }}>
+                <ShapeChart mean={spread.mean} band={bandAt(spread, cutOf(L))} w={mw} h={70} mini />
+                <Text style={{ fontFamily: F.black, fontSize: 18, lineHeight: 22, color: C.ink, marginTop: 4 }}>
+                  {L}
+                  <Text style={{ fontFamily: F.mono, fontSize: 10, color: C.gray }}>{`  ${cutOf(L)}+`}</Text>
+                </Text>
+                <Text style={mono(10, false, C.soft, 0.04)}>{pct1(rmsAtScore(cutOf(L)))}</Text>
+              </View>
+            ))}
+          </View>
+        </>
+      ) : null}
+    </View>
+  );
+}
+
+/* ---- against the ideal ---------------------------------------------------- */
+
+/* The one line under a shape on its own: where its peak sits against the
+ * ideal's, a dip if there is one, and the one thing to change. */
+export function idealLine(r: ShapeRead): string {
+  const d = r.peak - IDEAL_PEAK;
+  const where = Math.abs(d) <= 5 ? `Peak at ${r.peak}%, where the ideal's is.` : `Peak at ${r.peak}%, ${d > 0 ? "later" : "earlier"} than the ideal's ${IDEAL_PEAK}%.`;
+  const dip = r.dip !== null ? ` A dip at ${r.dip}%.` : "";
+  return `${where}${dip} ${adviceOf(r)}`;
+}
+
+const WORD = { better: "Better than", worse: "Worse than", same: "About the same as" } as const;
+
+/* THE FORCE CURVE AGAINST THE IDEAL, a card's words (owner, 2026-11-30:
+ * "it is comparing my row against a old one, tell me if its better or
+ * worse? or right direction/not"): with an older stroke, whether this one
+ * moved toward the ideal or away and why; then the one thing to change. */
+export function idealSay(mine: number[], compare: { title: string; points: number[] } | null): string | null {
+  const r = readShape(mine);
+  if (!r) return null;
+  const before = compare ? readShape(compare.points) : null;
+  if (!before || !compare) return idealLine(r);
+  const v = verdictOf(r, before);
+  return `${WORD[v.word]} ${compare.title}: ${v.why}. ${adviceOf(r)}`;
+}
+
+/* The verdict alone, for the force curve card's last line. */
+export function verdictLine(mine: number[], compare: number[]): string | null {
+  const r = readShape(mine);
+  const b = readShape(compare);
+  if (!r || !b) return null;
+  const v = verdictOf(r, b);
+  return v.word === "same" ? `About the same shape as that one, against the ideal.` : `${v.word === "better" ? "Closer to" : "Further from"} the ideal than that one: ${v.why}.`;
+}
+
+/* The card's picture: this row's shape over the ideal, an older one dashed. */
+export function IdealChart({ mine, compare, w }: { mine: number[]; compare: number[] | null; w: number }) {
+  const m = shapeOf(mine);
+  const c = compare ? shapeOf(compare) : null;
+  if (!m) return null;
+  return (
+    <>
+      <ShapeChart mean={m} ideal compare={c} w={w} h={180} />
+      <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: 12, rowGap: 2, marginTop: 4 }}>
+        <Key color={C.accent} label="This row" />
+        <Key color={C.gray} label="Ideal" />
+        {c ? <Key color={C.gray} label="Best before" dashed /> : null}
+      </View>
+    </>
+  );
+}
+
+/* ---- the FAQ's answer ----------------------------------------------------- */
+
+/* WHAT SHOULD MY FORCE CURVE LOOK LIKE? (owner, 2026-11-30: "Can we
+ * recommend what that should look like for a user, that can sit in the FAQ
+ * for now"): the ideal drawn, and four short lines. */
+export const IDEAL_LINES = [
+  "One smooth hump. No dip, no flat top.",
+  `The peak about ${IDEAL_PEAK}% into the drive: legs push first.`,
+  "The back swings in as the legs finish, the arms carry it home: a smooth fall-off.",
+  "Every recorded row shows yours against it.",
+];
+export function IdealAnswer() {
+  const [w, setW] = useState(0);
+  return (
+    <View onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))} style={{ marginTop: 18 }}>
+      {w > 0 ? <ShapeChart mean={IDEAL} w={w} h={190} /> : null}
+      <View style={{ marginTop: 14, gap: 8 }}>
+        {IDEAL_LINES.map((l) => (
+          <Text key={l} style={{ fontFamily: F.sans, fontSize: 16, lineHeight: 23, color: C.soft }}>
+            {l}
+          </Text>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+/* ---- the profile's section ------------------------------------------------ */
+
+type RowerForce = { mean: number[]; sd: number[]; rms: number; strokes: number; rows: number[][] };
+const cache = new Map<string, Promise<{ force?: RowerForce | null }>>();
+const readForce = (path: string) => {
+  const had = cache.get(path);
+  if (had) return had;
+  const p = api<{ force?: RowerForce | null }>(path).finally(() => cache.delete(path));
+  cache.set(path, p);
+  return p;
+};
+
+/* THE ROWER'S FORCE CURVE on the stats tab (api/row100k/app/force): the
+ * average stroke over their latest recorded rows, its band, each row's own
+ * average as a faint thread, against the ideal; one line on how they
+ * differ. Absent until the site has the route, and for a rower with no
+ * recorded strokes. */
+export function ForceSection({ num }: { num: number }) {
+  const path = `/api/row100k/app/force?num=${num}`;
+  const { data } = useLoad(() => readForce(path), [path], path);
+  const [w, setW] = useState(0);
+  const f = data?.force;
+  if (!f || f.mean.length < 2) return null;
+  const r = readShape(f.mean);
+  const rows = f.rows.length;
+  return (
+    <>
+      <Eye left="Force curve" right={`${fmtInt(rows)} ${rows === 1 ? "row" : "rows"} · ${fmtInt(f.strokes)} strokes`} />
+      <View onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))}>
+        {w > 0 ? <ShapeChart mean={f.mean} band={f.sd} ideal threads={rows > 1 ? f.rows : null} w={w} h={190} /> : null}
+        <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: 12, rowGap: 2, marginTop: 4 }}>
+          <Key color={C.accent} label="You" />
+          <Key color={C.gray} label="Ideal" />
+          <Text style={mono(9, false, C.gray, 0.1)}>{`Band: strokes ${pct1(f.rms)}`}</Text>
+        </View>
+        {r ? <Text style={{ fontFamily: F.sans, fontSize: 15, lineHeight: 21, color: C.soft, marginTop: 8 }}>{idealLine(r)}</Text> : null}
+      </View>
+    </>
+  );
+}

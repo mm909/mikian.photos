@@ -14,6 +14,8 @@ import { C, F, fmtInt } from "../theme";
 import { noTap } from "../ui";
 import { Axes, FieldDensity, Lab } from "./reviewBits";
 import { Sheet } from "./Social";
+import { ConsistencyBands } from "./forceShapes";
+import type { ShapeSpread } from "../pm5/shape";
 
 /* THE READ'S PICTURES THAT USED TO BE WORDS (owner, 2026-11-29: "we need to
  * not have words here ... We need busy boxes and graphs ... that still tell
@@ -304,7 +306,9 @@ export function Quadrant({ me, f, corner, w, who }: { me: { rate: number; length
 /* What the sheet of a grade needs: whether it is the pace's (its ladder
  * also says the split spread that earns each letter at this row's average
  * split, `paceMean` seconds a 500) or the stroke's. */
-export type GradeLadder = { kind: "spread"; paceMean: number } | { kind: "score" };
+/* The stroke's carries the row's stroke shapes (`shape`, pm5/shape.ts), so
+ * its sheet draws the band in place of a ladder of scores. */
+export type GradeLadder = { kind: "spread"; paceMean: number } | { kind: "score"; shape?: ShapeSpread | null };
 
 /* One grade, big: the letter, what it grades, the score out of a hundred
  * that gives the letter (erg/grades.ts letterOf), and where the row stands
@@ -362,7 +366,13 @@ function GradeSheet({ title, score, field, ladder, onClose }: { title: string; s
     const v = spreadAt(cut);
     return v === null ? "" : L === "F" ? `over ± ${v.toFixed(1)} s` : `± ${v.toFixed(1)} s or less`;
   };
-  const what = ladder.kind === "spread" ? "100, less ten for every 1% your split wandered from its average. How fast you rowed does not count." : "How alike your strokes were in shape, out of 100. Pulling harder does not count against it, only pulling differently.";
+  /* THE STROKE'S SHEET IS ITS CURVE (owner, 2026-11-30: "the stroke
+   * consistency doesn idk what we do there. Can we show our force curve and
+   * its deviation? then maybe examples of rows that are more consistent??"):
+   * with the strokes in hand, the band and the bands each letter up takes
+   * (forceShapes.tsx ConsistencyBands), and no ladder of scores. */
+  const shape = ladder.kind === "score" ? (ladder.shape ?? null) : null;
+  const what = ladder.kind === "spread" ? "100, less ten for every 1% your split wandered from its average. How fast you rowed does not count." : shape ? "How far each stroke's shape strays from your average stroke: the band. Pulling harder does not count, only pulling differently." : "How alike your strokes were in shape, out of 100. Pulling harder does not count against it, only pulling differently.";
   return (
     <Sheet title={title} right={field ? `Beats ${field.pct}% of ${fmtInt(field.n)}` : undefined} onClose={onClose}>
       <ScrollView style={{ maxHeight: win.height * 0.72 }}>
@@ -377,6 +387,8 @@ function GradeSheet({ title, score, field, ladder, onClose }: { title: string; s
           </View>
         </View>
         <Text style={{ fontFamily: F.sans, fontSize: 15, lineHeight: 21, color: C.soft, marginTop: 6 }}>{what}</Text>
+        {shape ? <ConsistencyBands spread={shape} score={score} /> : null}
+        {shape ? null : (
         <View style={{ marginTop: 14, borderTopWidth: 1, borderColor: C.ink }}>
           {LETTERS.map((L) => {
             const on = L === mine;
@@ -391,6 +403,7 @@ function GradeSheet({ title, score, field, ladder, onClose }: { title: string; s
             );
           })}
         </View>
+        )}
       </ScrollView>
     </Sheet>
   );

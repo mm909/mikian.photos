@@ -6,6 +6,7 @@ import { Columns, ScrubColumns } from "../charts";
 import { Eye, mono } from "../site";
 import { C, F, fmtInt } from "../theme";
 import { Bar, Waiting, useLoad } from "../ui";
+import { IdealAnswer } from "./forceShapes";
 
 /* THE FAQS BEHIND THE STATS, called QUESTIONS until 2026-11-23 (owner, 2026-11-21: "there's a desire to
  * look at charts ... if they're answering a cool question"; "the
@@ -40,7 +41,7 @@ type Slower = { bands: { rows: number; median: number }[]; cells: { b: number; p
 type Often = { days: number[]; weeks: number; median: number; mean: number; rowers: number; spans: number };
 type Stories = Base & { slower?: Slower; often?: Often };
 
-export type StoryId = "rowers" | "weekly" | "when" | "club" | "length" | "fivek" | "slower" | "often";
+export type StoryId = "rowers" | "weekly" | "when" | "club" | "length" | "fivek" | "slower" | "often" | "ideal";
 /* ROWERS A DAY AND A WEEK ARE THE OWNER'S (owner, 2026-11-28: "a for me
  * thing"): off this list and on App usage (Usage.tsx). Their pages still
  * open for a link pushed to them. */
@@ -55,6 +56,10 @@ const STORIES: { id: StoryId; q: string; sub: string }[] = [
   { id: "fivek", q: "How long does a 5K take?", sub: "Every timed 5,000 m, half a minute at a time" },
   { id: "slower", q: "Do longer rows go slower?", sub: "Every timed row, its length against its split" },
   { id: "often", q: "How many days a week do people row?", sub: "Every rower's week, by the days rowed in it" },
+  /* (owner, 2026-11-30: "Can we recommend what that should look like for a
+   * user, that can sit in the FAQ for now"): the ideal drawn, no figures to
+   * fetch (forceShapes.tsx IdealAnswer). */
+  { id: "ideal", q: "What should my force curve look like?", sub: "The shape to row toward" },
 ];
 const PATH = "/api/row100k/app/stories";
 
@@ -84,8 +89,16 @@ const dayLong = (day: string) => `${MON[Number(day.slice(5, 7)) - 1]} ${Number(d
 
 export function StoryScreen({ id }: { id: StoryId }) {
   const { data, error, reload } = useLoad(() => api<Stories>(PATH), [], PATH);
-  if (!data) return <Waiting error={error} onRetry={reload} />;
   const story = [...STORIES, ...MOVED].find((s) => s.id === id) ?? STORIES[0];
+  /* The ideal force curve needs nothing from the server. */
+  if (id === "ideal")
+    return (
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 20, paddingBottom: 140 }}>
+        <Text style={{ fontFamily: F.black, fontSize: 28, lineHeight: 32, color: C.ink }}>{story.q}</Text>
+        <IdealAnswer />
+      </ScrollView>
+    );
+  if (!data) return <Waiting error={error} onRetry={reload} />;
   return (
     <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 20, paddingBottom: 140 }}>
       <Text style={{ fontFamily: F.black, fontSize: 28, lineHeight: 32, color: C.ink }}>{story.q}</Text>

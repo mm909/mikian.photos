@@ -33,6 +33,7 @@ import { pacificToday } from "../pacific";
 import type { SettingsPage } from "./Settings";
 import { FollowButton, RowerDetailsView, RowerMenu, Sheet, type PeopleList } from "./Social";
 import { BestsBlock, DragLine, MedalIcon, Milestones, StatsHead, TelemetryLog } from "./profileCards";
+import { ForceSection } from "./forceShapes";
 
 /* A ROWER'S PROFILE, the site's /r/[num] on a phone (looks/Profile.tsx and
  * its pieces), in the site's order:
@@ -532,6 +533,13 @@ export function ProfileScreen({
               Before the telemetry log (owner, 2026-11-29: "the November,
               the calendar should go before the telemetry log"). */}
           <Hundred p={p} />
+
+          {/* THE FORCE CURVE (owner, 2026-11-30: "we should have a section on
+              the user stat page for the force curve. Compare it to the
+              optimal show our variations?"): the latest recorded rows'
+              average stroke, its band and each row's own line, over the
+              ideal (forceShapes.tsx ForceSection). */}
+          {p.ergRows.length ? <View style={{ marginTop: 8 }}><ForceSection num={p.rower.rowerNumber} /></View> : null}
 
           {/* THE TELEMETRY LOG (owner, 2026-11-21: "instead of the erg, let's
               label that telemetry"; cards, 2026-11-29; the newest three and

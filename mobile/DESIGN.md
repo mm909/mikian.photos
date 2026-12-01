@@ -1576,3 +1576,14 @@ Owner, 2026-11-30: "lets make a whole intro first touch onboarding like sign up 
 - **A new rower, again and again, locally**: `node scripts/dev-app-db.mjs --new-rower` makes first-touch@example.test again with no rower (local database only; refuses any other).
 - **WAU beside WAR** on App usage: Weekly active rowers (rowed) is the headline; "Opened the app, last 7 days" is the line under it.
 - Checked in the web build as a new rower (every screen); not seen on a phone.
+
+## Round 103 · The force curve: its band, the ideal, and yours on stats (2026-11-30)
+
+Owner, 2026-11-30: "the stroke consistency doesn idk what we do there. Can we show our force curve and its deviation? then maybe examples of rows that are more consistent??"; "tell me if its better or worse? ... can we show a ideal force curve somewhere?"; "a section on the user stat page for the force curve. Compare it to the optimal show our variations?" Website frozen; one app route is new (`api/row100k/app/force`), and one pure file (`src/lib/pm5/shape.ts`, copied by `sync:pm5`).
+
+- **Stroke consistency's sheet is its curve**: the row's average stroke (each to its own peak) with a band of ± one standard deviation along the drive, "strokes ± 8.7% of peak", then MORE CONSISTENT: the same stroke at the score each letter up takes (B 80+ ± 6.7%, A 90+ ± 3.3%), read off the score's own formula (Same stroke = 100 − 300 × that figure). The letter ladder is gone from this sheet; the pace's keeps its own.
+- **Better or worse**: the force curve card's last line says whether this stroke is closer to the ideal than the dashed one, and why ("the dip is gone", "peak 6 points closer to 40%").
+- **Ideal force curve**, a new card after the force curve: this row's shape over the ideal (grey), the best before dashed, the verdict and one thing to change ("Peak earlier: push with the legs first."). The ideal is a reference shape, not a measurement: one smooth hump peaking at 40% (the 35–45% coaching window), no dip, no flat top (`shape.ts` says where it comes from).
+- **FAQ**: "What should my force curve look like?", the ideal drawn and four lines.
+- **Stats**: Force curve after the calendar: the latest ten recorded rows' average stroke, its band, each row's own line as a faint thread, the ideal behind, one line on how they differ. Until the site deploys it does not show.
+- Not seen in the web build: the sandbox site refuses the app's `x-row-client` header across origins (middleware CORS), so only the route was called directly and the type checks run.

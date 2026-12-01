@@ -18,6 +18,8 @@ import { Ask, FIELD_PATH, fieldHas, Flip, PaceField, ratePages, smallField, spre
 import { highlightFacts, type HistRow } from "../erg/highlights";
 import { cornerOf, gradeOf } from "../erg/grades";
 import { GlossScope, Glossed, Term } from "../term";
+import { IdealChart, idealSay, verdictLine } from "./forceShapes";
+import { spreadOf, strokeShapes } from "../pm5/shape";
 import { GradeTile, HighlightTiles, NumberSheet, Quadrant, RangeChart, wholePace, type NumId, type RangeRow } from "./readCharts";
 import { Pages } from "./Pages";
 import { Axes, Box, BOX_PAD, Key, Lab, PAD, pathOf } from "./reviewBits";
@@ -260,6 +262,9 @@ export function Review({
 
   const st = a.steady;
   const own0 = craftOf(a, doc);
+  /* Every stroke's shape, by the rule Same stroke is read by: the stroke
+   * consistency sheet draws its band (pm5/shape.ts). */
+  const shapes = own0.same !== null ? spreadOf(strokeShapes(doc.forceCurves ?? [])) : null;
   /* This row as the figures the field is kept in, the field itself, and
    * the last line of a card: the way to its questions. */
   const mine = measureOf(a, doc, own0);
@@ -483,7 +488,7 @@ export function Review({
               {!inSplit && (craft.steady !== null || craft.same !== null) ? (
                 <View style={{ flexDirection: "row", gap: 18, marginBottom: 14 }}>
                   {craft.steady !== null ? <GradeTile title="Pace steadiness" score={craft.steady} field={paceGrade} ladder={{ kind: "spread", paceMean: craft.paceMean }} /> : null}
-                  {craft.same !== null ? <GradeTile title="Stroke consistency" score={craft.same} field={strokeGrade} ladder={{ kind: "score" }} /> : null}
+                  {craft.same !== null ? <GradeTile title="Stroke consistency" score={craft.same} field={strokeGrade} ladder={{ kind: "score", shape: shapes }} /> : null}
                 </View>
               ) : craftNow.steady !== null || craftNow.same !== null ? (
                 <View style={{ flexDirection: "row", gap: 18, marginBottom: 14 }}>
@@ -552,6 +557,17 @@ export function Review({
           )
         : null}
       {w > 0 && a.force ? <ForceCards a={a} field={field} w={w} cw={cw} foot={ask("force")} /> : null}
+      {/* THE IDEAL FORCE CURVE, a card of its own (owner, 2026-11-30: "can
+          we show a ideal force curve somewhere? Can we recommend what that
+          should look like for a user ... maybe as another card on the
+          analysis?"): this row's shape over the ideal, the best before it
+          dashed, better or worse than that one and the one thing to change
+          (forceShapes.tsx, pm5/shape.ts). */}
+      {w > 0 && a.force && a.force.points.length >= 3 ? (
+        <Box title="Ideal force curve" note="Each to its own peak" say={idealSay(a.force.points, a.compare ? { title: a.compare.title, points: a.compare.force.points } : null)}>
+          <IdealChart mine={a.force.points} compare={a.compare?.force.points ?? null} w={cw} />
+        </Box>
+      ) : null}
       {w > 0 && has.work
         ? deck(
             "work per stroke",
@@ -1087,7 +1103,7 @@ function fieldWords(f: AnalysisForce, field: FieldForce): string {
  * without guessing: where the peak sits, and whether the push is one hump
  * or two. Nothing is said about legs, back and arms beyond what those two
  * carry. */
-function forceWords(f: AnalysisForce, compare: { title: string } | null): string {
+function forceWords(f: AnalysisForce, compare: { title: string; force: AnalysisForce } | null): string {
   const pts = f.points;
   const peak = f.peakLbf;
   /* A dip: a low between two highs, each at least a twelfth of the peak
@@ -1106,7 +1122,11 @@ function forceWords(f: AnalysisForce, compare: { title: string } | null): string
         ? `The peak sits at ${at}% of the drive, which is where a connected stroke puts it: legs first, and the back joining before the pressure falls.`
         : `The peak comes late, at ${at}% of the drive: the handle is still building as the legs finish. Loading the legs sooner off the catch moves it forward.`;
   const dip = dipAt >= 0 ? ` There is a dip at ${Math.round((dipAt / (pts.length - 1)) * 100)}%: the pressure dropped where the legs hand over to the back. One unbroken push takes it out.` : " It is one smooth hump, with no dip where the legs hand over to the back.";
-  return `${where}${dip}${compare ? ` Dashed: ${compare.title}.` : ""}`;
+  /* BETTER OR WORSE THAN THE DASHED ONE (owner, 2026-11-30: "it is
+   * comparing my row against a old one, tell me if its better or worse? or
+   * right direction/not"): read against the ideal (pm5/shape.ts). */
+  const toward = compare ? verdictLine(pts, compare.force.points) : null;
+  return `${where}${dip}${compare ? ` Dashed: ${compare.title}.${toward ? ` ${toward}` : ""}` : ""}`;
 }
 
 /* WORK PER STROKE: one dot a stroke, THE MOVING AVERAGE through them (owner,
