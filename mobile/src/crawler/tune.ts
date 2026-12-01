@@ -95,7 +95,8 @@ export const SKILL_NAME: Record<Skill, string> = { star: "Light", twin: "Twin st
  *   NOTHING  outside both bands (T.band): nothing happens (no dot);
  *   LIGHT    in the light band: a shuriken (a green dot), a third of a throw;
  *   HEAVY    in the heavy band, once taught: the shield (a blue dot), up for T.shieldPulls
- *            pulls, every blow on her blocked while it is up; it does no damage.
+ *            pulls, every blow on her blocked while it is up; it does no damage. Since
+ *            2026-11-30 an experiment: the room's skill, changing every room (HEAVY_ROTATION).
  * The player reads them as LIGHT and HEAVY (owner, 2026-11-30); the keys stay "star" and "ward".
  * THE SKILLS COME WITH THE BOSSES ("at first it's just a nothing or a throw a shuriken ... all the
  * way up to the first boss. Then second boss, we introduce shielding ... the enemy is going to do a
@@ -113,6 +114,25 @@ export const ACTS_BY_FLOOR: Act[][] = [
   ["none", "star", "ward"],
 ];
 export const actsOn = (fi: number): Act[] => ACTS_BY_FLOOR[Math.min(Math.max(0, fi), ACTS_BY_FLOOR.length - 1)];
+/* THE HEAVY PULL CHANGES EVERY ROOM, AN EXPERIMENT (owner, 2026-11-30: "maybe let's just experiment
+ * with my skill changing in every room. So I'm getting shield every single time. Just give me a
+ * different one. I know we were specifically testing shield, and I think it works really well").
+ * Once the shield is taught, each room (the bosses too) gives the heavy pull one of these, in this
+ * order, counted from the first room that knows heavy: the shield first, then frost (the room
+ * attacks half as often for a while), mend (health back), the bomb (splash on the rest) and the
+ * chain spark (jumps to two more). The key "ward" is still what a heavy pull reads as (actOf);
+ * which skill it casts is the room's (game.ts heavy()). The order is a cycle on the room's place
+ * in the dive, so a run is repeatable. The spear and the twin stars are left out: the spear's red
+ * reads as the enemy's slam, and the twin stars are a light pull doubled. THE LAST BOSS KEEPS THE
+ * SHIELD (INTENT.lastSlam is tuned on it). Floor 1 knows no heavy, so a heavy pull is a light one
+ * there, as before. To end the experiment, make this ["ward"]. */
+export const HEAVY_ROTATION: Skill[] = ["ward", "frost", "mend", "bomb", "chain"];
+/* A heavy pull that hits does this share of the old three-pull spell's numbers (T.skill: hit,
+ * jump, splash, heal; frost's slow is kept whole): one pull, not three, but a harder one than a
+ * light pull's third of a throw. */
+export const HEAVY_SHARE = 0.5;
+/* What the player reads for a room's heavy pull: HEAVY · SHIELD, HEAVY · FROST. */
+export const heavyName = (s: Skill): string => (s === "ward" ? "Shield" : SKILL_NAME[s]);
 export type Band = { slow: number; fast: number };
 const inBand = (off: number, b: Band): boolean => off <= b.slow && off >= b.fast;
 /* What a pull of `pace` (s/500 m) does on floor `fi` against `target`: whole seconds, so 2:00.9

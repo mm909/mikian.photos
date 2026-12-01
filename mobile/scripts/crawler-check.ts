@@ -6,7 +6,9 @@
  * throws a shuriken, a heavy one (the heavy band's slow end here) raises the shield once the first boss is down. The acting
  * enemy (the boss; from floor 2 the room's big mob) charges a jab or a slam on her pulls. The
  * policies below: every pull at target; at target but the shield on the pull before a slam lands
- * ("smart"); the shield blind every 4th pull; one second slow (never throws).
+ * ("smart"); the shield blind every 4th pull; one second slow (never throws). Since 2026-11-30
+ * a heavy pull casts its room's skill (tune.ts HEAVY_ROTATION): "shields" counts the shields,
+ * "heavy" every heavy cast; the policies pull heavy at the same moments whatever the room gives.
  *
  *   npx tsx scripts/crawler-check.ts            the table
  *   npx tsx scripts/crawler-check.ts --wobble   ±1.5 s of noise on every pull */
@@ -65,6 +67,8 @@ function dive(cfg: CrawlerCfg, policy: Policy, seed: number, spm = cfg.spmT, res
     floorEnd: G.floorEnd.slice(),
     stars: G.casts.star,
     wards: G.casts.ward,
+    /* every heavy pull's cast: the room's skill since 2026-11-30 (tune.ts HEAVY_ROTATION) */
+    heavy: (Object.keys(G.casts) as (keyof typeof G.casts)[]).reduce((s, k) => s + (k === "star" ? 0 : G.casts[k]), 0),
     blocks: G.blocks,
     minutes: +(t / 60).toFixed(1),
     shields,
@@ -74,7 +78,7 @@ function dive(cfg: CrawlerCfg, policy: Policy, seed: number, spm = cfg.spmT, res
 const pad = (s: string | number, n: number) => String(s).padEnd(n);
 const SEEDS = [12345, 777, 4242];
 const out: string[] = [];
-out.push([pad("median", 7), pad("level", 7), pad("spmT", 5), pad("policy", 16), pad("seed", 6), pad("result", 7), pad("meters", 7), pad("reached", 8), pad("KO", 3), pad("1st KO", 7), pad("minHP", 6), pad("floor end HP", 22), pad("F5 min", 7), pad("stars", 6), pad("shields", 8), pad("blocks", 7), "min"].join(" "));
+out.push([pad("median", 7), pad("level", 7), pad("spmT", 5), pad("policy", 16), pad("seed", 6), pad("result", 7), pad("meters", 7), pad("reached", 8), pad("KO", 3), pad("1st KO", 7), pad("minHP", 6), pad("floor end HP", 22), pad("F5 min", 7), pad("stars", 6), pad("shields", 8), pad("heavy", 6), pad("blocks", 7), "min"].join(" "));
 const cases: { median: number; diff: Diff; spmT: number; policy: Policy; spm?: number; rest?: boolean }[] = [];
 for (const median of [120, 105, 150]) for (const policy of ["target", "smart", "blind", "slow"] as Policy[]) cases.push({ median, diff: "medium", spmT: 24, policy });
 cases.push({ median: 120, diff: "medium", spmT: 30, policy: "smart", spm: 30 });
@@ -101,6 +105,7 @@ for (const k of cases)
         pad(r.lastMin, 7),
         pad(r.stars, 6),
         pad(r.wards, 8),
+        pad(r.heavy, 6),
         pad(r.blocks, 7),
         r.minutes,
       ].join(" "),

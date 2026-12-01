@@ -7,7 +7,7 @@ import { TS } from "./floor";
 import { LAP_LINES, fmtClock, fmtM, fmtPaceW, type Crawler, type G as Game, type Mob } from "./game";
 import { HUD, LOOKS, LOOK_IDS, LOOK_NAME, isPaper, lookFor, objPal, partCol, rgb, rgba, shotCol, skillCol, styleOf, tone, zonePal, type Hud, type Look, type LookPick } from "./palette";
 import { clamp, lerp } from "./rng";
-import { SKILL_NAME, T, ZONES, actsOn, bandPace, type Act, type Intent, type Skill } from "./tune";
+import { SKILL_NAME, T, ZONES, actsOn, bandPace, heavyName, type Act, type Intent, type Skill } from "./tune";
 import type { Crawled } from "./useCrawler";
 import { hudScale } from "../layout";
 import { useInsets, type Insets } from "../bleed";
@@ -15,12 +15,31 @@ import { useInsets, type Insets } from "../bleed";
 /* THE DOTS (owner, 2026-11-29: "1:51 gets you this, gets you a green dot, and a green dot throws a
  * shuriken"): what a pull did, the same colour in the slot, the legend and the pool at her feet.
  * Nothing is no dot (a hollow ring), the shuriken green, the shield blue. */
-export function actCol(a: Act, look: Look): string {
+export function actCol(a: Act, look: Look, heavy: Skill = "ward"): string {
   const paper = isPaper(look);
   if (a === "star") return paper ? "#2f7d32" : "#5fd35a";
-  if (a === "ward") return paper ? "#0077B6" : "#4aa8ff";
+  if (a === "ward") return heavyCol(heavy, paper);
   return HUD[look].huddim;
 }
+/* THE HEAVY PULL'S COLOUR, ITS ROOM'S SKILL (tune.ts HEAVY_ROTATION, owner, 2026-11-30): the
+ * shield blue as before; the others each their own, kept clear of the light pull's green and the
+ * enemy's orange and red. */
+function heavyCol(s: Skill, paper: boolean): string {
+  switch (s) {
+    case "frost":
+      return paper ? "#0f8a8a" : "#5fe0e0";
+    case "mend":
+      return paper ? "#b0306a" : "#ff7ab0";
+    case "bomb":
+      return paper ? "#6a3fa0" : "#c99bff";
+    case "chain":
+      return paper ? "#a07800" : "#ffd84a";
+    default:
+      return paper ? "#0077B6" : "#4aa8ff";
+  }
+}
+/* What the player reads for a heavy pull: HEAVY · FROST. */
+const heavyLabel = (s: Skill): string => `HEAVY · ${heavyName(s).toUpperCase()}`;
 /* The acting enemy's intent: a jab orange, a slam red. */
 const intentCol = (k: Intent, u: Hud): string => (k === "slam" ? u.bad : u.fire);
 /* A palette's colours kept to a styled look's (palette.ts tone). */
@@ -418,9 +437,11 @@ function World({ c, look, width, height, cam }: { c: Crawler; look: Look; width:
    * a thick ring that runs out from her to the edges, and the skill's name, big, for a moment. */
   /* A pull a cast now (one pull, one action): the shuriken shows in the slot and its own flight;
    * the screen-wide wash, ring and name are kept for the shield, which is rarer and saves her. */
-  const fx = G.castFx && G.castFx.skill === "ward" ? G.castFx : null;
+  /* Since 2026-11-30 the heavy pull's skill changes every room (tune.ts HEAVY_ROTATION): the
+   * wash, the ring and the name are every heavy cast's, in its colour. */
+  const fx = G.castFx && G.castFx.skill !== "star" ? G.castFx : null;
   if (fx && fx.t < 0.9) {
-    const fc = actCol("ward", look);
+    const fc = actCol("ward", look, fx.skill);
     const u = fx.t;
     const R2 = 24 + (u / 0.6) * Math.max(width, height) * 0.9;
     if (u < 0.35) k.out.push(<View key="cfw" pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, width, height, backgroundColor: fc, opacity: 0.22 * (1 - u / 0.35) }} />);
@@ -431,7 +452,7 @@ function World({ c, look, width, height, cam }: { c: Crawler; look: Look; width:
     const ta = clamp(Math.min(u / 0.08, (0.9 - u) / 0.25), 0, 1);
     k.out.push(
       <Text key="cfn" pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: height * 0.4, textAlign: "center", fontFamily: F.black, fontSize: Math.min(56, width * 0.12), letterSpacing: 2, color: fc, opacity: ta, textShadowColor: isPaper(look) ? "#fffaf0" : "#000000", textShadowRadius: 8, transform: [{ scale: 1 + 0.25 * clamp(1 - u / 0.15, 0, 1) }] }}>
-        {SKILL_NAME[fx.skill].toUpperCase()}
+        {heavyLabel(fx.skill)}
       </Text>,
     );
   }
@@ -490,7 +511,7 @@ function drawHero(k: Ctx, c: Crawler, look: Look) {
     age = a ? G.t - a.t : 9;
   if (a && a.kind !== "none" && age < 0.9 && c.fighting()) {
     const q = 1 - age / 0.9;
-    oval(k, "pool", h.x, h.y, 8 + (1 - q) * 8, (8 + (1 - q) * 8) * 0.38, actCol(a.kind, look), 0.45 * q);
+    oval(k, "pool", h.x, h.y, 8 + (1 - q) * 8, (8 + (1 - q) * 8) * 0.38, actCol(a.kind, look, a.skill), 0.45 * q);
   }
   shadow(k, "heros", h.x, h.y, 5 * HERO_Z);
   spr(k, "hero", key, h.x, h.y + 1, { flip: dir === "l", z: HERO_Z });
@@ -698,9 +719,9 @@ function NoneIcon({ col }: { col: string }) {
   );
 }
 /* What a pull does, as a mark: nothing, the shuriken, the shield. */
-export function ActIcon({ kind, u, col }: { kind: Act; u: Hud; col: string }) {
+export function ActIcon({ kind, u, col, skill }: { kind: Act; u: Hud; col: string; skill?: Skill }) {
   if (kind === "none") return <NoneIcon col={col} />;
-  return <SkillIcon kind={kind} u={u} col={col} />;
+  return <SkillIcon kind={kind === "ward" && skill ? skill : kind} u={u} col={col} />;
 }
 /* A big round slot: the ring and fill in `col`, a mark inside. */
 function Slot({ d, ring, fill, children, scale = 1, glow }: { d: number; ring: string; fill: string; children: ReactNode; scale?: number; glow?: string }) {
@@ -818,13 +839,18 @@ function HudLayer({ c, crawled, look, width, height, cam }: { c: Crawler; crawle
   const aPing = a ? 1 + 0.16 * clamp(1 - aAge / 0.35, 0, 1) : 1;
   const fightOn = c.fighting() && !G.rest;
   const aKind: Act = a ? a.kind : "none";
-  const aCol = actCol(aKind, look);
+  const aCol = actCol(aKind, look, a?.skill);
   const shieldUp = G.ward > 0;
+  /* the room's heavy pull, named under the slot once heavy is taught (tune.ts HEAVY_ROTATION) */
+  const hvy = c.heavy();
+  const hvyOn = actsOn(G.fi).includes("ward");
+  const hvyCol = actCol("ward", look, hvy);
   const slot = fightOn ? (
     <View style={{ alignItems: "center", gap: 6 }}>
       <Slot d={slotD} ring={shieldUp ? actCol("ward", look) : a ? aCol : u.huddim} fill={a && aKind !== "none" ? aCol : u.track} scale={aPing} glow={shieldUp ? actCol("ward", look) : undefined}>
-        {a ? <ActIcon kind={aKind} u={u} col={aKind === "none" ? u.huddim : u.track} /> : null}
+        {a ? <ActIcon kind={aKind} skill={a.skill} u={u} col={aKind === "none" ? u.huddim : u.track} /> : null}
       </Slot>
+      {hvyOn ? <Text style={{ fontFamily: F.black, fontSize: 13 * z, letterSpacing: 1.5, color: hvyCol, ...halo }}>{heavyLabel(hvy)}</Text> : null}
       {/* The shield's turns left, as the enemy's charge shows its dots: one a pull it is still up. */}
       {shieldUp ? (
         <View style={{ flexDirection: "row", gap: 6 }}>
@@ -865,7 +891,7 @@ function HudLayer({ c, crawled, look, width, height, cam }: { c: Crawler; crawle
   const legend = (
     <View style={{ gap: 10 * z }}>
       {acts.map((k2) => {
-        const col = actCol(k2, look);
+        const col = actCol(k2, look, hvy);
         const lit = k2 === newest;
         const pz = lit ? 1 + 0.06 * Math.sin(G.t * 5) : 1;
         return (
@@ -874,7 +900,7 @@ function HudLayer({ c, crawled, look, width, height, cam }: { c: Crawler; crawle
             <View style={{ width: dotD, height: dotD, borderRadius: dotD / 2, borderWidth: 3, borderColor: k2 === "none" ? u.huddim : col, backgroundColor: k2 === "none" ? "transparent" : col }} />
             <Text style={{ fontFamily: F.black, fontSize: lp * 0.8, color: u.title, opacity: 0.8, ...halo }}>›</Text>
             <View style={{ width: lp * 1.35, height: lp * 1.35 }}>
-              <ActIcon kind={k2} u={u} col={k2 === "none" ? u.huddim : col} />
+              <ActIcon kind={k2} skill={hvy} u={u} col={k2 === "none" ? u.huddim : col} />
             </View>
           </View>
         );
@@ -913,11 +939,20 @@ function HudLayer({ c, crawled, look, width, height, cam }: { c: Crawler; crawle
   const tt = G.ttl;
   const tOn = tt ? clamp(Math.min(tt.t / 0.6, (tt.dur - tt.t) / 0.6), 0, 1) : 0;
   const tCol = tt && (tt.cls === "boss" || tt.cls === "ko") ? u.bad : u.title;
+  /* a NEW SKILLS title (the room's heavy pull, game.ts announceHeavy): its mark over the name,
+   * the name in its colour */
+  const tSk = tt && tt.cls === "skill" && tt.sk && tt.sk.length ? tt.sk[0] : null;
+  const tSkCol = tSk ? actCol("ward", look, tSk) : u.title;
   const title =
     tt && tOn > 0 ? (
       <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: height * (land ? 0.27 : 0.31), alignItems: "center", paddingHorizontal: 16, opacity: tOn, transform: [{ translateY: (1 - tOn) * 12 }] }}>
+        {tSk ? (
+          <View style={{ width: 54 * z, height: 54 * z, borderRadius: 27 * z, backgroundColor: tSkCol, padding: 9 * z, marginBottom: 8 }}>
+            <SkillIcon kind={tSk} u={u} col={u.track} />
+          </View>
+        ) : null}
         <Text style={{ fontFamily: F.black, fontSize: 18 * z, letterSpacing: 5, color: tCol, textShadowColor: u.glow, textShadowRadius: 14 * sh }}>{tt.k}</Text>
-        {tt.n ? <Text style={{ fontFamily: F.black, fontSize: (land ? 34 : narrow ? 30 : 38) * z, color: u.title, textAlign: "center", marginTop: 8, marginBottom: 6, textShadowColor: u.glow, textShadowRadius: 14 * sh }}>{tt.n}</Text> : null}
+        {tt.n ? <Text style={{ fontFamily: F.black, fontSize: (land ? 34 : narrow ? 30 : 38) * z, color: tSk ? tSkCol : u.title, textAlign: "center", marginTop: 8, marginBottom: 6, textShadowColor: u.glow, textShadowRadius: 14 * sh }}>{tt.n}</Text> : null}
         {tt.s ? <Text style={{ fontFamily: F.black, fontSize: 21 * z, color: u.title, opacity: 0.95, textShadowColor: u.glow, textShadowRadius: 14 * sh }}>{tt.s}</Text> : null}
       </View>
     ) : null;
@@ -1017,7 +1052,7 @@ function HudLayer({ c, crawled, look, width, height, cam }: { c: Crawler; crawle
           <Text style={{ fontFamily: F.bold, fontSize: 19 * z, color: u.hudk, marginVertical: 4, fontVariant: ["tabular-nums"] }}>{won ? `${fmtM(G.meters)} m · ${fmtPaceW(av)} /500` : `Floor ${at.floor + 1} · room ${Math.min(G.idx + 1, G.rooms.length)} of ${G.rooms.length}`}</Text>
           {won && G.result?.early ? <Text style={{ fontFamily: F.black, fontSize: 19 * z, color: u.good, marginVertical: 4 }}>{`Cleared with ${fmtM(G.result.early)} m to spare`}</Text> : null}
           <Text style={{ fontFamily: F.bold, fontSize: 19 * z, color: u.hudk, marginVertical: 4 }}>{G.koN ? `Knocked out ${G.koN} time${G.koN > 1 ? "s" : ""}` : "Never knocked out"}</Text>
-          <Text style={{ fontFamily: F.bold, fontSize: 17 * z, color: u.huddim, marginVertical: 4 }}>{(Object.entries(G.casts) as [Skill, number][]).filter(([, n]) => n > 0).sort((a2, b) => b[1] - a2[1]).slice(0, 4).map(([k2, n]) => `${n} ${SKILL_NAME[k2].toLowerCase()}`).join(" · ") || "No skills cast"}</Text>
+          <Text style={{ fontFamily: F.bold, fontSize: 17 * z, color: u.huddim, marginVertical: 4 }}>{(Object.entries(G.casts) as [Skill, number][]).filter(([, n]) => n > 0).sort((a2, b) => b[1] - a2[1]).slice(0, 4).map(([k2, n]) => `${n} ${(k2 === "star" ? SKILL_NAME.star : heavyName(k2)).toLowerCase()}`).join(" · ") || "No skills cast"}</Text>
           {won && leftM >= 1000 ? (
             <Pressable accessibilityRole="button" accessibilityLabel="Dive again" onPress={crawled.again} style={{ marginTop: 14, paddingVertical: 10, paddingHorizontal: 18, borderWidth: 2, borderColor: u.hudk, borderRadius: 8 }}>
               <Text style={{ fontFamily: F.black, fontSize: 18 * z, color: u.hudk }}>Dive again · {fmtM(leftM)} m</Text>
