@@ -1,0 +1,1050 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Telemetry prototype</title>
+<style>
+:root{--bg:#06060a;--panel:#0f1017;--ink:#e9ecf5;--dim:#8a90a8;--rule:#262838;--acc:#2EF2FF;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans)}
+body{line-height:1.4}
+.page{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;max-width:1260px;margin:0 auto;padding-bottom:40px}
+.game{display:flex;justify-content:center;min-width:0}
+.ctrl,.how{padding:0 16px;min-width:0}
+@media (min-width:900px){
+  .page{grid-template-columns:auto minmax(320px,460px);padding:16px;align-items:start;justify-content:center}
+  .ctrl,.how{padding:0}.how{grid-column:1/-1;max-width:900px}
+}
+
+/* ---------- the stage ---------- */
+.stage{position:relative;overflow:hidden;width:100vw;height:100vh;height:100svh;background:#06060a;
+  touch-action:manipulation;user-select:none;-webkit-user-select:none;
+  --hk:#e9ecf5;--hd:#8a90a8;--hs:rgba(6,6,10,.85);--bgc:#06060a;--L:#e9ecf5;--N:#6d7390;--H:#7DF9FF;--X:#FF3B6B}
+.stage[data-field=light]{background:#f4f4ef;--hk:#111218;--hd:#5e6070;--hs:rgba(244,244,239,.9);--bgc:#f4f4ef;--L:#111218;--N:#9a9cab;--H:#0090C8;--X:#E0004A}
+@media (min-width:900px){.stage{width:min(520px,calc(100vw - 520px));height:min(920px,calc(100vh - 32px));border-radius:18px;box-shadow:0 0 0 2px #23253a}}
+#cv{position:absolute;left:0;top:0;display:block}
+.hud{position:absolute;z-index:2;pointer-events:none;color:var(--hk);text-shadow:0 0 6px var(--hs),0 0 2px var(--hs)}
+.hudT{left:0;right:0;top:0;padding:max(10px,env(safe-area-inset-top)) 14px 0;display:flex;justify-content:space-between;align-items:flex-start}
+.big b{display:block;font-size:46px;font-weight:900;line-height:.92;font-variant-numeric:tabular-nums;letter-spacing:-1px}
+.big span{display:block;font-size:12px;font-weight:800;letter-spacing:2.5px;color:var(--hd);margin-top:3px}
+.big.r{text-align:right}.big.r b{font-size:34px}
+.mid{text-align:center;padding-top:4px}
+.zone{display:inline-block;font:900 15px var(--sans);letter-spacing:3px;border:2px solid currentColor;border-radius:6px;padding:2px 9px}
+.hull{display:block;font:800 13px var(--sans);letter-spacing:1.5px;color:var(--hd);margin-top:5px}
+.hp{display:flex;gap:3px;justify-content:center;margin-top:4px}
+.hp i{width:9px;height:9px;border-radius:2px;background:var(--hk)}
+.hp i.o{background:transparent;box-shadow:inset 0 0 0 2px var(--hd)}
+.bank{left:0;right:0;top:calc(max(10px,env(safe-area-inset-top)) + 84px);display:flex;justify-content:center;gap:12px;flex-wrap:wrap;padding:0 10px}
+.chip{font:900 20px var(--sans);font-variant-numeric:tabular-nums;display:flex;align-items:center;gap:6px}
+.chip i{display:inline-block;width:11px;height:11px;transform:rotate(45deg);background:currentColor;border-radius:1px}
+.chip.flux i{border-radius:50%;transform:none}
+.chip.z{opacity:.3}
+.feed{left:0;right:0;top:calc(max(10px,env(safe-area-inset-top)) + 114px);text-align:center;font:800 14px var(--sans);letter-spacing:1px;opacity:.92;padding:0 12px}
+.ann{left:0;right:0;top:34%;text-align:center;font:900 30px var(--sans);letter-spacing:2px;opacity:0;transition:opacity .25s;padding:0 12px}
+.ann small{display:block;font-size:15px;letter-spacing:1.5px;color:var(--hd);margin-top:4px}
+.ann.on{opacity:1}
+.hudB{left:0;right:0;bottom:calc(84px + env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:center;gap:16px;padding:0 10px}
+.pace{text-align:center;min-width:110px}
+.pace b{display:block;font-size:48px;font-weight:900;line-height:.92;font-variant-numeric:tabular-nums;transition:transform .12s}
+.pace span{display:block;font:900 15px var(--sans);letter-spacing:2.5px;margin-top:4px}
+.side{display:flex;flex-direction:column;gap:7px;align-items:flex-start}
+.chg{display:flex;gap:6px}
+.chg i{width:20px;height:20px;border-radius:50%;border:3px solid var(--H);opacity:.9}
+.chg i.on{background:var(--H)}
+.chg i.part{background:linear-gradient(0deg,var(--H) var(--p),transparent var(--p))}
+.tape{display:flex;gap:3px;align-items:flex-end;height:20px}
+.tape i{width:9px;border-radius:2px}
+.tape i.N{height:7px;background:var(--N)}.tape i.L{height:12px;background:var(--L)}.tape i.H{height:17px;background:var(--H)}.tape i.X{height:20px;background:var(--X)}
+.tape i.f{opacity:.45}
+.hold{font:900 14px var(--sans);letter-spacing:1.5px;font-variant-numeric:tabular-nums}
+.lock{font:900 12px var(--sans);letter-spacing:2px;padding:2px 6px;border-radius:5px;border:2px solid var(--hd);color:var(--hd)}
+.lock.on{border-color:var(--L);color:var(--bgc);background:var(--L)}
+.train{font:800 12px var(--sans);letter-spacing:1.5px;color:var(--hd)}
+.pads{position:absolute;z-index:3;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:8px 10px calc(10px + env(safe-area-inset-bottom))}
+.pads button{height:62px;border-radius:12px;border:2px solid var(--c);background:var(--hs);color:var(--c);font:900 14px var(--sans);letter-spacing:1px;cursor:pointer;line-height:1.1;padding:0}
+.pads button small{display:block;font-size:11px;opacity:.8;letter-spacing:0;font-weight:700}
+.pads button:active,.pads button.hit{background:var(--c);color:var(--bgc)}
+.ov{position:absolute;inset:0;z-index:5;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.6);padding:16px}
+.ov.on{display:flex}
+.card{background:#0f1017;color:#e9ecf5;border:2px solid #2a2c40;border-radius:16px;padding:18px 18px 16px;max-width:360px;width:100%}
+.card h2{margin:0 0 2px;font-size:15px;letter-spacing:3px;color:#8a90a8}
+.card .sg{font-size:64px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
+.card table{width:100%;border-collapse:collapse;margin:10px 0;font-variant-numeric:tabular-nums}
+.card td{padding:3px 0;border-bottom:1px solid #23253a;font-weight:700}
+.card td:last-child{text-align:right}
+.card p{margin:6px 0;color:#b9bdd0;font-size:14px}
+.card button{margin-top:8px;width:100%;height:48px;border-radius:10px;border:0;background:#2EF2FF;color:#06060a;font:900 16px var(--sans);letter-spacing:2px;cursor:pointer}
+
+/* ---------- the panel ---------- */
+.mono{font:12px var(--mono);color:var(--dim)}
+h1{font-size:30px;margin:4px 0 2px;letter-spacing:3px}
+.small{font-size:13px;color:var(--dim)}
+.box{background:var(--panel);border:1px solid var(--rule);border-radius:12px;padding:12px;margin-top:12px}
+.row{display:flex;align-items:center;gap:10px;margin:7px 0;flex-wrap:wrap}
+.row label{min-width:64px;font-size:13px;color:var(--dim);font-weight:700}
+.row input[type=range]{flex:1;min-width:140px;accent-color:#2EF2FF}
+.val{font:800 15px var(--mono);min-width:70px}
+.seg{display:inline-flex;border:1px solid var(--rule);border-radius:9px;overflow:hidden;flex-wrap:wrap}
+.seg button{background:transparent;color:var(--ink);border:0;border-right:1px solid var(--rule);padding:7px 11px;font:700 13px var(--sans);cursor:pointer}
+.seg button:last-child{border-right:0}
+.seg button.on{background:#2EF2FF;color:#06060a}
+.chk{display:inline-flex;gap:6px;align-items:center;font-size:13px}
+.ladder{display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;font:700 13px var(--mono);margin-top:6px}
+.ladder .on{color:#06060a;background:#e9ecf5;border-radius:3px;padding:0 4px}
+.st h3{margin:12px 0 4px;font-size:13px;letter-spacing:2px;color:var(--dim)}
+.st table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.st td{padding:4px 3px;border-bottom:1px solid #1d1f2c;vertical-align:middle}
+.st td.n{text-align:right;font-family:var(--mono)}
+.st button{background:#15161f;color:var(--ink);border:1px solid var(--rule);border-radius:7px;padding:4px 8px;font:800 12px var(--sans);cursor:pointer;margin:1px}
+.st button:disabled{opacity:.35;cursor:default}
+.st button.go{border-color:#2EF2FF}
+.st .seg button{border-radius:0;margin:0;border:0;border-right:1px solid var(--rule)}
+.st .dot{display:inline-block;width:9px;height:9px;transform:rotate(45deg);margin-right:6px}
+.bar{height:6px;background:#1d1f2c;border-radius:3px;overflow:hidden;min-width:60px}
+.bar i{display:block;height:100%;background:#2EF2FF}
+.how ul{padding-left:20px}.how li{margin:6px 0;color:#c9cde0}
+.how b{color:#fff}
+#readout{font:12px var(--mono);color:var(--dim);white-space:pre-wrap;margin-top:6px}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="game">
+    <div class="stage" id="stage" data-field="dark">
+      <canvas id="cv"></canvas>
+      <div class="hud hudT">
+        <div class="big"><b id="haul">0</b><span>HAUL · J</span></div>
+        <div class="mid"><span class="zone" id="zone">SAFE</span><span class="hull" id="hull">SKIFF</span><div class="hp" id="hp"></div></div>
+        <div class="big r"><b id="clk">30:00</b><span>LEFT</span></div>
+      </div>
+      <div class="hud bank" id="bank"></div>
+      <div class="hud feed" id="feed"></div>
+      <div class="hud ann" id="ann"></div>
+      <div class="hud hudB">
+        <div class="pace"><b id="paceN">2:00</b><span id="bandN">LIGHT</span></div>
+        <div class="side">
+          <div class="chg" id="chg"></div>
+          <div class="tape" id="tape"></div>
+          <div class="row" style="margin:0;gap:8px"><span class="hold" id="hold">HOLD 0/10</span><span class="lock" id="lock">LOCK</span></div>
+          <div class="train" id="train"></div>
+        </div>
+      </div>
+      <div class="pads" id="pads">
+        <button type="button" data-b="N" style="--c:var(--N)">NEUTRAL<small>0 · coast</small></button>
+        <button type="button" data-b="L" style="--c:var(--L)">LIGHT<small>1 · mine</small></button>
+        <button type="button" data-b="H" style="--c:var(--H)">HEAVY<small>2 · web</small></button>
+        <button type="button" data-b="X" style="--c:var(--X)">HEAVY+<small>3 · strike</small></button>
+      </div>
+      <div class="ov" id="endOv"><div class="card">
+        <h2>ROW OVER · DOCKED</h2>
+        <div class="sg" id="eSig">0</div><div class="small" style="color:#8a90a8;font-weight:800;letter-spacing:2px">J HAULED</div>
+        <table id="eTab"></table>
+        <p id="eNote"></p>
+        <button type="button" id="eBtn">ROW AGAIN</button>
+      </div></div>
+    </div>
+  </div>
+
+  <div class="ctrl">
+    <div class="mono">ROW Arcade · owner only · prototype v2 (the EVE loop) · 1 Dec 2026</div>
+    <h1>TELEMETRY</h1>
+    <div class="small">A rowing MMO sketch. No PM5 in the browser: keys <b>0 1 2 3</b> are one pull each (NEUTRAL, LIGHT, HEAVY, HEAVY+), or the four buttons on the field, or DEMO. Four NEUTRALs in a row warps you home. Space = one pull at the demo pace. P = pause, F = near/far. Your pilot (wallet, hangar, ships, skills) is kept in this browser between rows.</div>
+
+    <div class="box">
+      <div class="row"><label>Rower</label><div class="seg" id="segMode"><button data-v="manual" class="on">Keys</button><button data-v="demo">DEMO</button></div><span class="chk"><input id="smart" type="checkbox"><label for="smart">smart demo (webs and strikes)</label></span></div>
+      <div class="row"><label for="tgt">Target</label><input id="tgt" type="range" min="100" max="160" step="1" value="120"><span class="val" id="tgtV">2:00</span></div>
+      <div class="ladder" id="ladder"></div>
+      <div class="row"><label for="pace">Demo pace</label><input id="pace" type="range" min="95" max="170" step="0.1" value="119"><span class="val" id="paceV">1:59.0</span></div>
+      <div class="row"><label></label><div class="seg" id="segQ"><button data-v="N">neutral</button><button data-v="L" class="on">light</button><button data-v="H">heavy</button><button data-v="X">heavy+</button></div></div>
+      <div class="row"><label for="rate">Rate</label><input id="rate" type="range" min="16" max="34" step="1" value="24"><span class="val" id="rateV">24 spm</span><span class="chk"><input id="wob" type="checkbox"><label for="wob">wobble ±1.5 s</label></span></div>
+    </div>
+
+    <div class="box st" id="station"></div>
+
+    <div class="box">
+      <div class="row"><label>Speed</label><div class="seg" id="segSp"><button data-v="1" class="on">×1</button><button data-v="3">×3</button><button data-v="10">×10</button></div></div>
+      <div class="row"><label>Field</label><div class="seg" id="segFd"><button data-v="dark" class="on">Black</button><button data-v="light">White</button></div><label style="min-width:0">View</label><div class="seg" id="segVw"><button data-v="near" class="on">Near</button><button data-v="far">Far</button></div></div>
+      <div class="row"><span class="chk"><input id="calm" type="checkbox"><label for="calm">CALM (PvP off; DEEP closed)</label></span><span class="chk"><input id="fleet" type="checkbox"><label for="fleet">fleet with JUNO</label></span></div>
+      <div class="row"><div class="seg"><button id="pauseB" type="button">Pause</button><button id="newB" type="button">New row</button><button id="wipeB" type="button">Wipe pilot</button></div></div>
+      <div id="readout"></div>
+    </div>
+  </div>
+
+  <div class="how">
+    <h2 style="font-size:19px;margin:6px 0 0">How it plays (the full design is mobile/TELEMETRY.md)</h2>
+    <ul>
+      <li><b>One universe, one station.</b> Everyone docks at the Keep in the middle. Near it is <b>SAFE</b>: police shoot pirates, no rower can touch you, and only Static grows there. Further out is <b>WILD</b> (Volt, some Ember, pirates, PvP allowed but you're flagged an outlaw). The rim is <b>DEEP</b> (Ember, Prism, Flux clouds, the Nova, the most pirates, PvP free). Risk pays.</li>
+      <li><b>You never steer.</b> The ship picks its rock. <b>NEUTRAL</b> coasts (four in a row warps home), <b>LIGHT</b> sails and mines (three pulls a piece), <b>HEAVY</b> webs the nearest threat (1 charge), <b>HEAVY+</b> strikes it (2 charges, double on a webbed target). A heavy with nothing to hit counts as a light.</li>
+      <li><b>Your ship is you.</b> Ore comes home, the station refines it into materials, and materials plus J build hulls and modules. Fit what you can afford to lose: a wrecked ship loses its hull, its fit and its hold, insurance pays half the hull, and you're straight back out in a free Skiff. The row never stops.</li>
+      <li><b>A market made by rowers.</b> The Echoes sell what they mine and post what they need. Sell to their bids, buy their asks, or list your own price and wait.</li>
+      <li><b>Meters train skills.</b> Pick a skill; every meter you row trains it, scaled by your target (a 2:30 rower's half hour trains as much as a 1:45 rower's). Mining, Refining, Drones, Webs, Hulls, Trade.</li>
+      <li><b>Fair PvP.</b> Every band is against your own target. SAFE is safe. CALM keeps you out of PvP and out of DEEP. A loss costs gear, never the row.</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* ================================================================
+   TELEMETRY v2 (the EVE loop) — prototype. All art drawn in code. No network.
+   PORTING MAP: the rules (T, world, pull(), step(), market, pilot) touch no DOM and no canvas;
+   render(), hud() and station() only read them. In the app, each PM5 stroke calls pull(player, thatStrokesPace).
+   On a server, step() is the universe's tick and the pilot is a row in a table.
+   ================================================================ */
+const $=id=>document.getElementById(id);
+const clamp=(v,a,b)=>v<a?a:v>b?b:v, lerp=(a,b,t)=>a+(b-a)*t;
+const D=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function mulberry(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+let rnd=mulberry(1201);
+const fr=Math.random; // looks only
+const fmtP=s=>{s=Math.floor(s+1e-9);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
+const fmtP1=s=>{const t=Math.floor(s*10+1e-6)/10,m=Math.floor(t/60),r=t-m*60;return m+':'+(r<10?'0':'')+r.toFixed(1);};
+const fmtC=s=>{s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
+const ROMAN=['0','I','II','III','IV','V'];
+
+/* ---------------- THE NUMBERS (the same as mobile/TELEMETRY.md) ---------------- */
+const T={
+  pullS:2.5, worthMax:1.6,           // a pull is worth (seconds since the last) / 2.5, at most 1.6
+  mine:1/3,                          // a LIGHT pull on a rock chips a third of a piece
+  lockN:6, lockTol:1.0, lockMult:1.5,
+  move:{N:0.35,L:1.35,H:0.8,X:0.8}, shipV:1.5, warpV:5, warpN:4,
+  chargeL:1/3, chargeN:1/6,
+  webMob:6, webPlayer:3, webImm:10, webRange:3, strikeRange:2.5,
+  outlaw:60, droneWork:1/6, fleetBonus:0.1, fleetRange:4,
+  safeR:5.2, wildR:8.6,
+  mobCap:9, mobEvery:12, mobHit:2.0, mobRun:4,
+  novaFirst:300, novaEvery:480, novaWork:6,
+  rowS:1800, grace:6, tax:0.04, refine0:0.7, insure:0.5, spL:1500,
+};
+const MATS=['static','volt','ember','prism','flux','nova'];
+const ROCK={static:{max:8,resp:45,tier:1},volt:{max:6,resp:70,tier:2},ember:{max:5,resp:100,tier:3},prism:{max:4,resp:150,tier:4}};
+const REF0={static:1,volt:3,ember:6,prism:14,flux:4,nova:50}; // opening prices in J; the market moves them
+const ZONES={SAFE:{c:'#e9ecf5',cl:'#111218'},WILD:{c:'#FFC21F',cl:'#B07800'},DEEP:{c:'#FF3B6B',cl:'#E0004A'}};
+const BANDN={N:'NEUTRAL',L:'LIGHT',H:'HEAVY',X:'HEAVY+'};
+const PALS={
+  dark:{bg:'#06060a',field:'#0b0b12',grid:'rgba(130,140,190,.14)',fg:'#e9ecf5',dim:'#6d7390',shadow:'rgba(0,0,0,.55)',
+    keepTop:'#1b1c28',keepL:'#11121b',keepR:'#0c0d14',keepLine:'#b9bdd6',wild:'rgba(255,194,31,.035)',deep:'rgba(255,59,107,.05)',
+    static:'#2EF2FF',volt:'#B7FF2E',ember:'#FF9F1C',prism:'#B65CFF',flux:'#FF2BD6',nova:'#ffffff',novaEdge:'#FF4FD8',
+    L:'#e9ecf5',N:'#6d7390',H:'#7DF9FF',X:'#FF3B6B',hiss:'#FF4040',spike:'#FF2E8A',warden:'#FF1F3D',ice:'#7DF9FF',police:'#5CA8FF'},
+  light:{bg:'#f4f4ef',field:'#fbfbf8',grid:'rgba(30,30,50,.10)',fg:'#111218',dim:'#9a9cab',shadow:'rgba(0,0,0,.18)',
+    keepTop:'#e9e9e2',keepL:'#d6d6cd',keepR:'#c6c6bc',keepLine:'#111218',wild:'rgba(176,120,0,.06)',deep:'rgba(224,0,74,.06)',
+    static:'#00A6C7',volt:'#4C9A00',ember:'#E2650A',prism:'#7B2FE0',flux:'#D1009A',nova:'#111218',novaEdge:'#D1009A',
+    L:'#111218',N:'#9a9cab',H:'#0090C8',X:'#E0004A',hiss:'#E01E1E',spike:'#D4006A',warden:'#B3001B',ice:'#0090C8',police:'#1F5FD1'}};
+let FIELD='dark', C=PALS.dark;
+
+const MC={x:13,y:13}, MR=12.2, KEEP=1.45;
+const polar=(a,r)=>({x:MC.x+Math.cos(a)*r,y:MC.y+Math.sin(a)*r});
+const DOCK={kind:'dock',x:MC.x+KEEP+0.95,y:MC.y+0.2};
+const rOf=p=>Math.hypot(p.x-MC.x,p.y-MC.y);
+const zoneOf=p=>{const r=rOf(p);return r<T.safeR?'SAFE':r<T.wildR?'WILD':'DEEP';};
+
+/* ---------------- SHIPS, MODULES, SKILLS ---------------- */
+// cost: J plus refined materials from the hangar. need: a skill level.
+const HULLS={
+  skiff:{n:'Skiff',hp:6,hold:10,slots:2,drones:0,charges:3,dmg:2,cost:{},need:null,d:'free; always replaced'},
+  barge:{n:'Barge',hp:8,hold:18,slots:3,drones:2,charges:3,dmg:2,cost:{J:60,static:20,volt:6},need:['hulls',1],d:'a mining hull: 2 drones'},
+  cutter:{n:'Cutter',hp:12,hold:8,slots:3,drones:0,charges:4,dmg:3,cost:{J:90,volt:10,ember:4},need:['hulls',2],d:'a fighting hull: 4 charges, strikes 3'},
+  hauler:{n:'Hauler',hp:10,hold:36,slots:2,drones:0,charges:3,dmg:2,cost:{J:120,volt:12,ember:8,flux:4},need:['hulls',3],d:'a big hold'},
+};
+const MODS={
+  drill2:{n:'Drill II',cost:{J:15,static:8},need:null,d:'mine Volt'},
+  drill3:{n:'Drill III',cost:{J:45,volt:8,flux:2},need:['mining',2],d:'mine Ember, the Nova'},
+  drill4:{n:'Drill IV',cost:{J:110,ember:8,flux:5},need:['mining',4],d:'mine Prism'},
+  siphon:{n:'Siphon',cost:{J:25,static:8},need:null,d:'draw Flux from clouds'},
+  web:{n:'Long web',cost:{J:30,volt:6},need:['webs',1],d:'webs +3 s, range +0.5'},
+  plate:{n:'Plate',cost:{J:25,static:12},need:null,d:'+4 hull'},
+  cargo:{n:'Cargo rig',cost:{J:20,static:10},need:null,d:'+6 hold'},
+};
+const SKILLS={
+  mining:{n:'Mining',d:'+6% yield a level; Drill III at II, Drill IV at IV'},
+  refining:{n:'Refining',d:'refine 70% +5% a level'},
+  drones:{n:'Drones',d:'+1 drone at III (a hull with a bay)'},
+  webs:{n:'Webs',d:'+1 s webs a level; Long web at I; +1 charge at IV'},
+  hulls:{n:'Hulls',d:'Barge at I, Cutter at II, Hauler at III'},
+  trade:{n:'Trade',d:'sales tax 4% −0.6 a level'},
+};
+const spNeed=l=>T.spL*l; // effort meters to train level l from l-1
+
+/* ---------------- THE PILOT (kept in this browser) ---------------- */
+const PKEY='telemetry.pilot.v2';
+function freshPilot(){return {J:40,hang:Object.fromEntries(MATS.map(k=>[k,0])),ore:Object.fromEntries(MATS.map(k=>[k,0])),
+  sk:Object.fromEntries(Object.keys(SKILLS).map(k=>[k,{l:0,sp:0}])),q:'mining',hulls:{skiff:1},mods:{},ship:{hull:'skiff',fit:[]},rows:0,lost:0,orders:[]};}
+let PF=freshPilot();
+function loadPilot(){try{const s=localStorage.getItem(PKEY);if(s){const o=JSON.parse(s);PF=Object.assign(freshPilot(),o);}}catch(e){}}
+function savePilot(){try{localStorage.setItem(PKEY,JSON.stringify(PF));}catch(e){}}
+const lvl=k=>PF.sk[k].l;
+const hasNeed=n=>!n||lvl(n[0])>=n[1];
+
+/* stats of a ship: the hull, its fit and (for you) your skills; Echoes carry fixed skills */
+function stats(s){
+  const h=HULLS[s.hull],sk=s.isP?(k=>lvl(k)):(k=>s.sk[k]||0),fit=s.fit;
+  let drill=1;for(const m of fit){if(m==='drill2')drill=Math.max(drill,2);if(m==='drill3')drill=Math.max(drill,3);if(m==='drill4')drill=Math.max(drill,4);}
+  const n=k=>fit.filter(x=>x===k).length;
+  return {hp:h.hp+4*n('plate'),hold:h.hold+6*n('cargo'),drill,siphon:n('siphon')>0,
+    drones:h.drones?h.drones+(sk('drones')>=3?1:0):0,charges:h.charges+(sk('webs')>=4?1:0),dmg:h.dmg,
+    web:T.webMob+sk('webs')+3*n('web'),range:T.webRange+0.5*n('web'),
+    mineMult:1+0.06*sk('mining'),refine:Math.min(0.95,T.refine0+0.05*sk('refining')),tax:Math.max(0,T.tax-0.006*sk('trade'))};
+}
+
+/* ---------------- THE MARKET (made by the rowers; here, the Echoes and you) ---------------- */
+let MK;
+function newMarket(){
+  MK={ref:{...REF0},orders:[],t:0};
+  for(const k of MATS){for(let i=0;i<3;i++){addOrder('sell',k,Math.max(1,Math.round(REF0[k]*(1.05+i*.08))),2+(rnd()*5|0),'echo');addOrder('buy',k,Math.max(1,Math.round(REF0[k]*(0.92-i*.07))),2+(rnd()*5|0),'echo');}}
+  for(const o of PF.orders)MK.orders.push({...o,id:Math.random()}); // your listings carry over
+}
+function addOrder(side,mat,price,qty,who){if(qty<=0)return;MK.orders.push({side,mat,price,qty,who,id:Math.random()});match(mat);}
+const bestBid=k=>MK.orders.filter(o=>o.side==='buy'&&o.mat===k).sort((a,b)=>b.price-a.price)[0];
+const bestAsk=k=>MK.orders.filter(o=>o.side==='sell'&&o.mat===k).sort((a,b)=>a.price-b.price)[0];
+function trade(k,price){MK.ref[k]=Math.max(1,lerp(MK.ref[k],price,.25));}
+function match(k){ // crossing orders fill at the ask
+  for(let g=0;g<40;g++){const b=bestBid(k),a=bestAsk(k);if(!b||!a||b.price<a.price)return;
+    const q=Math.min(b.qty,a.qty),p=a.price;b.qty-=q;a.qty-=q;trade(k,p);
+    if(a.who==='you'){PF.J+=Math.round(q*p*(1-stats(P).tax));feed('Sold '+q+' '+k+' at '+p+' J');}
+    if(b.who==='you'){PF.hang[k]+=q;feed('Bought '+q+' '+k+' at '+p+' J');}
+    MK.orders=MK.orders.filter(o=>o.qty>0);syncMine();}
+}
+function syncMine(){if(MK)PF.orders=MK.orders.filter(o=>o.who==='you').map(o=>({side:o.side,mat:o.mat,price:o.price,qty:o.qty,who:'you'}));}
+function stepMarket(dt){
+  MK.t+=dt; if(MK.t<10)return; MK.t=0;
+  // the Echoes need things: a new bid now and then; stale bids creep up, stale asks creep down
+  const k=MATS[rnd()*MATS.length|0];
+  addOrder('buy',k,Math.max(1,Math.round(MK.ref[k]*(0.85+rnd()*.15))),1+(rnd()*5|0),'echo');
+  for(const o of MK.orders)if(o.who==='echo'){if(o.side==='buy')o.price=Math.round(o.price*1.03+.4);else o.price=Math.max(1,Math.round(o.price*0.98));}
+  for(const m of MATS)match(m);
+  if(MK.orders.length>90){const keep=MK.orders.filter(o=>o.who==='you'),echo=MK.orders.filter(o=>o.who!=='you');MK.orders=keep.concat(echo.slice(-80));}
+}
+// you, at the station
+function sellNow(k,q){
+  let left=Math.min(q,PF.hang[k]),got=0,sold=0;const tax=stats(P).tax;
+  while(left>0){const b=bestBid(k);if(!b||b.price<Math.max(1,MK.ref[k]*0.6))break;const n=Math.min(left,b.qty);b.qty-=n;left-=n;sold+=n;got+=n*b.price;trade(k,b.price);MK.orders=MK.orders.filter(o=>o.qty>0);}
+  PF.hang[k]-=sold;PF.J+=Math.round(got*(1-tax));
+  feed(sold?'Sold '+sold+' '+k+' for '+Math.round(got*(1-tax))+' J':'No bids for '+k+' right now');
+}
+function buyNow(k){const a=bestAsk(k);if(!a||PF.J<a.price){feed(a?'Not enough J':'Nobody is selling '+k);return;}PF.J-=a.price;a.qty--;PF.hang[k]++;trade(k,a.price);MK.orders=MK.orders.filter(o=>o.qty>0);feed('Bought 1 '+k+' for '+a.price+' J');}
+function listAll(k){const n=PF.hang[k];if(!n)return;const a=bestAsk(k);const p=Math.max(1,a?a.price-1:Math.round(MK.ref[k]*1.05));PF.hang[k]=0;addOrder('sell',k,p,n,'you');syncMine();feed('Listed '+n+' '+k+' at '+p+' J');}
+function cancelMine(){for(const o of MK.orders)if(o.who==='you'&&o.side==='sell')PF.hang[o.mat]+=o.qty;MK.orders=MK.orders.filter(o=>o.who!=='you');syncMine();feed('Listings back in the hangar');}
+const refPrice=k=>Math.round(MK.ref[k]);
+
+/* ---------------- WORLD ---------------- */
+let G, P, FLEET=null;
+const ECHOES=[
+  {name:'KESTREL',tgt:106,rate:28,col:'#7FA8FF',sail:'#3E63D6',agg:.7,np:.04,hull:'cutter',fit:['drill3','web','plate'],sk:{mining:2,webs:3,refining:2}},
+  {name:'JUNO',tgt:125,rate:24,col:'#FFB3C7',sail:'#D8577A',agg:.3,np:.08,hull:'barge',fit:['drill2','siphon','cargo'],sk:{mining:2,drones:3,refining:3}},
+  {name:'OSSIE',tgt:138,rate:20,col:'#B3FFE0',sail:'#2FAF86',agg:.1,np:.16,hull:'skiff',fit:['drill2','cargo'],sk:{mining:1},calm:true},
+  {name:'MARLOW',tgt:118,rate:26,col:'#D9D9E3',sail:'#7d7f99',agg:.45,np:.07,hull:'barge',fit:['drill3','siphon','plate'],sk:{mining:3,drones:2,refining:2}},
+];
+function newGame(seed){
+  rnd=mulberry(seed||1201);
+  G={t:0,rocks:[],clouds:[],ships:[],mobs:[],picks:[],fx:[],pops:[],nova:null,novaNext:T.novaFirst,mobT:4,over:false,feed:[],ann:null,id:0,haul:0,lostRow:0,startSk:JSON.stringify(PF.sk)};
+  // SAFE: Static only. WILD: Volt, a little Ember. DEEP: Ember, Prism, Flux clouds.
+  for(let k=0;k<14;k++)addRock('static',polar(k*2*Math.PI/14+.1+(rnd()-.5)*.15,2.9+rnd()*1.9));
+  for(let k=0;k<12;k++)addRock('volt',polar(k*2*Math.PI/12+.25+(rnd()-.5)*.2,5.8+rnd()*2.3));
+  for(let k=0;k<4;k++)addRock('ember',polar(k*Math.PI/2+.6+(rnd()-.5)*.3,7.6+rnd()*.7));
+  for(let k=0;k<6;k++)addRock('ember',polar(k*2*Math.PI/6+.1+(rnd()-.5)*.3,9.2+rnd()*1.4));
+  for(let k=0;k<6;k++)addRock('prism',polar(k*2*Math.PI/6+.62+(rnd()-.5)*.3,10.4+rnd()*1.2));
+  for(let k=0;k<5;k++){const p=polar(k*2*Math.PI/5+.95,9.7+rnd()*.9);G.clouds.push({kind:'cloud',x:p.x,y:p.y,ph:rnd()*6});}
+  newMarket();
+  P=mkShip({name:'YOU',isP:true,tgt:+$('tgt').value,rate:24,col:'#FFE14D',sail:'#FF3DA5',agg:.5,np:.05,hull:PF.ship.hull,fit:PF.ship.fit,sk:{}});
+  P.calm=$('calm').checked;
+  G.ships.push(P);
+  ECHOES.forEach((e,i)=>{const s=mkShip(e);const a=i*1.6+.5;s.x=DOCK.x+Math.cos(a)*.4;s.y=DOCK.y+Math.sin(a)*.4;G.ships.push(s);});
+  FLEET=$('fleet').checked?G.ships.find(s=>s.name==='JUNO'):null;
+  for(let k=0;k<6;k++)spawnMob();
+}
+function addRock(res,p){G.rocks.push({kind:'rock',id:G.id++,res,tier:ROCK[res].tier,x:p.x,y:p.y,amt:ROCK[res].max,max:ROCK[res].max,resp:0,ph:rnd()*6});}
+function mkShip(d){
+  const z=()=>Object.fromEntries(MATS.map(k=>[k,0]));
+  const s=Object.assign({},d,{id:G.id++,x:DOCK.x,y:DOCK.y,kx:0,ky:0,budget:0,goal:null,hold:z(),haul:0,fit:[...d.fit],
+    charges:2,cprog:0,stunT:0,stunImm:0,outlaw:0,calm:!!d.calm,lastPullT:null,nextPull:rnd()*2.5,mprog:0,clean:0,lockOn:false,lastLP:null,
+    tape:[],pace:d.tgt,band:'L',asked:'L',face:1,bob:rnd()*6,hitT:0,nrun:0,warp:false,docked:true,drones:[],meters:0,
+    st:{webs:0,strikes:0,kills:0,wrecks:0}});
+  refit(s,true);
+  return s;
+}
+function refit(s,full){
+  s.S=stats(s); if(full)s.hp=s.S.hp; s.hp=Math.min(s.hp,s.S.hp);
+  s.charges=Math.min(s.charges,s.S.charges);
+  s.drones=[];for(let i=0;i<s.S.drones;i++)s.drones.push({hp:2,a:i*Math.PI,dead:false});
+}
+function mkMob(type,x,y){return {type,x,y,hx:x,hy:y,wx:x,wy:y,stunT:0,cd:0,run:0,rx:0,ry:0,tgt:null,ph:fr()*6,
+  hp:type==='warden'?8:type==='spike'?3:2,spd:type==='spike'?1.1:type==='warden'?0.5:0.7,aggro:type==='spike'?3:2.2,
+  bounty:type==="warden"?20:type==="spike"?4:2};}
+function spawnMob(){
+  for(let tries=0;tries<30;tries++){
+    const deep=rnd()<.6, r=deep?T.wildR+.3+rnd()*3.2:T.safeR+.5+rnd()*2.8, p=polar(rnd()*Math.PI*2,r);
+    if(G.ships.some(s=>D(s,p)<3))continue;
+    G.mobs.push(mkMob(deep&&rnd()<.6?'spike':'hiss',p.x,p.y)); return;
+  }
+}
+const holdN=s=>MATS.reduce((a,k)=>a+s.hold[k],0);
+const fleetmates=(a,b)=>!!FLEET&&((a.isP&&b===FLEET)||(b.isP&&a===FLEET));
+/* may a hit b? never in SAFE, never docked, never CALM, never a fleetmate */
+const pvpOK=(a,b)=>a!==b&&!a.calm&&!b.calm&&!b.docked&&zoneOf(b)!=='SAFE'&&!fleetmates(a,b);
+
+/* ---------------- THE PULL ---------------- */
+function bandOf(pace,tgt){const off=Math.floor(pace+1e-9)-tgt;if(off>=1)return'N';if(off>=-2)return'L';if(off>=-5)return'H';return'X';}
+function paceFor(b,tgt){return tgt+({N:3,L:-1,H:-4,X:-7})[b]+(fr()-.5)*.8;}
+function pull(s,pace){
+  if(G.over)return;
+  const dt=s.lastPullT==null?T.pullS:G.t-s.lastPullT; s.lastPullT=G.t;
+  const w=clamp(dt/T.pullS,0,T.worthMax);
+  // the meters of this pull train the skill in the queue, scaled by the target: a slower rower trains as fast
+  const m=Math.min(dt,4)*500/pace; s.meters+=m;
+  if(s.isP)trainSkill(m*s.tgt/120);
+  const asked=bandOf(pace,s.tgt); let act=asked;
+  s.pace=pace; s.asked=asked;
+  if(asked==='N'){s.nrun++; if(s.nrun>=T.warpN&&!s.docked&&!s.warp){s.warp=true;s.goal=DOCK;if(s.isP){feed('Warping home');ring(s.x,s.y,0,1.5,C.fg,.5,2);}}}
+  else{s.nrun=0; if(s.docked||s.warp){s.docked=false;s.warp=false;}}
+  if(s.stunT>0){act='F';s.warp=false;}
+  else if(!s.docked){
+    if(act==='X'){if(s.charges>=2&&strike(s))s.charges-=2;else act='H';}
+    if(act==='H'){if(s.charges>=1&&web(s))s.charges-=1;else act='L';}
+  }else if(act!=='N')act='L';
+  s.band=act;
+  if(act==='L'||act==='N'){s.cprog+=w*(act==='L'?T.chargeL:T.chargeN);while(s.cprog>=1&&s.charges<s.S.charges){s.charges++;s.cprog-=1;}if(s.charges>=s.S.charges)s.cprog=0;}
+  if(asked==='L'&&act==='L'){s.clean=(s.lastLP!=null&&Math.abs(pace-s.lastLP)<=T.lockTol)?s.clean+1:1;s.lastLP=pace;
+    const was=s.lockOn;s.lockOn=s.clean>=T.lockN;if(s.lockOn&&!was&&s.isP)pop(s,'LOCK',C.L,20);}
+  else if(asked==='N'){s.clean=0;s.lockOn=false;s.lastLP=null;}
+  s.tape.push({a:asked,d:act});if(s.tape.length>10)s.tape.shift();
+  if(act!=='F'&&!s.warp)s.budget=Math.min(3,s.budget+w*T.move[act]);
+  if(act==='L'||act==='N')mineAt(s,w,act==='L');
+  if(!s.warp)chooseGoal(s);
+  if(s.isP)paceFlash();
+}
+function trainSkill(e){
+  const k=PF.q,sk=PF.sk[k];if(sk.l>=5)return;
+  sk.sp+=e;
+  if(sk.sp>=spNeed(sk.l+1)){sk.sp-=spNeed(sk.l+1);sk.l++;announce(SKILLS[k].n.toUpperCase()+' '+ROMAN[sk.l]+' TRAINED','from the meters you rowed');refit(P,false);dirty=true;savePilot();}
+}
+/* LIGHT pulls mine; drones mine on every pull (NEUTRAL too) while the ship sits on a rock */
+function mineAt(s,w,light){
+  const g=s.goal; if(!g||D(s,g)>0.95)return;
+  const S=s.S, fb=FLEET&&(s===P||s===FLEET)&&D(P,FLEET)<T.fleetRange?1+T.fleetBonus:1;
+  const dr=s.drones.filter(d=>!d.dead).length;
+  const work=w*((light?T.mine*(s.lockOn?T.lockMult:1):0)+dr*T.droneWork)*S.mineMult*fb;
+  if(!work)return;
+  if(g.kind==='nova'){
+    if(!light)return;
+    if(S.drill<3){if(s.isP)pop(s,'NEEDS DRILL III',C.dim,15);return;}
+    g.work+=w; burst(g.x,g.y,C.novaEdge,4);
+    if(g.work>=T.novaWork)takeNova(s,g);
+    return;
+  }
+  if(holdN(s)>=S.hold)return;
+  let res;
+  if(g.kind==='cloud'){if(!S.siphon)return;res='flux';}
+  else{if(g.kind!=='rock'||g.amt<=0)return;if(g.tier>S.drill){if(s.isP&&light)pop(s,'NEEDS DRILL '+ROMAN[g.tier],C.dim,15);return;}res=g.res;}
+  s.mprog+=work;
+  while(s.mprog>=1&&holdN(s)<S.hold){
+    if(g.kind==='rock'){if(g.amt<=0)break;g.amt--;if(g.amt<=0)g.resp=ROCK[g.res].resp;}
+    s.mprog-=1;s.hold[res]++;if(s.isP)pop(g,'+1',C[res],18);burst(g.x,g.y,C[res],6);
+  }
+  if(holdN(s)>=S.hold)s.mprog=0;
+}
+function takeNova(s,g){
+  G.nova=null; G.novaNext=G.t+T.novaEvery;
+  s.hold.nova++; ring(g.x,g.y,0,5,C.novaEdge,1.2,5); burst(g.x,g.y,C.nova,24);
+  announce(s.isP?'YOU TOOK THE NOVA':s.name+' TOOK THE NOVA','haul it home to keep it');
+  feed(s.isP?'You took the Nova':s.name+' took the Nova');
+  s.goal=DOCK;
+}
+
+/* the ship picks its own rock: its market price over distance, less for rivals and pirates, less the deeper
+   it is for a cautious pilot and the more the hull is hurt. CALM ships never go DEEP. */
+function goalScore(s,g){
+  const d=D(s,g)+1.2, z=zoneOf(g);
+  if(s.calm&&z==='DEEP')return 0;
+  if(g.kind==='pick')return refPrice(g.res)*1.4/(d-0.6);
+  if(g.kind==='nova')return s.S.drill>=3?refPrice('nova')*.5/d:0;
+  let v;
+  if(g.kind==='cloud'){if(!s.S.siphon)return 0;v=refPrice('flux')/d;}
+  else{if(g.amt<=0||g.tier>s.S.drill)return 0;v=refPrice(g.res)*(0.6+0.4*Math.min(g.amt,3)/3)/d;}
+  for(const o of G.ships)if(o!==s&&o.goal===g&&!fleetmates(s,o))v*=0.5;
+  for(const m of G.mobs)if(m.stunT<=0&&D(m,g)<1.8)v*=0.6;
+  if(FLEET&&s===FLEET&&D(g,P)<3)v*=1.8; // a fleetmate mines beside you
+  const risk=z==='DEEP'?0.55+s.agg*.5:z==='WILD'?0.8+s.agg*.25:1;
+  return v*risk*(s.hp/s.S.hp);
+}
+function goalValid(s,g){
+  if(!g)return false;
+  if(g.kind==='dock')return true;
+  if(g.kind==='pick')return G.picks.includes(g);
+  if(g.kind==='nova')return G.nova===g&&s.S.drill>=3;
+  if(g.kind==='cloud')return s.S.siphon;
+  return g.amt>0&&g.tier<=s.S.drill&&!(s.calm&&zoneOf(g)==='DEEP');
+}
+function chooseGoal(s){
+  if(G.over||(s.docked&&s.asked==='N'))return;
+  if(holdN(s)>=s.S.hold||s.hold.nova>0||s.hp<=Math.max(2,s.S.hp*.3)){s.goal=DOCK;return;}
+  let best=null,bs=0;
+  const cands=[...G.rocks,...G.clouds,...G.picks.filter(p=>D(p,s)<4)]; if(G.nova)cands.push(G.nova);
+  for(const g of cands){const v=goalScore(s,g);if(v>bs){bs=v;best=g;}}
+  if(goalValid(s,s.goal)&&s.goal.kind!=='dock'&&goalScore(s,s.goal)*1.3>=bs)return;
+  s.goal=best||DOCK;
+}
+/* docking: the hold comes off, the station refines the ore, the hull is repaired, the drones replaced */
+function dock(s){
+  s.docked=true;s.warp=false;s.budget=0;s.goal=null;
+  let v=0,n=0;
+  for(const k of MATS){const c=s.hold[k];if(!c)continue;n+=c;v+=c*refPrice(k);
+    if(s.isP){PF.ore[k]+=c;}else{ // an Echo refines and lists what it brought
+      const q=Math.floor(c*0.8);if(q>0)addOrder('sell',k,Math.max(1,Math.round(MK.ref[k]*(0.95+rnd()*.2))),q,'echo');}
+    s.hold[k]=0;}
+  if(s.isP){refineAll();if(n){G.haul+=v;pop(DOCK,'+'+v+' J',C.fg,24);}}
+  s.haul+=v;
+  s.hp=s.S.hp;for(const d of s.drones){d.dead=false;d.hp=2;}
+}
+function refineAll(){
+  const y=stats(P).refine;
+  for(const k of MATS){const c=PF.ore[k];if(!c)continue;
+    if(k==='flux'||k==='nova'){PF.hang[k]+=c;PF.ore[k]=0;continue;} // gas and the Nova need no refining
+    const out=Math.floor(c*y+1e-9);if(!out)continue;PF.hang[k]+=out;PF.ore[k]=Math.max(0,c-Math.ceil(out/y-1e-9));}
+  dirty=true;savePilot();
+}
+
+/* ---------------- WEB AND STRIKE ---------------- */
+function web(s){
+  const R=s.S.range;
+  const canP=o=>pvpOK(s,o)&&o.stunImm<=0&&o.stunT<=0&&D(s,o)<=R;
+  const g=s.goal;
+  let tg=null;
+  if(g&&g.kind!=='dock')tg=nearestOf(s,G.ships.filter(o=>canP(o)&&(o.goal===g||D(o,g)<1.5)));
+  if(!tg)tg=nearestOf(s,G.mobs.filter(m=>m.stunT<=0&&D(s,m)<=R));
+  if(!tg&&FLEET&&s===FLEET)tg=nearestOf(s,G.mobs.filter(m=>m.stunT<=0&&D(P,m)<=R&&D(s,m)<=R+1)); // a fleetmate guards you
+  if(!tg)tg=nearestOf(s,G.ships.filter(o=>canP(o)&&(o.outlaw>0||holdN(o)>=4)));
+  if(!tg)return false;
+  s.st.webs++;
+  beam(s,tg,C.H,.35); ring(s.x,s.y,0,R,C.H,.45,2);
+  if(tg.type){tg.stunT=s.S.web;tg.tgt=null;}
+  else{tg.stunT=T.webPlayer;tg.stunImm=T.webPlayer+T.webImm;tg.budget=0;tg.warp=false;
+    if(zoneOf(tg)==='WILD'&&tg.outlaw<=0)flagOutlaw(s);
+    if(tg.isP){announce('WEBBED','by '+s.name);flash(C.H);feed(s.name+' webbed you');}
+    if(s.isP)feed('You webbed '+tg.name);}
+  ring(tg.x,tg.y,0,0.9,C.ice,.5,3);
+  if(s.isP)pop(tg,'WEB',C.H,20);
+  return true;
+}
+function flagOutlaw(s){if(s.outlaw<=0&&s.isP)feed('OUTLAW for 60 s: anyone may hit you');s.outlaw=T.outlaw;}
+function strike(s){
+  const R=T.strikeRange,dm=s.S.dmg;
+  const ps=G.ships.filter(o=>pvpOK(s,o)&&D(s,o)<=R&&(o.outlaw>0||holdN(o)>0||o.stunT>0));
+  if(ps.length){
+    const o=ps.reduce((b,x)=>holdN(x)+(x.stunT>0?5:0)>holdN(b)+(b.stunT>0?5:0)?x:b), n=dm*(o.stunT>0?2:1);
+    if(zoneOf(o)==='WILD'&&o.outlaw<=0)flagOutlaw(s);
+    s.st.strikes++;bolt(s,o,C.X);burst(o.x,o.y,C.X,12);
+    if(s.isP)pop(o,'-'+n+' HULL',C.X,20);
+    if(o.isP&&o.hp>n){announce('STRUCK','by '+s.name+' · -'+n+' hull');flash(C.X);}
+    hurt(o,n,s);
+    return true;
+  }
+  const ms=G.mobs.filter(m=>D(s,m)<=R);
+  if(ms.length){
+    const m=ms.reduce((b,x)=>(x.stunT>0)>(b.stunT>0)||((x.stunT>0)===(b.stunT>0)&&D(s,x)<D(s,b))?x:b), n=dm*(m.stunT>0?2:1);
+    m.hp-=n;bolt(s,m,C.X);burst(m.x,m.y,C[m.type],8);
+    if(m.hp<=0)kill(m,s);else if(s.isP)pop(m,'-'+n,C.X,18);
+    return true;
+  }
+  const ds=G.ships.filter(o=>pvpOK(s,o)).flatMap(o=>o.drones.filter(d=>!d.dead).map(d=>({d,o,x:o.x+Math.cos(d.a)*.7,y:o.y+Math.sin(d.a)*.7}))).filter(q=>D(s,q)<=R);
+  if(ds.length){const q=ds[0];q.d.dead=true;if(zoneOf(q.o)==='WILD')flagOutlaw(s);bolt(s,q,C.X);burst(q.x,q.y,q.o.col,8);if(s.isP)pop(q,'DRONE DOWN',C.X,18);if(q.o.isP)feed(s.name+' shot your drone');return true;}
+  return false;
+}
+function kill(m,s){
+  m.dead=true;burst(m.x,m.y,C[m.type],18);ring(m.x,m.y,0,1.3,C.X,.4,3);
+  if(s&&s.isP){PF.J+=m.bounty;pop(m,'+'+m.bounty+' J BOUNTY',C.fg,20);dirty=true;}
+  if(s)s.st.kills++;
+  if(m.type==='warden'||rnd()<.35){const res=zoneOf(m)==='DEEP'?'ember':'volt';for(let k=0;k<(m.type==='warden'?3:1);k++)G.picks.push({kind:'pick',res,x:m.x+(fr()-.5),y:m.y+(fr()-.5),life:40,ph:fr()*6});}
+}
+function nearestOf(s,arr){let b=null,bd=1e9;for(const x of arr){const d=D(s,x);if(d<bd){bd=d;b=x;}}return b;}
+/* hull damage. At zero the ship is a wreck: its hold spills, its hull and fit are gone (insurance pays half the hull),
+   and the rower is back at the Keep in a free Skiff on the same pull. The row never stops. */
+function hurt(o,n,by){
+  o.hp-=n;o.hitT=.4;
+  if(o.hp>0)return;
+  o.st.wrecks++;
+  const spill=holdN(o);
+  for(const k of MATS)for(let i=0;i<o.hold[k];i++){const a=fr()*Math.PI*2,d=.4+fr()*.9;G.picks.push({kind:'pick',res:k,x:o.x+Math.cos(a)*d,y:o.y+Math.sin(a)*d,life:60,ph:fr()*6});}
+  for(const k of MATS)o.hold[k]=0;
+  ring(o.x,o.y,0,2.2,C.X,.8,4);burst(o.x,o.y,o.col,30);
+  const who=by?by.name:'pirates';
+  if(o.isP){
+    const h=HULLS[o.hull],back=Math.round((h.cost.J||0)*T.insure);
+    if(o.hull!=='skiff')PF.hulls[o.hull]=Math.max(0,(PF.hulls[o.hull]||0)-1);
+    for(const m of o.fit)PF.mods[m]=Math.max(0,(PF.mods[m]||0)-1);
+    PF.J+=back;PF.lost++;G.lostRow++;
+    announce('SHIP LOST','to '+who+' · '+(o.hull==='skiff'?'a Skiff is free':'insurance paid '+back+' J')+' · keep rowing');
+    feed('Lost: '+HULLS[o.hull].n+(o.fit.length?' + '+o.fit.map(m=>MODS[m].n).join(', '):'')+(spill?' + '+spill+' in the hold':''));
+    o.hull='skiff';o.fit=autoFit('skiff');PF.ship={hull:o.hull,fit:o.fit};dirty=true;flash(C.X);savePilot();
+  }else if(by&&by.isP)feed('You wrecked '+o.name);
+  o.x=DOCK.x;o.y=DOCK.y;o.docked=true;o.goal=null;o.stunT=0;o.outlaw=0;o.budget=0;o.warp=false;refit(o,true);
+}
+function autoFit(hull){ // what's left in the hangar goes on, best drill first
+  const fit=[],slots=HULLS[hull].slots,has=k=>(PF.mods[k]||0)>fit.filter(x=>x===k).length;
+  for(const k of ['drill4','drill3','drill2'])if(has(k)&&hasNeed(MODS[k].need)){fit.push(k);break;}
+  for(const k of ['siphon','cargo','plate','web'])if(fit.length<slots&&has(k)&&hasNeed(MODS[k].need))fit.push(k);
+  return fit;
+}
+
+/* ---------------- THE TICK ---------------- */
+function step(dt){
+  if(G.over)return;
+  G.t+=dt;
+  if(G.t>=T.rowS){endRow();return;}
+  for(const n of G.rocks)if(n.amt<=0){n.resp-=dt;if(n.resp<=0){n.amt=n.max;ring(n.x,n.y,0,1,C[n.res],.6,2);}}
+  if(!G.nova&&G.t>=G.novaNext){
+    const p=polar(rnd()*Math.PI*2,10.2+rnd()*1.2);G.nova={kind:'nova',x:p.x,y:p.y,work:0};
+    G.mobs.push(mkMob('warden',p.x+.8,p.y));
+    announce('NOVA IN THE DEEP','Drill III · a Warden guards it');feed('Nova in the deep');ring(p.x,p.y,0,6,C.novaEdge,1.5,4);}
+  G.mobT-=dt; if(G.mobT<=0){G.mobT=T.mobEvery;if(G.mobs.filter(m=>m.type!=='warden').length<T.mobCap)spawnMob();}
+  for(const s of G.ships){
+    if(s.isP){if(S.mode==='demo'&&G.t>=s.nextPull){s.nextPull=G.t+60/S.rate*(S.wob?0.92+fr()*.16:1);pull(s,demoPace());}continue;}
+    if(G.t>=s.nextPull){s.nextPull=G.t+60/s.rate*(0.9+rnd()*.2);pull(s,paceFor(botBand(s),s.tgt));}
+  }
+  for(const s of G.ships)stepShip(s,dt);
+  for(const m of G.mobs)if(!m.dead)stepMob(m,dt);
+  G.mobs=G.mobs.filter(m=>!m.dead);
+  for(const p of G.picks)p.life-=dt;
+  G.picks=G.picks.filter(p=>p.life>0);
+  stepMarket(dt);
+}
+/* sail toward g by st tiles, bending round the castle */
+function moveToward(o,g,st){
+  let dx=g.x-o.x,dy=g.y-o.y;const d=Math.hypot(dx,dy)||1;dx/=d;dy/=d;
+  const ax=o.x-MC.x,ay=o.y-MC.y,r=Math.hypot(ax,ay)||1;
+  if(g!==DOCK){
+    if(r<KEEP+2.2){const ux=ax/r,uy=ay/r;if(dx*ux+dy*uy<0.2){let tx=-uy,ty=ux;if(tx*dx+ty*dy<0){tx=-tx;ty=-ty;}dx=tx+ux*.35;dy=ty+uy*.35;const n=Math.hypot(dx,dy);dx/=n;dy/=n;}}
+    else{const t=clamp(-(ax*dx+ay*dy),0,d),cx=ax+dx*t,cy=ay+dy*t;
+      if(t>0&&t<d&&Math.hypot(cx,cy)<KEEP+1.1){const ux=ax/r,uy=ay/r;let tx=-uy,ty=ux;if(tx*dx+ty*dy<0){tx=-tx;ty=-ty;}dx=dx*.4+tx*.6;dy=dy*.4+ty*.6;const n=Math.hypot(dx,dy);dx/=n;dy/=n;}}
+  }
+  o.x+=dx*st;o.y+=dy*st;
+}
+function bounds(o,keep){
+  const r=rOf(o);
+  if(r>MR-.3){o.x=MC.x+(o.x-MC.x)/r*(MR-.3);o.y=MC.y+(o.y-MC.y)/r*(MR-.3);}
+  const k=keep||KEEP+.6;if(r<k&&r>0){o.x=MC.x+(o.x-MC.x)/r*k;o.y=MC.y+(o.y-MC.y)/r*k;}
+}
+function stepShip(s,dt){
+  s.stunT=Math.max(0,s.stunT-dt);s.stunImm=Math.max(0,s.stunImm-dt);s.outlaw=Math.max(0,s.outlaw-dt);s.hitT=Math.max(0,s.hitT-dt);
+  for(const d of s.drones)d.a+=dt*1.4;
+  if(s.docked)return;
+  if(s.kx||s.ky){s.x+=s.kx*dt*3;s.y+=s.ky*dt*3;s.kx*=Math.pow(.02,dt);s.ky*=Math.pow(.02,dt);if(Math.abs(s.kx)+Math.abs(s.ky)<.01)s.kx=s.ky=0;}
+  if(!goalValid(s,s.goal))chooseGoal(s);
+  const g=s.goal;
+  if(s.stunT<=0&&g){
+    const d=D(s,g),stop=g===DOCK?0.3:0.45;
+    if(s.warp){moveToward(s,g,Math.min(T.warpV*dt,d));}
+    else if(s.budget>0){if(d>stop){const st=Math.min(s.budget,T.shipV*dt,d-stop);moveToward(s,g,st);s.budget-=st;
+      const sx=(g.x-g.y)-(s.x-s.y);if(Math.abs(sx)>.05)s.face=sx>0?1:-1;}else s.budget=0;}
+  }
+  bounds(s,g===DOCK?KEEP+.3:KEEP+.6);
+  for(const p of G.picks)if(D(s,p)<0.6&&holdN(s)<s.S.hold){s.hold[p.res]++;p.life=0;if(s.isP)pop(p,'+1',C[p.res],16);}
+  if(g===DOCK&&D(s,DOCK)<0.6)dock(s);
+}
+function stepMob(m,dt){
+  m.cd=Math.max(0,m.cd-dt);
+  if(m.stunT>0){m.stunT-=dt;return;}
+  // the police: a pirate that wanders into SAFE is shot from the Keep
+  if(rOf(m)<T.safeR){m.dead=true;beam({x:MC.x,y:MC.y},m,C.police,.4);burst(m.x,m.y,C.police,12);return;}
+  if(m.run>0){m.run-=dt;moveToward(m,{x:m.x+m.rx,y:m.y+m.ry},m.spd*.8*dt);bounds(m);return;}
+  let tg=null,tb=1e9;
+  for(const o of G.ships){if(o.docked||zoneOf(o)==='SAFE')continue;const d=D(m,o);if(d>m.aggro)continue;const sc=d-(o.stunT>0?2.5:0);if(sc<tb){tb=sc;tg=o;}}
+  if(m.type==='warden'&&tg&&D(tg,{x:m.hx,y:m.hy})>2.6)tg=null; // the warden keeps to its Nova
+  m.tgt=tg;
+  let gx,gy,spd=m.spd;
+  if(tg){gx=tg.x;gy=tg.y;}
+  else{if(Math.hypot(m.wx-m.x,m.wy-m.y)<.3){const a=fr()*Math.PI*2,r=fr()*(m.type==='warden'?1.2:2.5);m.wx=m.hx+Math.cos(a)*r;m.wy=m.hy+Math.sin(a)*r;if(Math.hypot(m.wx-MC.x,m.wy-MC.y)<T.safeR+.3){m.wx=m.hx;m.wy=m.hy;}}gx=m.wx;gy=m.wy;spd*=.45;}
+  const d=Math.hypot(gx-m.x,gy-m.y);
+  if(d>0.45)moveToward(m,{x:gx,y:gy},Math.min(spd*dt,d-0.45));
+  else if(tg&&m.cd<=0)bite(m,tg);
+  bounds(m);
+}
+function bite(m,o){
+  m.cd=T.mobHit;m.run=T.mobRun;{const d=D(m,o)||1;m.rx=(m.x-o.x)/d;m.ry=(m.y-o.y)/d;}
+  const live=o.drones.filter(d=>!d.dead);
+  if(live.length&&fr()<.4){live[0].hp--;if(live[0].hp<=0){live[0].dead=true;if(o.isP)feed('A pirate shot down a drone');}return;}
+  const d=D(m,o)||1,n=m.type==='warden'?3:m.type==='spike'?2:1;o.kx+=(o.x-m.x)/d*.4;o.ky+=(o.y-m.y)/d*.4;
+  burst(o.x,o.y,C[m.type],8);
+  if(o.isP){pop(o,'-'+n+' HULL',C[m.type],20);flash(C[m.type]);}
+  hurt(o,n,null);
+}
+
+/* the Echoes: past rows, each with its own target. A plain brain: web what threatens, sometimes raid, go home hurt. */
+function botBand(s){
+  if(s.stunT>0||s.docked)return'L';
+  const R=s.S.range;
+  const mobNear=G.mobs.find(m=>m.stunT<=0&&(D(m,s)<2.3||(FLEET&&s===FLEET&&D(m,P)<2.3&&D(m,s)<R+1)));
+  const webbed=G.mobs.find(m=>m.stunT>0&&D(m,s)<T.strikeRange);
+  if(webbed&&s.charges>=2&&rnd()<.6)return'X';
+  if(mobNear&&s.charges>=1)return'H';
+  if(!s.calm){
+    const g=s.goal;
+    const cont=g&&g.kind!=='dock'&&G.ships.find(o=>pvpOK(s,o)&&o.stunImm<=0&&D(o,s)<=R&&(o.goal===g||D(o,g)<1.5));
+    if(cont&&s.charges>=1&&rnd()<s.agg*(zoneOf(cont)==='DEEP'?1:.4))return'H';
+    const prey=G.ships.find(o=>pvpOK(s,o)&&(o.stunT>0||holdN(o)>=4)&&D(o,s)<=T.strikeRange);
+    if(prey&&s.charges>=2&&rnd()<s.agg*(zoneOf(prey)==='DEEP'?.8:.3))return'X';
+  }
+  if(rnd()<s.np)return'N';
+  return'L';
+}
+function demoPace(){
+  if(S.smart)return paceFor(botBand(P),P.tgt);
+  return S.pace+(S.wob?(fr()-.5)*3:0);
+}
+function endRow(){
+  G.over=true;G.t=T.rowS;
+  for(const s of G.ships){s.x=DOCK.x;s.y=DOCK.y;dock(s);} // the row ends docked: what's in the hold comes home
+  PF.rows++;PF.ship={hull:P.hull,fit:P.fit};syncMine();savePilot();dirty=true;
+  showEnd();
+}
+
+/* ---------------- FX (looks only) ---------------- */
+function capFx(){if(G.fx.length>300)G.fx.splice(0,G.fx.length-300);if(G.pops.length>24)G.pops.splice(0,G.pops.length-24);}
+function ring(x,y,r0,r1,col,dur,w){capFx();G.fx.push({k:'ring',x,y,r0,r1,col,dur,w:w||2,t:0});}
+function beam(a,b,col,dur){G.fx.push({k:'beam',a:{x:a.x,y:a.y},b,col,dur,t:0});}
+function bolt(a,b,col){G.fx.push({k:'bolt',a:{x:a.x,y:a.y},b:{x:b.x,y:b.y},col,dur:.35,t:0});}
+function burst(x,y,col,n){capFx();for(let k=0;k<n;k++){const a=fr()*Math.PI*2,v=.6+fr()*1.6;G.fx.push({k:'part',x,y,z:.2,vx:Math.cos(a)*v,vy:Math.sin(a)*v,vz:1.5+fr()*2,col,dur:.5+fr()*.4,t:0});}}
+function pop(o,txt,col,size){G.pops.push({x:o.x,y:o.y,txt,col,size:size||18,t:0,dur:1.1});}
+let flashC=null,flashT=0;
+function flash(col){flashC=col;flashT=.35;}
+function announce(a,b){G.ann={a,b,t:0};}
+function feed(txt){if(!G)return;G.feed.unshift({txt,t:G.t});G.feed.length=Math.min(G.feed.length,3);dirty=true;}
+
+/* ---------------- RENDER ---------------- */
+const stage=$('stage'),cv=$('cv'),ctx=cv.getContext('2d');
+let W=400,H=700,DPR=1,Z=1,cam={x:0,y:0,ok:false};
+const TW=64,TH=32;
+const iso=(x,y)=>[(x-y)*TW/2,(x+y)*TH/2];
+function resize(){W=stage.clientWidth;H=stage.clientHeight;DPR=Math.min(2,window.devicePixelRatio||1);cv.width=Math.round(W*DPR);cv.height=Math.round(H*DPR);cv.style.width=W+'px';cv.style.height=H+'px';}
+function zoom(){const tiles=S.view==='far'?18:10;return clamp(W/(tiles*TW),0.3,2.2);}
+let perf=0;
+function render(rdt){
+  C=PALS[FIELD];
+  Z=lerp(Z,zoom(),Math.min(1,rdt*6));
+  const [px,py]=iso(P.x,P.y), fy=H*.04/Z;
+  if(!cam.ok){cam.x=px;cam.y=py+fy;cam.ok=true;}
+  cam.x=lerp(cam.x,px,Math.min(1,rdt*2.5));cam.y=lerp(cam.y,py+fy,Math.min(1,rdt*2.5));
+  ctx.setTransform(DPR,0,0,DPR,0,0);ctx.fillStyle=C.bg;ctx.fillRect(0,0,W,H);
+  ctx.setTransform(DPR*Z,0,0,DPR*Z,DPR*(W/2-cam.x*Z),DPR*(H/2-cam.y*Z));
+  drawField();
+  const L=[];
+  for(const n of G.rocks)L.push([n.x+n.y,drawRock,n]);
+  for(const v of G.clouds)L.push([v.x+v.y-.2,drawCloud,v]);
+  for(const p of G.picks)L.push([p.x+p.y,drawPick,p]);
+  for(const m of G.mobs)L.push([m.x+m.y,drawMob,m]);
+  for(const s of G.ships)L.push([s.x+s.y+.01,drawShip,s]);
+  if(G.nova)L.push([G.nova.x+G.nova.y,drawNova,G.nova]);
+  L.push([MC.x+MC.y+KEEP*.4,drawKeep,null]);
+  L.sort((a,b)=>a[0]-b[0]);
+  for(const [,f,o] of L)f(o);
+  drawFx(rdt);
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  drawPops(rdt);
+  if(flashT>0){flashT-=rdt;ctx.globalAlpha=clamp(flashT/.35,0,1)*.22;ctx.fillStyle=flashC;ctx.fillRect(0,0,W,H);ctx.globalAlpha=1;}
+}
+function toScreen(x,y){const [ix,iy]=iso(x,y);return[(ix-cam.x)*Z+W/2,(iy-cam.y)*Z+H/2];}
+function disc(r){ctx.beginPath();for(let k=0;k<=72;k++){const a=k/72*Math.PI*2,[x,y]=iso(MC.x+Math.cos(a)*r,MC.y+Math.sin(a)*r);k?ctx.lineTo(x,y):ctx.moveTo(x,y);}}
+function drawField(){
+  const zc=z=>ZONES[z][FIELD==='dark'?'c':'cl'];
+  disc(MR);ctx.fillStyle=C.field;ctx.fill();ctx.fillStyle=C.deep;ctx.fill();
+  disc(T.wildR);ctx.fillStyle=C.field;ctx.fill();ctx.fillStyle=C.wild;ctx.fill();
+  disc(T.safeR);ctx.fillStyle=C.field;ctx.fill();
+  ctx.beginPath();
+  for(let i=Math.ceil(MC.x-MR);i<=MC.x+MR;i++){
+    const h=Math.sqrt(Math.max(0,MR*MR-(i-MC.x)**2));if(h<=0)continue;
+    let [a,b]=iso(i,MC.y-h),[c,d]=iso(i,MC.y+h);ctx.moveTo(a,b);ctx.lineTo(c,d);
+    [a,b]=iso(MC.x-h,i);[c,d]=iso(MC.x+h,i);ctx.moveTo(a,b);ctx.lineTo(c,d);
+  }
+  ctx.strokeStyle=C.grid;ctx.lineWidth=1/Z;ctx.stroke();
+  disc(MR);ctx.strokeStyle=zc('DEEP');ctx.globalAlpha=.6;ctx.lineWidth=2/Z;ctx.stroke();
+  ctx.setLineDash([10,8]);
+  disc(T.wildR);ctx.strokeStyle=zc('DEEP');ctx.globalAlpha=.55;ctx.stroke();
+  disc(T.safeR);ctx.strokeStyle=zc('WILD');ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.font='900 13px system-ui';ctx.textAlign='center';
+  for(const [r,z] of [[T.safeR-.5,'SAFE'],[T.wildR-.5,'WILD'],[MR-.6,'DEEP']]){const [x,y]=iso(MC.x-r*.707,MC.y-r*.707);ctx.fillStyle=zc(z);ctx.globalAlpha=.75;ctx.fillText(z,x,y);}
+  ctx.globalAlpha=1;
+}
+function ellipse(x,y,r,col,al,lw){const [cx,cy]=iso(x,y);ctx.beginPath();ctx.ellipse(cx,cy,r*TW/2*1.414,r*TH/2*1.414,0,0,Math.PI*2);ctx.globalAlpha=al;ctx.strokeStyle=col;ctx.lineWidth=(lw||2)/Z;ctx.stroke();ctx.globalAlpha=1;}
+function glow(x,y,r,col,al){const [cx,cy]=iso(x,y);ctx.globalAlpha=al;ctx.fillStyle=col;ctx.beginPath();ctx.ellipse(cx,cy,r*TW*.7,r*TH*.7,0,0,Math.PI*2);ctx.fill();ctx.globalAlpha=al*.6;ctx.beginPath();ctx.ellipse(cx,cy,r*TW*.4,r*TH*.4,0,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;}
+function crystal(cx,cy,w,h,col,al){
+  ctx.beginPath();ctx.moveTo(cx,cy-h);ctx.lineTo(cx+w/2,cy-h*.55);ctx.lineTo(cx+w*.32,cy);ctx.lineTo(cx-w*.32,cy);ctx.lineTo(cx-w/2,cy-h*.55);ctx.closePath();
+  ctx.globalAlpha=al;ctx.fillStyle=col;ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle=col;ctx.lineWidth=1.6;ctx.stroke();
+  ctx.beginPath();ctx.moveTo(cx,cy-h);ctx.lineTo(cx,cy);ctx.globalAlpha=.5;ctx.strokeStyle=FIELD==='dark'?'#fff':'#000';ctx.lineWidth=1;ctx.stroke();ctx.globalAlpha=1;
+}
+function drawRock(n){
+  const [x,y]=iso(n.x,n.y),col=C[n.res];
+  if(n.amt<=0){ctx.globalAlpha=.5;ctx.strokeStyle=col;ctx.lineWidth=3;const p=1-n.resp/ROCK[n.res].resp;ctx.beginPath();ctx.ellipse(x,y,16,8,0,-Math.PI/2,-Math.PI/2+p*Math.PI*2);ctx.stroke();ctx.globalAlpha=1;return;}
+  const f=n.amt/n.max,s=0.75+0.25*f;
+  glow(n.x,n.y,.55+n.tier*.08,col,FIELD==='dark'?.16+.05*Math.sin(perf*2+n.ph):.12);
+  const h=(22+n.tier*5)*s,w=13+n.tier*1.5,locked=n.tier>P.S.drill;
+  crystal(x-7,y+2,w*.7,h*.6,col,locked?.25:.55);crystal(x+2,y,w,h,col,locked?.3:.8);
+  if(locked){ctx.fillStyle=C.fg;ctx.font='900 10px system-ui';ctx.textAlign='center';ctx.fillText(ROMAN[n.tier],x+2,y-h-5);}
+}
+function drawCloud(v){
+  const [x,y]=iso(v.x,v.y),col=C.flux;
+  for(let k=0;k<5;k++){const a=k*1.3+v.ph+perf*.3;ctx.globalAlpha=.18;ctx.fillStyle=col;ctx.beginPath();ctx.ellipse(x+Math.cos(a)*14,y-10+Math.sin(a)*6,18,10,0,0,Math.PI*2);ctx.fill();}
+  for(let k=0;k<4;k++){const q=((perf*.6+k/4+v.ph)%1);ctx.globalAlpha=(1-q);ctx.fillStyle=col;ctx.beginPath();ctx.arc(x+Math.sin(k*2+perf)*10,y-6-q*30,2.4,0,Math.PI*2);ctx.fill();}
+  ctx.globalAlpha=1;
+  if(!P.S.siphon){ctx.fillStyle=C.fg;ctx.font='900 10px system-ui';ctx.textAlign='center';ctx.fillText('SIPHON',x,y-38);}
+}
+function drawPick(p){const [x,y]=iso(p.x,p.y),b=Math.sin(perf*5+p.ph)*2;ctx.globalAlpha=p.life<6?(Math.sin(perf*12)>0?1:.3):1;ctx.fillStyle=C[p.res];ctx.beginPath();ctx.moveTo(x,y-11+b);ctx.lineTo(x+5,y-5+b);ctx.lineTo(x,y+1+b);ctx.lineTo(x-5,y-5+b);ctx.closePath();ctx.fill();ctx.globalAlpha=1;}
+function boat(x,y,face,len,hull,sail,line,mast,kind){
+  const f=face,L=len;
+  ctx.beginPath();
+  if(kind==='cutter'){ctx.moveTo(x-L*f,y-L*.1);ctx.lineTo(x+L*1.35*f,y-L*.3);ctx.lineTo(x+L*.5*f,y+L*.18);ctx.lineTo(x-L*.8*f,y+L*.18);}
+  else if(kind==='hauler'){ctx.moveTo(x-L*1.1*f,y-L*.35);ctx.lineTo(x+L*1.05*f,y-L*.35);ctx.lineTo(x+L*.9*f,y+L*.25);ctx.lineTo(x-L*.95*f,y+L*.25);}
+  else{ctx.moveTo(x-L*f,y-L*.18);ctx.lineTo(x+L*1.1*f,y-L*.32);ctx.lineTo(x+L*.7*f,y+L*.2);ctx.lineTo(x-L*.75*f,y+L*.2);}
+  ctx.closePath();ctx.fillStyle=hull;ctx.fill();ctx.strokeStyle=line;ctx.lineWidth=Math.max(1.2,L*.12);ctx.stroke();
+  if(mast){ctx.strokeStyle=line;ctx.lineWidth=Math.max(1,L*.09);ctx.beginPath();ctx.moveTo(x,y-L*.2);ctx.lineTo(x,y-L*mast);ctx.stroke();
+    ctx.fillStyle=sail;ctx.beginPath();ctx.moveTo(x+L*.08*f,y-L*mast);ctx.lineTo(x+L*.85*f,y-L*.4);ctx.lineTo(x+L*.08*f,y-L*.32);ctx.closePath();ctx.fill();ctx.stroke();
+    if(kind==='barge'||kind==='hauler'){ctx.beginPath();ctx.moveTo(x-L*.08*f,y-L*mast*.85);ctx.lineTo(x-L*.7*f,y-L*.35);ctx.lineTo(x-L*.08*f,y-L*.3);ctx.closePath();ctx.fill();ctx.stroke();}}
+}
+function drawShip(s){
+  const [x,y0]=iso(s.x,s.y),y=y0+Math.sin(perf*2.2+s.bob)*1.5,me=s.isP,line=FIELD==='dark'?'#06060a':'#111218';
+  const base=s.docked&&!me?.35:1;ctx.globalAlpha=base;
+  ctx.fillStyle=C.shadow;ctx.beginPath();ctx.ellipse(x,y0+4,20,7,0,0,Math.PI*2);ctx.fill();
+  if(me){const q=(perf*.9)%1;ctx.globalAlpha=(1-q)*.9;ctx.strokeStyle=s.col;ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(x,y0+3,18+q*20,7+q*8,0,0,Math.PI*2);ctx.stroke();ctx.globalAlpha=base;}
+  if(s.calm){ctx.strokeStyle=FIELD==='dark'?'#fff':'#000';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(x,y0+3,24,9,0,0,Math.PI*2);ctx.stroke();}
+  if(s.outlaw>0){ctx.strokeStyle=C.X;ctx.lineWidth=2;ctx.setLineDash([4,4]);ctx.beginPath();ctx.ellipse(x,y0+3,27,10,0,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);}
+  if(s.warp){ctx.strokeStyle=s.col;ctx.globalAlpha=.5;ctx.lineWidth=2;for(let k=0;k<4;k++){ctx.beginPath();ctx.moveTo(x-30-k*6,y-6+k*4);ctx.lineTo(x-60-k*10,y-6+k*4);ctx.stroke();}ctx.globalAlpha=base;}
+  const hit=s.hitT>0&&Math.sin(perf*40)>0, L=(me?20:15)*(s.hull==='hauler'?1.2:s.hull==='barge'?1.1:1);
+  boat(x,y,s.face,L,hit?'#fff':s.col,s.sail,line,me?1.9:1.7,s.hull);
+  ctx.fillStyle=me?'#fff':C.fg;ctx.beginPath();ctx.arc(x-s.face*6,y-(me?11:8),me?4:3,0,Math.PI*2);ctx.fill();
+  for(const d of s.drones)if(!d.dead&&!s.docked){const [dx,dy]=iso(s.x+Math.cos(d.a)*.75,s.y+Math.sin(d.a)*.75);ctx.fillStyle=s.col;ctx.strokeStyle=line;ctx.lineWidth=1;ctx.beginPath();ctx.arc(dx,dy-14,3.5,0,Math.PI*2);ctx.fill();ctx.stroke();}
+  if(s.stunT>0){ctx.globalAlpha=.35;ctx.fillStyle=C.ice;ctx.fillRect(x-24,y-44,48,50);ctx.globalAlpha=1;ctx.strokeStyle=C.ice;ctx.lineWidth=2.5;ctx.strokeRect(x-24,y-44,48,50);
+    ctx.beginPath();ctx.arc(x,y-54,8,-Math.PI/2,-Math.PI/2+Math.PI*2*s.stunT/T.webPlayer);ctx.stroke();}
+  const n=holdN(s);
+  if(n){let k=0;const per=9,sz=me?5:4;
+    for(const r of MATS)for(let i=0;i<s.hold[r];i++,k++){const cx=x+((k%per)-(Math.min(n,per)-1)/2)*(sz+2),cy=y-(me?52:42)-Math.floor(k/per)*(sz+2);ctx.fillStyle=C[r];ctx.fillRect(cx-sz/2,cy-sz/2,sz,sz);}}
+  ctx.font=(me?'900 14px ':'800 11px ')+'system-ui';ctx.textAlign='center';
+  const lab=me?'YOU':s.name+(FLEET===s?' ◆':'');ctx.lineWidth=3;ctx.strokeStyle=C.bg;ctx.strokeText(lab,x,y+22);ctx.fillStyle=me?s.col:C.fg;ctx.fillText(lab,x,y+22);
+  if(!me){ctx.font='700 9px system-ui';ctx.fillStyle=C.dim;const t='ECHO · '+HULLS[s.hull].n.toUpperCase()+' · '+fmtP(s.tgt);ctx.strokeText(t,x,y+33);ctx.fillText(t,x,y+33);}
+  const hw=Math.min(40,s.S.hp*4),hy=y+(me?27:37);ctx.fillStyle=C.dim;ctx.fillRect(x-hw/2,hy,hw,3);ctx.fillStyle=s.hp/s.S.hp<.35?C.X:C.fg;ctx.fillRect(x-hw/2,hy,hw*Math.max(0,s.hp)/s.S.hp,3);
+  ctx.globalAlpha=1;
+}
+function drawMob(m){
+  const [x,y0]=iso(m.x,m.y),fz=m.stunT>0,col=fz?C.ice:C[m.type];
+  const j=fz?0:Math.sin(perf*18+m.ph)*1.2,y=y0-8+j;
+  ctx.fillStyle=C.shadow;ctx.beginPath();ctx.ellipse(x,y0+2,10,4,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle=col;ctx.strokeStyle=FIELD==='dark'?'#06060a':'#fff';ctx.lineWidth=1.5;ctx.beginPath();
+  if(m.type==='hiss'){ctx.moveTo(x,y-10);ctx.lineTo(x+9,y+6);ctx.lineTo(x-9,y+6);}
+  else if(m.type==='spike'){for(let k=0;k<16;k++){const a=k/16*Math.PI*2+perf*(fz?0:3),r=k%2?5:12;ctx.lineTo(x+Math.cos(a)*r,y+Math.sin(a)*r*.8);}}
+  else{for(let k=0;k<6;k++){const a=k/6*Math.PI*2+Math.PI/6;ctx.lineTo(x+Math.cos(a)*18,y-6+Math.sin(a)*15);}}
+  ctx.closePath();ctx.globalAlpha=fz?.55:1;ctx.fill();ctx.globalAlpha=1;ctx.stroke();
+  const ey=m.type==='warden'?y-6:y;let ex=0,eyy=0;if(m.tgt){const [tx,ty]=iso(m.tgt.x,m.tgt.y);const d=Math.hypot(tx-x,ty-y)||1;ex=(tx-x)/d*2;eyy=(ty-y)/d*2;}
+  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x+ex,ey+eyy,m.type==='warden'?5:2.6,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#000';ctx.beginPath();ctx.arc(x+ex*1.5,ey+eyy*1.5,m.type==='warden'?2.4:1.2,0,Math.PI*2);ctx.fill();
+  if(fz){ctx.strokeStyle=C.ice;ctx.lineWidth=2.5;ctx.beginPath();ctx.ellipse(x,y0+2,16,7,0,-Math.PI/2,-Math.PI/2+Math.PI*2*Math.min(1,m.stunT/T.webMob));ctx.stroke();
+    for(let k=0;k<3;k++){const a=k*2.1+.4;crystal(x+Math.cos(a)*9,y+6+Math.sin(a)*3,5,10,C.ice,.6);}}
+}
+function drawNova(n){
+  const [x,y]=iso(n.x,n.y);
+  glow(n.x,n.y,1.3,C.novaEdge,.18+.08*Math.sin(perf*4));
+  ctx.save();ctx.translate(x,y-26);ctx.rotate(perf*.6);
+  ctx.fillStyle=C.nova;ctx.strokeStyle=C.novaEdge;ctx.lineWidth=3;ctx.beginPath();
+  for(let k=0;k<16;k++){const a=k/16*Math.PI*2,r=k%2?7:18+3*Math.sin(perf*5);ctx.lineTo(Math.cos(a)*r,Math.sin(a)*r);}ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();
+  if(n.work>0){ctx.strokeStyle=C.novaEdge;ctx.lineWidth=4;ctx.beginPath();ctx.ellipse(x,y,26,12,0,-Math.PI/2,-Math.PI/2+Math.PI*2*n.work/T.novaWork);ctx.stroke();}
+}
+function prism3(x0,y0,x1,y1,h,top,l,r,line){
+  const a=iso(x0,y0),b=iso(x1,y0),c=iso(x1,y1),d=iso(x0,y1),up=p=>[p[0],p[1]-h];
+  const poly=(pts,f)=>{ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();ctx.fillStyle=f;ctx.fill();ctx.strokeStyle=line;ctx.lineWidth=1.5;ctx.stroke();};
+  poly([d,c,up(c),up(d)],l);poly([b,c,up(c),up(b)],r);poly([up(a),up(b),up(c),up(d)],top);
+}
+function drawKeep(){
+  const k=KEEP,x0=MC.x-k,x1=MC.x+k,y0=MC.y-k,y1=MC.y+k;
+  prism3(x0,y0,x1,y1,70,C.keepTop,C.keepL,C.keepR,C.keepLine);
+  const tw=.62,corners=[[x0,y0],[x1,y0],[x0,y1],[x1,y1]];
+  for(const [tx,ty] of corners)prism3(tx-tw/2,ty-tw/2,tx+tw/2,ty+tw/2,108,C.keepTop,C.keepL,C.keepR,C.keepLine);
+  const g0=iso(x1,MC.y-.45),g1=iso(x1,MC.y+.45);
+  ctx.beginPath();ctx.moveTo(g0[0],g0[1]);ctx.lineTo(g0[0],g0[1]-34);ctx.quadraticCurveTo((g0[0]+g1[0])/2,(g0[1]+g1[1])/2-56,g1[0],g1[1]-34);ctx.lineTo(g1[0],g1[1]);ctx.closePath();
+  ctx.fillStyle=C.police;ctx.globalAlpha=.55+.25*Math.sin(perf*3);ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle=C.keepLine;ctx.lineWidth=1.5;ctx.stroke();
+  for(const [tx,ty] of corners){const [lx,ly]=iso(tx,ty);ctx.fillStyle=C.police;ctx.globalAlpha=.6+.4*Math.sin(perf*4+tx);ctx.beginPath();ctx.arc(lx,ly-114,5,0,Math.PI*2);ctx.fill();}
+  ctx.globalAlpha=1;
+}
+function drawFx(rdt){
+  for(const f of G.fx){
+    f.t+=rdt;const q=clamp(f.t/f.dur,0,1);
+    if(f.k==='ring'){ellipse(f.x,f.y,lerp(f.r0,f.r1,1-Math.pow(1-q,2)),f.col,1-q,f.w*1.5);}
+    else if(f.k==='beam'||f.k==='bolt'){
+      const [ax,ay]=iso(f.a.x,f.a.y),[bx,by]=iso(f.b.x,f.b.y);
+      ctx.globalAlpha=1-q;ctx.strokeStyle=f.col;ctx.lineWidth=f.k==='bolt'?5:4;ctx.beginPath();ctx.moveTo(ax,ay-14);
+      for(let i=1;i<7;i++){const t=i/7;ctx.lineTo(lerp(ax,bx,t)+(fr()-.5)*14,lerp(ay,by,t)-14+(fr()-.5)*14);}ctx.lineTo(bx,by-10);ctx.stroke();
+      ctx.lineWidth=1.5;ctx.strokeStyle=FIELD==='dark'?'#fff':f.col;ctx.stroke();ctx.globalAlpha=1;
+    }else{f.x+=f.vx*rdt;f.y+=f.vy*rdt;f.z+=f.vz*rdt;f.vz-=6*rdt;const [x,y]=iso(f.x,f.y);ctx.globalAlpha=1-q;ctx.fillStyle=f.col;ctx.fillRect(x-2.5,y-Math.max(0,f.z)*20-2.5,5,5);ctx.globalAlpha=1;}
+  }
+  G.fx=G.fx.filter(f=>f.t<f.dur);
+}
+function drawPops(rdt){
+  ctx.textAlign='center';
+  for(const p of G.pops){p.t+=rdt;const q=p.t/p.dur,[x,y]=toScreen(p.x,p.y);
+    ctx.globalAlpha=q<.75?1:1-(q-.75)/.25;ctx.font='900 '+p.size+'px system-ui';ctx.lineWidth=4;ctx.strokeStyle=C.bg;ctx.strokeText(p.txt,x,y-40-q*34);ctx.fillStyle=p.col;ctx.fillText(p.txt,x,y-40-q*34);}
+  ctx.globalAlpha=1;G.pops=G.pops.filter(p=>p.t<p.dur);if(G.pops.length>24)G.pops.splice(0,G.pops.length-24);
+}
+
+/* ---------------- HUD (DOM, reads G) ---------------- */
+function hudInit(){
+  $('bank').innerHTML=MATS.map(k=>`<span class="chip ${k}" id="b_${k}"><i></i><b>0</b></span>`).join('');
+  $('tape').innerHTML='<i></i>'.repeat(10);
+}
+let lastHud=0;
+function hud(){
+  const now=performance.now();if(now-lastHud<90)return;lastHud=now;
+  const s=P;
+  for(const k of MATS){const el=$('b_'+k);el.style.color=C[k];el.lastChild.textContent=s.hold[k];el.classList.toggle('z',s.hold[k]===0);el.style.display=k==='nova'&&!s.hold.nova?'none':'';}
+  $('haul').textContent=G.haul;
+  $('clk').textContent=fmtC(T.rowS-G.t);
+  const z=s.docked?'DOCKED':zoneOf(s);$('zone').textContent=z;$('zone').style.color=z==='DOCKED'?C.police:ZONES[z][FIELD==='dark'?'c':'cl'];
+  $('hull').textContent=HULLS[s.hull].n.toUpperCase()+' · DRILL '+ROMAN[s.S.drill]+(s.outlaw>0?' · OUTLAW '+Math.ceil(s.outlaw):'');
+  $('hp').innerHTML='<i></i>'.repeat(Math.max(0,s.hp))+'<i class="o"></i>'.repeat(Math.max(0,s.S.hp-Math.max(0,s.hp)));
+  const b=s.lastPullT==null?null:s.asked;
+  $('paceN').textContent=s.lastPullT==null?fmtP(S.mode==='demo'&&!S.smart?S.pace:s.tgt):fmtP(s.pace);
+  const col=b?C[b]:C.dim;$('paceN').style.color=col;$('bandN').style.color=col;
+  let bt=b?BANDN[b]:'TARGET '+fmtP(s.tgt);
+  if(b&&s.band!==b&&s.band!=='F')bt+=' → '+BANDN[s.band];
+  if(s.band==='F'&&b)bt='WEBBED';
+  if(b==='N'&&!s.warp&&!s.docked&&s.nrun>0)bt+=' '+s.nrun+'/'+T.warpN;
+  if(s.warp)bt='WARP HOME';
+  $('bandN').textContent=bt;
+  const ch=$('chg');if(ch.children.length!==s.S.charges)ch.innerHTML='<i></i>'.repeat(s.S.charges);
+  [...ch.children].forEach((el,i)=>{el.className=i<s.charges?'on':i===s.charges&&s.cprog>0?'part':'';el.style.setProperty('--p',Math.round(s.cprog*100)+'%');});
+  const tp=$('tape').children;for(let i=0;i<10;i++){const e=s.tape[s.tape.length-10+i];tp[i].className=e?e.a+(e.a!==e.d?' f':''):'';tp[i].style.display=e?'':'none';}
+  $('hold').textContent='HOLD '+holdN(s)+'/'+s.S.hold;
+  $('lock').classList.toggle('on',s.lockOn);
+  const q=PF.sk[PF.q];$('train').textContent=q.l>=5?SKILLS[PF.q].n.toUpperCase()+' V · DONE':'TRAINING '+SKILLS[PF.q].n.toUpperCase()+' '+ROMAN[q.l+1]+' · '+Math.floor(q.sp/spNeed(q.l+1)*100)+'%';
+  $('feed').textContent=G.feed.length&&G.t-G.feed[0].t<8?G.feed[0].txt:'';
+  const a=$('ann');
+  if(G.ann){G.ann.t+=.09;if(G.ann.t>3.2){G.ann=null;a.classList.remove('on');}else{const key=G.ann.a+G.ann.b;if(a.dataset.k!==key){a.innerHTML=G.ann.a+'<small>'+G.ann.b+'</small>';a.dataset.k=key;}a.classList.add('on');}}
+  else{a.classList.remove('on');a.dataset.k='';}
+  const rk=[...G.ships].sort((a,b)=>b.haul-a.haul);
+  $('readout').textContent=rk.map((o,i)=>`${i+1}. ${(o.isP?'YOU':o.name).padEnd(8)} ${String(o.haul).padStart(5)} J  ${HULLS[o.hull].n.padEnd(6)} hull ${o.hp}/${o.S.hp} ${o.docked?'docked':zoneOf(o)}${o.calm?' CALM':''}${o.outlaw>0?' OUTLAW':''}`).join('\n')+
+    `\npirates ${G.mobs.length} · loose ${G.picks.length} · nova ${G.nova?'UP':'in '+fmtC(G.novaNext-G.t)} · ${Math.round(P.meters)} m rowed`;
+  if(dirty||now-lastStation>1000)station();
+}
+function paceFlash(){const el=$('paceN');el.style.transform='scale(1.15)';setTimeout(()=>el.style.transform='',120);}
+
+/* ---------------- THE STATION (panel): ship, market, skills ---------------- */
+let dirty=true,lastStation=0,stTab='ship',stHTML='';
+const costTxt=c=>Object.entries(c).map(([k,v])=>k==='J'?v+' J':v+' '+k).join(' + ')||'free';
+const canPay=c=>Object.entries(c).every(([k,v])=>k==='J'?PF.J>=v:PF.hang[k]>=v);
+function pay(c){for(const [k,v] of Object.entries(c)){if(k==='J')PF.J-=v;else PF.hang[k]-=v;}}
+function station(){
+  dirty=false;lastStation=performance.now();
+  const dk=P.docked||G.over, tabs=[['ship','Ship'],['market','Market'],['skills','Skills']];
+  let h=`<div class="row" style="justify-content:space-between;margin-top:0"><b style="letter-spacing:2px">THE KEEP · ${dk?'<span style="color:#5CA8FF">DOCKED</span>':'<span style="color:#8a90a8">in space: warp home (4 NEUTRAL) to fit</span>'}</b><b style="font-size:20px">${PF.J} J</b></div>
+  <div class="seg">${tabs.map(([k,n])=>`<button data-tab="${k}" class="${stTab===k?'on':''}">${n}</button>`).join('')}</div>`;
+  h+='<h3>HANGAR (refined)</h3><div class="row" style="gap:12px;margin:2px 0">'+MATS.map(k=>`<span><span class="dot" style="background:${PALS.dark[k]}"></span><b>${PF.hang[k]}</b></span>`).join('')+
+     (MATS.some(k=>PF.ore[k])?` <span class="small">ore waiting to refine: ${MATS.filter(k=>PF.ore[k]).map(k=>PF.ore[k]+' '+k).join(', ')}</span>`:'')+'</div>';
+  if(stTab==='ship'){
+    const hl=HULLS[P.hull],S=P.S;
+    h+=`<h3>YOUR SHIP</h3><div><b>${hl.n}</b> · hull ${S.hp} · hold ${S.hold} · ${S.charges} charges · drill ${ROMAN[S.drill]}${S.drones?' · '+S.drones+' drones':''}${S.siphon?' · siphon':''}</div>
+      <div class="row">${Array.from({length:hl.slots},(_,i)=>P.fit[i]?`<button data-unfit="${i}" ${dk?'':'disabled'}>${MODS[P.fit[i]].n} ✕</button>`:'<span class="small">[empty slot]</span>').join(' ')}</div>`;
+    const spare=Object.keys(MODS).filter(k=>(PF.mods[k]||0)>P.fit.filter(x=>x===k).length);
+    if(spare.length)h+='<div class="row"><span class="small">in the hangar:</span>'+spare.map(k=>`<button data-fit="${k}" ${dk&&P.fit.length<hl.slots&&hasNeed(MODS[k].need)?'':'disabled'}>fit ${MODS[k].n}</button>`).join('')+'</div>';
+    h+='<h3>HULLS</h3><table>'+Object.entries(HULLS).map(([k,x])=>`<tr><td><b>${x.n}</b><br><span class="small">${x.d}${x.need?' · needs '+SKILLS[x.need[0]].n+' '+ROMAN[x.need[1]]:''}</span></td><td class="n">${k==='skiff'?'∞':PF.hulls[k]||0}</td><td class="n"><span class="small">${costTxt(x.cost)}</span><br>`+
+      (k==='skiff'?'':`<button data-build="hull:${k}" ${canPay(x.cost)&&hasNeed(x.need)?'class="go"':'disabled'}>build</button>`)+
+      `<button data-board="${k}" ${dk&&(k==='skiff'||(PF.hulls[k]||0)>0)&&P.hull!==k?'':'disabled'}>board</button></td></tr>`).join('')+'</table>';
+    h+='<h3>MODULES</h3><table>'+Object.entries(MODS).map(([k,x])=>`<tr><td><b>${x.n}</b><br><span class="small">${x.d}${x.need?' · needs '+SKILLS[x.need[0]].n+' '+ROMAN[x.need[1]]:''}</span></td><td class="n">${PF.mods[k]||0}</td><td class="n"><span class="small">${costTxt(x.cost)}</span><br><button data-build="mod:${k}" ${canPay(x.cost)&&hasNeed(x.need)?'class="go"':'disabled'}>build</button></td></tr>`).join('')+'</table>';
+    h+='<div class="small">Lose a ship and you lose its hull, everything fitted and the hold. Insurance pays half the hull\'s J. A Skiff is always free.</div>';
+  }else if(stTab==='market'){
+    h+=`<h3>MARKET · sales tax ${(stats(P).tax*100).toFixed(1)}%</h3><table><tr><td></td><td class="n small">bid</td><td class="n small">ask</td><td class="n small">yours</td><td></td></tr>`+MATS.map(k=>{const b=bestBid(k),a=bestAsk(k);
+      return `<tr><td><span class="dot" style="background:${PALS.dark[k]}"></span>${k}</td><td class="n">${b?b.price:'–'}</td><td class="n">${a?a.price:'–'}</td><td class="n">${PF.hang[k]}</td><td class="n"><button data-sell="${k}" ${PF.hang[k]&&b?'':'disabled'}>sell all</button><button data-list="${k}" ${PF.hang[k]?'':'disabled'}>list</button><button data-buy="${k}" ${a&&PF.J>=a.price?'':'disabled'}>buy 1</button></td></tr>`;}).join('')+'</table>';
+    const mine=MK.orders.filter(o=>o.who==='you');
+    h+=mine.length?`<div class="row"><span class="small">your listings: ${mine.map(o=>o.qty+' '+o.mat+' @ '+o.price).join(', ')}</span><button data-cancel="1">take back</button></div>`:'<div class="small">Sell all hits the best bids now. List puts it up a little under the best ask and waits for an Echo to buy. Prices move with every trade.</div>';
+  }else{
+    h+='<h3>SKILLS · trained by the meters you row</h3><table>'+Object.entries(SKILLS).map(([k,x])=>{const s=PF.sk[k],p=s.l>=5?1:s.sp/spNeed(s.l+1);
+      return `<tr><td><b>${x.n} ${ROMAN[s.l]}</b><br><span class="small">${x.d}</span></td><td style="width:90px"><div class="bar"><i style="width:${Math.round(p*100)}%"></i></div><span class="small">${s.l>=5?'max':Math.ceil(spNeed(s.l+1)-s.sp)+' m to '+ROMAN[s.l+1]}</span></td><td class="n"><button data-train="${k}" ${PF.q===k?'class="go"':''}>${PF.q===k?'training':'train'}</button></td></tr>`;}).join('')+'</table>'+
+      `<div class="small">Effort meters: the meters you row × your target ÷ 2:00, so a 2:30 rower trains as fast a minute as a 1:45 rower. Level n costs ${T.spL} × n.</div>`;
+  }
+  if(h!==stHTML){$('station').innerHTML=h;stHTML=h;}
+}
+$('station').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b||b.disabled)return;const d=b.dataset;
+  if(d.tab){stTab=d.tab;}
+  else if(d.build){const [kind,k]=d.build.split(':'),x=kind==='hull'?HULLS[k]:MODS[k];if(!canPay(x.cost))return;pay(x.cost);if(kind==='hull')PF.hulls[k]=(PF.hulls[k]||0)+1;else PF.mods[k]=(PF.mods[k]||0)+1;feed('Built '+x.n);}
+  else if(d.board){P.hull=d.board;P.fit=autoFit(d.board);applyShip();feed('Boarded the '+HULLS[d.board].n);}
+  else if(d.fit){P.fit.push(d.fit);applyShip();}
+  else if(d.unfit!=null){P.fit.splice(+d.unfit,1);applyShip();}
+  else if(d.sell)sellNow(d.sell,999);
+  else if(d.list)listAll(d.list);
+  else if(d.buy)buyNow(d.buy);
+  else if(d.cancel)cancelMine();
+  else if(d.train)PF.q=d.train;
+  savePilot();dirty=true;station();
+});
+function applyShip(){PF.ship={hull:P.hull,fit:P.fit};refit(P,true);}
+function showEnd(){
+  const rk=[...G.ships].sort((a,b)=>b.haul-a.haul),me=rk.indexOf(P)+1;
+  $('eSig').textContent=G.haul;
+  $('eTab').innerHTML=rk.map((o,i)=>`<tr><td>${i+1}. ${o.isP?'<b style="color:#FFE14D">YOU</b>':o.name+' <span style="color:#8a90a8">echo '+fmtP(o.tgt)+'</span>'}</td><td>${o.haul} J</td></tr>`).join('');
+  const before=JSON.parse(G.startSk),up=Object.keys(SKILLS).filter(k=>PF.sk[k].l>before[k].l).map(k=>SKILLS[k].n+' '+ROMAN[PF.sk[k].l]);
+  $('eNote').innerHTML=`Place ${me} of ${rk.length} by haul. ${Math.round(P.meters).toLocaleString('en-US')} m rowed.${up.length?' Trained: <b>'+up.join(', ')+'</b>.':''}<br>Webs ${P.st.webs} · strikes ${P.st.strikes} · pirates killed ${P.st.kills} · ships lost ${G.lostRow}. Wallet ${PF.J} J.`;
+  $('endOv').classList.add('on');
+}
+
+/* ---------------- INPUT AND SETTINGS ---------------- */
+const S={mode:'manual',smart:false,pace:119,rate:24,wob:false,speed:1,view:'near',paused:false};
+function seg(id,fn){const el=$(id);el.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;[...el.children].forEach(x=>x.classList.toggle('on',x===b));fn(b.dataset.v);});}
+function setSeg(id,v){[...$(id).children].forEach(x=>x.classList.toggle('on',x.dataset.v===v));}
+function ladder(){
+  const t=P?P.tgt:120,b=S.mode==='demo'&&!S.smart?bandOf(S.pace,t):null;
+  const rows=[['N','NEUTRAL',fmtP(t+1)+' and slower','0'],['L','LIGHT',fmtP(t)+' to '+fmtP(t-2),'1'],['H','HEAVY',fmtP(t-3)+' to '+fmtP(t-5),'2'],['X','HEAVY+',fmtP(t-6)+' and faster','3']];
+  $('ladder').innerHTML=rows.map(r=>`<span class="${b===r[0]?'on':''}" style="color:${b===r[0]?'':PALS.dark[r[0]]}">${r[1]}</span><span>${r[2]}</span><span>${r[3]}</span>`).join('');
+}
+function manualPull(b){if(G.over||S.paused)return;pull(P,paceFor(b,P.tgt));const btn=$('pads').querySelector(`[data-b="${b}"]`);btn.classList.add('hit');setTimeout(()=>btn.classList.remove('hit'),110);}
+$('pads').addEventListener('pointerdown',e=>{const b=e.target.closest('button');if(!b)return;e.preventDefault();manualPull(b.dataset.b);});
+addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT'&&e.target.type!=='range'&&e.target.type!=='checkbox')return;
+  const m={'0':'N','1':'L','2':'H','3':'X'}[e.key];
+  if(m){e.preventDefault();manualPull(m);return;}
+  if(e.key===' '){e.preventDefault();if(!G.over&&!S.paused)pull(P,S.pace+(S.wob?(fr()-.5)*3:0));}
+  else if(e.key==='p'||e.key==='P')togglePause();
+  else if(e.key==='f'||e.key==='F'){S.view=S.view==='far'?'near':'far';setSeg('segVw',S.view);}
+});
+seg('segMode',v=>{S.mode=v;if(v==='demo')P.nextPull=G.t;ladder();});
+$('smart').addEventListener('change',e=>{S.smart=e.target.checked;ladder();});
+$('tgt').addEventListener('input',e=>{P.tgt=+e.target.value;$('tgtV').textContent=fmtP(P.tgt);ladder();});
+$('pace').addEventListener('input',e=>{S.pace=+e.target.value;$('paceV').textContent=fmtP1(S.pace);setSeg('segQ',bandOf(S.pace,P.tgt));ladder();});
+seg('segQ',v=>{S.pace=P.tgt+({N:3,L:-1,H:-4,X:-7})[v]+.5;$('pace').value=S.pace;$('paceV').textContent=fmtP1(S.pace);ladder();});
+$('rate').addEventListener('input',e=>{S.rate=+e.target.value;$('rateV').textContent=S.rate+' spm';});
+$('wob').addEventListener('change',e=>S.wob=e.target.checked);
+seg('segSp',v=>S.speed=+v);
+seg('segFd',v=>{FIELD=v;stage.dataset.field=v;});
+seg('segVw',v=>S.view=v);
+$('calm').addEventListener('change',e=>{P.calm=e.target.checked;feed(P.calm?'CALM: PvP off, DEEP closed':'PvP on');});
+$('fleet').addEventListener('change',e=>{FLEET=e.target.checked?G.ships.find(s=>s.name==='JUNO'):null;feed(FLEET?'Fleet with JUNO: she guards you, +10% mining together':'Fleet left');});
+function togglePause(){S.paused=!S.paused;$('pauseB').textContent=S.paused?'Resume':'Pause';}
+$('pauseB').addEventListener('click',togglePause);
+function restart(){$('endOv').classList.remove('on');syncMine();savePilot();newGame((Math.random()*1e9)|0);cam.ok=false;dirty=true;ladder();}
+$('newB').addEventListener('click',restart);
+$('eBtn').addEventListener('click',restart);
+$('wipeB').addEventListener('click',()=>{if(!confirm('Wipe this browser\'s pilot (wallet, hangar, ships, skills)?'))return;PF=freshPilot();savePilot();restart();});
+
+/* ---------------- LOOP ---------------- */
+let lastT=0;
+function frame(ts){
+  const rdt=Math.min(.05,(ts-lastT)/1000||0);lastT=ts;perf+=rdt;
+  if(!S.paused&&!G.over){let sdt=rdt*S.speed;while(sdt>0){const h=Math.min(.05,sdt);step(h);sdt-=h;}}
+  render(rdt);hud();
+  requestAnimationFrame(frame);
+}
+/* ?demo=1&smart=1&speed=10&field=light&view=far&t=600&fresh=1 : for a quick look or a headless check */
+const Q=new URLSearchParams(location.search);
+addEventListener('resize',resize);
+loadPilot();
+if(Q.get('fresh'))PF=freshPilot();
+resize();hudInit();newGame(1201);
+if(Q.get('demo')){S.mode='demo';setSeg('segMode','demo');}
+if(Q.get('smart')){S.smart=true;$('smart').checked=true;}
+if(Q.get('speed')){S.speed=+Q.get('speed');setSeg('segSp',String(S.speed));}
+if(Q.get('field')){FIELD=Q.get('field');stage.dataset.field=FIELD;setSeg('segFd',FIELD);}
+if(Q.get('view')){S.view=Q.get('view');setSeg('segVw',S.view);}
+if(Q.get('t')){const until=+Q.get('t');while(G.t<until&&!G.over)step(.05);}
+ladder();
+requestAnimationFrame(frame);
+window.__telemetry={get G(){return G;},get P(){return P;},get PF(){return PF;},get MK(){return MK;},T,step,pull,S};
+</script>
+</body>
+</html>
