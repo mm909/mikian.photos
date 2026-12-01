@@ -1,14 +1,14 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Image, Pressable, ScrollView, Text, View, type ImageSourcePropType } from "react-native";
+import { Image, Pressable, SafeAreaView, ScrollView, Text, View, useWindowDimensions, type GestureResponderEvent, type ImageSourcePropType } from "react-native";
 import { api } from "../api";
 import { ErgStepArt } from "../ergSteps";
 import { PlusIcon } from "../icons";
 import { Logo } from "../logo";
 import { pacificToday } from "../pacific";
 import { useSession } from "../session";
-import { C, F, daysLeftIn } from "../theme";
-import { Btn, Eyebrow } from "../ui";
+import { C, F, daysLeftIn, fmtInt } from "../theme";
+import { Eyebrow } from "../ui";
 import { Join, SignIn } from "./Account";
 import { M2D_PATH } from "./M2D";
 
@@ -61,6 +61,31 @@ function useM2dOn(): boolean {
   return on;
 }
 
+/* EVERY METER ROWED, GOING UP (owner, 2026-11-30: "The first screen is
+ * definitely our total lifetime meters just going up"). The site's total,
+ * run on at the rate of the last seven days (api/row100k/app/total
+ * perSec), drawn ten times a second. An older site with no rate: a quiet
+ * 1.5 m a second. */
+function useLifetime(): number | null {
+  const [shown, setShown] = useState<number | null>(null);
+  const base = useRef<{ m: number; rate: number; at: number } | null>(null);
+  useEffect(() => {
+    api<{ meters: number; perSec?: number }>("/api/row100k/app/total").then(
+      (r) => {
+        base.current = { m: r.meters, rate: r.perSec && r.perSec > 0 ? r.perSec : 1.5, at: Date.now() };
+        setShown(r.meters);
+      },
+      () => null,
+    );
+    const id = setInterval(() => {
+      const b = base.current;
+      if (b) setShown(Math.floor(b.m + ((Date.now() - b.at) / 1000) * b.rate));
+    }, 100);
+    return () => clearInterval(id);
+  }, []);
+  return shown;
+}
+
 const monthName = (key: string) => new Date(`${key}-15T12:00:00Z`).toLocaleString("en-US", { month: "long", timeZone: "UTC" });
 
 export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onClose: () => void; onFirstRow: () => void }) {
@@ -73,6 +98,15 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
   const [at, setAt] = useState(0);
   const step = steps[Math.min(at, steps.length - 1)];
   const next = () => setAt((i) => Math.min(i + 1, steps.length - 1));
+  const back = () => setAt((i) => Math.max(0, i - 1));
+  const lifetime = useLifetime();
+  /* A TAP ON THE RIGHT GOES ON, ON THE LEFT GOES BACK (owner, 2026-11-30:
+     "if I tap anywhere on the right, let's just go to the next one. If I
+     tap anywhere on the left, let's go back one"), as a story does, on the
+     screens that only explain. */
+  const { width: w } = useWindowDimensions();
+  /* The screen's own x: locationX is the tapped child's. */
+  const tapSide = (e: GestureResponderEvent) => (e.nativeEvent.pageX < w / 2 ? back() : next());
   const close = () => {
     if (!preview) markDone();
     onClose();
@@ -103,9 +137,9 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
   if (step === "row")
     body = (
       <Page>
-        <Logo size={120} color={C.accent} />
-        <Head>Every stroke, on the record.</Head>
-        <Line>Connect your phone to the rower. ROW keeps every row and coaches you after each one.</Line>
+        <Logo size={72} color={C.accent} />
+        <Text numberOfLines={1} adjustsFontSizeToFit style={{ alignSelf: "stretch", textAlign: "center", fontFamily: F.black, fontSize: 48, lineHeight: 54, color: C.accent, fontVariant: ["tabular-nums"], marginTop: 28 }}>{lifetime === null ? " " : fmtInt(lifetime)}</Text>
+        <Text style={{ fontFamily: F.monoBold, fontSize: 13, letterSpacing: 2, color: C.ink, marginTop: 6 }}>METERS ROWED ON ROW</Text>
       </Page>
     );
   else if (step === "log")
@@ -180,6 +214,10 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
 
   return (
     <View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: C.paper }}>
+      {/* Its own safe area: laid over the app from the very top, the head
+          sat under an iPhone's clock (owner, 2026-11-30: "There's like text
+          behind stuff"). */}
+      <SafeAreaView style={{ flex: 1 }}>
       {/* The head: SKIP while explaining, a REPLAY tag when replayed. */}
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingTop: 12, minHeight: 44 }}>
         <Text style={{ fontFamily: F.monoBold, fontSize: 10, letterSpacing: 1.6, color: C.accent }}>{preview ? "REPLAY · NOTHING IS SAVED" : ""}</Text>
@@ -190,7 +228,13 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
         ) : null}
       </View>
 
-      <View style={{ flex: 1 }}>{body}</View>
+      {explaining ? (
+        <Pressable accessible={false} onPress={tapSide} style={{ flex: 1 }}>
+          {body}
+        </Pressable>
+      ) : (
+        <View style={{ flex: 1 }}>{body}</View>
+      )}
 
       {/* The foot: the dots, and the one thing to press. The sign-in and
           the join carry their own buttons; a replay steps past them. */}
@@ -200,23 +244,34 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
             <View key={s} style={{ width: i === at ? 18 : 6, height: 6, backgroundColor: i === at ? C.accent : C.line }} />
           ))}
         </View>
-        {explaining ? <Btn label="Next" onPress={next} /> : null}
-        {step === "signin" && preview ? <Btn label="Next" onPress={next} /> : null}
-        {step === "signin" && !preview ? <Btn label="Look around first" quiet onPress={close} /> : null}
+        {explaining || (step === "signin" && preview) ? <Big label="Next" onPress={next} /> : null}
+        {step === "signin" && !preview ? <Big label="Look around first" quiet onPress={close} /> : null}
         {step === "number" ? (
           <>
-            <Btn
+            <Big
               label="Log your first row"
               onPress={() => {
                 close();
                 if (!preview) onFirstRow();
               }}
             />
-            <Btn label="Look around" quiet onPress={close} />
+            <Big label="Look around" quiet onPress={close} />
           </>
         ) : null}
       </View>
+      </SafeAreaView>
     </View>
+  );
+}
+
+/* THE BUTTON AT THE FOOT, big (owner, 2026-11-30: "next button too small
+ * ... that text needs to be bigger ... It can't be too thin"): a tall bar
+ * and heavy type, not the app's thin mono. */
+function Big({ label, onPress, quiet }: { label: string; onPress: () => void; quiet?: boolean }) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ height: 64, alignItems: "center", justifyContent: "center", backgroundColor: quiet ? "transparent" : C.accent, borderWidth: quiet ? 1 : 0, borderColor: C.line, opacity: pressed ? 0.7 : 1 })}>
+      <Text maxFontSizeMultiplier={1.3} style={{ fontFamily: F.black, fontSize: 20, letterSpacing: 0.5, color: quiet ? C.ink : C.onAccent }}>{label}</Text>
+    </Pressable>
   );
 }
 
