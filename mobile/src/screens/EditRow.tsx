@@ -5,7 +5,7 @@ import { CloseIcon } from "../icons";
 import { mono } from "../site";
 import { forgetStickers } from "../stickers";
 import { C, F, fmtInt } from "../theme";
-import { useKeyboardHeight, useModalHold } from "../ui";
+import { useKeyboardHeight, useModalHold, holdTouches } from "../ui";
 import { pickPhoto, pickPhotos, uploadPhoto, type Picked } from "../upload";
 import { parseTime } from "./RowScreen";
 import { MAX_W } from "../layout";
@@ -133,7 +133,7 @@ export function EditRow({ row, onClose, onSaved }: { row: Editable; onClose: () 
 
   return (
     <Modal visible animationType="slide" onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: C.paper, paddingTop: Platform.OS === "ios" ? 54 : 28 }}>
+      <View {...holdTouches} style={{ flex: 1, backgroundColor: C.paper, paddingTop: Platform.OS === "ios" ? 54 : 28 }}>
         <View style={{ width: "100%", maxWidth: MAX_W, alignSelf: "center", flex: 1 }}>
           <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 10, height: 50 }}>
             <Pressable accessibilityRole="button" accessibilityLabel="Close without saving" onPress={onClose} hitSlop={8} style={{ width: 64, height: 44, justifyContent: "center", paddingLeft: 6 }}>

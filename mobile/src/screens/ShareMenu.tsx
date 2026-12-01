@@ -7,7 +7,7 @@ import { Chip, Dash, Eye, mono } from "../site";
 import { Mark } from "../mark";
 import { M2D_REELS, OWNER_PICS, TESTERS_DEFAULT, keepTesters, ownerPicUrl, savedTesters, shareOwnerPic, shareTesters, testersUri, copySticker, deck, monthDeck, monthReels, rankStickers, sawStickers, shareSticker, type ReelSource, type Sticker } from "../stickers";
 import { C, F } from "../theme";
-import { Btn, sideways, useLoad, useModalHold } from "../ui";
+import { Btn, sideways, useLoad, useModalHold, holdTouches } from "../ui";
 import { MAX_W, colW } from "../layout";
 import { PackPicker } from "./PackPicker";
 import { PostersScreen, type PosterSubject } from "./Posters";
@@ -174,7 +174,7 @@ export function ShareModal(props: ShareMenuProps & { onClose: () => void }) {
           inset (react-native's SafeAreaView, in every build; on Android the
           status bar's height, which SafeAreaView does not give), then 16 of
           air. */}
-      <SafeAreaView style={{ flex: 1, backgroundColor: C.paper }}>
+      <SafeAreaView {...holdTouches} style={{ flex: 1, backgroundColor: C.paper }}>
         <View style={{ flex: 1, paddingTop: (Platform.OS === "android" ? (StatusBar.currentHeight ?? 24) : 0) + 16, alignItems: "center" }}>
           {/* The app's column on an iPad (src/layout.ts), as its pages are. */}
           <View style={{ flex: 1, width: "100%", maxWidth: MAX_W }}>

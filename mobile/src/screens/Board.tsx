@@ -6,7 +6,7 @@ import { api, type BoardData, type BoardRow } from "../api";
 import { useSession } from "../session";
 import { Ctl, Dateline, WordMenu, mono } from "../site";
 import { C, F, fmtInt } from "../theme";
-import { Blocks, LinkChip, Waiting, useLoad, useScrollDir } from "../ui";
+import { Blocks, LinkChip, Waiting, useLoad, useScrollDir, holdTouches } from "../ui";
 
 /* THE 100K BOARD, the site's /board on a phone (board/Board100k.tsx,
  * board100kCss.ts):
@@ -97,7 +97,7 @@ export function MonthSheet({ open, onClose, top, m2d, onM2d }: { open: boolean; 
   const { months, shown } = useBoardMonth();
   return (
     <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable accessibilityLabel="Close the months" onPress={onClose} style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.25)" }}>
+      <Pressable {...holdTouches} accessibilityLabel="Close the months" onPress={onClose} style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.25)" }}>
         <View style={{ position: "absolute", top: top ?? 112, left: 0, right: 0, alignItems: "center" }}>
           <Pressable onPress={() => {}} style={{ width: 132, backgroundColor: C.paper, borderWidth: 2, borderColor: C.ink, borderCurve: "continuous", borderRadius: 8, paddingVertical: 6 }}>
             {onM2d ? (

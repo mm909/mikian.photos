@@ -10,7 +10,7 @@ import { prng } from "../arcade/rng";
 import { LAYERS, LAYER_WORD, RARITIES, RARITY_COLOR, RARITY_WORD, SKINS, SKIN_BY_ID, STOCK, rollChest, wear, type Chest, type Layer } from "../arcade/skins";
 import { useSession } from "../session";
 import { C, F, fmtInt } from "../theme";
-import { Btn } from "../ui";
+import { Btn, holdTouches } from "../ui";
 
 /* THE LOCKER (owner, 2026-11-24: "a locker screen to see what you own and
  * equip one item per layer, with the boat preview drawn with the equipped
@@ -197,7 +197,7 @@ export function ChestSheet({ chest, onClose }: { chest: { c: Chest; at: number; 
   const done = t - chest.at > CHEST_S;
   return (
     <Modal transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Close the chest" onPress={onClose} style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)", alignItems: "center", justifyContent: "center" }}>
+      <Pressable {...holdTouches} accessibilityRole="button" accessibilityLabel="Close the chest" onPress={onClose} style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)", alignItems: "center", justifyContent: "center" }}>
         <View style={{ width: w, height: h + 70, backgroundColor: C.paper, borderCurve: "continuous", borderRadius: 12, overflow: "hidden" }}>
           <ChestOpen chest={chest.c} at={chest.at} t={t} width={w} height={h} won={false} note={chest.note ?? "A TRY, WITH NO ROW"} />
           <Text style={{ fontFamily: F.monoBold, fontSize: 12, letterSpacing: 2, color: done ? C.ink : C.line, textAlign: "center", paddingVertical: 24 }}>TAP TO CLOSE</Text>

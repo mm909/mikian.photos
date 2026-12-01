@@ -15,7 +15,7 @@ import type { HistRow } from "../erg/highlights";
 import { C, F, LADDER, fmtClock, fmtInt, fmtPace, isDark, lifetimeTag } from "../theme";
 import type { Faked } from "./RowScreen";
 import { pacificToday } from "../pacific";
-import { Avatar, Blocks, Btn, PhotoPair, Pop, TelemetryMark, Waiting, useCount, useLoad, useModalHold, sideways } from "../ui";
+import { Avatar, Blocks, Btn, PhotoPair, Pop, TelemetryMark, Waiting, useCount, useLoad, useModalHold, sideways, holdTouches } from "../ui";
 import { colW } from "../layout";
 import { CommentsSheet, PostActions } from "./Comments";
 import { RowAchievements } from "./Achievements";
@@ -1091,7 +1091,7 @@ export function Reels({ src, title = "Reels", aside }: { src: ReelSource; title?
       <Dash style={{ marginTop: 14 }} />
 
       <Modal visible={at !== null} animationType="fade" onRequestClose={() => setAt(null)}>
-        <View style={{ flex: 1, backgroundColor: GROUND, alignItems: "center" }}>
+        <View {...holdTouches} style={{ flex: 1, backgroundColor: GROUND, alignItems: "center" }}>
           <View style={{ flex: 1, width: w, paddingTop: 50, paddingBottom: 30 }}>
             <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 8 }}>
               <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => setAt(null)} hitSlop={8} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>

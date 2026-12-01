@@ -3,7 +3,7 @@ import { AccessibilityInfo, Animated, Easing, Image, Modal, PanResponder, Platfo
 import type { Photo } from "./api";
 import { buzz } from "./buzz";
 import { C, F } from "./theme";
-import { Avatar, useModalHold, type HoldItem } from "./ui";
+import { Avatar, useModalHold, type HoldItem, holdTouches } from "./ui";
 
 /* A ROW, HELD, LIFTED OFF THE PAGE (owner, 2026-11-23: "whenever we hover
  * over or like hard press one of the posts on the gallery, I need it to like
@@ -173,7 +173,7 @@ export function LiftMenu({ head, photo, photos, figures, from, items, onClose, o
   const box = { position: "absolute" as const, left, top, width: cardW, height: cardH, borderCurve: "continuous" as const, borderRadius: 18 };
   return (
     <Modal visible transparent animationType="none" onRequestClose={leave} statusBarTranslucent>
-      <View style={{ flex: 1 }}>
+      <View {...holdTouches} style={{ flex: 1 }}>
         <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(8,10,14,0.8)", opacity: scrim }]}>
           <Pressable accessibilityLabel="Close" onPress={leave} style={{ flex: 1 }} />
         </Animated.View>

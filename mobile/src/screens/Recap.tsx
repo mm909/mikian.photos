@@ -9,7 +9,7 @@ import { useLiveNow } from "../live/watch";
 import { useSession } from "../session";
 import { mono } from "../site";
 import { C, F, fmtInt, wholeSplit } from "../theme";
-import { Avatar, sideways, useModalHold } from "../ui";
+import { Avatar, sideways, useModalHold, holdTouches } from "../ui";
 import { LiveTag } from "./Watch";
 
 /* THE STORY RECAP, ATOP THE FEED (owner, 2026-11-23: "a story recap. I want
@@ -380,7 +380,7 @@ export function RecapViewer({ rowers, start, seen, onSeen, onClose, onRow, onRow
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={close} statusBarTranslucent>
-      <View style={{ flex: 1, backgroundColor: "#000" }}>
+      <View {...holdTouches} style={{ flex: 1, backgroundColor: "#000" }}>
         {Platform.OS === "ios" ? (
           <SafeAreaView pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0 }}>
             <View onLayout={(e) => setSafeTop(Math.round(e.nativeEvent.layout.y))} style={{ height: 1 }} />

@@ -5,7 +5,7 @@ import { CommentIcon, HeartIcon, SendIcon, ShareIcon } from "../icons";
 import { useSession } from "../session";
 import { mono } from "../site";
 import { C, F, fmtInt } from "../theme";
-import { Avatar, useModalHold } from "../ui";
+import { Avatar, useModalHold, holdTouches } from "../ui";
 import { SHEET_W, sheetLook, useWide } from "../layout";
 import { buzz } from "../buzz";
 import { ReportSheet } from "./Social";
@@ -359,7 +359,7 @@ export function CommentsSheet({ entryId, onClose, onRower, onCount }: { entryId:
 
   return (
     <Modal visible transparent animationType="none" onRequestClose={() => shut()}>
-      <View style={[look.frame, { paddingBottom: kb }]}>
+      <View {...holdTouches} style={[look.frame, { paddingBottom: kb }]}>
         <Animated.View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.5)", opacity: a }}>
           <Pressable accessibilityLabel="Close the comments" onPress={() => shut()} style={{ flex: 1 }} />
         </Animated.View>

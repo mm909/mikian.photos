@@ -646,6 +646,16 @@ export const skipTap = () => {
   skip.t = Date.now();
 };
 export const noTap: object = Platform.OS === "web" ? { onPointerDown: skipTap } : { onTouchStart: skipTap };
+
+/* A MODAL KEEPS ITS TOUCHES (owner, 2026-11-30: "When I have a modal open
+ * like the one for stroke consistency and I tap on the dark area above it to
+ * close it, it moves the card to the next card"). React hands a touch inside
+ * a Modal up the tree that opened it, so a card's own tap (useTap) heard the
+ * tap that closed its sheet and turned. The first view of every Modal wears
+ * this, and the touch goes no further. */
+const stopTouch = (e: { stopPropagation: () => void }) => e.stopPropagation();
+export const holdTouches: object =
+  Platform.OS === "web" ? { onPointerDown: stopTouch, onPointerMove: stopTouch, onPointerUp: stopTouch, onClick: stopTouch } : { onTouchStart: stopTouch, onTouchMove: stopTouch, onTouchEnd: stopTouch, onTouchCancel: stopTouch };
 /* `onTap` is told where the finger was, across the page (pageX), so a card
  * can turn back on its left half and on on its right (tapSide). */
 export function useTap(onTap: (pageX: number) => void): object {
@@ -771,7 +781,7 @@ export function PhotoViewer({ photos, stamps, start, onClose, onMenu, onAt, chil
   const stamp = stamps?.[at];
   return (
     <Modal visible animationType="fade" onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: "#000" }}>
+      <View {...holdTouches} style={{ flex: 1, backgroundColor: "#000" }}>
         <ScrollView
           ref={list}
           horizontal

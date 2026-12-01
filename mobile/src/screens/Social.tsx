@@ -10,7 +10,7 @@ import { useSession } from "../session";
 import { mono } from "../site";
 import { C, F, MONTHS, fmtClock, fmtInt } from "../theme";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Avatar, Waiting, useKeyboardHeight, useLoad, useModalHold, useScrollDir } from "../ui";
+import { Avatar, Waiting, useKeyboardHeight, useLoad, useModalHold, useScrollDir, holdTouches } from "../ui";
 import { sheetLook, useWide } from "../layout";
 import { PackPicker } from "./PackPicker";
 import { ExploreView } from "./Explore";
@@ -155,7 +155,7 @@ export function Sheet({ title, right, onClose, children }: { title: string; righ
   const look = sheetLook(wide);
   return (
     <Modal visible transparent animationType="none" onRequestClose={onClose}>
-      <View style={[look.frame, { paddingBottom: kb }]}>
+      <View {...holdTouches} style={[look.frame, { paddingBottom: kb }]}>
         <Animated.View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.5)", opacity: a }}>
           <Pressable accessibilityLabel="Close" onPress={onClose} style={{ flex: 1 }} />
         </Animated.View>

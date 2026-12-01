@@ -2,6 +2,7 @@ import { useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import Svg, { Line } from "react-native-svg";
 import { C, F } from "./theme";
+import { holdTouches } from "./ui";
 
 /* THE SITE'S OWN PIECES, for the phone (owner, 2026-11-20: "review the
  * current site for style guides and UI/UX ... those things we have already
@@ -104,7 +105,7 @@ export function WordMenu<T extends string>({
         )}
       </Pressable>
       <Modal visible={at !== null} transparent animationType="none" onRequestClose={close}>
-        <Pressable accessibilityLabel="Close the menu" style={StyleSheet.absoluteFill} onPress={close}>
+        <Pressable {...holdTouches} accessibilityLabel="Close the menu" style={StyleSheet.absoluteFill} onPress={close}>
           {at ? (
             <Pressable
               onPress={() => {}}

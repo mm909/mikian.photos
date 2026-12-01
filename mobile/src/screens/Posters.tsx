@@ -4,7 +4,7 @@ import { API, api } from "../api";
 import { fetchFile, shareFile, type Fetched } from "../files";
 import { Chip, Eye, mono } from "../site";
 import { C, F } from "../theme";
-import { LinkChip, Waiting, sideways, useLoad, useModalHold, useScrollDir } from "../ui";
+import { LinkChip, Waiting, sideways, useLoad, useModalHold, useScrollDir, holdTouches } from "../ui";
 import { sheetLook, useWide } from "../layout";
 
 /* THE POSTERS (owner, 2026-11-26: "need to bring over the poster utility
@@ -289,7 +289,7 @@ function DaySheet({ first, last, value, onPick, onClose }: { first: string; last
   const look = sheetLook(wide, 512);
   return (
     <Modal visible transparent animationType={wide ? "fade" : "slide"} onRequestClose={onClose}>
-      <View style={look.frame}>
+      <View {...holdTouches} style={look.frame}>
       <Pressable accessibilityLabel="Close" onPress={onClose} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.35)" }} />
       <View style={[{ width: "100%", backgroundColor: C.paper, borderTopLeftRadius: 18, borderTopRightRadius: 18, paddingHorizontal: 16, paddingTop: 10, paddingBottom: wide ? 16 : Platform.OS === "ios" ? 40 : 24 }, look.card]}>
         <View style={{ width: "100%", maxWidth: 480, alignSelf: "center" }}>

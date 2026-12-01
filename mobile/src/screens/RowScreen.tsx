@@ -16,7 +16,7 @@ import { autoOf, onAuto, sendPiece, type Saved } from "../autolog";
 import * as ble from "../erg/ble";
 import { PENDING_MIN_M, dropPending, loadPending, loadPendingDoc, onPending, type Pending } from "../store";
 import { C, F, MONTHS, fmtClock, fmtInt, fmtPace, onLook } from "../theme";
-import { Btn, Eyebrow, TelemetryMark, styles, sideways } from "../ui";
+import { Btn, Eyebrow, TelemetryMark, styles, sideways, holdTouches } from "../ui";
 import { FRAME, finishRow, logRow, pacificToday, pickPhoto, pickPhotos, shiftDay, type Picked, type Progress } from "../upload";
 import { SignIn } from "./Account";
 import { GhostRace, useRace } from "./GhostRace";
@@ -1754,7 +1754,7 @@ function DaySheet({ day, today, onPick, onClose }: { day: string; today: string;
   );
   return (
     <Modal visible transparent animationType={cal.wide ? "fade" : "slide"} onRequestClose={onClose} statusBarTranslucent>
-      <View style={cal.look.frame}>
+      <View {...holdTouches} style={cal.look.frame}>
       <Pressable accessibilityLabel="Close the calendar" onPress={onClose} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.35)" }} />
       {/* On an iPad a card in the middle (src/layout.ts), its corners square as the sheet's are. */}
       <View style={[{ width: "100%", backgroundColor: C.paper, borderTopWidth: 2, borderColor: C.ink, paddingHorizontal: 16, paddingTop: 8, paddingBottom: cal.wide ? 16 : 34 }, cal.wide ? { maxWidth: SHEET_W, borderWidth: 2 } : null]}>
