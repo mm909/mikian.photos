@@ -33,6 +33,10 @@
         "releaseStatus": "completed"
       }
     },
-    "beta": {}
+    "beta": {
+      "ios": {
+        "ascAppId": "6838906689"
+      }
+    }
   }
 }
