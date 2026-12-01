@@ -49,3 +49,6 @@ public/lasd26/route/.overpass-cache/
 
 # The phone app sandbox: a local Postgres and its data (scripts/dev-app-db.mjs)
 .rowapp-db/
+
+# The app landing page's re-shot pictures, staged before --write (scripts/landing-shots.mjs)
+/.landing-shots/

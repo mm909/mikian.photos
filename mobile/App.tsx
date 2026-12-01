@@ -16,7 +16,7 @@ import { useErg } from "./src/erg/useErg";
 import { BackIcon, BellIcon, DotsIcon, FeedIcon, MenuIcon, PlusIcon, ProfileIcon, QuestionIcon, RowTabIcon, SearchIcon, StatsIcon, VerifiedIcon } from "./src/icons";
 import { BadgeSlot, MARKS_STILL, Mark, RowLockupIn, type MarkKind } from "./src/mark";
 import { LookCtx, loadLook, saveLook } from "./src/look";
-import { BoardScreen, MonthSheet, loadBoardMonths, monthMark, useBoardMonth } from "./src/screens/Board";
+import { BoardScreen, MonthSheet, loadBoardMonths, monthMark, pickBoardMonth, useBoardMonth } from "./src/screens/Board";
 import { M2dFaqPage, M2dScreen } from "./src/screens/M2D";
 import { ShareModal, type ShareMenuProps } from "./src/screens/ShareMenu";
 import { FeedScreen } from "./src/screens/Feed";
@@ -141,6 +141,29 @@ const PEOPLE: Record<PeopleList, string> = { followers: "Followers", following: 
 type Nav = { tab: Tab; stack: Over[] };
 let nextKey = 1;
 
+/* DEVELOPMENT ONLY, in a browser: ?shot=<name> opens one screen, signed out
+ * and with no first touch over it, for the landing page's pictures
+ * (scripts/landing-shots.mjs). board (&month=2026-09 for an earlier month),
+ * feed, bests and profile (&num=, rower 001 if none; bests takes &best=),
+ * row (&id=). A production build never reads it (__DEV__ is false there). */
+const SHOT = __DEV__ && Platform.OS === "web" && typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+const shotName = SHOT?.get("shot") ?? null;
+function shotNav(): Nav | null {
+  if (!SHOT || !shotName) return null;
+  const num = Number(SHOT.get("num")) || 1;
+  const id = SHOT.get("id");
+  const month = SHOT.get("month");
+  if (shotName === "board") {
+    if (month) pickBoardMonth(month);
+    return { tab: "board", stack: [] };
+  }
+  if (shotName === "feed") return { tab: "feed", stack: [] };
+  if (shotName === "bests") return { tab: "board", stack: [{ k: nextKey++, kind: "bests", num, best: SHOT.get("best") ?? "fastest5000" }] };
+  if (shotName === "profile") return { tab: "board", stack: [{ k: nextKey++, kind: "rower", num }] };
+  if (shotName === "row" && id) return { tab: "board", stack: [{ k: nextKey++, kind: "row", id }] };
+  return null;
+}
+
 /* Handlers that never change, each calling the latest of its kind: what the
  * five tabs are handed, so a tab is not drawn again because the shell was
  * (a scroll that tucks the bars, a drag across the tabs, a count landing). */
@@ -196,7 +219,8 @@ function Root({ dark }: { dark: boolean }) {
   /* Where this rower is, for whoever is watching them (src/live/watch.ts). */
   const { me } = useSession();
   useLiveBeat(erg, !!me.me);
-  const nav = useRef<Nav>({ tab: "board", stack: [] });
+  const [first] = useState<Nav>(() => shotNav() ?? { tab: "board", stack: [] });
+  const nav = useRef<Nav>(first);
   const keep = useRef((n: Nav) => {
     nav.current = n;
   }).current;
@@ -219,7 +243,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   useEffect(() => {
     if (!ready || introAsked.current) return;
     introAsked.current = true;
-    if (me.signedIn && me.me) return;
+    if ((me.signedIn && me.me) || shotName) return;
     introDone().then((done) => {
       if (!done) setIntro("live");
     });
@@ -288,7 +312,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   const [total, setTotal] = useState<number | null>(null);
   /* Whether the middle tab shows M2D or a month's 100K board, picked from
    * its title's menu. M2D first. */
-  const [m2dOn, setM2dOn] = useState(true);
+  const [m2dOn, setM2dOn] = useState(shotName !== "board");
   /* What is typed in the search field, which sits in the bar on that tab. */
   const [find, setFind] = useState("");
   /* The pieces this phone has recorded, for THE READ to rank against. */
