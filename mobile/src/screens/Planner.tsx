@@ -154,9 +154,9 @@ export function PlannerPage({ rower }: { rower: number }) {
 
   return (
     <>
-      <Eye style={{ marginTop: 0 }} left="Planner" right="In development Â· only you" />
+      <Eye style={{ marginTop: 0 }} left="Planner" right="In development · only you" />
       <Lead value={fmtInt(laid.left)} unit="m to go">
-        {`${shortDate(plan.from)} â€“ ${shortDate(plan.to)} Â· ${daysOn} ${daysOn === 1 ? "day" : "days"} of rowing left`}
+        {`${shortDate(plan.from)} – ${shortDate(plan.to)} · ${daysOn} ${daysOn === 1 ? "day" : "days"} of rowing left`}
       </Lead>
       <View style={{ marginTop: 18 }}>
         <Ledger cells={[[fmtK(plan.goal), "Goal"], [fmtK(laid.rowed), "Rowed"]]} />
@@ -165,7 +165,7 @@ export function PlannerPage({ rower }: { rower: number }) {
       {readErr ? <Text style={[mono(11, false, C.accent, 0.1), { marginTop: 10 }]}>{readErr} The plan counts nothing rowed until they are.</Text> : null}
 
       {/* THE CALENDAR, first. */}
-      <Eye left={`${shortDate(plan.from)} â€“ ${shortDate(plan.to)}`} right="Tap a day Â· 0 is off" />
+      <Eye left={`${shortDate(plan.from)} – ${shortDate(plan.to)}`} right="Tap a day · 0 is off" />
       <Calendar days={laid.days} editing={editing} onDay={onDay} onTyped={onTyped} />
       {line ? <Text style={note()}>{line}</Text> : null}
       {Object.keys(plan.set).length || plan.off.length ? (
@@ -185,7 +185,7 @@ export function PlannerPage({ rower }: { rower: number }) {
       <DateStep label="To" value={plan.to} onChange={setTo} />
 
       {/* THE PACE: optional, the average split for the whole goal. */}
-      <Eye left="Target pace" right="Optional Â· per 500 m" />
+      <Eye left="Target pace" right="Optional · per 500 m" />
       <PaceField value={plan.pace} onCommit={(v) => edit((p) => ({ ...p, pace: v }))} />
       {split && rest !== null ? <Text style={note()}>{rest < 60 ? "Out of reach on the rows so far." : `The rest at ${splitClock(rest)} to average it.`}</Text> : null}
 
@@ -242,7 +242,7 @@ const cellBox = (d: PlanDay, done: boolean) => ({ flex: 1, minHeight: 52, paddin
 
 function Cell({ d, editing, onPress, onTyped }: { d: PlanDay; editing: boolean; onPress: () => void; onTyped: (digits: string) => void }) {
   const done = d.when === "past" || (d.when === "today" && d.rowed > 0);
-  const big = done ? (d.rowed ? fmtK(d.rowed) : "â€”") : d.off ? "â€”" : d.plan ? fmtK(d.plan) : "REST";
+  const big = done ? (d.rowed ? fmtK(d.rowed) : "—") : d.off ? "—" : d.plan ? fmtK(d.plan) : "REST";
   const color = done ? (d.rowed ? C.ink : C.gray) : d.off || !d.plan ? C.gray : d.own ? C.accent : C.ink;
   const date = <Text style={mono(9, false, C.gray, 0.05)}>{Number(d.day.slice(8, 10))}</Text>;
   if (editing) return <EditCell d={d} date={date} onTyped={onTyped} />;

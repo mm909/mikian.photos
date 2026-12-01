@@ -141,13 +141,13 @@ const dayIndex = () => Math.floor(Date.parse(`${pacificToday()}T00:00:00Z`) / 86
  * for M2D"): each tap the next photo and the next figure, round again. The
  * month first, then every meter ever, then M2D while the Holiday Challenge
  * is on. Today's photo opens it, so the first look still changes daily. */
-type Figure = { eyebrow: string; big: string; unit: string; stats: [number | string, string][]; last?: string };
+type Figure = { eyebrow: string; big: string; unit: string; stats: [number | string, string][] };
 function CommunityCard({ c, w, h, latest }: { c: Community; w: number; h: number; latest: Latest | null }) {
   /* WHO ROWED LAST, AND HOW MANY ARE ROWING (owner, 2026-11-30: "let's add
    * one of those stats for the last person that rowed. And also the number
    * of people that are rowing"): ROWING NOW is everyone on a monitor this
    * minute (api/row100k/app/live/now, the feed's ROWING NOW strip), shown
-   * when anybody is; the last row is a line under the stats. */
+   * when anybody is; the last row is a card of its own (below). */
   const rowingNow = useLiveNow(true).length;
   const [turn, setTurn] = useState(0);
   const [allTime, setAllTime] = useState<number | null>(null);
@@ -158,7 +158,11 @@ function CommunityCard({ c, w, h, latest }: { c: Community; w: number; h: number
   }, []);
   const left = daysLeftIn(c.monthKey);
   const figures: Figure[] = [
-    { eyebrow: `${c.month.toUpperCase()}${left !== null ? ` · ${left} ${left === 1 ? "DAY" : "DAYS"} LEFT` : ""}`, big: fmtInt(c.monthMeters), unit: "meters", stats: [...(rowingNow > 0 ? ([[rowingNow, "ROWING NOW"]] as [number, string][]) : []), [c.todayRowers, "ROWERS TODAY"], [c.todayMeters, "METERS TODAY"]], last: latest ? `LAST ROW · ${latest.name.split(" ")[0].toUpperCase()} · ${fmtInt(latest.meters)} M · ${ago(latest.absIso).toUpperCase()}` : undefined },
+    { eyebrow: `${c.month.toUpperCase()}${left !== null ? ` · ${left} ${left === 1 ? "DAY" : "DAYS"} LEFT` : ""}`, big: fmtInt(c.monthMeters), unit: "meters", stats: [...(rowingNow > 0 ? ([[rowingNow, "ROWING NOW"]] as [number, string][]) : []), [c.todayRowers, "ROWERS TODAY"], [c.todayMeters, "METERS TODAY"]] },
+    /* THE LAST ROW, A CARD OF ITS OWN (owner, 2026-12-01, a screenshot of the
+     * month's card with the last row under its stats: "puts the total meters
+     * rowed for the month and also the last row ... on 2 different cards"). */
+    ...(latest ? [{ eyebrow: `LAST ROW · ${ago(latest.absIso).toUpperCase()}`, big: fmtInt(latest.meters), unit: `meters · ${latest.name.split(" ")[0]}`, stats: [] as [number | string, string][] }] : []),
     ...(allTime ? [{ eyebrow: "ALL TIME", big: fmtInt(allTime), unit: "meters", stats: [] as [number | string, string][] }] : []),
     ...(m2d ? [{ eyebrow: `M2D · DAY ${m2d.window.day} OF ${m2d.window.days}`, big: usd(totalOf(m2d)), unit: "raised for Las Vegas charities", stats: [[m2d.totals.rowers, "ROWERS"], [m2d.totals.meters, "METERS"]] as [number | string, string][] }] : []),
   ];
@@ -182,7 +186,7 @@ function CommunityCard({ c, w, h, latest }: { c: Community; w: number; h: number
         </Defs>
         <Rect x="0" y="0" width={w} height={h} fill="url(#shade)" />
       </Svg>
-      <View pointerEvents="none" style={[{ position: "absolute", left: 0, right: 0, paddingHorizontal: 20, alignItems: "center" }, low ? { bottom: 0, paddingBottom: 26 } : { top: 0, paddingTop: 24 }]}>
+      <View pointerEvents="none" style={[{ position: "absolute", left: 0, right: 0, paddingHorizontal: 20, alignItems: "center" }, low ? { bottom: 0, paddingBottom: 34 } : { top: 0, paddingTop: 24 }]}>
         <Text style={[{ fontFamily: F.monoBold, fontSize: 11, letterSpacing: 1.6, color: "#FFFFFF", textAlign: "center" }, shadow]}>{f.eyebrow}</Text>
         <Text accessibilityElementsHidden numberOfLines={1} adjustsFontSizeToFit style={[{ alignSelf: "stretch", textAlign: "center", fontFamily: F.black, fontSize: bigSize, lineHeight: Math.round(bigSize * 1.1), color: "#FFFFFF", fontVariant: ["tabular-nums"], marginTop: 4 }, shadow]}>
           {f.big}
@@ -198,16 +202,17 @@ function CommunityCard({ c, w, h, latest }: { c: Community; w: number; h: number
             ))}
           </View>
         ) : null}
-        {f.last ? <Text numberOfLines={1} style={[{ fontFamily: F.monoBold, fontSize: 11, letterSpacing: 1, color: "#FFFFFF", marginTop: 12, textAlign: "center" }, shadow]}>{f.last}</Text> : null}
-        {/* Which of the figures this is: a dot each, the one shown white. */}
-        {figures.length > 1 ? (
-          <View style={{ flexDirection: "row", gap: 6, marginTop: 14 }}>
-            {figures.map((x, i) => (
-              <View key={x.eyebrow} style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: i === turn % figures.length ? "#FFFFFF" : "rgba(255,255,255,0.4)" }} />
-            ))}
-          </View>
-        ) : null}
       </View>
+      {/* Which of the figures this is: a dot each, the one shown white, at the
+          card's foot whatever the photo (owner, 2026-12-01, the dots circled
+          on her eyes). */}
+      {figures.length > 1 ? (
+        <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: 12, flexDirection: "row", justifyContent: "center", gap: 6 }}>
+          {figures.map((x, i) => (
+            <View key={x.eyebrow} style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: i === turn % figures.length ? "#FFFFFF" : "rgba(255,255,255,0.4)", shadowColor: "#000", shadowOpacity: 0.5, shadowRadius: 3 }} />
+          ))}
+        </View>
+      ) : null}
     </Pressable>
   );
 }
