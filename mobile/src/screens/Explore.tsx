@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
-import { Animated, Easing, FlatList, Image, Pressable, RefreshControl, Text, View } from "react-native";
+import { Animated, Easing, FlatList, Image, Pressable, RefreshControl, Text, View, type ImageSourcePropType } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { pulled } from "../buzz";
+import { M2D_PATH, totalOf, usd, type M2dView } from "./M2D";
 import { useSession } from "../session";
 import { api, type Person, type Photo } from "../api";
 import { C, F, daysLeftIn, fmtInt, wholeSplit } from "../theme";
@@ -100,19 +101,27 @@ function LatestCard({ it, onRow, onRower }: { it: Latest; onRow: (id: string) =>
  * on a white panel in the middle of it, centred, the meters cut as M2D's
  * RAISED figure is (M2D.tsx Raised: F.black 64 on 70, in the accent).
  * The panel went the same day (CommunityCard, below): words on the photo. */
-const MONTH_PICS = [
-  require("../../assets/months/m01.jpg"),
-  require("../../assets/months/m02.jpg"),
-  require("../../assets/months/m03.jpg"),
-  require("../../assets/months/m04.jpg"),
-  require("../../assets/months/m05.jpg"),
-  require("../../assets/months/m06.jpg"),
-  require("../../assets/months/m07.jpg"),
-  require("../../assets/months/m08.jpg"),
-  require("../../assets/months/m09.jpg"),
-  require("../../assets/months/m10.jpg"),
+/* THE PHOTOS, FULL SIZE, AND WHERE THEIR WORDS GO (owner, 2026-11-30: "the
+ * quality is not very good in that picture"; "really look at the picture
+ * and feel like where should the text go"). They had been shrunk to 800-900
+ * px across, under a phone's 1,170; they are his originals now, 1,440
+ * across, frames trimmed. `at` is where the words sit, looked at photo by
+ * photo in the card's 4:5: low where the lower part is floor, erg or blur,
+ * high where a face or a light top sits low (m07 the face is low and the
+ * top is dark chest; m08 the face is mid and the top is dark ceiling). */
+const MONTH_PICS: { src: ImageSourcePropType; at: "top" | "bottom" }[] = [
+  { src: require("../../assets/months/m01.jpg"), at: "bottom" },
+  { src: require("../../assets/months/m02.jpg"), at: "bottom" },
+  { src: require("../../assets/months/m03.jpg"), at: "bottom" },
+  { src: require("../../assets/months/m04.jpg"), at: "bottom" },
+  { src: require("../../assets/months/m05.jpg"), at: "bottom" },
+  { src: require("../../assets/months/m06.jpg"), at: "bottom" },
+  { src: require("../../assets/months/m07.jpg"), at: "top" },
+  { src: require("../../assets/months/m08.jpg"), at: "top" },
+  { src: require("../../assets/months/m09.jpg"), at: "bottom" },
+  { src: require("../../assets/months/m10.jpg"), at: "bottom" },
 ];
-const picOfToday = () => MONTH_PICS[Math.floor(Date.parse(`${pacificToday()}T00:00:00Z`) / 86_400_000) % MONTH_PICS.length];
+const dayIndex = () => Math.floor(Date.parse(`${pacificToday()}T00:00:00Z`) / 86_400_000);
 
 /* THE PHOTO, ALL OF IT, AND THE WORDS ON IT (owner, 2026-11-30, of the
  * white panel on his phone: "we prob need to see more of the image and
@@ -121,42 +130,73 @@ const picOfToday = () => MONTH_PICS[Math.floor(Date.parse(`${pacificToday()}T00:
  * photo is given the frame's own size (a percent left it short of the
  * frame on the iPhone, a grey strip right and below). No panel: the words
  * sit low on the photo in white, over a shade that darkens only the foot. */
+/* A TAP TURNS IT (owner, 2026-11-30: "that should be clickable, or just
+ * tappable ... it should swap to a different photo and a different stat ...
+ * one is for November, the other one could be all time, the other could be
+ * for M2D"): each tap the next photo and the next figure, round again. The
+ * month first, then every meter ever, then M2D while the Holiday Challenge
+ * is on. Today's photo opens it, so the first look still changes daily. */
+type Figure = { eyebrow: string; big: string; unit: string; stats: [number | string, string][] };
 function CommunityCard({ c, w, h }: { c: Community; w: number; h: number }) {
+  const [turn, setTurn] = useState(0);
+  const [allTime, setAllTime] = useState<number | null>(null);
+  const [m2d, setM2d] = useState<M2dView | null>(null);
+  useEffect(() => {
+    api<{ meters: number }>("/api/row100k/app/total").then((r) => setAllTime(r.meters), () => null);
+    api<M2dView>(M2D_PATH).then((v) => setM2d(v.window.started && !v.window.over ? v : null), () => null);
+  }, []);
   const left = daysLeftIn(c.monthKey);
-  const shadow = { textShadowColor: "rgba(0,0,0,0.45)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 6 } as const;
-  const stat = (n: number, label: string) => (
-    <View style={{ alignItems: "center" }}>
-      <Text style={[{ fontFamily: F.bold, fontSize: 20, color: "#FFFFFF", fontVariant: ["tabular-nums"] }, shadow]}>{fmtInt(n)}</Text>
-      <Text style={[{ fontFamily: F.mono, fontSize: 10, letterSpacing: 1, color: "rgba(255,255,255,0.85)" }, shadow]}>{label}</Text>
-    </View>
-  );
+  const figures: Figure[] = [
+    { eyebrow: `${c.month.toUpperCase()}${left !== null ? ` · ${left} ${left === 1 ? "DAY" : "DAYS"} LEFT` : ""}`, big: fmtInt(c.monthMeters), unit: "meters", stats: [[c.todayRowers, "ROWERS TODAY"], [c.todayMeters, "METERS TODAY"]] },
+    ...(allTime ? [{ eyebrow: "ALL TIME", big: fmtInt(allTime), unit: "meters", stats: [] as [number | string, string][] }] : []),
+    ...(m2d ? [{ eyebrow: `M2D · DAY ${m2d.window.day} OF ${m2d.window.days}`, big: usd(totalOf(m2d)), unit: "raised for Las Vegas charities", stats: [[m2d.totals.rowers, "ROWERS"], [m2d.totals.meters, "METERS"]] as [number | string, string][] }] : []),
+  ];
+  const f = figures[turn % figures.length];
+  const pic = MONTH_PICS[(dayIndex() + turn) % MONTH_PICS.length];
+  const low = pic.at === "bottom";
+  /* The figure fits across the card whatever its length (14,405,966 is ten
+     wide): a black digit is about 0.62 of its size across. */
+  const bigSize = Math.min(64, Math.floor((w - 40) / (f.big.length * 0.62)));
+  const shadow = { textShadowColor: "rgba(0,0,0,0.5)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 8 } as const;
   return (
-    <View style={{ width: w, height: h, backgroundColor: C.pale, overflow: "hidden" }}>
-      <Image source={picOfToday()} resizeMode="cover" accessibilityIgnoresInvertColors style={{ position: "absolute", left: 0, top: 0, width: w, height: h }} />
+    <Pressable accessibilityRole="button" accessibilityLabel={`${f.eyebrow}: ${f.big} ${f.unit}. Tap for the next.`} onPress={() => setTurn((t) => t + 1)} style={{ width: w, height: h, backgroundColor: C.pale, overflow: "hidden" }}>
+      <Image source={pic.src} resizeMode="cover" accessibilityIgnoresInvertColors style={{ position: "absolute", left: 0, top: 0, width: w, height: h }} />
+      {/* A shade only where the words are. */}
       <Svg width={w} height={h} style={{ position: "absolute", left: 0, top: 0 }} pointerEvents="none">
         <Defs>
-          <LinearGradient id="foot" x1="0" y1="0" x2="0" y2="1">
+          <LinearGradient id="shade" x1="0" y1={low ? "0" : "1"} x2="0" y2={low ? "1" : "0"}>
             <Stop offset="0.45" stopColor="#000" stopOpacity="0" />
-            <Stop offset="1" stopColor="#000" stopOpacity="0.62" />
+            <Stop offset="1" stopColor="#000" stopOpacity="0.66" />
           </LinearGradient>
         </Defs>
-        <Rect x="0" y="0" width={w} height={h} fill="url(#foot)" />
+        <Rect x="0" y="0" width={w} height={h} fill="url(#shade)" />
       </Svg>
-      <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingBottom: 22, alignItems: "center" }}>
-        <Text style={[{ fontFamily: F.monoBold, fontSize: 11, letterSpacing: 1.6, color: "#FFFFFF", textAlign: "center" }, shadow]}>
-          {c.month.toUpperCase()}
-          {left !== null ? <Text style={{ fontFamily: F.mono, color: "rgba(255,255,255,0.85)" }}>{` · ${left} ${left === 1 ? "DAY" : "DAYS"} LEFT`}</Text> : null}
+      <View pointerEvents="none" style={[{ position: "absolute", left: 0, right: 0, paddingHorizontal: 20, alignItems: "center" }, low ? { bottom: 0, paddingBottom: 26 } : { top: 0, paddingTop: 24 }]}>
+        <Text style={[{ fontFamily: F.monoBold, fontSize: 11, letterSpacing: 1.6, color: "#FFFFFF", textAlign: "center" }, shadow]}>{f.eyebrow}</Text>
+        <Text accessibilityElementsHidden numberOfLines={1} adjustsFontSizeToFit style={[{ alignSelf: "stretch", textAlign: "center", fontFamily: F.black, fontSize: bigSize, lineHeight: Math.round(bigSize * 1.1), color: "#FFFFFF", fontVariant: ["tabular-nums"], marginTop: 4 }, shadow]}>
+          {f.big}
         </Text>
-        <Text accessibilityLabel={`${fmtInt(c.monthMeters)} meters`} adjustsFontSizeToFit numberOfLines={1} style={[{ alignSelf: "stretch", textAlign: "center", fontFamily: F.black, fontSize: 64, lineHeight: 70, color: "#FFFFFF", fontVariant: ["tabular-nums"], marginTop: 4 }, shadow]}>
-          {fmtInt(c.monthMeters)}
-        </Text>
-        <Text style={[{ fontFamily: F.mono, fontSize: 12, color: "rgba(255,255,255,0.85)", textAlign: "center" }, shadow]}>meters</Text>
-        <View style={{ flexDirection: "row", justifyContent: "center", gap: 28, marginTop: 12 }}>
-          {stat(c.todayRowers, "ROWERS TODAY")}
-          {stat(c.todayMeters, "METERS TODAY")}
-        </View>
+        <Text style={[{ fontFamily: F.mono, fontSize: 12, color: "rgba(255,255,255,0.88)", textAlign: "center" }, shadow]}>{f.unit}</Text>
+        {f.stats.length ? (
+          <View style={{ flexDirection: "row", justifyContent: "center", gap: 28, marginTop: 12 }}>
+            {f.stats.map(([n, label]) => (
+              <View key={label} style={{ alignItems: "center" }}>
+                <Text style={[{ fontFamily: F.bold, fontSize: 20, color: "#FFFFFF", fontVariant: ["tabular-nums"] }, shadow]}>{typeof n === "number" ? fmtInt(n) : n}</Text>
+                <Text style={[{ fontFamily: F.mono, fontSize: 10, letterSpacing: 1, color: "rgba(255,255,255,0.85)" }, shadow]}>{label}</Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
+        {/* Which of the figures this is: a dot each, the one shown white. */}
+        {figures.length > 1 ? (
+          <View style={{ flexDirection: "row", gap: 6, marginTop: 14 }}>
+            {figures.map((x, i) => (
+              <View key={x.eyebrow} style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: i === turn % figures.length ? "#FFFFFF" : "rgba(255,255,255,0.4)" }} />
+            ))}
+          </View>
+        ) : null}
       </View>
-    </View>
+    </Pressable>
   );
 }
 
