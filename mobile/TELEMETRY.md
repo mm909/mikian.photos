@@ -281,3 +281,17 @@ Him, 2:00 target, 24 strokes a minute. His pilot from last week: Mining II, Hull
 **Does:** the field and the Keep; SAFE, WILD and DEEP with police; four rock tiers and Flux clouds; the Nova and its Warden; three pirates with hit-and-run; webs, strikes, outlaw flags, immunity, CALM; four hulls, seven modules, fitting while docked; wrecks with insurance and a free Skiff; drones; docking, refining at your Refining level; a market of orders with the Echoes (sell to bids, buy asks, list and wait, prices moving); six skills trained by effort meters; a fleet with JUNO (no friendly fire, +10% mining, she webs pirates near you); four Echoes with their own targets, hulls and fits; LOCK, charges, four-NEUTRAL warp; a 30-minute row clock with speed-up; DEMO with a pace slider and a smart option; black and white fields; near and far cameras; the end card. Your pilot is saved in that browser (Wipe pilot resets it).
 
 **Doesn't:** networking; a universe that outlives the page (rocks and Echoes reset each row; only your pilot persists); corporations beyond the one fleet toggle; two-slot casting; the force curve; seasons; sound. The free/subscriber line isn't modelled.
+
+---
+
+## Owner's first look, Dec 1: read from the seat
+
+His words: "remember we're on the rower ... our UI options have to be a little careful and limited ... all the feedback that we talked about for the game, like the dungeon crawler game, and we got to apply it here ... some of the UI elements are going to be really difficult to see, and ... we might not be able to keep track of all those currencies at the same time."
+
+What that means for the next pass (the crawler's lessons, mobile/DESIGN.md rounds 70-71 and 104):
+- **Read from 3 to 6 feet.** Few numbers, big. On the water: the haul, the pace against the target, the time left. Nothing else always on.
+- **One currency on screen while rowing.** Ore by tier, materials and J stay in the station screen (docked, between rows). Rowing shows one number: what you're carrying home.
+- **No words over the field.** Names, tags and labels on rocks and ships go; colour and size carry tier and threat.
+- **The four pull buttons are for the browser only.** On the erg the pull is the control; the pad becomes a one-line legend, as the crawler's walk legend is.
+- **Both ways up.** Upright: the field fills the top, the three numbers sit under it. On its side: the field fills the screen, the numbers in one line along the top, as the crawler's HUD does on its side.
+- **One thing happens at a time:** a cast, a hit or a warp gets the screen-wide flash and its name, as the crawler's casts do; the rest waits.

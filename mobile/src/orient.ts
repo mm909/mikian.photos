@@ -26,6 +26,9 @@ if (Platform.OS !== "web") {
 }
 
 let mounted = 0;
+/* Free to turn while something asks for it (the Telemetry demo, 2026-12-01:
+ * "I need to see it demoed horizontally as well as vertically"). */
+let loose = 0;
 let shown = false;
 let last: boolean | null = null;
 let queued = false;
@@ -45,7 +48,7 @@ function apply() {
      * iPad (src/layout.ts), which reads the same either way up, so nothing
      * is held: what the phone's lock is for (a profile drawn on its side,
      * 2026-11-24) does not happen on a screen this big. */
-    const free = TABLET || (mounted > 0 && shown);
+    const free = TABLET || (mounted > 0 && shown) || loose > 0;
     if (free === last || !mod) return;
     last = free;
     (free ? mod.unlockAsync() : mod.lockAsync(mod.OrientationLock.PORTRAIT_UP)).catch(() => null);
@@ -68,3 +71,16 @@ export function monitorShown(on: boolean): void {
   apply();
 }
 
+
+/* The phone may turn until the returned function is called. */
+export function turnFree(): () => void {
+  loose++;
+  apply();
+  let done = false;
+  return () => {
+    if (done) return;
+    done = true;
+    loose = Math.max(0, loose - 1);
+    apply();
+  };
+}

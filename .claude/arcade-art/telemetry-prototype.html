@@ -63,7 +63,7 @@ body{line-height:1.4}
 .lock{font:900 12px var(--sans);letter-spacing:2px;padding:2px 6px;border-radius:5px;border:2px solid var(--hd);color:var(--hd)}
 .lock.on{border-color:var(--L);color:var(--bgc);background:var(--L)}
 .train{font:800 12px var(--sans);letter-spacing:1.5px;color:var(--hd)}
-.pads{position:absolute;z-index:3;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:8px 10px calc(10px + env(safe-area-inset-bottom))}
+.pads{position:absolute;z-index:3;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:8px 10px calc(10px + env(safe-area-inset-bottom))}
 .pads button{height:62px;border-radius:12px;border:2px solid var(--c);background:var(--hs);color:var(--c);font:900 14px var(--sans);letter-spacing:1px;cursor:pointer;line-height:1.1;padding:0}
 .pads button small{display:block;font-size:11px;opacity:.8;letter-spacing:0;font-weight:700}
 .pads button:active,.pads button.hit{background:var(--c);color:var(--bgc)}

@@ -17,6 +17,8 @@ import { addBoxes, resetBoxes, resetRun } from "../arcade/run";
 import { useLookSwitch } from "../look";
 import { forgetSeen, GLOSSARY, setHighlight, useGloss } from "../glossary";
 import { arcadeFor } from "../arcade/gate";
+import * as WebBrowser from "expo-web-browser";
+import { turnFree } from "../orient";
 import { useSession } from "../session";
 import { STAMP } from "../splash";
 import { Eye, mono } from "../site";
@@ -54,6 +56,27 @@ import { Concept2Card } from "../concept2";
 /* DEVELOPER is one page (owner, 2026-11-24: every developer option "into
  * one submenu", like the others): the arcade's resets, the Developer
  * account's reset, and the way to PASSWORD. */
+/* An admin's ten-minute pass, then the page in the browser sheet; the phone
+ * turns freely until the sheet is closed. */
+async function openTelemetry() {
+  try {
+    const r = await api<{ path: string }>("/api/row100k/app/telemetry-ticket", { body: {} });
+    const url = SITE + r.path;
+    if (Platform.OS === "web") {
+      window.open(url, "_blank");
+      return;
+    }
+    const back = turnFree();
+    try {
+      await WebBrowser.openBrowserAsync(url, { presentationStyle: WebBrowser.WebBrowserPresentationStyle.FULL_SCREEN });
+    } finally {
+      back();
+    }
+  } catch {
+    /* Not an admin, or offline: nothing opens. */
+  }
+}
+
 export type SettingsPage = "account" | "privacy" | "notifications" | "appearance" | "concept2" | "developer" | "password" | "planner" | "return" | "m2d" | "usage" | "analytics" | "costs" | "churn" | "utilities" | "plan" | "about" | "arcade" | "glossary" | "tuning" | "telemetry";
 
 const KIND: Record<string, [string, string]> = {
@@ -245,6 +268,10 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
             {/* THE FIRST TOUCH AGAIN (owner, 2026-11-30: "What is the best way to
                 test this over and over? w/o having to make a real account"). */}
             {onIntro ? <Go label="Replay first touch" sub="Every screen a new rower sees, sign-in and join included. Nothing is saved." onPress={onIntro} /> : null}
+            {/* THE TELEMETRY DEMO (owner, 2026-12-01: "Get the telemetry demo
+                in the app ... horizontally as well as vertically"): the
+                prototype page, in the phone's browser sheet, free to turn. */}
+            <Go label="Telemetry demo" sub="The rowing MMO prototype. Turn the phone either way. Keys 0–3 or DEMO." onPress={openTelemetry} />
           </>
         ) : null}
         {me.isDev || me.isAdmin ? <DeveloperRows isDev={!!me.isDev} onPassword={() => onPage("password")} onReset={() => refresh()} /> : null}
