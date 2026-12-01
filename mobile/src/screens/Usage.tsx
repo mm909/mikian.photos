@@ -142,7 +142,7 @@ export function AppUsage({ onRower }: { onRower?: (num: number) => void }) {
   return (
     <View>
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", marginTop: 8 }}>
-        <Text style={mono(10, true, C.ink, 0.12)}>Weekly active rowers</Text>
+        <Text style={mono(10, true, C.ink, 0.12)}>Weekly active rowers (rowed)</Text>
         {rw ? <Text style={mono(9.5, false, C.gray, 0.08)}>{`goal ${rw.goal}`}</Text> : null}
       </View>
       <View style={{ flexDirection: "row", alignItems: "flex-end", columnGap: 18, marginTop: 6 }}>
@@ -163,6 +163,11 @@ export function AppUsage({ onRower }: { onRower?: (num: number) => void }) {
           <View style={{ height: 8, width: `${Math.min(100, (rw.week / rw.goal) * 100)}%`, backgroundColor: C.accent }} />
         </View>
       ) : null}
+
+      {/* WAU BESIDE WAR (owner, 2026-11-30: "WAU should include those that
+          open the app that week. WAR are people who have rowed"): rowing is
+          the number above; opening the app, the line under it. */}
+      {d.weekly ? row("Opened the app, last 7 days", `${fmtInt(d.weekly.thisWeek)} · avg ${oneDp(d.weekly.avg4)}`) : null}
 
       <Rowing head={head} row={row} />
 

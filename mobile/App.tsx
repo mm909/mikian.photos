@@ -27,6 +27,7 @@ import type { TelemetryDoc } from "./src/pm5/session";
 import { RowScreen, type Faked, type Logged } from "./src/screens/RowScreen";
 import { SettingsScreen, type SettingsPage } from "./src/screens/Settings";
 import { WikiScreen } from "./src/screens/Wiki";
+import { Intro, introDone } from "./src/screens/Intro";
 import { LockerScreen } from "./src/screens/Locker";
 import { NewsScreen, PeopleScreen, SearchScreen, type PeopleList } from "./src/screens/Social";
 import { StoriesScreen, StoryScreen, type StoryId } from "./src/screens/Stories";
@@ -208,8 +209,21 @@ function Root({ dark }: { dark: boolean }) {
 }
 
 function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<typeof useErg>; init: Nav; onNav: (n: Nav) => void }) {
-  const { refresh, me, asRower, flipView } = useSession();
+  const { refresh, me, asRower, flipView, ready } = useSession();
   const win = useWindowDimensions();
+  /* THE FIRST TOUCH (screens/Intro.tsx): once on a phone, for an account
+   * that is not yet a rower; "replay" is the owner's look at it from
+   * Settings, Developer, with nothing sent. */
+  const [intro, setIntro] = useState<"off" | "live" | "replay">("off");
+  const introAsked = useRef(false);
+  useEffect(() => {
+    if (!ready || introAsked.current) return;
+    introAsked.current = true;
+    if (me.signedIn && me.me) return;
+    introDone().then((done) => {
+      if (!done) setIntro("live");
+    });
+  }, [ready, me.signedIn, me.me]);
   const [tab, setTab] = useState<Tab>(init.tab);
   const [stack, setStack] = useState<Over[]>(init.stack);
   /* The screens that were already open when this shell was mounted (a
@@ -856,7 +870,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
     ) : o.kind === "rankings" ? (
       <RankingsScreen period={o.period} rec={o.rec} onRower={openRower} onRow={openRow} />
     ) : o.kind === "settings" ? (
-      <SettingsScreen page={o.page} onPage={(page) => push({ kind: "settings", page })} onPeople={openPeople} onSignedOut={() => setStack([])} onWiki={() => push({ kind: "wiki" })} onLocker={() => push({ kind: "locker" })} onClub={() => push({ kind: "club" })} onRower={openRower} onRow={openRow} onErg={(id) => push({ kind: "erg", id })} />
+      <SettingsScreen page={o.page} onPage={(page) => push({ kind: "settings", page })} onPeople={openPeople} onSignedOut={() => setStack([])} onWiki={() => push({ kind: "wiki" })} onLocker={() => push({ kind: "locker" })} onClub={() => push({ kind: "club" })} onRower={openRower} onRow={openRow} onErg={(id) => push({ kind: "erg", id })} onIntro={() => setIntro("replay")} />
     ) : o.kind === "club" ? (
       <RowClubScreen erg={erg} onRow={openLog} />
     ) : o.kind === "locker" ? (
@@ -1088,6 +1102,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
       </View>
       {/* Row Club's ten second count, over everything (screens/RowClub.tsx). */}
       <ClubCountdown hidden={!logOn && top?.kind === "club"} />
+      {intro !== "off" ? <Intro preview={intro === "replay"} onClose={() => setIntro("off")} onFirstRow={openLog} /> : null}
     </SafeAreaView>
     {monitor ? <BleedProbe /> : null}
     </>

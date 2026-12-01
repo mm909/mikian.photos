@@ -226,15 +226,18 @@ export function SignIn(_props: { why: string }) {
  * I want to be able to see who they are ... But we don't have to"): the
  * handle is an optional line on Settings, Account; the join route has taken
  * none since 2026-09-24 and stores "". */
-export function Join() {
+/* In a replay of the first touch (Intro.tsx) JOIN only steps on: nothing
+ * is sent, and SIGN OUT is not drawn. */
+export function Join({ preview, onPreviewJoin }: { preview?: boolean; onPreviewJoin?: () => void } = {}) {
   const { me, refresh, signOut } = useSession();
-  const [name, setName] = useState(me.name ?? "");
+  const [name, setName] = useState(preview ? "" : (me.name ?? ""));
   const [division, setDivision] = useState<"M" | "F" | "">("");
   const [birthday, setBirthday] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const ok = name.trim().length >= 2 && division !== "" && /^\d{4}-\d{2}-\d{2}$/.test(birthday);
   const join = async () => {
+    if (preview) return onPreviewJoin?.();
     setBusy(true);
     setError("");
     try {
@@ -265,7 +268,7 @@ export function Join() {
       <TextInput style={field} value={birthday} onChangeText={setBirthday} placeholder="1994-06-30" placeholderTextColor={C.line} maxLength={10} accessibilityLabel="Birthday" />
       <Btn label={busy ? "Joining" : "Join"} disabled={!ok || busy} onPress={join} />
       {error ? <Text style={[styles.body, { color: C.accent, marginTop: 12 }]}>{error}</Text> : null}
-      <Btn label="Sign out" quiet onPress={signOut} style={{ marginTop: 10 }} />
+      {preview ? null : <Btn label="Sign out" quiet onPress={signOut} style={{ marginTop: 10 }} />}
     </View>
   );
 }

@@ -1565,3 +1565,14 @@ Owner, 2026-11-30: "rows that aren't attached to a log, they should be hidden fr
 
 - The profile's telemetry log and its View log page list only recordings tied to a logged row (`entryId`), for every rower; the count beside it counts those. The drag line still reads every real recording.
 - Settings > Developer > All telemetry (the owner's) lists his recordings, the untied ones too; a press opens the row, or the saved session when there is none.
+
+## Round 102 · The first touch (2026-11-30)
+
+Owner, 2026-11-30: "lets make a whole intro first touch onboarding like sign up and showing them how to log and what the 100k challange is and maybe a page for M2D when its live"; "should also just introduce/touch on analytics and the live view ... instead of a walk through of them touching the literal buttons we can do it through text screenshots".
+
+- **The intro** (`src/screens/Intro.tsx`), over the whole app, one screen at a time with NEXT at the foot and SKIP at the head: ROW (what it is), two ways to log (PM5 or by hand, the + at the top), the race while you row (a picture), coached after every row (a picture of the coaching card), the month's 100,000, M2D while the Holiday Challenge is on (the site's M2D window), sign in, your rower (the join), then YOU ARE ROWER ### with LOG YOUR FIRST ROW or LOOK AROUND. Pictures are the landing page's own (`assets/intro/`).
+- **Who sees it**: once a phone, an account that is not yet a rower (signed out, or signed in without joining). A rower who has joined never does. SKIP goes on to the sign-in or the join; LOOK AROUND FIRST on the sign-in leaves for the app. Done is kept on the phone (`row.intro.done`).
+- **Replay first touch** (Settings, Developer, an admin's): every screen, sign-in and join included, nothing sent; the join's JOIN steps on, SIGN OUT is not drawn.
+- **A new rower, again and again, locally**: `node scripts/dev-app-db.mjs --new-rower` makes first-touch@example.test again with no rower (local database only; refuses any other).
+- **WAU beside WAR** on App usage: Weekly active rowers (rowed) is the headline; "Opened the app, last 7 days" is the line under it.
+- Checked in the web build as a new rower (every screen); not seen on a phone.

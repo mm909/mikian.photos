@@ -67,7 +67,7 @@ const KIND: Record<string, [string, string]> = {
 const WEB_NO_RING = (Platform.OS === "web" ? { outlineStyle: "none" } : {}) as object;
 const PATH = "/api/row100k/app/settings";
 
-export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, onLocker, onClub, onRower, onRow, onErg }: { page?: SettingsPage; /* All telemetry: a piece opens its row, or the saved session. */ onRow?: (id: string) => void; onErg?: (id: string) => void; /* A rower pressed on the usage page: their profile. */ onRower?: (num: number) => void; /* Row Club's lobby (screens/RowClub.tsx), for an admin to open one. */ onClub?: () => void; onPage: (p: SettingsPage) => void; onPeople: (list: PeopleList) => void; onSignedOut: () => void; /* The owner's wiki (screens/Wiki.tsx), for an admin only. */ onWiki?: () => void; /* The skins won from the arcade's chests (screens/Locker.tsx), for an admin only while the arcade is his. */ onLocker?: () => void }) {
+export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, onLocker, onClub, onRower, onRow, onErg, onIntro }: { /* Replay the first touch (screens/Intro.tsx), nothing sent. */ onIntro?: () => void; page?: SettingsPage; /* All telemetry: a piece opens its row, or the saved session. */ onRow?: (id: string) => void; onErg?: (id: string) => void; /* A rower pressed on the usage page: their profile. */ onRower?: (num: number) => void; /* Row Club's lobby (screens/RowClub.tsx), for an admin to open one. */ onClub?: () => void; onPage: (p: SettingsPage) => void; onPeople: (list: PeopleList) => void; onSignedOut: () => void; /* The owner's wiki (screens/Wiki.tsx), for an admin only. */ onWiki?: () => void; /* The skins won from the arcade's chests (screens/Locker.tsx), for an admin only while the arcade is his. */ onLocker?: () => void }) {
   const { refresh, signOut, me } = useSession();
   const look = useLookSwitch();
   const { data, error, reload } = useLoad(() => api<{ settings: SocialSettings }>(PATH), [], PATH);
@@ -242,6 +242,9 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
             {/* THE WIKI, the owner's plans, for him alone (owner, 2026-11-24). */}
             <Eye style={{ marginTop: 0, marginBottom: 0 }} left="Wiki" right="Only you" />
             {onWiki ? <Go label="Wiki" sub="The plans, the arcade, the order of work." onPress={onWiki} /> : null}
+            {/* THE FIRST TOUCH AGAIN (owner, 2026-11-30: "What is the best way to
+                test this over and over? w/o having to make a real account"). */}
+            {onIntro ? <Go label="Replay first touch" sub="Every screen a new rower sees, sign-in and join included. Nothing is saved." onPress={onIntro} /> : null}
           </>
         ) : null}
         {me.isDev || me.isAdmin ? <DeveloperRows isDev={!!me.isDev} onPassword={() => onPage("password")} onReset={() => refresh()} /> : null}

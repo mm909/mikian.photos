@@ -53,6 +53,13 @@ if (me && process.argv.includes("--seed")) {
   process.exit(0);
 }
 
+/* --new-rower: first-touch@example.test made again with no rower, for the
+ * app's first touch (scripts/dev-app-new-rower.ts). */
+if (me && process.argv.includes("--new-rower")) {
+  const r = spawnSync("npx tsx scripts/dev-app-new-rower.ts", { stdio: "inherit", env: { ...process.env, ...LOCAL_ENV }, shell: true });
+  process.exit(r.status ?? 1);
+}
+
 /* --ghosts: a field for the race page of the phone's monitor (rows over
  * 5,000 m, recordings, follows) for the first account, or the one --me
  * names. scripts/dev-app-ghosts-seed.ts; run it again any time. */
