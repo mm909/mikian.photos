@@ -159,6 +159,10 @@ Proposed, not built: a short checklist card on the feed for a new account (opt i
 
 ---
 
+## The arcade pivots: a kart race, then Bug Juice (voice note, Nov 30; drafted, not built)
+
+The race screen should play like a kart race: LIGHT is the gas, NEUTRAL (his word for the zero) slows you, item boxes on the water, HEAVY uses the item (autopilot among them). Then the real game: a live-only battle royale, every rower in one isometric field outside a castle, farming a limited resource (bug juice, off mobs that respawn) in tiers like New World's ores, the boat a ship that upgrades. HEAVY mines; HEAVY+ attacks another player. High-contrast background, colourful character, neon skills. Also asked: a different heavy skill in every crawler room (being built), and a two-slot casting sketch (N/L/H in two slots, nine spells). The full draft, with his questions answered: `mobile/BUG-JUICE.md`.
+
 ## The arcade, next: a duel of reads (voice note, Nov 29; not started)
 
 "We're going to kind of play a game of rock, paper, scissors", like For Honor: one side throws a move, the other counters, back and forth. The game shows what the enemy will do next, so the rower can answer it.
