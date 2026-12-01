@@ -17,8 +17,7 @@ import { addBoxes, resetBoxes, resetRun } from "../arcade/run";
 import { useLookSwitch } from "../look";
 import { forgetSeen, GLOSSARY, setHighlight, useGloss } from "../glossary";
 import { arcadeFor } from "../arcade/gate";
-import * as WebBrowser from "expo-web-browser";
-import { turnFree } from "../orient";
+import { openTelemetry } from "../telemetryDemo";
 import { useSession } from "../session";
 import { STAMP } from "../splash";
 import { Eye, mono } from "../site";
@@ -58,25 +57,6 @@ import { Concept2Card } from "../concept2";
  * account's reset, and the way to PASSWORD. */
 /* An admin's ten-minute pass, then the page in the browser sheet; the phone
  * turns freely until the sheet is closed. */
-async function openTelemetry() {
-  try {
-    const r = await api<{ path: string }>("/api/row100k/app/telemetry-ticket", { body: {} });
-    const url = SITE + r.path;
-    if (Platform.OS === "web") {
-      window.open(url, "_blank");
-      return;
-    }
-    const back = turnFree();
-    try {
-      await WebBrowser.openBrowserAsync(url, { presentationStyle: WebBrowser.WebBrowserPresentationStyle.FULL_SCREEN });
-    } finally {
-      back();
-    }
-  } catch {
-    /* Not an admin, or offline: nothing opens. */
-  }
-}
-
 export type SettingsPage = "account" | "privacy" | "notifications" | "appearance" | "concept2" | "developer" | "password" | "planner" | "return" | "m2d" | "usage" | "analytics" | "costs" | "churn" | "utilities" | "plan" | "about" | "arcade" | "glossary" | "tuning" | "telemetry";
 
 const KIND: Record<string, [string, string]> = {
@@ -169,6 +149,8 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
               <>
                 <View style={{ height: 26 }} />
                 <Eye style={{ marginTop: 0, marginBottom: 0 }} left="Arcade" />
+                {/* TELEMETRY, the rowing MMO's demo, with the arcade (owner, 2026-12-01: "I don't see it"). */}
+                <Go label="Telemetry" sub="The rowing MMO demo. Turn the phone either way." onPress={() => void openTelemetry()} />
                 <Go label="Arcade" sub="Pace, play without rowing, the Locker" onPress={() => onPage("arcade")} />
                 <Go label="Game tuning" onPress={() => onPage("tuning")} />
               </>
@@ -236,7 +218,7 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
       me.isAdmin ? (
         <>
           {/* The screen the connect page's Arcade row opens (crawler/ArcadeOptions.tsx), then the Locker and the resets. */}
-          <ArcadeOptions onTuning={() => onPage("tuning")} />
+          <ArcadeOptions onTuning={() => onPage("tuning")} telemetry />
           <View style={{ height: 12 }} />
           {onLocker ? <Go label="Locker" sub="Your piece's skins from the arcade's chests." onPress={onLocker} /> : null}
           <View style={{ height: 14 }} />
@@ -271,7 +253,7 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
             {/* THE TELEMETRY DEMO (owner, 2026-12-01: "Get the telemetry demo
                 in the app ... horizontally as well as vertically"): the
                 prototype page, in the phone's browser sheet, free to turn. */}
-            <Go label="Telemetry demo" sub="The rowing MMO prototype. Turn the phone either way. Keys 0–3 or DEMO." onPress={openTelemetry} />
+            <Go label="Telemetry demo" sub="The rowing MMO prototype. Turn the phone either way. Keys 0–3 or DEMO." onPress={() => void openTelemetry()} />
           </>
         ) : null}
         {me.isDev || me.isAdmin ? <DeveloperRows isDev={!!me.isDev} onPassword={() => onPage("password")} onReset={() => refresh()} /> : null}

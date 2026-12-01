@@ -3,6 +3,7 @@ import { Modal, Pressable, Text, View } from "react-native";
 import { mono } from "../site";
 import { C, F } from "../theme";
 import { Btn } from "../ui";
+import { openTelemetry } from "../telemetryDemo";
 import { GameTuning } from "./GameTuning";
 import { PacePicker } from "./PacePicker";
 import { Playtest } from "./Playtest";
@@ -27,13 +28,14 @@ export function ArcadeLink({ label, onPress }: { label: string; onPress: () => v
 
 type Demo = { fast: () => void; real: () => void };
 
-export function ArcadeOptions({ onTuning, onDemo }: { /* Game tuning, the owner's alone: no row without it. */ onTuning?: () => void; /* A demo row, sped up or at a clock's pace. */ onDemo?: Demo }) {
+export function ArcadeOptions({ onTuning, onDemo, telemetry }: { /* Game tuning, the owner's alone: no row without it. */ onTuning?: () => void; /* A demo row, sped up or at a clock's pace. */ onDemo?: Demo; /* The Telemetry demo, the owner's alone (../telemetryDemo.ts). */ telemetry?: boolean }) {
   const [playtest, setPlaytest] = useState(false);
   return (
     <View>
       <Text style={[mono(11, true), { marginBottom: 8 }]}>Game pace</Text>
       <PacePicker />
       <Btn label="Play without rowing" quiet onPress={() => setPlaytest(true)} style={{ marginTop: 18 }} />
+      {telemetry ? <Btn label="Telemetry demo" onPress={() => void openTelemetry()} style={{ marginTop: 10 }} /> : null}
       <Modal visible={playtest} animationType="none" onRequestClose={() => setPlaytest(false)}>
         <Playtest onClose={() => setPlaytest(false)} />
       </Modal>
@@ -66,7 +68,7 @@ export function ArcadePage({ admin, onBack, onDemo, pad }: { /* The owner: Game 
         <Text style={{ fontFamily: F.bold, fontSize: 16, color: C.ink }}>{tuning ? "← Arcade" : "← Back"}</Text>
       </Pressable>
       <Text style={{ fontFamily: F.black, fontSize: 34, lineHeight: 38, color: C.ink, marginTop: 2, marginBottom: 18 }}>{tuning ? "Game tuning" : "Arcade"}</Text>
-      {tuning ? <GameTuning /> : <ArcadeOptions onTuning={admin ? () => setTuning(true) : undefined} onDemo={onDemo} />}
+      {tuning ? <GameTuning /> : <ArcadeOptions onTuning={admin ? () => setTuning(true) : undefined} onDemo={onDemo} telemetry={admin} />}
     </>,
   );
 }
