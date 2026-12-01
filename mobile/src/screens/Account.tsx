@@ -94,6 +94,28 @@ function Working() {
  * rounded buttons, centred where the thumbs are, the developer's door and
  * the terms small under them. `bare` (the first touch) leaves the
  * masthead out: the intro opened on the count already. */
+/* GOOGLE'S OWN BUTTON (owner, 2026-12-01: "I don't like the color on the
+ * button for sign in for Google ... What is it normally? Whatever it
+ * normally is, let's do that"): Google's light button, white with a grey
+ * edge, its four-colour G, dark words; the corners round as Apple's beside it. */
+function GoogleBtn({ onPress, busy }: { onPress: () => void; busy?: boolean }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel="Sign in with Google" disabled={busy} onPress={onPress} style={({ pressed }) => ({ height: 64, borderRadius: 18, borderCurve: "continuous", borderWidth: 1, borderColor: "#747775", backgroundColor: "#FFFFFF", flexDirection: "row", alignItems: "center", justifyContent: "center", columnGap: 12, opacity: pressed || busy ? 0.7 : 1 })}>
+      {busy ? (
+        <ActivityIndicator color="#1F1F1F" />
+      ) : (
+        <Svg width={22} height={22} viewBox="0 0 48 48">
+          <Path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+          <Path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+          <Path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+          <Path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+        </Svg>
+      )}
+      <Text maxFontSizeMultiplier={1.3} style={{ fontFamily: F.bold, fontSize: 19, color: "#1F1F1F" }}>Sign in with Google</Text>
+    </Pressable>
+  );
+}
+
 export function SignIn({ bare }: { why: string; bare?: boolean }) {
   const { signInDev, signInSite, signInApple, signInReview } = useSession();
   const [email, setEmail] = useState("");
@@ -135,10 +157,10 @@ export function SignIn({ bare }: { why: string; bare?: boolean }) {
        A scroll, so the Developer's field is never under the keyboard. */
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, padding: 20, paddingBottom: 96 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       {bare ? (
-        <View style={{ flex: 1, justifyContent: "flex-end", paddingBottom: 28 }}>
-          <Text style={{ textAlign: "center", fontFamily: F.black, fontSize: 34, lineHeight: 38, color: C.ink }}>
-            Sign in to keep your <Text style={{ color: C.accent }}>rows</Text>
-          </Text>
+        /* THE LOGO, NO WORDS (owner, 2026-12-01: "instead of sign in to keep
+           your rows ... we just need to show our logo"). */
+        <View style={{ flex: 1, justifyContent: "flex-end", alignItems: "center", paddingBottom: 36 }}>
+          <Wordmark cap={48} />
         </View>
       ) : (
         <View style={{ flex: 1, justifyContent: "flex-end", paddingTop: 24, paddingBottom: 34 }}>
@@ -170,8 +192,7 @@ export function SignIn({ bare }: { why: string; bare?: boolean }) {
         />
       ) : null}
       {SAME_ORIGIN ? (
-        <BigBtn
-          label="Sign in with Google"
+        <GoogleBtn
           onPress={() => {
             const back = typeof window !== "undefined" ? window.location.pathname : "/row100k/app/";
             /* Same host as the page, so the cookie it sets is the one this
@@ -182,8 +203,7 @@ export function SignIn({ bare }: { why: string; bare?: boolean }) {
       ) : Platform.OS !== "web" ? (
         /* ON A PHONE: the site's own sign-in, in the phone's sign-in sheet,
            which hands the app its token when it is done. */
-        <BigBtn
-          label={busy ? "Signing in" : "Sign in with Google"}
+        <GoogleBtn
           busy={busy}
           onPress={async () => {
             setBusy(true);
@@ -266,12 +286,12 @@ export function Join({ preview, onPreviewJoin }: { preview?: boolean; onPreviewJ
     setBusy(false);
   };
   return (
+    /* CALMER (owner, 2026-12-01: "this is looking a little cartoonish"): the
+       words to the left, the name on a line, no box. */
     <View style={{ flex: 1, justifyContent: "center", padding: 24, paddingTop: 80, width: "100%", maxWidth: 440, alignSelf: "center" }}>
-      <Text style={{ textAlign: "center", fontFamily: F.black, fontSize: 34, lineHeight: 38, color: C.ink }}>
-        Your name on the <Text style={{ color: C.accent }}>board</Text>
-      </Text>
+      <Text style={{ fontFamily: F.monoBold, fontSize: 13, letterSpacing: 1.6, color: C.gray }}>YOUR NAME ON THE BOARD</Text>
       <TextInput
-        style={[{ marginTop: 28, marginBottom: 14, height: 64, borderWidth: 2, borderColor: C.ink, borderRadius: 18, borderCurve: "continuous", paddingHorizontal: 18, fontFamily: F.bold, fontSize: 22, color: C.ink, textAlign: "center", backgroundColor: C.paper }, Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]}
+        style={[{ marginTop: 10, marginBottom: 26, paddingVertical: 10, borderBottomWidth: 2, borderColor: C.ink, fontFamily: F.black, fontSize: 30, color: C.ink }, Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]}
         value={name}
         onChangeText={setName}
         maxLength={40}
