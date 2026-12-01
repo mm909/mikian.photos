@@ -50,7 +50,8 @@
     "check:social": "tsx scripts/social-check.ts",
     "check:notify": "tsx scripts/notify-check.ts",
     "check:field": "tsx scripts/field-check.ts",
-    "check:coach": "tsx scripts/coach-check.ts"
+    "check:coach": "tsx scripts/coach-check.ts",
+    "check:kart": "tsx scripts/kart-check.ts"
   },
   "private": true
 }

@@ -12,6 +12,8 @@ import type { Erg } from "../erg/useErg";
 import { useSession } from "../session";
 import { C, F, fmtClock, fmtInt, fmtPace } from "../theme";
 import { Eyebrow, Num, styles } from "../ui";
+import { K } from "../arcade/kart";
+import { KartRace } from "../arcade/KartRace";
 
 /* THE RACE: the row in progress against four rows already rowed, seen
  * from over the water (owner, 2026-11-22: "one of the screens on live
@@ -288,7 +290,21 @@ export function raceWater(width: number, height: number): { top: number; h: numb
  * still racing, and come back as the lanes do. The change is eased, never
  * cut. `bare` leaves the three figures under the water off: the produced
  * page has its own, always up. */
-export function GhostRace({ erg, width, height, active, race, upright = false, drive = true, lanes = 5, bare = false, k = 1 }: { erg: Erg; width: number; height: number; active: boolean; race?: Race; upright?: boolean; drive?: boolean; lanes?: 1 | 3 | 5; bare?: boolean; /* An iPad's scale (src/layout.ts monitorScale): the boats, the course and every word and figure, a phone's times this. */ k?: number }) {
+type RaceProps = { erg: Erg; width: number; height: number; active: boolean; race?: Race; upright?: boolean; drive?: boolean; lanes?: 1 | 3 | 5; bare?: boolean; k?: number };
+
+/* THE KART RACE, IN DEVELOPMENT (owner, 2026-11-30: make the race screen play like Mario Kart;
+ * LIGHT accelerates, NEUTRAL slows you down, HEAVY uses the item you hold): for an admin only, over
+ * a piece of 1K to 2K (arcade/kart.ts K.minDist, K.maxDist), the race page is the kart race
+ * (arcade/KartRace.tsx); the produced page (`bare`) keeps the lanes. Two components, so the
+ * change from one to the other when the monitor names its distance never mixes their hooks. */
+export function GhostRace(p: RaceProps) {
+  const { me } = useSession();
+  const d = p.erg.live.targetM;
+  if (!p.bare && me.isAdmin && d >= K.minDist && d <= K.maxDist) return <KartRace erg={p.erg} width={p.width} height={p.height} active={p.active} race={p.race} />;
+  return <LaneRace {...p} />;
+}
+
+function LaneRace({ erg, width, height, active, race, upright = false, drive = true, lanes = 5, bare = false, k = 1 }: { erg: Erg; width: number; height: number; active: boolean; race?: Race; upright?: boolean; drive?: boolean; lanes?: 1 | 3 | 5; bare?: boolean; /* An iPad's scale (src/layout.ts monitorScale): the boats, the course and every word and figure, a phone's times this. */ k?: number }) {
   const { live } = erg;
   const { me } = useSession();
   const myName = (me.me?.displayName || "You").toUpperCase();

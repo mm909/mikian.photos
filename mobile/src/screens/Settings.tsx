@@ -218,7 +218,7 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
       me.isAdmin ? (
         <>
           {/* The screen the connect page's Arcade row opens (crawler/ArcadeOptions.tsx), then the Locker and the resets. */}
-          <ArcadeOptions onTuning={() => onPage("tuning")} telemetry />
+          <ArcadeOptions onTuning={() => onPage("tuning")} telemetry admin />
           <View style={{ height: 12 }} />
           {onLocker ? <Go label="Locker" sub="Your piece's skins from the arcade's chests." onPress={onLocker} /> : null}
           <View style={{ height: 14 }} />

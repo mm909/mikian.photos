@@ -4,6 +4,7 @@ import { mono } from "../site";
 import { C, F } from "../theme";
 import { Btn } from "../ui";
 import { openTelemetry } from "../telemetryDemo";
+import { KartPlaytest } from "../arcade/KartRace";
 import { GameTuning } from "./GameTuning";
 import { PacePicker } from "./PacePicker";
 import { Playtest } from "./Playtest";
@@ -28,17 +29,26 @@ export function ArcadeLink({ label, onPress }: { label: string; onPress: () => v
 
 type Demo = { fast: () => void; real: () => void };
 
-export function ArcadeOptions({ onTuning, onDemo, telemetry }: { /* Game tuning, the owner's alone: no row without it. */ onTuning?: () => void; /* A demo row, sped up or at a clock's pace. */ onDemo?: Demo; /* The Telemetry demo, the owner's alone (../telemetryDemo.ts). */ telemetry?: boolean }) {
+export function ArcadeOptions({ onTuning, onDemo, telemetry, admin }: { /* Game tuning, the owner's alone: no row without it. */ onTuning?: () => void; /* A demo row, sped up or at a clock's pace. */ onDemo?: Demo; /* The Telemetry demo, the owner's alone (../telemetryDemo.ts). */ telemetry?: boolean; /* The owner: what is in development is his alone (the kart race). */ admin?: boolean }) {
   const [playtest, setPlaytest] = useState(false);
+  /* THE KART RACE WITHOUT A ROWER (owner, 2026-11-30: the race screen played like Mario Kart; in
+   * development, so the owner's alone): arcade/KartRace.tsx. */
+  const [kart, setKart] = useState(false);
   return (
     <View>
       <Text style={[mono(11, true), { marginBottom: 8 }]}>Game pace</Text>
       <PacePicker />
       <Btn label="Play without rowing" quiet onPress={() => setPlaytest(true)} style={{ marginTop: 18 }} />
+      {admin ? <Btn label="Kart race" quiet onPress={() => setKart(true)} style={{ marginTop: 10 }} /> : null}
       {telemetry ? <Btn label="Telemetry demo" onPress={() => void openTelemetry()} style={{ marginTop: 10 }} /> : null}
       <Modal visible={playtest} animationType="none" onRequestClose={() => setPlaytest(false)}>
         <Playtest onClose={() => setPlaytest(false)} />
       </Modal>
+      {admin ? (
+        <Modal visible={kart} animationType="none" supportedOrientations={["portrait", "landscape"]} onRequestClose={() => setKart(false)}>
+          <KartPlaytest onClose={() => setKart(false)} />
+        </Modal>
+      ) : null}
       {onDemo ? (
         <>
           <Text style={[mono(11, true), { marginTop: 26, marginBottom: 8 }]}>Demo row</Text>
@@ -68,7 +78,7 @@ export function ArcadePage({ admin, onBack, onDemo, pad }: { /* The owner: Game 
         <Text style={{ fontFamily: F.bold, fontSize: 16, color: C.ink }}>{tuning ? "← Arcade" : "← Back"}</Text>
       </Pressable>
       <Text style={{ fontFamily: F.black, fontSize: 34, lineHeight: 38, color: C.ink, marginTop: 2, marginBottom: 18 }}>{tuning ? "Game tuning" : "Arcade"}</Text>
-      {tuning ? <GameTuning /> : <ArcadeOptions onTuning={admin ? () => setTuning(true) : undefined} onDemo={onDemo} telemetry={admin} />}
+      {tuning ? <GameTuning /> : <ArcadeOptions onTuning={admin ? () => setTuning(true) : undefined} onDemo={onDemo} telemetry={admin} admin={admin} />}
     </>,
   );
 }
