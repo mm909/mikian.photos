@@ -30,7 +30,7 @@ import { pacificToday } from "../pacific";
 
 export const EXPLORE = "/api/row100k/app/explore";
 
-type Tile = { key: string; kind: "row" | "rower"; entryId: string | null; rowerNumber: number; numStr: string; name: string; photo: Photo; pick: "rank" | "explore" };
+type Tile = { key: string; kind: "row" | "rower"; entryId: string | null; rowerNumber: number; numStr: string; name: string; photo: Photo; pick: "rank" | "explore" | "more" };
 type Latest = { entryId: string; rowerNumber: number; numStr: string; name: string; avatar: string | null; photo: Photo | null; meters: number; seconds: number; splitStr: string; totalMeters: number; absIso: string };
 type Community = { month: string; monthKey: string; monthMeters: number; monthRowers: number; todayMeters: number; todayRows: number; todayRowers: number };
 export type ExploreData = { latest: Latest | null; community: Community; tiles: Tile[] };
@@ -225,6 +225,43 @@ export function ExploreView({ recent, onRecent, onForget, onRower, onRow, onScro
   const { data, error, loading, reload } = useLoad(() => api<ExploreData & { ok: true }>(EXPLORE), [me.me?.rowerNumber], EXPLORE);
   const [width, setWidth] = useState(0);
   const told = useRef<string>("");
+  /* MORE UNDER THE GRID (owner, 2026-11-30: "Let the search page free
+   * scroll keep adding entries if we keep scrolling"): near the foot, the
+   * next rows with a photo, newest first (the route's ?more), a row already
+   * in the grid left out; until there are none. A reload starts again. */
+  const [extra, setExtra] = useState<Tile[]>([]);
+  const next = useRef<string | null | undefined>(undefined);
+  const fetching = useRef(false);
+  useEffect(() => {
+    setExtra([]);
+    next.current = undefined;
+  }, [data]);
+  const loadMore = (tries = 0) => {
+    if (!data || fetching.current || next.current === null) return;
+    fetching.current = true;
+    const before = next.current ? `&before=${encodeURIComponent(next.current)}` : "";
+    api<{ tiles: Tile[]; next: string | null }>(`${EXPLORE}?more=1${before}`).then(
+      (r) => {
+        next.current = r.next;
+        let added = 0;
+        setExtra((had) => {
+          const seen = new Set([...data.tiles.map((t) => t.key), ...had.map((t) => t.key)]);
+          const fresh = r.tiles.filter((t) => !seen.has(t.key));
+          added = fresh.length;
+          return [...had, ...fresh];
+        });
+        fetching.current = false;
+        /* A page that added nothing (all already shown): the next one at
+           once, a few at most, so the foot never stalls. */
+        setTimeout(() => {
+          if (added === 0 && r.next && tries < 4) loadMore(tries + 1);
+        }, 0);
+      },
+      () => {
+        fetching.current = false;
+      },
+    );
+  };
 
   /* What this load of the grid showed, logged once per distinct grid. */
   useEffect(() => {
@@ -252,7 +289,9 @@ export function ExploreView({ recent, onRecent, onForget, onRower, onRow, onScro
     <View style={{ flex: 1 }} onLayout={(e) => setWidth(Math.floor(e.nativeEvent.layout.width))}>
       {width > 0 ? (
         <FlatList
-          data={data.tiles}
+          data={extra.length ? [...data.tiles, ...extra] : data.tiles}
+          onEndReached={() => loadMore()}
+          onEndReachedThreshold={1.5}
           keyExtractor={(t) => t.key}
           key={cols}
           numColumns={cols}

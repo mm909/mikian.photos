@@ -73,7 +73,7 @@ const HALF_LIFE_H = 36;
 const RECENCY = 6;
 
 type Photo = { full: string; thumb: string | null };
-type Tile = { key: string; kind: "row" | "rower"; entryId: string | null; rowerNumber: number; numStr: string; name: string; photo: Photo; pick: "rank" | "explore" };
+type Tile = { key: string; kind: "row" | "rower"; entryId: string | null; rowerNumber: number; numStr: string; name: string; photo: Photo; pick: "rank" | "explore" | "more" };
 
 /* A small seeded shuffle: the same viewer sees the same grid all day. */
 function seeded(seed: string): () => number {
@@ -107,9 +107,47 @@ async function leftOut(viewer: Viewer): Promise<{ hide: Set<string>; hideAll: bo
   }
 }
 
-export async function GET() {
+/* MORE, AS FAR AS THE THUMB GOES (owner, 2026-11-30: "Let the search page
+ * free scroll keep adding entries if we keep scrolling"): GET ?more=1
+ * (&before=<iso>~<id> after the first page) answers `tiles` and `next`:
+ * every row with a photo this viewer may see, newest first, MORE_PAGE at a
+ * time, the viewer's own left out, the same rowers left out as the grid.
+ * The app adds them under the ranked grid and drops a row it already shows. */
+const MORE_PAGE = 30;
+async function more(viewer: Viewer, before: string | null): Promise<NextResponse> {
+  const me = viewer.myParticipantId;
+  const { hide, hideAll } = await leftOut(viewer);
+  if (hideAll) return NextResponse.json({ ok: true, tiles: [], next: null }, { headers: NO_STORE });
+  const notIn = me ? [...hide, me] : [...hide];
+  const [iso, id] = (before ?? "").split("~");
+  const at = iso ? new Date(iso) : null;
+  const where = {
+    challenge: CHALLENGE,
+    NOT: { photos: { isEmpty: true } },
+    ...(notIn.length ? { participantId: { notIn } } : {}),
+    ...(at && !Number.isNaN(at.getTime()) && id ? { OR: [{ createdAt: { lt: at } }, { createdAt: at, id: { lt: id } }] } : {}),
+  };
+  const rows = await db.rowEntry.findMany({
+    where,
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: MORE_PAGE,
+    select: { id: true, photos: true, createdAt: true, participant: { select: { rowerNumber: true, displayName: true } } },
+  });
+  const media = await Promise.all(rows.map((r) => resolvePhotoMedia([r.photos[0]]).then((m) => m[0])));
+  const tiles: Tile[] = rows.flatMap((r, i): Tile[] => {
+    const m = media[i];
+    if (!m) return [];
+    return [{ key: `row:${r.id}`, kind: "row", entryId: r.id, rowerNumber: r.participant.rowerNumber, numStr: fmtRowerNumber(r.participant.rowerNumber), name: r.participant.displayName, photo: { full: m.full, thumb: m.thumb || null }, pick: "more" }];
+  });
+  const tail = rows[rows.length - 1];
+  return NextResponse.json({ ok: true, tiles, next: rows.length === MORE_PAGE && tail ? `${tail.createdAt.toISOString()}~${tail.id}` : null }, { headers: NO_STORE });
+}
+
+export async function GET(req: Request) {
   try {
     const viewer = await resolveViewer();
+    const q = new URL(req.url).searchParams;
+    if (q.get("more")) return await more(viewer, q.get("before"));
     const me = viewer.myParticipantId;
     const now = nowMs();
     const { hide, hideAll } = await leftOut(viewer);
