@@ -100,7 +100,8 @@ export function monthCue(a: ErgAnalysis, m: MonthNow | null, now: Date = new Dat
  * tomorrow, by the Planner's own math. A plan that does not cover today
  * says nothing, and the month's cue stands. */
 export type PlanNow = { plan: MPlan; today: string; days: Record<string, Rowed> };
-const PLAN = "Your plan";
+export const PLAN_GOAL = "Your plan";
+const PLAN = PLAN_GOAL;
 const wholeSplit = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 export function planCues(a: ErgAnalysis, p: PlanNow | null): Cue[] {

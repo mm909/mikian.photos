@@ -192,8 +192,16 @@ export function layOut(plan: MPlan, today: string, rowed: Record<string, Rowed>)
   const left = Math.max(0, goal - done);
   const ahead = all.filter((d) => d >= today);
   const rowedToday = ahead[0] === today ? (rowed[today]?.m ?? 0) : 0;
-  /* The plan as the day began: today still in it, its meters not yet in. */
-  const morning = spreadOver(plan, ahead, Math.max(0, goal - (done - rowedToday)), off);
+  /* The plan as the day began: today still in it, its meters not yet in.
+   * AHEAD OF THE PLAN, THE NEAREST DAYS GET LIGHTER (owner, 2026-11-30: "I
+   * rowed 20,000 meters extra over the last 2 days ... you rowed more, so
+   * you actually don't have to row 10,000 tomorrow. You only have to row
+   * 5,000"). The days to come start from the plan as it was made, every
+   * day of the range sharing the whole goal, and what the rower is ahead
+   * by comes off the soonest heavy days a step at a time, as today's own
+   * surplus does (afterToday). Behind it, they share what is left again. */
+  const made = spreadOver(plan, all, goal, off);
+  const morning = afterToday(plan, ahead, Math.max(0, goal - (done - rowedToday)), made, off);
   const spread = rowedToday > 0 ? afterToday(plan, ahead.slice(1), left, morning, off) : morning;
   const days = all.map<PlanDay>((d) => {
     const when = d < today ? "past" : d === today ? "today" : "next";

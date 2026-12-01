@@ -890,7 +890,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
     ) : o.kind === "telemetrylog" ? (
       <TelemetryLogScreen num={o.num} onRow={openRow} onErg={(id) => push({ kind: "erg", id })} />
     ) : o.kind === "erg" ? (
-      <ErgPage id={o.id} rows={rows} onMetric={openMetric} />
+      <ErgPage id={o.id} rows={rows} onMetric={openMetric} onPlan={() => push({ kind: "settings", page: "plan" })} />
     ) : o.kind === "rankings" ? (
       <RankingsScreen period={o.period} rec={o.rec} onRower={openRower} onRow={openRow} />
     ) : o.kind === "settings" ? (
@@ -922,7 +922,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
         }}
       />
     ) : (
-      <RowPage id={o.id} talk={o.talk} fresh={o.fresh} localDoc={o.doc} fake={o.fake} rows={rows} onRower={openRower} onDone={drop} menu={menu && top === o} onMenu={setMenu} onWho={(n) => setRowNum((m) => (m[o.id] === n ? m : { ...m, [o.id]: n }))} onMetric={openMetric} />
+      <RowPage id={o.id} talk={o.talk} fresh={o.fresh} localDoc={o.doc} fake={o.fake} rows={rows} onRower={openRower} onDone={drop} menu={menu && top === o} onMenu={setMenu} onWho={(n) => setRowNum((m) => (m[o.id] === n ? m : { ...m, [o.id]: n }))} onMetric={openMetric} onPlan={() => push({ kind: "settings", page: "plan" })} />
     );
 
   /* EDGE TO EDGE while the crawler is the page in view on its side (src/bleed.ts): the app is let

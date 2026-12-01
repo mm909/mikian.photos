@@ -19,6 +19,7 @@ import { C, F, MONTHS, fmtClock, fmtInt, fmtPace, onLook } from "../theme";
 import { Btn, Eyebrow, TelemetryMark, styles, sideways, holdTouches } from "../ui";
 import { FRAME, finishRow, logRow, pacificToday, pickPhoto, pickPhotos, shiftDay, type Picked, type Progress } from "../upload";
 import { SignIn } from "./Account";
+import { EditRow, type Editable } from "./EditRow";
 import { GhostRace, useRace } from "./GhostRace";
 import { RiverRace } from "./RiverRace";
 import { ClubField } from "./ClubField";
@@ -74,6 +75,9 @@ import { MAX_W, SHEET_W, monitorScale, sheetLook, useWide } from "../layout";
  * distance adds the line to the next 10-second mark (erg/milestone.ts) and
  * the meters to go; a set time shows the meters it is on pace for; a plain
  * row shows the four numbers and no line. */
+
+/* A row on the site already, as EDIT ROW takes it: no photos or words yet. */
+const editableOf = (g: Saved): Editable => ({ id: g.rowId, day: g.day, meters: g.meters, seconds: g.seconds, title: g.title, caption: "", photos: [], photoKeys: [], telemetry: g.recorded });
 
 export type Logged = { id: string; meters: number; seconds: number; day: string; doc?: TelemetryDoc; demo: boolean; device: string; strokes: number; avgWatts: number; /* A demo row "logged": what the form had in it, for the page it ends on, which is drawn on the phone. Nothing was sent. */ fake?: Faked };
 
@@ -256,6 +260,31 @@ export function RowScreen({ erg, opened, shown = true, onLogged, onLeave, onDemo
      * rower who started another piece while the form was open keeps that
      * piece: the monitor is let go of only when it is still on this row. */
     const stillIt = !snap.logged || (erg.auto?.state === "saved" && erg.auto.rowId === snap.logged.rowId);
+    /* A row that logged itself opens on EDIT ROW (owner, 2026-11-30): the
+     * one page for a row's photos and words, right after and later alike. */
+    if (snap.logged && !erg.demo) {
+      const g = snap.logged;
+      const out = (): Logged => ({ id: g.rowId, meters: g.meters, seconds: g.seconds, day: g.day, doc: snap.doc, demo: false, device: erg.name || "PM5", strokes: snap.strokes, avgWatts: snap.avgWatts });
+      return (
+        <EditRow
+          row={editableOf(g)}
+          onClose={() => {
+            fromForm.current = true;
+            setForm("none");
+          }}
+          onGone={() => {
+            if (stillIt) erg.discard();
+            setForm("none");
+          }}
+          onSaved={() => {
+            bindRow(g.rowId, false).catch(() => null);
+            if (stillIt) erg.discard();
+            setForm("none");
+            onLogged(out());
+          }}
+        />
+      );
+    }
     return (
       <Col>
       <LogForm
@@ -284,6 +313,25 @@ export function RowScreen({ erg, opened, shown = true, onLogged, onLeave, onDemo
   }
   if (form === "old" && old) {
     const { p, doc } = old;
+    if (old.logged) {
+      const g = old.logged;
+      return (
+        <EditRow
+          row={editableOf(g)}
+          onClose={() => setForm("none")}
+          onGone={() => {
+            setForm("none");
+            setOld(null);
+          }}
+          onSaved={() => {
+            dropPending(p.id).catch(() => null);
+            setForm("none");
+            setOld(null);
+            onLogged({ id: g.rowId, meters: g.meters, seconds: g.seconds, day: g.day, doc, demo: false, device: p.device || "PM5", strokes: p.strokes, avgWatts: p.avgWatts });
+          }}
+        />
+      );
+    }
     return (
       <Col>
       <LogForm

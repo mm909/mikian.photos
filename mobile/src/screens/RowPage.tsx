@@ -120,7 +120,9 @@ export function RowPage({
   talk,
   onMetric,
   fake,
+  onPlan,
 }: {
+  onPlan?: () => void;
   id: string;
   fresh?: Fresh;
   /* A demo row "logged" (RowScreen.tsx Faked): the page is drawn from
@@ -347,7 +349,7 @@ export function RowPage({
           should be comparing it against his, not including mine"): only
           the viewer's own row is read against them. Somebody else's is
           read against their own rows, from the site (`history`). */}
-      {doc ? <Review row={{ id: r.id, day: r.day, meters: r.meters ?? 0 }} rows={r.mine ? rows : NO_ROWS} doc={doc} onMetric={onMetric} own={r.mine} history={r.history} stroke={r.stroke} name={r.mine ? null : r.name.split(" ")[0] || r.name} /> : null}
+      {doc ? <Review row={{ id: r.id, day: r.day, meters: r.meters ?? 0 }} rows={r.mine ? rows : NO_ROWS} doc={doc} onMetric={onMetric} onPlan={r.mine ? onPlan : undefined} own={r.mine} history={r.history} stroke={r.stroke} name={r.mine ? null : r.name.split(" ")[0] || r.name} /> : null}
 
       {fresh ? <Btn label="Done" onPress={onDone} style={{ marginTop: 34 }} /> : null}
 
@@ -468,14 +470,14 @@ export function DemoPage({ doc, meters, rows, onMetric }: { doc: TelemetryDoc; m
 /* ONE SAVED ERG SESSION that is not tied to a logged row: its read, on its
  * own (owner, 2026-11-22: "I should be able to click on these ... and see
  * the stat page"). */
-export function ErgPage({ id, rows, onMetric }: { id: string; rows: Row[]; onMetric?: (id: MetricId, mine: RowMeasure) => void }) {
+export function ErgPage({ id, rows, onMetric, onPlan }: { id: string; rows: Row[]; onMetric?: (id: MetricId, mine: RowMeasure) => void; onPlan?: () => void }) {
   const path = `/api/row100k/app/erg?id=${id}`;
   const { data, error, reload } = useLoad(() => api<{ session: { id: string; day: string; meters: number; doc: TelemetryDoc } }>(path), [path], path);
   if (!data) return <Waiting error={error} onRetry={reload} />;
   const s = data.session;
   return (
     <HeldScroll contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 6, paddingBottom: 140 }}>
-      <Review row={{ id: s.id, day: s.day, meters: s.meters }} rows={rows} doc={s.doc} onMetric={onMetric} own />
+      <Review row={{ id: s.id, day: s.day, meters: s.meters }} rows={rows} doc={s.doc} onMetric={onMetric} onPlan={onPlan} own />
     </HeldScroll>
   );
 }

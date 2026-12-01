@@ -11,7 +11,7 @@ import { Chip, Ctl, Dash, Eye, mono } from "../site";
 import { asSaved, loadDoc, type Row } from "../store";
 import { C, F, fmtClock as clockOf, fmtInt } from "../theme";
 import { Skel, sideways, useLoad } from "../ui";
-import { coachOf, rateWords, steadyWords, type PlanNow } from "../erg/coach";
+import { coachOf, PLAN_GOAL, rateWords, steadyWords, type PlanNow } from "../erg/coach";
 import { phoneToday, revive, type Rowed } from "../planner";
 import { useSession } from "../session";
 import { Ask, FIELD_PATH, fieldHas, Flip, PaceField, ratePages, smallField, spreadStand, steadyPages, workPages, type FieldAnswer, type FieldForce, type MetricId } from "./Field";
@@ -90,6 +90,7 @@ export function Review({
   history,
   stroke,
   name,
+  onPlan,
 }: {
   row: Pick<Row, "id" | "day" | "meters">;
   /* The phone's own pieces, to rank and lay behind this one: the viewer's,
@@ -106,6 +107,9 @@ export function Review({
   stroke?: { rows: number; rate: number; length: number } | null;
   /* Somebody else's first name; none on the viewer's own row. */
   name?: string | null;
+  /* Opens the Planner: a cue of the rower's own plan is pressed (owner,
+   * 2026-11-30: "if I click on it, it should take me to the schedule"). */
+  onPlan?: () => void;
 }) {
   const { me: who } = useSession();
   const [state, setState] = useState<{ doc: TelemetryDoc; compare: { title: string; doc: TelemetryDoc } | null; usual: number[] | null } | "missing" | null>(null);
@@ -438,7 +442,7 @@ export function Review({
         <>
           <Eye left="Coaching" right="By what you are after" />
           {cues.map((c, i) => (
-            <View key={i} style={{ flexDirection: "row", gap: 12, paddingVertical: 12, borderBottomWidth: i < cues.length - 1 ? 1 : 0, borderColor: C.line }}>
+            <Pressable key={i} disabled={!(onPlan && c.goal === PLAN_GOAL)} accessibilityRole={onPlan && c.goal === PLAN_GOAL ? "button" : undefined} accessibilityHint={onPlan && c.goal === PLAN_GOAL ? "Opens your plan" : undefined} onPress={onPlan} style={({ pressed }) => ({ flexDirection: "row", gap: 12, paddingVertical: 12, borderBottomWidth: i < cues.length - 1 ? 1 : 0, borderColor: C.line, opacity: pressed ? 0.6 : 1 })}>
               <Text style={{ width: 18, fontFamily: F.black, fontSize: 17, lineHeight: 23, color: C.accent }}>{i + 1}</Text>
               <View style={{ flex: 1 }}>
                 {/* The goal first, then the thing to do: "For a faster
@@ -451,7 +455,8 @@ export function Review({
                   <Glossed text={c.why} />
                 </Text>
               </View>
-            </View>
+              {onPlan && c.goal === PLAN_GOAL ? <Text style={{ alignSelf: "center", fontFamily: F.black, fontSize: 18, color: C.gray }}>›</Text> : null}
+            </Pressable>
           ))}
         </>
       ) : a.next.length ? (

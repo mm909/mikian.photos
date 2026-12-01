@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Image, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
-import { api, rowsChanged, type Photo } from "../api";
+import { api, ApiError, rowsChanged, type Photo } from "../api";
 import { CloseIcon } from "../icons";
 import { mono } from "../site";
 import { forgetStickers } from "../stickers";
@@ -52,7 +52,12 @@ const clock = (s: number) => {
  * on the phone, or nothing. */
 type Slot = { kind: "kept"; key: string; uri: string } | { kind: "new"; pick: Picked } | null;
 
-export function EditRow({ row, onClose, onSaved }: { row: Editable; onClose: () => void; onSaved: () => void }) {
+/* AFTER A ROW TOO (owner, 2026-11-30, of the post form the monitor used to
+ * open: "choose the opposite one from that and make sure it goes to the
+ * same page"). A row that logged itself opens here for its photos and
+ * words, from the monitor and from a kept piece alike, and `onGone` puts
+ * the delete-it-twice line under the page, as that form had. */
+export function EditRow({ row, onClose, onSaved, onGone }: { row: Editable; onClose: () => void; onSaved: () => void; onGone?: () => void }) {
   useModalHold();
   const kb = useKeyboardHeight();
   const [text, setText] = useState(row.caption);
@@ -62,6 +67,7 @@ export function EditRow({ row, onClose, onSaved }: { row: Editable; onClose: () 
   const [slots, setSlots] = useState<Slot[]>(() => [0, 1].map((i) => (row.photoKeys[i] && row.photos[i] ? { kind: "kept" as const, key: row.photoKeys[i], uri: row.photos[i].full } : null)));
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  const [sure, setSure] = useState(false);
 
   const m = Number(meters.replace(/[^\d]/g, ""));
   const s = parseTime(time);
@@ -190,6 +196,29 @@ export function EditRow({ row, onClose, onSaved }: { row: Editable; onClose: () 
 
             {error ? <Text style={{ fontFamily: F.sans, fontSize: 14, lineHeight: 20, color: C.accent, marginTop: 18 }}>{error}</Text> : null}
             {busy ? <Text style={[mono(11, true, C.ink, 0.12), { marginTop: 18 }]}>{busy}</Text> : null}
+            {onGone && !busy ? (
+              <Text
+                accessibilityRole="button"
+                accessibilityLabel={sure ? "Delete this row for good" : "Delete this row"}
+                onPress={async () => {
+                  if (!sure) return setSure(true);
+                  setError("");
+                  try {
+                    await api(`/api/row100k/rows/${row.id}`, { method: "DELETE" });
+                    rowsChanged();
+                    onGone();
+                  } catch (err) {
+                    if (err instanceof ApiError && err.status === 404) return onGone();
+                    setSure(false);
+                    setError(err instanceof Error ? err.message : "That did not delete. Try again.");
+                  }
+                }}
+                suppressHighlighting
+                style={{ fontFamily: F.monoBold, fontSize: 11, letterSpacing: 2, color: sure ? C.accent : C.soft, textAlign: "center", paddingVertical: 18, marginTop: 24 }}
+              >
+                {sure ? "SURE? DELETE THIS ROW" : "DELETE THIS ROW"}
+              </Text>
+            ) : null}
           </ScrollView>
         </View>
       </View>
