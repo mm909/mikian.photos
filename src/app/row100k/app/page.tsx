@@ -82,8 +82,9 @@ export const metadata: Metadata = {
  * THE PICTURES (public/row100k/app-landing/) were made 2026-11-28 against a
  * LOCAL copy of the live database (nothing was written to live): the
  * owner's own account (rower 001, which he cleared for any picture) and the
- * public board's names. bests.webp was re-lettered 2026-11-29 (the race-day
- * row reads "Race day · 09/26" with its time, no wave, lane or place). The
+ * public board's names. bests.webp was shot again 2026-11-30 off the app's
+ * Bests screen (his fastest 5Ks, real numbers from production; owner: the
+ * bests section "needs a new screenshot"). The
  * lifetime card is his own rows by day (lifeData.ts, read in a read-only
  * transaction).
  *
@@ -300,7 +301,7 @@ export default async function AppLandingPage() {
               <Phone src={`${IMG}/feed.webp`} alt="The feed: rows with their distance, pace, time and photo" />
             </Ad>
             <Ad h="Every best, kept">
-              <Phone src={`${IMG}/bests.webp`} alt="Your bests: fastest 5k, fastest 10k, longest row, biggest day and race day" />
+              <Phone src={`${IMG}/bests.webp`} alt="Your bests: your fastest 5Ks, ranked, each with its date, split and time" />
             </Ad>
             <Ad h="Every row, its own page">
               <Phone src={`${IMG}/row.webp`} alt="A row page: 5,000 m, the two photos, and the row against your usual" />
@@ -363,7 +364,7 @@ export default async function AppLandingPage() {
 
       <Pair>
         <Show eyebrow="Progress" h="Your bests, kept." line="No more digging for your best 5K. Every personal best and the day you set it, kept for you.">
-          <Phone src={`${IMG}/bests.webp`} alt="Your bests: fastest 5k, fastest 10k, longest row, biggest day and race day, each with its time" />
+          <Phone src={`${IMG}/bests.webp`} alt="Your bests: your fastest 5Ks, ranked, each with its date, split and time" />
         </Show>
         <Show eyebrow="Progress" h="Tracked forever. Always going up." line="Every meter you have ever rowed, added up. It only climbs.">
           <LifetimeCard />
