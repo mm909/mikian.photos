@@ -226,12 +226,15 @@ export function BoardScreen({ onRower, onScrollDir, onShareables, look = "bars" 
          * want the total meters on the top of this page ... It's hard to
          * just know what the total meters for the month is"). */}
         {typeof data.meters === "number" ? (
-          <View accessible accessibilityLabel={`${fmtInt(data.meters)} meters rowed in ${data.month.label}${live ? " so far" : ""}`} style={{ marginTop: 20 }}>
-            <Text style={mono(11, true, C.gray, 0.14)}>{live ? "Rowed this month" : "Rowed that month"}</Text>
-            <Text style={{ fontFamily: F.black, fontSize: 44, lineHeight: 48, color: C.ink, fontVariant: ["tabular-nums"], marginTop: 4 }}>
+          <View accessible accessibilityLabel={`${fmtInt(data.meters)} meters rowed in ${data.month.label}${live ? " so far" : ""}`} style={{ marginTop: 22, alignItems: "center" }}>
+            {/* LARGE, BLUE, CENTRED (owner, 2026-11-30, of this figure: "Make
+                the total meters rowed on the main tab large, blue, and
+                centered"), cut as M2D's raised figure is. */}
+            <Text style={[mono(11, true, C.gray, 0.14), { textAlign: "center" }]}>{live ? "Rowed this month" : "Rowed that month"}</Text>
+            <Text adjustsFontSizeToFit numberOfLines={1} style={{ alignSelf: "stretch", textAlign: "center", fontFamily: F.black, fontSize: 64, lineHeight: 70, color: C.accent, fontVariant: ["tabular-nums"], marginTop: 4 }}>
               {fmtInt(data.meters)}
-              <Text style={{ fontFamily: F.mono, fontSize: 16, color: C.gray }}> m</Text>
             </Text>
+            <Text style={{ fontFamily: F.mono, fontSize: 12, color: C.gray, textAlign: "center" }}>meters</Text>
           </View>
         ) : null}
         {/* No OPT IN: a row is the opt-in (owner, 2026-11-28: "let's
@@ -255,7 +258,7 @@ export function BoardScreen({ onRower, onScrollDir, onShareables, look = "bars" 
           const mine = rows.filter((x) => x.r.me);
           return (
             <View key={t.key}>
-              <View style={{ marginHorizontal: 20, paddingTop: 26, paddingBottom: 9, borderBottomWidth: 1, borderColor: C.ink, flexDirection: "row", alignItems: "baseline" }}>
+              <View style={{ marginHorizontal: 20, paddingTop: 26, paddingBottom: 9, borderBottomWidth: 1, borderColor: C.ink, flexDirection: "row", alignItems: "center" }}>
                 <Text style={{ flex: 1, fontFamily: F.black, fontSize: 17, lineHeight: 18, letterSpacing: 0.2, color: C.ink, textTransform: "uppercase" }}>{t.title}</Text>
                 {share(t.key)}
               </View>
@@ -289,7 +292,7 @@ export function BoardScreen({ onRower, onScrollDir, onShareables, look = "bars" 
         const title = t.key === "warming" ? `Under ${Math.round((data.tiers.find((x) => x.key === "participant")?.floor ?? 10_000) / 1000)}K` : t.title.replace(/row[tv]ember/i, data.month.word);
         return (
           <View key={t.key}>
-            <View style={{ marginHorizontal: 20, paddingTop: 26, paddingBottom: 9, borderBottomWidth: 1, borderColor: C.ink, flexDirection: "row", alignItems: "baseline" }}>
+            <View style={{ marginHorizontal: 20, paddingTop: 26, paddingBottom: 9, borderBottomWidth: 1, borderColor: C.ink, flexDirection: "row", alignItems: "center" }}>
               <Text style={{ flex: 1, fontFamily: F.black, fontSize: 17, lineHeight: 18, letterSpacing: 0.2, color: C.ink, textTransform: "uppercase" }}>{title}</Text>
               {share(t.key)}
             </View>
