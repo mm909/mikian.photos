@@ -12,7 +12,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Constants from "expo-constants";
 import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, Easing, Platform, Pressable, Text, View } from "react-native";
+import { AccessibilityInfo, Animated, Easing, Platform, Text, View } from "react-native";
 import { api } from "./api";
 import { BUILD } from "./build";
 import { Logo, LOGO_ASPECT } from "./logo";
@@ -243,7 +243,10 @@ export function Splash() {
   if (!on) return null;
   return (
     <Animated.View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, zIndex: 1000, elevation: 1000, backgroundColor: C.paper, opacity: fade }}>
-      <Pressable accessibilityLabel="Row. Tap to open." onPress={leave} style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 40 }}>
+      {/* NO TAP TO OPEN (owner, 2026-11-30: "If i tap while the app is
+          loading I start seeing the screen, i dont want that"): the opening
+          takes every touch and runs its course. */}
+      <View accessibilityLabel="Row" onStartShouldSetResponder={() => true} style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 40 }}>
         <View accessibilityRole="header" accessibilityLabel="Row" style={{ height: LOGO_W * LOGO_ASPECT }}>
           <Logo size={LOGO_W} color={C.accent} draw={draw} />
         </View>
@@ -261,7 +264,7 @@ export function Splash() {
             want for yourself and others down at the bottom, but we don't
             need the version number"). */}
         <Text style={{ position: "absolute", left: 16, right: 16, bottom: 28, textAlign: "center", fontFamily: F.mono, fontSize: 10, letterSpacing: 1.2, color: C.gray }}>FOR YOURSELF AND OTHERS</Text>
-      </Pressable>
+      </View>
     </Animated.View>
   );
 }

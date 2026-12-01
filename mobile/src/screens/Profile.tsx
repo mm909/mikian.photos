@@ -540,7 +540,8 @@ export function ProfileScreen({
               page (owner, 2026-11-30; profileCards.tsx DragLine). Off the
               top the same day ("drag factor can get removed from the
               top"): it sits over the recordings it is read from. */}
-          {p.isMe && p.ergRows.length ? <DragLine num={p.rower.rowerNumber} /> : null}
+          {/* Room under the calendar (owner, 2026-11-30: "it needs a little more space below the cal"). */}
+          {p.isMe && p.ergRows.length ? <View style={{ marginTop: 22 }}><DragLine num={p.rower.rowerNumber} /></View> : null}
           {p.ergRows.length ? <TelemetryLog p={p} onRow={onRow} onErg={onErg} onAll={onTelemetryLog ? () => onTelemetryLog(p.rower.rowerNumber) : undefined} /> : null}
           {p.isMe ? <MonitorsRowed /> : null}
           </View>
@@ -847,7 +848,26 @@ function Hundred({ p }: { p: Profile }) {
   }
   const [pick, setPick] = useState<string | null>(null);
   /* Oldest first, so the right arrow is the later month. */
-  const months = [...new Set([...by.keys(), ...(p.month?.key ? [p.month.key] : []), ...(pick ? [pick] : [])])].sort();
+  const had = [...new Set([...by.keys(), ...(p.month?.key ? [p.month.key] : []), ...(pick ? [pick] : [])])].sort();
+  /* EVERY MONTH FROM THE FIRST, ROWED OR NOT (owner, 2026-11-30: "If we
+   * miss a month rowing we should still show it even if there are no
+   * enteries"): the arrows step through each calendar month between the
+   * first with rows and the latest, an empty one an empty calendar. */
+  const months: string[] = [];
+  if (had.length) {
+    let [y, m] = [Number(had[0].slice(0, 4)), Number(had[0].slice(5, 7))];
+    const last = had[had.length - 1];
+    for (let k = 0; k < 600; k++) {
+      const key = `${y}-${String(m).padStart(2, "0")}`;
+      months.push(key);
+      if (key >= last) break;
+      m++;
+      if (m > 12) {
+        m = 1;
+        y++;
+      }
+    }
+  }
   const open = pick ?? p.month?.key ?? months[months.length - 1] ?? null;
   if (!open) return null;
   const at = months.indexOf(open);

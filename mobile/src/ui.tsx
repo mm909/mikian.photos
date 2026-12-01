@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type ComponentRef, type ReactNode } from "react";
 import type { Photo } from "./api";
 import { peek } from "./api";
 import { ActivityIndicator, Animated, Easing, Image, Keyboard, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent, type ImageStyle, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
@@ -734,6 +734,9 @@ const sideListen = (f: () => void) => {
   };
 };
 const sideRead = () => side.on;
+/* Whether a drag across is going on: a page that is not useScrollDir's
+ * holds still with `scrollEnabled={!useSideHeld()}`. */
+export const useSideHeld = (): boolean => useSyncExternalStore(sideListen, sideRead, sideRead);
 export function setSideDrag(on: boolean): void {
   if (side.on === on) return;
   side.on = on;
@@ -990,4 +993,11 @@ export function TelemetryMark({ style }: { style?: StyleProp<ViewStyle> }) {
       <Text style={{ fontFamily: F.monoBold, fontSize: 9.5, lineHeight: 12, letterSpacing: 1.6, color: "#FFFFFF" }}>TELEMETRY</Text>
     </View>
   );
+}
+
+/* A PAGE THAT HOLDS STILL UNDER A SCRUB (owner, 2026-11-30): a ScrollView
+ * that stops scrolling while a chart on it is dragged across. */
+export function HeldScroll(props: ComponentProps<typeof ScrollView>) {
+  const held = useSideHeld();
+  return <ScrollView {...props} scrollEnabled={!held && props.scrollEnabled !== false} />;
 }

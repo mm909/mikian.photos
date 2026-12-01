@@ -3,7 +3,7 @@ import { PanResponder, Platform, Pressable, ScrollView, Text, View, type Gesture
 import Svg, { Circle, Line, Path, Rect } from "react-native-svg";
 import type { Kde, KdeYou } from "./api";
 import { mono } from "./site";
-import { scrub, sideways } from "./ui";
+import { scrub, setSideDrag, sideways } from "./ui";
 import { C, F, fmtInt } from "./theme";
 
 /* THE CHARTS, drawn from what the site's own stats and profile compute
@@ -96,16 +96,23 @@ function useTouch(handlers: TouchHandlers) {
         return true;
       },
       onPanResponderTerminationRequest: () => false,
+      /* THE PAGE HOLDS STILL WHILE A CHART IS SCRUBBED (owner, 2026-11-30:
+       * "If I am scrubbing on a chart the like KDE's dont let me move the
+       * screen vertically"): the scroller under it is switched off
+       * (ui.tsx setSideDrag) until the finger lifts. */
+      onPanResponderGrant: () => setSideDrag(true),
       onPanResponderMove: (e) => {
         const t = read(e);
         if (t) h.current.move(t);
       },
       onPanResponderRelease: (e) => {
+        setSideDrag(false);
         const t = read(e);
         o.current = null;
         if (t) h.current.up(t);
       },
       onPanResponderTerminate: () => {
+        setSideDrag(false);
         o.current = null;
         h.current.cancel();
       },

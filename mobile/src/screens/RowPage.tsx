@@ -15,7 +15,7 @@ import type { HistRow } from "../erg/highlights";
 import { C, F, LADDER, fmtClock, fmtInt, fmtPace, isDark, lifetimeTag } from "../theme";
 import type { Faked } from "./RowScreen";
 import { pacificToday } from "../pacific";
-import { Avatar, Blocks, Btn, PhotoPair, Pop, TelemetryMark, Waiting, useCount, useLoad, useModalHold, sideways, holdTouches } from "../ui";
+import { Avatar, Blocks, Btn, PhotoPair, Pop, TelemetryMark, Waiting, useCount, useLoad, useModalHold, sideways, holdTouches, HeldScroll } from "../ui";
 import { colW } from "../layout";
 import { CommentsSheet, PostActions } from "./Comments";
 import { RowAchievements } from "./Achievements";
@@ -199,7 +199,7 @@ export function RowPage({
   const afterOn = after && !!fresh && !!ran && ran.mode === "solo" && arcadeFor(me) && Date.now() - ran.at < 30 * 60_000;
   return (
     <View style={{ flex: 1 }}>
-    <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 14, paddingBottom: 140 }}>
+    <HeldScroll contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 14, paddingBottom: 140 }}>
       {fake ? <Text style={[mono(10, true, C.accent, 0.12), { lineHeight: 16, marginBottom: 12 }]}>Demo row · nothing was saved</Text> : null}
       {/* WHO AND WHEN, in two tight lines (owner, 2026-11-21: "the space
           isn't used well up at the top. I feel like we can do the same with
@@ -374,7 +374,7 @@ export function RowPage({
         />
       ) : null}
       {talking ? <CommentsSheet entryId={r.id} onClose={() => setTalking(false)} onRower={onRower} onCount={setSaid} /> : null}
-    </ScrollView>
+    </HeldScroll>
     {afterOn && ran ? <AfterRow g={ran} meters={r.meters ?? fresh?.meters ?? 0} time={r.durationStr ?? ""} pace={(r.splitStr ?? "").replace(/\s*\/500.*$/, "")} lifeBefore={fresh?.lifeBefore ?? 0} onClose={() => setAfter(false)} /> : null}
     </View>
   );
@@ -457,11 +457,11 @@ function Usual({ u, meters, seconds, mine, name }: { u: NonNullable<RowData["usu
  * the line at the top says so. */
 export function DemoPage({ doc, meters, rows, onMetric }: { doc: TelemetryDoc; meters: number; rows: Row[]; onMetric?: (id: MetricId, mine: RowMeasure) => void }) {
   return (
-    <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 14, paddingBottom: 140 }}>
+    <HeldScroll contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 14, paddingBottom: 140 }}>
       <Text style={[mono(10, true, C.ink, 0.12), { lineHeight: 16 }]}>Demo row · simulated · not logged</Text>
       <DemoGame />
       <Review row={{ id: "demo", day: Number.isFinite(Date.parse(doc.startedAt)) ? pacificToday(Date.parse(doc.startedAt)) : pacificToday(), meters }} rows={rows} doc={doc} onMetric={onMetric} />
-    </ScrollView>
+    </HeldScroll>
   );
 }
 
@@ -474,9 +474,9 @@ export function ErgPage({ id, rows, onMetric }: { id: string; rows: Row[]; onMet
   if (!data) return <Waiting error={error} onRetry={reload} />;
   const s = data.session;
   return (
-    <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 6, paddingBottom: 140 }}>
+    <HeldScroll contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 6, paddingBottom: 140 }}>
       <Review row={{ id: s.id, day: s.day, meters: s.meters }} rows={rows} doc={s.doc} onMetric={onMetric} own />
-    </ScrollView>
+    </HeldScroll>
   );
 }
 
