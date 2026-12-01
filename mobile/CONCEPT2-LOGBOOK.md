@@ -342,7 +342,41 @@ About two days of work for steps 1–4.
 
 ## What the owner does by hand
 
-Nothing here has been registered, signed in to or sent.
+### Concept2's answer (Drew Eberts, 2026-12-01)
+
+Writing results goes like this: request keys on log-dev.concept2.com, log
+sample workouts there, and when the app is ready, email Concept2 the log-dev
+user ID(s) that logged them. They then move it to the live site. Live keys
+are requested with the form at https://log.concept2.com/developers/keys and
+appear under My API Keys (View/Edit), which is also where the callback is
+edited. Docs: https://log.concept2.com/developers/documentation/.
+
+What we already have against that:
+
+- **The log-dev keys:** done 11-28 (app "ROW").
+- **Sample workouts:** done 11-28. The owner's log-dev account was connected,
+  and his Nov 26 and Nov 27 ROW rows went in with stroke graphs.
+- **The email:** sent 11-28, and Drew's reply above answers it.
+
+So two steps are left, both his:
+
+1. **Reply to Drew** with his log-dev user ID. To find it, sign in at
+   log-dev.concept2.com and open Profile; the number is in the address bar.
+   Say the sample rows are the Nov 26 and Nov 27 workouts on that account.
+   Nothing about paid features or plans.
+2. **On their go-ahead,** request the live key at
+   https://log.concept2.com/developers/keys:
+   - Name: **ROW**
+   - Callback: **`https://www.rowtember.com/api/row100k/app/concept2/callback`**
+   - Scopes: `user:read`, `results:write`
+
+   Then, in Vercel, swap `CONCEPT2_CLIENT_ID`, `CONCEPT2_CLIENT_SECRET` and
+   `CONCEPT2_BASE=https://log.concept2.com`, and redeploy. The secret goes
+   straight into Vercel and never into a chat. Leave `CONCEPT2_TOKEN_KEY`
+   alone. Links made on the test server drop, and the rower presses Connect
+   again. It stays admin-only until he says live.
+
+The original steps, kept for the record (1–3 are done):
 
 1. **Make a test Logbook account** on https://log-dev.concept2.com (it is a
    separate database from the real Logbook). Then open
