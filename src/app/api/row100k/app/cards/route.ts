@@ -28,7 +28,9 @@ export async function GET(req: Request) {
     const row = q.get("row");
     const art = q.get("art") === "1";
     const viewer = await resolveViewer();
-    const data = await shareDataFor(viewer, row);
+    /* ?num= another rower's month deck (serverCard.ts readShareData `forNum`). */
+    const n = Number(q.get("num"));
+    const data = await shareDataFor(viewer, row, q.get("num") && Number.isInteger(n) && n >= 0 ? n : null);
     if (!data) return NextResponse.json({ ok: true, cards: [] }, { headers: NO_STORE });
     const cards = await serverCards(data);
     const pngs = new Map<string, string>();

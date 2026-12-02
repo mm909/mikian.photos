@@ -29,6 +29,15 @@ export type Deck = { rowerNumber?: number; cards: Sticker[] };
 const MONTH_DECK = "month:";
 export const monthDeck = (monthKey: string): string => `${MONTH_DECK}${monthKey}`;
 const monthOf = (key?: string): string | null => (key?.startsWith(MONTH_DECK) ? key.slice(MONTH_DECK.length) : null);
+/* ANOTHER ROWER'S OWN DECK (owner, 2026-12-01: Shareables on someone else's profile shows their
+ * stickers): "rower:142", drawn by /api/row100k/app/cards?num=142 where their page is open. */
+const ROWER_DECK = "rower:";
+export const rowerDeck = (num: number): string => `${ROWER_DECK}${num}`;
+const rowerOf = (key?: string): string | null => (key?.startsWith(ROWER_DECK) ? key.slice(ROWER_DECK.length) : null);
+const deckQuery = (key?: string): string => {
+  const n = rowerOf(key);
+  return n ? `&num=${n}` : key ? `&row=${key}` : "";
+};
 
 const decks = new Map<string, Promise<Deck>>();
 export function deck(rowId?: string): Promise<Deck> {
@@ -36,7 +45,7 @@ export function deck(rowId?: string): Promise<Deck> {
   const month = monthOf(rowId);
   let p = decks.get(key);
   if (!p) {
-    p = api<Deck>(month ? `/api/row100k/app/month-cards?m=${month}&art=1` : `/api/row100k/app/cards?art=1${rowId ? `&row=${rowId}` : ""}`).then((d) => {
+    p = api<Deck>(month ? `/api/row100k/app/month-cards?m=${month}&art=1` : `/api/row100k/app/cards?art=1${deckQuery(rowId)}`).then((d) => {
       for (const c of d.cards) {
         if (!c.png) continue;
         const png = c.png;
@@ -65,11 +74,11 @@ export function forgetStickers(): void {
 
 const cardUrl = (id: string, rowId?: string) => {
   const month = monthOf(rowId);
-  return month ? `${API}/api/row100k/app/month-cards?m=${month}&id=${encodeURIComponent(id)}` : `${API}/api/row100k/app/card?id=${encodeURIComponent(id)}${rowId ? `&row=${rowId}` : ""}`;
+  return month ? `${API}/api/row100k/app/month-cards?m=${month}&id=${encodeURIComponent(id)}` : `${API}/api/row100k/app/card?id=${encodeURIComponent(id)}${deckQuery(rowId)}`;
 };
 const cardName = (id: string, rowId?: string) => {
   const month = monthOf(rowId);
-  return month ? `row-${month}-${id.replace(/^month-/, "")}.png` : `row-${id.replace(/^rowtember-/, "")}${rowId ? `-${rowId.slice(-6)}` : ""}.png`;
+  return month ? `row-${month}-${id.replace(/^month-/, "")}.png` : `row-${id.replace(/^rowtember-/, "")}${rowerOf(rowId) ? `-${rowerOf(rowId)}` : rowId ? `-${rowId.slice(-6)}` : ""}.png`;
 };
 
 /* Fetched once and kept for the visit. */

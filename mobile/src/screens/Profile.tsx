@@ -638,7 +638,7 @@ export function ProfileScreen({
           somebody else's page it opens on the month: the site draws a
           rower's own deck for that rower (and an admin) only, so YOU there
           is the viewer's. */}
-      {sharing ? <ShareModal cat={p.isMe ? undefined : "month"} link={ROWER_URL(p.rower.rowerNumber)} onClose={() => setSharing(false)} /> : null}
+      {sharing ? <ShareModal rower={p.isMe ? undefined : { num: p.rower.rowerNumber, name: p.rower.displayName }} link={ROWER_URL(p.rower.rowerNumber)} onClose={() => setSharing(false)} /> : null}
       {menu && onMenu && !p.isMe ? <RowerMenu num={p.rower.rowerNumber} name={p.rower.displayName} rel={rel} adminId={p.adminId} onClose={() => onMenu(false)} onRel={setLive} onBlocked={reload} onGone={() => onGone?.()} /> : null}
 
       {p.masked ? (

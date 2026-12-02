@@ -29,7 +29,9 @@ export async function GET(req: Request) {
     if (!viewer.actor) return no("Sign in first.", 401);
     const rl = await rateLimit({ key: `row-app-card:${viewer.actor.photographerId}`, limit: 240, windowSec: 3600 });
     if (!rl.ok) return no("Too many shareables at once. Try again in a bit.", 429);
-    const data = await shareDataFor(viewer, q.get("row"));
+    /* ?num= another rower's month deck (serverCard.ts readShareData `forNum`). */
+    const n = Number(q.get("num"));
+    const data = await shareDataFor(viewer, q.get("row"), q.get("num") && Number.isInteger(n) && n >= 0 ? n : null);
     if (!data) return no("That is not yours to share.", 404);
     const card = (await serverCards(data)).find((c) => c.id === id);
     if (!card) return no("No such shareable.", 404);

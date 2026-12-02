@@ -6,7 +6,7 @@ import { pacificToday } from "../pacific";
 import { useSession } from "../session";
 import { Chip, Dash, Eye, mono } from "../site";
 import { Mark } from "../mark";
-import { M2D_REELS, OWNER_PICS, TESTERS_DEFAULT, keepTesters, ownerPicUrl, savedTesters, shareOwnerPic, shareTesters, testersUri, copySticker, deck, monthDeck, monthReels, rankStickers, sawStickers, shareSticker, type ReelSource, type Sticker } from "../stickers";
+import { M2D_REELS, OWNER_PICS, TESTERS_DEFAULT, keepTesters, ownerPicUrl, savedTesters, shareOwnerPic, shareTesters, testersUri, copySticker, deck, monthDeck, monthReels, rankStickers, sawStickers, shareSticker, type ReelSource, type Sticker, rowerDeck } from "../stickers";
 import { C, F } from "../theme";
 import { Btn, sideways, useLoad, useModalHold, holdTouches } from "../ui";
 import { MAX_W, colW } from "../layout";
@@ -55,6 +55,9 @@ export type ShareCat = "row" | "month" | "m2d" | "reels" | "posters" | "mine";
 export type ShareMenuProps = {
   /* The row it was opened from; none is the viewer's own deck. */
   rowId?: string;
+  /* Another rower's profile it was opened from: their own deck under their name (owner,
+   * 2026-12-01); the site sends it only where their page is open to the viewer. */
+  rower?: { num: number; name: string };
   /* The row's reels (RowPage rowReels), when it has them. */
   rowReel?: ReelSource | null;
   /* The month shown, "2026-11"; this month when none. */
@@ -190,11 +193,11 @@ export function ShareModal(props: ShareMenuProps & { onClose: () => void }) {
   );
 }
 
-export function ShareMenu({ rowId, rowReel, month, monthLabel, hidden, cat: first, start, link, onClose }: ShareMenuProps) {
+export function ShareMenu({ rowId, rower, rowReel, month, monthLabel, hidden, cat: first, start, link, onClose }: ShareMenuProps) {
   const { me } = useSession();
   const m = month || pacificToday().slice(0, 7);
   const cats: [ShareCat, string][] = [
-    ["row", rowId ? "Row" : "You"],
+    ["row", rower ? rower.name : rowId ? "Row" : "You"],
     ["month", "Month"],
     ["m2d", "M2D"],
     ["reels", "Reels"],
@@ -203,7 +206,8 @@ export function ShareMenu({ rowId, rowReel, month, monthLabel, hidden, cat: firs
      * admin's, last. */
     ...(me.isAdmin ? ([["mine", "Mine"]] as [ShareCat, string][]) : []),
   ];
-  const opened = first ?? (rowId || me.signedIn ? "row" : "month");
+  const deckOf = rower ? rowerDeck(rower.num) : rowId;
+  const opened = first ?? (rowId || rower || me.signedIn ? "row" : "month");
   const [cat, setCat] = useState<ShareCat>(opened);
   const monthSrc = useMemo(() => monthReels(m), [m]);
   const posterStart: PosterSubject | undefined = opened === "m2d" ? "m2d" : opened === "month" ? "rowtember" : undefined;
@@ -214,7 +218,7 @@ export function ShareMenu({ rowId, rowReel, month, monthLabel, hidden, cat: firs
    * month), M2D on the rower's own; a sticker opened on picks its side. My
    * month is the rower's own deck, which is the row's month or this one, so
    * a past month seen off the board has everyone's only. */
-  const mineMonth = me.signedIn && (!!rowId || m === pacificToday().slice(0, 7));
+  const mineMonth = me.signedIn && (!!rowId || !!rower || m === pacificToday().slice(0, 7));
   const [who, setWho] = useState<{ month: Who; m2d: Who }>({
     month: start && isMyMonth(start) ? "me" : "all",
     m2d: start && isM2dAll(start) ? "all" : "me",
@@ -281,13 +285,13 @@ export function ShareMenu({ rowId, rowReel, month, monthLabel, hidden, cat: firs
         <WhoSwitch who={who[cat]} onWho={(w) => setWho((o) => ({ ...o, [cat]: w }))} />
       ) : null}
       {cat === "row" ? (
-        <Pager key="row" deckKey={rowId} keep={notM2d} tag="row" start={opened === "row" ? start : undefined} empty={rowId ? "No shareables for this row." : "Log a row for your shareables."} />
+        <Pager key="row" deckKey={deckOf} keep={notM2d} tag="row" start={opened === "row" ? start : undefined} empty={rower ? `Nothing of ${rower.name}'s to share yet.` : rowId ? "No shareables for this row." : "Log a row for your shareables."} />
       ) : cat === "month" && mineMonth && who.month === "me" ? (
-        <Pager key={`month-me${m}`} deckKey={rowId} keep={isMyMonth} tag="month-me" start={opened === "month" ? start : undefined} empty={`Nothing of yours to share for ${monthLabel ?? "this month"} yet.`} />
+        <Pager key={`month-me${m}`} deckKey={deckOf} keep={isMyMonth} tag="month-me" start={opened === "month" ? start : undefined} empty={`Nothing of yours to share for ${monthLabel ?? "this month"} yet.`} />
       ) : cat === "month" ? (
         <Pager key={`month${m}`} deckKey={monthDeck(m)} keep={anyId} tag="month" start={opened === "month" ? start : undefined} empty={`Nothing to share for ${monthLabel ?? "this month"} yet.`} />
       ) : cat === "m2d" ? (
-        <Pager key={`m2d-${who.m2d}`} deckKey={rowId} keep={who.m2d === "all" ? isM2dAll : isM2dMine} tag={`m2d-${who.m2d}`} start={opened === "m2d" ? start : undefined} empty="The M2D shareables come with your first M2D meters." />
+        <Pager key={`m2d-${who.m2d}`} deckKey={deckOf} keep={who.m2d === "all" ? isM2dAll : isM2dMine} tag={`m2d-${who.m2d}`} start={opened === "m2d" ? start : undefined} empty="The M2D shareables come with your first M2D meters." />
       ) : cat === "reels" ? (
         <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 60 }}>
           {rowReel ? <Reels src={rowReel} title="This row" /> : null}

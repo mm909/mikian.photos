@@ -134,21 +134,27 @@ export async function renderCardGif(card: ShareCard, data: ShareData): Promise<B
  * what it used to. */
 const DECK_TTL_MS = 60_000;
 const decks = new Map<string, { at: number; data: Promise<ShareData | null> }>();
-export function shareDataFor(viewer: Viewer, rowId: string | null): Promise<ShareData | null> {
+export function shareDataFor(viewer: Viewer, rowId: string | null, forNum: number | null = null): Promise<ShareData | null> {
   if (!viewer.actor) return Promise.resolve(null);
-  const key = `${viewer.actor.photographerId}|${rowId ?? ""}`;
+  const key = `${viewer.actor.photographerId}|${rowId ?? ""}|${forNum ?? ""}`;
   const hit = decks.get(key);
   if (hit && Date.now() - hit.at < DECK_TTL_MS) return hit.data;
-  const data = readShareData(viewer, rowId);
+  const data = readShareData(viewer, rowId, forNum);
   decks.set(key, { at: Date.now(), data });
   data.catch(() => decks.delete(key));
   if (decks.size > 200) for (const [k, v] of decks) if (Date.now() - v.at >= DECK_TTL_MS) decks.delete(k);
   return data;
 }
 
-async function readShareData(viewer: Viewer, rowId: string | null): Promise<ShareData | null> {
+/* ANOTHER ROWER'S STICKERS (owner, 2026-12-01, of Shareables on someone else's profile: "Yes,
+ * build it"): `forNum` asks for that rower's month deck, for any signed-in viewer, but only where
+ * their page is open to that viewer (not private to them, not blocked either way) and the board
+ * is not hiding them right now (lights out); a row's own deck stays the rower's and an admin's. */
+async function readShareData(viewer: Viewer, rowId: string | null, forNum: number | null = null): Promise<ShareData | null> {
   if (!viewer.actor) return null;
   let num = viewer.me?.rowerNumber ?? null;
+  const other = !rowId && forNum !== null && forNum !== num;
+  if (!rowId && forNum !== null) num = forNum;
   let month: string | undefined;
   /* Whose meters the M2D stickers count (2026-11-25). */
   let pid: string | null = viewer.myParticipantId;
@@ -165,7 +171,9 @@ async function readShareData(viewer: Viewer, rowId: string | null): Promise<Shar
   }
   if (!num) return null;
   const built = await buildProfile(num, month);
-  if (!built || (!built.view.isMe && !viewer.isAdmin)) return null;
+  if (!built) return null;
+  if (!built.view.isMe && !viewer.isAdmin && !(other && built.rel.access === "open" && !built.view.masked)) return null;
+  if (other) pid = built.view.rower.id;
   const row = rowId ? built.view.rows.find((r) => r.id === rowId) : undefined;
   /* A row off a connected erg brings its averages and its 500 m splits,
    * for the receipt and the splits stickers. A recording that cannot be
