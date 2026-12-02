@@ -7,7 +7,7 @@ import { Columns, Density, HourGrid, MonthGrid, kdeAtShare, kdePeak, kdeShareUnd
 import { useSession } from "../session";
 import { Cols, Dash, Dot, Eye, Fig, Lead, TableHead, Tr, WordMenu, mono, Ctl, Chip } from "../site";
 import { C, F, MONTHS, fmtClock, fmtInt } from "../theme";
-import { Blocks, LinkChip, Waiting, scrub, useLoad, useScrollDir } from "../ui";
+import { Blocks, HeldScroll, LinkChip, Waiting, scrub, useLoad, useScrollDir } from "../ui";
 import { pacificToday } from "../pacific";
 import { Flip } from "./Field";
 import { Box } from "./reviewBits";
@@ -861,7 +861,9 @@ export function RankingsScreen({ period: p0, rec: r0, onRower, onRow }: { period
   const val = (r: RecordRow) => (rec.time ? fmtClock(r.value) : `${fmtInt(r.value)} m`);
   let place = 0;
   return (
-    <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 20, paddingBottom: 140 }} refreshControl={<RefreshControl refreshing={loading} onRefresh={pulled(reload)} tintColor={C.ink} />}>
+    /* A HeldScroll, so its bar goes away on the way down as every page's
+       does (owner, 2026-12-01; ui.tsx ScrollTell). */
+    <HeldScroll contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 20, paddingBottom: 140 }} refreshControl={<RefreshControl refreshing={loading} onRefresh={pulled(reload)} tintColor={C.ink} />}>
       {/* THREE OF ONE KIND (owner, 2026-11-23: "all-time, total meters, and
           then men, women, everyone should have the same exact selectors"):
           the time frame, the record and who, each a button with a caret,
@@ -883,6 +885,6 @@ export function RankingsScreen({ period: p0, rec: r0, onRower, onRow }: { period
           </Tr>
         );
       })}
-    </ScrollView>
+    </HeldScroll>
   );
 }

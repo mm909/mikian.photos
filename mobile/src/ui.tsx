@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type ComponentRef, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type ComponentRef, type ReactNode } from "react";
 import type { Photo } from "./api";
 import { peek } from "./api";
 import { ActivityIndicator, Animated, Easing, Image, Keyboard, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent, type ImageStyle, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
@@ -403,6 +403,18 @@ export function FigTiles({ cells, style }: { cells: { k: string; v: string; u?: 
  * brought the bars back; the bars coming back change the height of the
  * list, which moved it again. So nothing is told within a short way of the
  * end, nor while the list is pulled past either end. */
+/* BACK TO THE TOP on a second press of the tab already open (owner,
+ * 2026-12-01: "if I am already on the home page and I click the home icon,
+ * it should throw me up to the top"; and of search: "This probably happens
+ * everywhere ... we should do this in all cases"). App.tsx hands each tab a
+ * count that moves on that press; every scroller of the tab that takes
+ * useScrollDir's props goes to its top when it moves. */
+export const ScrollTop = createContext(0);
+/* WHO IS TOLD WHICH WAY AN OPENED PAGE IS READ (owner, 2026-12-01: "On
+ * every one of these pages ... if we're scrolling down, then that thing can
+ * go away"): App.tsx sets it over the pages opened over a tab, and a
+ * HeldScroll (below) inside one tells it, so its bar goes away too. */
+export const ScrollTell = createContext<((down: boolean) => void) | null>(null);
 type ScrollEv = { nativeEvent: { contentOffset: { y: number }; contentSize?: { height: number }; layoutMeasurement?: { height: number } } };
 export function useScrollDir(tell?: (down: boolean) => void): {
   onScroll: (e: ScrollEv) => void;
@@ -423,6 +435,14 @@ export function useScrollDir(tell?: (down: boolean) => void): {
   type Scroller = { scrollTo?: (o: { y: number; animated?: boolean }) => void; scrollToOffset?: (o: { offset: number; animated?: boolean }) => void };
   const view = useRef<Scroller | null>(null);
   const viewH = useRef(0);
+  const topAsk = useContext(ScrollTop);
+  const topSeen = useRef(topAsk);
+  useEffect(() => {
+    if (topAsk === topSeen.current) return;
+    topSeen.current = topAsk;
+    if (view.current?.scrollTo) view.current.scrollTo({ y: 0, animated: true });
+    else view.current?.scrollToOffset?.({ offset: 0, animated: true });
+  }, [topAsk]);
   return {
     scrollEventThrottle: 64,
     /* A page stands still under a drag across it (setSideDrag, below). */
@@ -1012,5 +1032,19 @@ export function TelemetryMark({ style }: { style?: StyleProp<ViewStyle> }) {
  * that stops scrolling while a chart on it is dragged across. */
 export function HeldScroll(props: ComponentProps<typeof ScrollView>) {
   const held = useSideHeld();
-  return <ScrollView {...props} scrollEnabled={!held && props.scrollEnabled !== false} />;
+  /* Inside a page opened over a tab, it says which way it is read (ScrollTell). */
+  const tell = useContext(ScrollTell);
+  const dir = useScrollDir(tell ?? undefined);
+  if (!tell) return <ScrollView {...props} scrollEnabled={!held && props.scrollEnabled !== false} />;
+  return (
+    <ScrollView
+      scrollEventThrottle={dir.scrollEventThrottle}
+      {...props}
+      onScroll={(e) => {
+        dir.onScroll(e);
+        props.onScroll?.(e);
+      }}
+      scrollEnabled={!held && props.scrollEnabled !== false}
+    />
+  );
 }

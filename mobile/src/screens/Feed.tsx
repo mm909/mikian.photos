@@ -278,7 +278,7 @@ export function FirstRow({ onLog, empty }: { onLog: () => void; empty?: boolean 
   );
 }
 
-export function FeedScreen({ onRower, onRow, onLog, stamp, onScrollDir, onWatch, inView = true }: { onRower: (n: number) => void; onRow: (id: string) => void; onLog: () => void; stamp: number; onScrollDir?: (down: boolean) => void; /* A rower rowing now, opened to watch live (screens/Watch.tsx). */ onWatch?: (num: number) => void; /* The feed is the screen in front: ROWING NOW is read while it is. */ inView?: boolean }) {
+export function FeedScreen({ onRower, onRow, onLog, stamp, again = 0, onScrollDir, onWatch, inView = true }: { onRower: (n: number) => void; onRow: (id: string) => void; onLog: () => void; stamp: number; /* Moves on a second press of the home tab: the feed reads again, as a pull down does (App.tsx; the list goes to its top by ui.tsx ScrollTop). */ again?: number; onScrollDir?: (down: boolean) => void; /* A rower rowing now, opened to watch live (screens/Watch.tsx). */ onWatch?: (num: number) => void; /* The feed is the screen in front: ROWING NOW is read while it is. */ inView?: boolean }) {
   const { me } = useSession();
   /* `stamp` moves when a row is logged, so the feed reads again. */
   const rows = useRows(PATH, [stamp, me.me?.rowerNumber]);
@@ -294,6 +294,16 @@ export function FeedScreen({ onRower, onRow, onLog, stamp, onScrollDir, onWatch,
   useEffect(() => {
     for (const id of mineIds ? mineIds.split(",") : []) deck(id).catch(() => null);
   }, [mineIds]);
+  /* HOME PRESSED ON HOME (owner, 2026-12-01: "it should throw me up to the
+   * top, right? And probably start a refresh ... Yes. Yeah, have it start a
+   * refresh"): the same read as a pull down, its spinner and all. */
+  const againSeen = useRef(again);
+  useEffect(() => {
+    if (again === againSeen.current) return;
+    againSeen.current = again;
+    setPulls((n) => n + 1);
+    first(true);
+  }, [again, first]);
 
   if (!items) return error ? <Waiting error={error} onRetry={() => first()} /> : <SkelCards n={3} pad={12} />;
   /* A signed-in rower with no row of their own yet: their count says so,

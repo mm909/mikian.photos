@@ -40,7 +40,7 @@ import { loadRows, saveDoc, saveRows, type Row } from "./src/store";
 import { C, F, fmtClock, fmtInt, isDark, setLook } from "./src/theme";
 import { onPushTap, registerPush } from "./src/push";
 import { forgetStickers } from "./src/stickers";
-import { Avatar, modals, scrub, setSideDrag } from "./src/ui";
+import { Avatar, ScrollTell, ScrollTop, modals, scrub, setSideDrag } from "./src/ui";
 import { buzz } from "./src/buzz";
 import { monitorShown } from "./src/orient";
 import { colW } from "./src/layout";
@@ -447,8 +447,20 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
    * back on the way up (owner, 2026-11-22: "as I scroll down on the feed,
    * the bar at the bottom should get smaller, and then the bar at the top
    * of my page should go away. Just like on Instagram"). */
+  /* AND NOW THE HEAD GOES TOO, on every tab and every page opened over one
+   * (owner, 2026-12-01: "When I scroll, my header should go away, right? ...
+   * this row, the plus and then the row and the notifications, it shouldn't
+   * be sticky. And that same thing goes for the search bar and the M2D and
+   * the meter number and our rower number ... On every one of these pages,
+   * ... if we're scrolling down, then that thing can go away"). It slides up
+   * and the page takes its room; scrolling up brings it back. A page opened
+   * or left, or another tab, starts with it in view. */
   const [away, setAway] = useState(false);
-  const tucked = away && !over;
+  const tucked = away;
+  const topKey = top?.k;
+  useEffect(() => {
+    setAway(false);
+  }, [tab, topKey, logOn]);
   const tuck = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     Animated.timing(tuck, { toValue: tucked ? 1 : 0, duration: 200, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
@@ -692,7 +704,14 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
    * it shows changes, not each time the shell is. */
   const ev = useLatest({ openRower, openRow, openWatch, openPeople, tapPlus, push, monthShareables, onPlus });
   const feedIn = !over && tab === "feed";
-  const feedPane = useMemo(() => <FeedScreen onRower={ev.openRower} onRow={ev.openRow} onLog={ev.tapPlus} stamp={stamp} onScrollDir={setAway} onWatch={ev.openWatch} inView={feedIn} />, [ev, stamp, feedIn]);
+  /* A SECOND PRESS ON THE TAB ALREADY OPEN (owner, 2026-12-01: "if I am
+   * already on the home page and I click the home icon, it should throw me
+   * up to the top ... and probably start a refresh"; and "This probably
+   * happens everywhere ... we should do this in all cases"): each tab's count
+   * of those presses (ui.tsx ScrollTop), and the feed's, which reads again. */
+  const [tops, setTops] = useState<Partial<Record<Tab, number>>>({});
+  const [feedAgain, setFeedAgain] = useState(0);
+  const feedPane = useMemo(() => <FeedScreen onRower={ev.openRower} onRow={ev.openRow} onLog={ev.tapPlus} stamp={stamp} again={feedAgain} onScrollDir={setAway} onWatch={ev.openWatch} inView={feedIn} />, [ev, stamp, feedIn, feedAgain]);
   const searchPane = useMemo(() => <SearchScreen text={find} focused={findFocus} onRower={ev.openRower} onRow={ev.openRow} onScrollDir={setAway} />, [ev, find, findFocus]);
   const boardPane = useMemo(
     () =>
@@ -993,12 +1012,13 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
         ) : null}
         {monitor ? null : (
           /* No rule under the bar (owner, 2026-11-22: "I don't need that
-             line at the top"). THE HEAD STAYS PUT (owner, 2026-11-29: "the
-             header is just always going to be static for now ... before we
-             had it rolling up, rolling out ... let's have it consistent
-             everywhere"): it no longer folds away with the feed; only the
-             bar at the foot still grows small. */
-          <Animated.View style={{ overflow: "hidden", height: 54 }}>
+             line at the top"). THE HEAD GOES AWAY ON THE WAY DOWN, on every
+             tab and page alike (owner, 2026-12-01, above at `away`; it had
+             been held still since 2026-11-29 "let's have it consistent
+             everywhere"): its room closes as it slides up out of it, so the
+             page under it rises with it rather than jumping. */
+          <Animated.View style={{ overflow: "hidden", height: tuck.interpolate({ inputRange: [0, 1], outputRange: [54, 0] }) }}>
+          <Animated.View style={{ height: 54, opacity: tuck.interpolate({ inputRange: [0, 0.7, 1], outputRange: [1, 0.3, 0] }), transform: [{ translateY: tuck.interpolate({ inputRange: [0, 1], outputRange: [0, -54] }) }] }}>
             {/* THE TABS' OWN HEADS, side by side, each moved by `pos` with
                 its pane, and dragged with it (the same swipe). */}
             <View
@@ -1066,6 +1086,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
               </View>
             </View>
           </Animated.View>
+          </Animated.View>
         )}
 
         <View style={{ flex: 1, overflow: "hidden" }}>
@@ -1079,7 +1100,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
             {TABS.map((t, i) =>
               t.id === tab || t.id === peek || built.has(t.id) ? (
                 <Animated.View key={t.id} pointerEvents={t.id === tab ? "auto" : "none"} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: C.paper, transform: [{ translateX: pos.interpolate({ inputRange: [0, TABS.length - 1], outputRange: [i * paneW, (i - (TABS.length - 1)) * paneW] }) }] }}>
-                  {pane(t.id)}
+                  <ScrollTop.Provider value={tops[t.id] ?? 0}>{pane(t.id)}</ScrollTop.Provider>
                 </Animated.View>
               ) : null,
             )}
@@ -1095,7 +1116,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
                 if (i === stack.length - 1) leave.current = f;
               }}
             >
-              {screen(o)}
+              <ScrollTell.Provider value={setAway}>{screen(o)}</ScrollTell.Provider>
             </Slide>
           ))}
           {/* The log stays mounted under whatever is opened over it, so its
@@ -1154,6 +1175,13 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
                 const out = leave.current;
                 if (stack.length > 1) setStack((s) => s.slice(-1));
                 requestAnimationFrame(() => out());
+                return;
+              }
+              /* The tab already open, nothing over it: to its top, and the
+                 feed reads again (`tops`, above). */
+              if (t === tab && !stack.length && !logOn) {
+                setTops((m) => ({ ...m, [t]: (m[t] ?? 0) + 1 }));
+                if (t === "feed") setFeedAgain((n) => n + 1);
                 return;
               }
               leave.current = null;
