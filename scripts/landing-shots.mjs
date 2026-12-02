@@ -33,7 +33,9 @@
  *    cropped. The stroke data behind it is sent only to the row's rower or an admin
  *    (api/row100k/app/row: `full`), so signed out the row page has no analytics to shoot. Shoot it by
  *    hand from the app signed in as rower 001: a 5,000 m row with telemetry, the block 360 CSS px wide
- *    from the "Coaching" eyebrow down, at device scale 2 (720 x 1368).
+ *    from the "Coaching" eyebrow down, at device scale 2 (720 x 1368). Then cut to three items
+ *    (owner, 2026-12-01): For a faster time, What's working, For the same speed on less effort, in
+ *    that order, numbered 1 to 3 (720 x 864 as cut that day).
  *  - rankings.webp: in the folder, but the page does not use it.
  *  - icon.png: mobile/assets/icon.png, copied. */
 

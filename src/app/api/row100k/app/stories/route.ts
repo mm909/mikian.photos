@@ -203,6 +203,21 @@ export async function GET() {
     const dayCounts = Array.from({ length: 7 }, () => 0);
     for (const d of rowerWeeks.values()) dayCounts[Math.min(7, d.size) - 1]++;
     const perWeek = [...rowerWeeks.values()].map((d) => d.size);
+    /* HOW MANY PEOPLE ROW HOW OFTEN (owner, 2026-12-01: "I want a table
+     * here ... show me how many people ... do 1 day a week versus 7 days a
+     * week"): each rower once, at their usual week, the middle of the
+     * days rowed in each whole week they rowed in, to the nearest day (a
+     * half rounds up). `people[0]` is the rowers whose usual week is one
+     * day, `people[6]` seven. */
+    const byRower = new Map<string, number[]>();
+    for (const [k, d] of rowerWeeks) {
+      const pid = k.split("|")[1];
+      const had = byRower.get(pid);
+      if (had) had.push(d.size);
+      else byRower.set(pid, [d.size]);
+    }
+    const people = Array.from({ length: 7 }, () => 0);
+    for (const w of byRower.values()) people[Math.max(1, Math.min(7, Math.round(mid(w)))) - 1]++;
 
     /* WEEKLY ROWERS (owner, 2026-11-26: "I also want a faq for Avg weekly
      * rowers, 4 week avg"; his North Star is 100 average weekly users over
@@ -226,7 +241,7 @@ export async function GET() {
 
     return yes({
       slower: { bands, cells, paceFrom: LO, paceTo: HI, paceStep: PACE_STEP, rows: timed.length, short: group(timed.filter((r) => r.m < 3000).map((r) => r.s)), long: group(timed.filter((r) => r.m >= 9000).map((r) => r.s)) },
-      often: { days: dayCounts, weeks: perWeek.length, median: mid(perWeek), mean: perWeek.length ? Math.round((perWeek.reduce((a, b) => a + b, 0) / perWeek.length) * 10) / 10 : 0, rowers: new Set([...rowerWeeks.keys()].map((k) => k.split("|")[1])).size, spans: new Set([...rowerWeeks.keys()].map((k) => k.split("|")[0])).size },
+      often: { days: dayCounts, people, weeks: perWeek.length, median: mid(perWeek), mean: perWeek.length ? Math.round((perWeek.reduce((a, b) => a + b, 0) / perWeek.length) * 10) / 10 : 0, rowers: new Set([...rowerWeeks.keys()].map((k) => k.split("|")[1])).size, spans: new Set([...rowerWeeks.keys()].map((k) => k.split("|")[0])).size },
       weekly: { weeks: weekly, avg4: avgOf(last4), prev4: prev4.length === 4 ? avgOf(prev4) : null, goal: 100 },
       rowers: { today: on(today), last24, todayDay: today, weeks: [week(0), week(1), week(2)], days, months, everyone: new Set(rows.map((r) => r.participantId)).size },
       when: { hours, weekdays, rows: rows.length },

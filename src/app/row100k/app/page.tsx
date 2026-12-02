@@ -340,9 +340,12 @@ export default async function AppLandingPage() {
             h="A coach after every row."
             line={<>Because it has every stroke, {APP_NAME} can coach you. Chasing a 2K, a longer piece or a faster row in the WOD, it reads the whole row and tells you what to change next time.</>}
           />
+          {/* THREE ITEMS, NOT FIVE (owner, 2026-12-01: "just include 3 items ... For a faster time
+              first, and then What's working, and then For the same speed, less effort, in that
+              order"): coaching.webp is the hand-shot block cut to those three and numbered 1 to 3. */}
           <div className="al-coach">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={`${IMG}/coaching.webp`} alt="Coaching by what you are after: a longer row, a faster time, the same speed on less effort, and what is working" loading="lazy" decoding="async" />
+            <img src={`${IMG}/coaching.webp`} alt="Coaching by what you are after: a faster time, what is working, and the same speed on less effort" loading="lazy" decoding="async" />
           </div>
         </div>
       </section>

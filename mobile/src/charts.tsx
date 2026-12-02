@@ -559,7 +559,7 @@ type PaceRow = { i: number; s: number | null; avg: number | null; rowM?: number;
  * A row far slower than the rest is left out (past the third quartile by
  * three times the middle spread, once there are eight rows to judge by):
  * two paddles at 5:33 would flatten every other row into one line. The
- * chart says how many went. When every row left carries its meters, the
+ * chart no longer says how many went (2026-12-01). When every row left carries its meters, the
  * running average is worked again without them, weighted by meters as the
  * site's is, so the line belongs to the dots under it. */
 function paceModel(curve: PacePoint[], dots: PaceDot[]) {
@@ -844,12 +844,10 @@ export function PaceLine({ curve, dots, fmt, height = 220 }: { curve: PacePoint[
       )}
       {/* No key under it (owner, 2026-11-23: "we can remove each row in the
           running average ... we don't need that copy"); the head over the
-          chart says how many rows it is. Taller too: 150 was cramped. */}
-      {model.left ? (
-        <Text style={[small(), { marginTop: 4 }]}>
-          {model.left} SLOW {model.left === 1 ? "ROW" : "ROWS"} LEFT OUT{model.again ? " OF THE CHART AND ITS AVERAGE" : ""}
-        </Text>
-      ) : null}
+          chart says how many rows it is. Taller too: 150 was cramped.
+          Nor the count of slow rows left out (owner, 2026-12-01: "we can
+          remove the 4 slow rows left out of the chart's average"): they are
+          still left out, the line under the chart is gone. */}
     </View>
   );
 }

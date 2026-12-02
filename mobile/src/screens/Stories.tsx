@@ -3,10 +3,12 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import Svg, { Circle, Line, Path, Text as SvgText } from "react-native-svg";
 import { api, type Stories as Base } from "../api";
 import { Columns, ScrubColumns } from "../charts";
+import { readShape, shapeOf } from "../pm5/shape";
 import { Eye, mono } from "../site";
 import { C, F, fmtInt } from "../theme";
 import { Bar, Waiting, useLoad } from "../ui";
-import { IdealAnswer } from "./forceShapes";
+import { IDEAL_LINES, IdealAnswer, idealLine, ShapeChart } from "./forceShapes";
+import { Key, Lab } from "./reviewBits";
 
 /* THE FAQS BEHIND THE STATS, called QUESTIONS until 2026-11-23 (owner, 2026-11-21: "there's a desire to
  * look at charts ... if they're answering a cool question"; "the
@@ -37,8 +39,19 @@ import { IdealAnswer } from "./forceShapes";
  *   often    how many days of a week a rower who rows in it rows
  *
  * Absent from a server that has not been updated, as the three before. */
+/* HIS READ OF THEM (owner, 2026-12-01): the numbers a chart stands on go in
+ * small boxes ("we could show it with just like a box and a number ... 49
+ * rowers, 337 sessions, average split 2:15 ... when I'm reading this, my
+ * brain is doing a bunch of math, and I want to kind of just consume"), the
+ * words stay short, and no figure is said "at the median" or "in the
+ * middle" ("I don't like this phrasing of stat comma at the median"): a
+ * median is "typical", an average is "average". Days a week is a table of
+ * rowers; the force curve page draws the rower's own curve over the ideal
+ * and how legs, back and arms add up to it. */
 type Slower = { bands: { rows: number; median: number }[]; cells: { b: number; p: number; n: number }[]; paceFrom: number; paceTo: number; paceStep: number; rows: number; short: { rows: number; median: number }; long: { rows: number; median: number } };
-type Often = { days: number[]; weeks: number; median: number; mean: number; rowers: number; spans: number };
+/* `people` (2026-12-01): rowers by their usual week, one to seven days;
+ * absent from a server that has not been updated. */
+type Often = { days: number[]; people?: number[]; weeks: number; median: number; mean: number; rowers: number; spans: number };
 type Stories = Base & { slower?: Slower; often?: Often };
 
 export type StoryId = "rowers" | "weekly" | "when" | "club" | "length" | "fivek" | "slower" | "often" | "ideal";
@@ -95,7 +108,7 @@ export function StoryScreen({ id }: { id: StoryId }) {
     return (
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 20, paddingBottom: 140 }}>
         <Text style={{ fontFamily: F.black, fontSize: 28, lineHeight: 32, color: C.ink }}>{story.q}</Text>
-        <IdealAnswer />
+        <IdealStory />
       </ScrollView>
     );
   if (!data) return <Waiting error={error} onRetry={reload} />;
@@ -116,11 +129,19 @@ function Club({ c }: { c: NonNullable<Stories["club"]> }) {
   const lead = done[done.length - 1] ?? c.months[c.months.length - 1];
   if (!lead) return <Words>Nobody has logged a row yet.</Words>;
   const pct = lead.rowers ? Math.round((lead.made / lead.rowers) * 100) : 0;
+  /* (owner, 2026-12-01: "half of those who made it needed 26 rows or
+   * fewer, about 3,800 a row" as figures, not a sentence.) */
   return (
     <>
-      <Answer value={`${pct}%`} unit={`made it in ${lead.label}`}>
-        {lead.made} of the {lead.rowers} rowers who logged a row in {lead.label} reached {fmtInt(c.goal)} m.{lead.made ? ` Half of those who made it needed ${lead.rowsToMake} rows or fewer: about ${fmtInt(Math.round(c.goal / Math.max(1, lead.rowsToMake) / 100) * 100)} m a row.` : ""}
-      </Answer>
+      <Answer value={`${pct}%`} unit={`made it in ${lead.label}`} />
+      <Figures
+        items={[
+          { k: "ROWERS", v: fmtInt(lead.rowers), foot: `logged a row in ${lead.label}` },
+          { k: "MADE IT", v: fmtInt(lead.made), foot: `reached ${fmtInt(c.goal)} m` },
+          lead.made ? { k: "ROWS NEEDED", v: `~${lead.rowsToMake}`, foot: "half needed this many or fewer" } : null,
+          lead.made ? { k: "METERS A ROW", v: `~${fmtInt(Math.round(c.goal / Math.max(1, lead.rowsToMake) / 100) * 100)}`, foot: `${fmtInt(c.goal)} m over that many rows` } : null,
+        ]}
+      />
 
       <Eye left="Each month" right={`${fmtInt(c.everMade)} rowers have made one`} />
       {c.months.map((m) => (
@@ -134,7 +155,7 @@ function Club({ c }: { c: NonNullable<Stories["club"]> }) {
             </Text>
           </View>
           <Bar value={m.made} goal={m.rowers + 0.001} height={10} />
-          <Text style={[mono(10, false, C.gray, 0.1), { marginTop: 8 }]}>{m.live ? "Still being rowed" : m.made ? `${m.rowsToMake} rows to make it, at the median` : "Nobody made it"}</Text>
+          <Text style={[mono(10, false, C.gray, 0.1), { marginTop: 8 }]}>{m.live ? "Still being rowed" : m.made ? `Half made it in ${m.rowsToMake} rows or fewer` : "Nobody made it"}</Text>
         </View>
       ))}
       <Words>A rower counts for a month once they have logged one row in it, and makes the 100K when their rows in that month add up to {fmtInt(c.goal)} m. 100,000 m in a thirty-day month is 3,334 m a day, or a 5K two days in three.</Words>
@@ -150,9 +171,17 @@ function Length({ l }: { l: NonNullable<Stories["length"]> }) {
   const peak = l.bins.indexOf(Math.max(...l.bins));
   return (
     <>
-      <Answer value={fmtInt(l.median)} unit="meters, the row in the middle">
-        Half of all {fmtInt(l.rows)} rows were shorter than that and half were longer. {share(l.fives)} of them were a 5,000 m and {share(l.tens)} a 10,000 m. The longest anybody has logged in one sitting is {fmtInt(l.longest)} m.
+      <Answer value={fmtInt(l.median)} unit="meters is a typical row">
+        Half of all rows were shorter, half longer.
       </Answer>
+      <Figures
+        items={[
+          { k: "ROWS", v: fmtInt(l.rows), foot: "every row logged" },
+          { k: "5,000 M", v: share(l.fives), foot: "of all rows" },
+          { k: "10,000 M", v: share(l.tens), foot: "of all rows" },
+          { k: "LONGEST", v: fmtInt(l.longest), foot: "meters in one sitting" },
+        ]}
+      />
 
       <Eye left="Rows by length" right="A column a thousand meters" />
       <Columns values={l.bins} accent={peak} height={110} />
@@ -171,14 +200,22 @@ function FiveK({ f }: { f: NonNullable<Stories["fivek"]> }) {
   const marks = [0, 0.25, 0.5, 0.75, 1].map((p) => mmss(f.from + (end - f.from) * p));
   return (
     <>
-      <Answer value={mmss(f.median)} unit="the 5K in the middle">
-        Half of the {fmtInt(f.rows)} timed 5,000 m rows, by {fmtInt(f.rowers)} rowers, were quicker than that. It is a split of {mmss(f.median / 10)} a 500. {Math.round((f.under20 / f.rows) * 100)}% of them came in under 20 minutes.
+      <Answer value={mmss(f.median)} unit="is a typical 5K">
+        Half of all timed 5Ks were quicker, half slower.
       </Answer>
+      <Figures
+        items={[
+          { k: "5KS", v: fmtInt(f.rows), foot: "timed 5,000 m rows" },
+          { k: "ROWERS", v: fmtInt(f.rowers), foot: "who rowed them" },
+          { k: "SPLIT", v: mmss(f.median / 10), foot: "a 500, the typical 5K" },
+          { k: "UNDER 20 MIN", v: `${Math.round((f.under20 / f.rows) * 100)}%`, foot: "of all timed 5Ks" },
+        ]}
+      />
 
       <Eye left="Every 5K by its time" right="A column half a minute" />
       <Columns values={f.bins} accent={at} height={110} />
       <Under labels={marks} />
-      <Words>One column is half a minute of finishing time, quicker to the left. The blue one holds the 5K in the middle. A rower who has rowed forty of them is in here forty times, so this is every 5K rowed and not every rower's best.</Words>
+      <Words>One column is half a minute of finishing time, quicker to the left. The blue one holds the typical 5K. A rower who has rowed forty of them is in here forty times, so this is every 5K rowed and not every rower's best.</Words>
     </>
   );
 }
@@ -193,7 +230,7 @@ function SlowerStory({ s }: { s: Slower }) {
   const both = s.short.rows >= 5 && s.long.rows >= 5;
   const gap = both ? Math.round(s.long.median - s.short.median) : 0;
   const value = !both ? mmss(mid(s.bands)) : gap === 0 ? "0 s" : `${gap > 0 ? "+" : "-"}${Math.abs(gap)} s`;
-  const unit = !both ? "the split in the middle" : gap > 0 ? "a 500, short rows to long" : gap < 0 ? "a 500: the long rows are quicker" : "a 500: no difference";
+  const unit = !both ? "is a typical split" : gap > 0 ? "a 500, short rows to long" : gap < 0 ? "a 500: the long rows are quicker" : "a 500: no difference";
 
   /* The frame: the pace band that has rows in it, a little air either
    * side, to the ten seconds. */
@@ -220,13 +257,16 @@ function SlowerStory({ s }: { s: Slower }) {
   });
   const fastest = s.bands.map((b, i) => ({ ...b, i })).filter((b) => b.rows >= 5).sort((a, b) => a.median - b.median)[0];
   const bandWord = (i: number) => (i >= N - 1 ? `${fmtInt(i * 1000)} m and over` : `${fmtInt(i * 1000)} to ${fmtInt((i + 1) * 1000)} m`);
+  /* (owner, 2026-12-01: "instead of saying 2:33 of 500 in the middle, you
+   * can say the 261 rows under 3,000 meters had an average pace of 2:33").
+   * The figures are medians (the route's mid()), so "a typical pace". */
   return (
     <>
       <Answer value={value} unit={unit}>
         {both
-          ? `The ${fmtInt(s.short.rows)} timed rows under 3,000 m went at ${mmss(s.short.median)} a 500 in the middle, and the ${fmtInt(s.long.rows)} of 9,000 m and over at ${mmss(s.long.median)}.`
+          ? `The ${fmtInt(s.short.rows)} rows under 3,000 m had a typical pace of ${mmss(s.short.median)} a 500. The ${fmtInt(s.long.rows)} rows of 9,000 m and over had a typical pace of ${mmss(s.long.median)}.`
           : `There are not yet five timed rows under 3,000 m and five of 9,000 m and over to set against each other, out of ${fmtInt(s.rows)} timed rows.`}
-        {fastest ? ` The quickest of all are the rows of ${bandWord(fastest.i)}, at ${mmss(fastest.median)} in the middle.` : ""}
+        {fastest ? ` The quickest were the ${fmtInt(fastest.rows)} rows of ${bandWord(fastest.i)}, at a typical pace of ${mmss(fastest.median)}.` : ""}
       </Answer>
 
       <Eye left="Length against split" right={`${fmtInt(s.rows)} timed rows`} />
@@ -264,7 +304,7 @@ function SlowerStory({ s }: { s: Slower }) {
           : null}
         {col > 0 ? <Text style={[mono(10, false, C.gray, 0.1), { position: "absolute", right: 0, width: 48, textAlign: "right" }]}>12K+</Text> : null}
       </View>
-      <Words>Across is how long the row was, a column a thousand meters; up the side is its split, faster at the top. A dot is every row of that length at that split, five seconds to a step, and a bigger dot is more rows. The blue line joins the split in the middle of each thousand that has five rows or more.</Words>
+      <Words>Across is how long the row was, a column a thousand meters; up the side is its split, faster at the top. A dot is every row of that length at that split, five seconds to a step, and a bigger dot is more rows. The blue line joins the typical split of each thousand that has five rows or more. A typical pace is the one half the rows beat and half did not.</Words>
       <Words>It is every row and not every rower: somebody who rows a 10K every morning is in the last columns many times over, so the line says what the rows did, not what a longer row would cost you.</Words>
     </>
   );
@@ -282,45 +322,100 @@ function mid(bands: { rows: number; median: number }[]): number {
   return 0;
 }
 
-/* HOW MANY DAYS A WEEK: the week in the middle as the big figure, then
- * every rower's week in seven columns, by the days rowed in it. */
+/* HOW MANY DAYS A WEEK: the typical week as the big figure, its counts in
+ * boxes, then a table (owner, 2026-12-01: "I want a table here ... show me
+ * how many people ... do 1 day a week versus 7 days a week"): one to seven
+ * days, the rowers whose usual week that is, and their share. From a
+ * server without `people`, the same table counts weeks instead. */
 function OftenStory({ o }: { o: Often }) {
   if (!o.weeks) return <Words>There is not a whole week of rows yet.</Words>;
-  /* A few weeks out of hundreds are not none of them. */
-  const share = (n: number) => (n > 0 && n / o.weeks < 0.005 ? "under 1%" : `${Math.round((n / o.weeks) * 100)}%`);
-  const peak = o.days.indexOf(Math.max(...o.days));
-  const five = o.days.slice(4).reduce((a, b) => a + b, 0);
   const m = Math.round(o.median * 2) / 2;
+  const people = o.people && o.people.length === 7 ? o.people : null;
   return (
     <>
-      <Answer value={String(m)} unit={m === 1 ? "day a week, in the middle" : "days a week, in the middle"}>
-        Out of {fmtInt(o.weeks)} weeks rowed by {fmtInt(o.rowers)} rowers, half had that many days with a row in them or fewer. The average is {o.mean.toFixed(1)}. {share(o.days[0])} of those weeks had one day with a row, {share(five)} had five or more, and {share(o.days[6])} had all seven.
-      </Answer>
+      <Answer value={String(m)} unit={m === 1 ? "day in a typical week" : "days in a typical week"} />
+      <Figures
+        items={[
+          { k: "ROWERS", v: fmtInt(o.rowers), foot: "who rowed in a whole week" },
+          { k: "WEEKS ROWED", v: fmtInt(o.weeks), foot: "a rower's week each" },
+          { k: "AVERAGE", v: o.mean.toFixed(1), foot: "days a week" },
+        ]}
+      />
 
-      <Eye left="Weeks by days rowed" right={`${fmtInt(o.spans)} ${o.spans === 1 ? "week" : "weeks"} so far`} />
-      <Columns values={o.days} accent={peak} height={110} />
-      {/* A number under the middle of each column. */}
-      <View style={{ flexDirection: "row", gap: 2, marginTop: 5 }}>
-        {o.days.map((_, i) => (
-          <Text key={i} style={[mono(10, false, C.gray, 0.1), { flex: 1, textAlign: "center" }]}>
-            {i + 1}
-          </Text>
-        ))}
-      </View>
-      <Words>A week is Monday to Sunday, and a rower is counted in it once they have logged one row in it: a week off is not in here. One column is how many of those weeks had that many days with a row. The tallest column, in blue, is the most usual week. The week still being rowed is left out.</Words>
+      <Eye left={people ? "Rowers by their usual week" : "Weeks by days rowed"} right={`${fmtInt(o.spans)} ${o.spans === 1 ? "week" : "weeks"} so far`} />
+      <DaysTable counts={people ?? o.days} noun={people ? "Rowers" : "Weeks"} />
+      <Words>
+        {people
+          ? "A week is Monday to Sunday, and a rower counts in it once they have logged one row in it: a week off is not in here. Each rower is in the table once, at their usual week: half of the weeks they rowed had that many days or fewer. The week still being rowed is left out."
+          : "A week is Monday to Sunday, and a rower counts in it once they have logged one row in it: a week off is not in here. Each line is how many of those weeks had that many days with a row. The week still being rowed is left out."}
+      </Words>
     </>
   );
 }
 
+/* One to seven days a week, a line each: how many, and the share of all.
+ * The most usual line's count in the blue. */
+function DaysTable({ counts, noun }: { counts: number[]; noun: string }) {
+  const total = counts.reduce((a, b) => a + b, 0);
+  const peak = counts.indexOf(Math.max(...counts));
+  /* A few out of hundreds are not none of them. */
+  const share = (n: number) => (!total ? "0%" : n > 0 && n / total < 0.005 ? "under 1%" : `${Math.round((n / total) * 100)}%`);
+  const head = [mono(10, true, C.gray, 0.1)];
+  const num = { fontFamily: F.monoBold, fontSize: 15, fontVariant: ["tabular-nums" as const] };
+  return (
+    <View>
+      <View style={{ flexDirection: "row", paddingBottom: 8, borderBottomWidth: 1, borderColor: C.line }}>
+        <Text style={[...head, { flex: 1 }]}>DAYS A WEEK</Text>
+        <Text style={[...head, { width: 84, textAlign: "right" }]}>{noun.toUpperCase()}</Text>
+        <Text style={[...head, { width: 76, textAlign: "right" }]}>SHARE</Text>
+      </View>
+      {counts.map((n, i) => (
+        <View key={i} style={{ flexDirection: "row", alignItems: "baseline", paddingVertical: 11, borderBottomWidth: 1, borderColor: C.line }}>
+          <Text style={{ flex: 1, fontFamily: F.bold, fontSize: 16, color: C.ink }}>
+            {i + 1} {i === 0 ? "day" : "days"}
+          </Text>
+          <Text style={[num, { width: 84, textAlign: "right", color: i === peak && n > 0 ? C.accent : C.ink }]}>{fmtInt(n)}</Text>
+          <Text style={[num, { width: 76, textAlign: "right", fontFamily: F.mono, fontSize: 13, color: C.gray }]}>{share(n)}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 /* The answer: one figure in the blue, and what it counts. */
-function Answer({ value, unit, children }: { value: string; unit: string; children: ReactNode }) {
+function Answer({ value, unit, children }: { value: string; unit: string; children?: ReactNode }) {
   return (
     <View style={{ marginTop: 22, borderTopWidth: 2, borderBottomWidth: 1, borderColor: C.ink, paddingVertical: 16 }}>
       <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
         <Text style={{ fontFamily: F.black, fontSize: 60, lineHeight: 64, color: C.accent, fontVariant: ["tabular-nums"] }}>{value}</Text>
         <Text style={mono(12, true)}>{unit}</Text>
       </View>
-      <Text style={{ fontFamily: F.sans, fontSize: 15, lineHeight: 21, color: C.soft, marginTop: 8 }}>{children}</Text>
+      {children ? <Text style={{ fontFamily: F.sans, fontSize: 15, lineHeight: 21, color: C.soft, marginTop: 8 }}>{children}</Text> : null}
+    </View>
+  );
+}
+
+/* THE NUMBERS A CHART STANDS ON, a small box each (owner, 2026-12-01: "we
+ * could show it with just like a box and a number ... 49 rowers, 337
+ * sessions, average split 2:15"): a name, the figure, and a few words under
+ * it. The look of the stats tab's steadiness tiles (forceShapes.tsx); two
+ * or three to a line, four as two by two. */
+type Fig = { k: string; v: string; foot?: string };
+function Figures({ items }: { items: (Fig | null)[] }) {
+  const shown = items.filter((f): f is Fig => f !== null);
+  if (!shown.length) return null;
+  const pairs = shown.length === 4;
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 14 }}>
+      {shown.map((f) => (
+        <View key={f.k} style={{ flexGrow: 1, flexBasis: pairs ? "40%" : 0, minWidth: 0, borderRadius: 14, borderCurve: "continuous", backgroundColor: C.tint, padding: 12 }}>
+          <Text numberOfLines={2} style={mono(10, true, C.gray, 0.14)}>{f.k}</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 24, lineHeight: 30, color: C.ink, fontVariant: ["tabular-nums"], marginTop: 6 }}>
+            {f.v}
+          </Text>
+          {f.foot ? <Text numberOfLines={2} style={[mono(9, false, C.gray, 0.06), { marginTop: 4 }]}>{f.foot}</Text> : null}
+        </View>
+      ))}
     </View>
   );
 }
@@ -434,8 +529,15 @@ function When({ w }: { w: Stories["when"] }) {
   return (
     <>
       <Answer value={hourWord(peak).toUpperCase()} unit="is the busiest hour">
-        {share(w.hours[peak])} of all {fmtInt(w.rows)} rows were logged in the hour from {hourWord(peak)}. {share(before9)} were in before 9 in the morning, and {share(after5)} came after 5 in the evening.
+        {share(w.hours[peak])} of all rows were logged in the hour from {hourWord(peak)}.
       </Answer>
+      <Figures
+        items={[
+          { k: "ROWS", v: fmtInt(w.rows), foot: "every row logged" },
+          { k: "BEFORE 9 AM", v: share(before9), foot: "of all rows" },
+          { k: "AFTER 5 PM", v: share(after5), foot: "of all rows" },
+        ]}
+      />
 
       <Eye left="Rows by hour of the day" right="Pacific time" />
       <Columns values={w.hours} accent={peak} height={110} />
@@ -446,6 +548,138 @@ function When({ w }: { w: Stories["when"] }) {
       <Columns values={week.map((d) => w.weekdays[d])} accent={week.indexOf(topDay)} height={90} />
       <Under labels={week.map((d) => DAYS[d].slice(0, 3))} />
       <Words>The day is the one the rower put the row under.</Words>
+    </>
+  );
+}
+
+/* ---- what should my force curve look like ------------------------------- */
+
+/* THE IDEAL, AND YOURS OVER IT (owner, 2026-12-01: "whenever the user is
+ * looking at this and we have their curve data, show it on there, overlay
+ * it"): signed in with recorded strokes, the rower's own average stroke
+ * (api/row100k/app/force with no num, the viewer's own: the same mean the
+ * stats tab draws) in the blue over the ideal in the grey, and the one line
+ * on how they differ. Signed out, or nothing recorded: the ideal alone. */
+const MY_FORCE = "/api/row100k/app/force";
+function IdealStory() {
+  const [w, setW] = useState(0);
+  const { data } = useLoad(() => api<{ force?: { mean: number[] } | null }>(MY_FORCE), [], MY_FORCE);
+  const mine = data?.force?.mean ? shapeOf(data.force.mean) : null;
+  const read = mine ? readShape(mine) : null;
+  return (
+    <>
+      {mine ? (
+        <View onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))} style={{ marginTop: 18 }}>
+          {w > 0 ? <ShapeChart mean={mine} ideal w={w} h={190} /> : null}
+          <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: 12, rowGap: 2, marginTop: 4 }}>
+            <Key color={C.accent} label="You" />
+            <Key color={C.gray} label="Ideal" />
+          </View>
+          {read ? <Text style={{ fontFamily: F.sans, fontSize: 15, lineHeight: 21, color: C.soft, marginTop: 8 }}>{idealLine(read)}</Text> : null}
+          <View style={{ marginTop: 14, gap: 8 }}>
+            {IDEAL_LINES.map((l) => (
+              <Text key={l} style={{ fontFamily: F.sans, fontSize: 16, lineHeight: 23, color: C.soft }}>
+                {l}
+              </Text>
+            ))}
+          </View>
+        </View>
+      ) : (
+        <IdealAnswer />
+      )}
+      <Phases />
+    </>
+  );
+}
+
+/* HOW THE CURVE IS BUILT (owner, 2026-12-01: "dive into the construction of
+ * this force curve ... what parts come from just your legs ... just your
+ * hips and then just your arms, and then how do they add up together"): the
+ * drive as three pushes stacked, the legs first and biggest, the back's
+ * swing through the middle, the arms last and small, their sum the one
+ * smooth hump. AN ILLUSTRATION, NOT A MEASUREMENT: the monitor reads the
+ * handle, never which muscle pulled it. Each push is a smooth bump over its
+ * stretch of the drive, sized so the sum peaks near the ideal's 40% (within
+ * about 0.08 of the ideal's shape, root-mean-square). */
+type Phase = { name: string; from: number; to: number; a: number; b: number; amp: number; say: string };
+const PHASES: Phase[] = [
+  { name: "Legs", from: 0, to: 0.72, a: 1.5, b: 1.9, amp: 0.75, say: "Legs: the drive starts here. The biggest push, from the catch to about two thirds of the way." },
+  { name: "Back", from: 0.12, to: 0.86, a: 2, b: 2, amp: 0.42, say: "Back: the hips swing open as the legs near flat, carrying the push through the middle." },
+  { name: "Arms", from: 0.45, to: 1, a: 2.2, b: 1.6, amp: 0.2, say: "Arms: last and smallest, the draw to the body that finishes the stroke." },
+];
+const PHASE_N = 64;
+const bumpAt = (x: number, p: Phase) => {
+  if (x <= p.from || x >= p.to) return 0;
+  const u = (x - p.from) / (p.to - p.from);
+  const pk = p.a / (p.a + p.b);
+  return (p.amp * u ** p.a * (1 - u) ** p.b) / (pk ** p.a * (1 - pk) ** p.b);
+};
+/* The running sums: layer k is the top of the first k + 1 pushes, every
+ * figure a share of the whole sum's peak. */
+const LAYERS: number[][] = (() => {
+  const own = PHASES.map((p) => Array.from({ length: PHASE_N }, (_, i) => bumpAt(i / (PHASE_N - 1), p)));
+  const sums = own.map((_, k) => Array.from({ length: PHASE_N }, (_, i) => own.slice(0, k + 1).reduce((t, o) => t + o[i], 0)));
+  const top = Math.max(...sums[sums.length - 1]);
+  return sums.map((s) => s.map((v) => v / top));
+})();
+
+function Phases() {
+  const [w, setW] = useState(0);
+  const H = 190;
+  const pad = { l: 8, r: 8, t: 8, b: 20 };
+  const pw = w - pad.l - pad.r;
+  const ph = H - pad.t - pad.b;
+  const sx = (i: number) => pad.l + (i / (PHASE_N - 1)) * pw;
+  const sy = (v: number) => pad.t + (1 - v / 1.08) * ph;
+  const fills = [C.accent, C.accentLight, C.gray];
+  const opac = [0.9, 0.75, 0.45];
+  const edge = (pts: number[]) => pts.map((v, i) => `${i ? "L" : "M"}${sx(i).toFixed(1)} ${sy(v).toFixed(1)}`).join(" ");
+  const band = (k: number) => {
+    const down = k ? LAYERS[k - 1] : LAYERS[0].map(() => 0);
+    const back = down
+      .map((v, i) => ({ v, i }))
+      .reverse()
+      .map(({ v, i }) => `L${sx(i).toFixed(1)} ${sy(v).toFixed(1)}`)
+      .join(" ");
+    return `${edge(LAYERS[k])} ${back} Z`;
+  };
+  return (
+    <>
+      <Eye left="How the curve is built" right="An illustration" />
+      <View onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))}>
+        {pw > 30 ? (
+          <Svg width={w} height={H}>
+            <Path d={`M${pad.l} ${sy(0)} L${w - pad.r} ${sy(0)}`} stroke={C.ink} strokeWidth={1.5} />
+            {PHASES.map((p, k) => (
+              <Path key={p.name} d={band(k)} fill={fills[k]} opacity={opac[k]} />
+            ))}
+            <Path d={edge(LAYERS[LAYERS.length - 1])} stroke={C.ink} strokeWidth={1.6} fill="none" strokeLinejoin="round" />
+            {[0, 50, 100].map((p) => (
+              <Lab key={p} x={pad.l + (p / 100) * pw} y={H - 6} anchor={p === 0 ? "start" : p === 100 ? "end" : "middle"}>
+                {p === 100 ? "100% OF THE DRIVE" : `${p}%`}
+              </Lab>
+            ))}
+          </Svg>
+        ) : null}
+        <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: 14, rowGap: 2, marginTop: 4 }}>
+          {PHASES.map((p, k) => (
+            <View key={p.name} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <View style={{ width: 12, height: 12, borderRadius: 3, backgroundColor: fills[k], opacity: opac[k] }} />
+              <Text style={mono(10, false, C.gray, 0.1)}>{p.name.toUpperCase()}</Text>
+            </View>
+          ))}
+          <Key color={C.ink} label="ADDED UP" />
+        </View>
+      </View>
+      <View style={{ marginTop: 14, gap: 8 }}>
+        {PHASES.map((p) => (
+          <Text key={p.name} style={{ fontFamily: F.sans, fontSize: 16, lineHeight: 23, color: C.soft }}>
+            {p.say}
+          </Text>
+        ))}
+        <Text style={{ fontFamily: F.sans, fontSize: 16, lineHeight: 23, color: C.soft }}>Added up, one smooth hump. When one push starts late or stops early, the gap shows as a dip.</Text>
+      </View>
+      <Words>A drawing of how the three combine, not a measurement: the monitor reads the force on the handle, never which muscle pulled it.</Words>
     </>
   );
 }

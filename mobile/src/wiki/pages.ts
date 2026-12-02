@@ -663,6 +663,7 @@ export const PAGES: Page[] = [
       { p: "The App Store's own number stays 1.3.0 for the submission on Nov 24: the over-the-air updates are keyed to it, and changing it overnight would cut your phone off from them. At the next store build it can become 1.8.x; Apple only needs it to go up." },
       { h: "The FAQs" },
       { p: "Read them again; the notes you gave the graphs probably apply." },
+      { p: "REWRITTEN Dec 1 from your read: the numbers behind each chart in small boxes, \"typical\" for the figure in the middle, the week as a table of rowers, and your own force curve over the ideal, with how legs, back and arms add up to it." },
     ],
   },
   {
