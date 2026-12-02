@@ -6,6 +6,7 @@ import { C, F } from "../theme";
 import { Btn } from "../ui";
 import { openTelemetry } from "../telemetryDemo";
 import { KartPlaytest } from "../arcade/KartRace";
+import { Catch } from "../arcade/Catch";
 import { GameTuning } from "./GameTuning";
 import { PacePicker } from "./PacePicker";
 import { Playtest } from "./Playtest";
@@ -49,13 +50,17 @@ export function ArcadeOptions({ onTuning, onDemo, telemetry, admin }: { /* Game 
         <Playtest onClose={() => setPlaytest(false)} />
       </Modal>
       {admin ? (
-        <Modal visible={kart} animationType="none" supportedOrientations={["portrait", "landscape"]} onRequestClose={() => setKart(false)}>
-          <KartPlaytest onClose={() => setKart(false)} />
+        <Modal visible={kart} animationType="none" supportedOrientations={["portrait", "landscape-left", "landscape-right"]} onRequestClose={() => setKart(false)}>
+          <Catch name="Kart race" onClose={() => setKart(false)}>
+            <KartPlaytest onClose={() => setKart(false)} />
+          </Catch>
         </Modal>
       ) : null}
       {admin ? (
         <Modal visible={juice} animationType="none" supportedOrientations={["portrait", "landscape-left", "landscape-right"]} onRequestClose={() => setJuice(false)}>
-          <BugJuicePlaytest onClose={() => setJuice(false)} />
+          <Catch name="Bug Juice" onClose={() => setJuice(false)}>
+            <BugJuicePlaytest onClose={() => setJuice(false)} />
+          </Catch>
         </Modal>
       ) : null}
       {onDemo ? (

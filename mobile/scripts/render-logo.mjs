@@ -3,7 +3,7 @@
  * rasterised with sharp. These ship inside a build only: an update over the
  * air never changes them. Run from mobile/:  node scripts/render-logo.mjs
  *
- *   icon.png                     1024, cream ground, no transparency (iOS); round 6's tile
+ *   icon.png                     1024, cream ground, no transparency (iOS); the splash's mark
  *   favicon.png                  the same, for the web build
  *   android-icon-foreground.png  1024, no ground, the mark inside the 66% safe circle
  *   android-icon-monochrome.png  the same in ink (Android's themed icon)
@@ -31,8 +31,11 @@ const centred = (w, col) => {
   return `<g transform="translate(${50 - MID.x * k} ${50 - MID.y * k}) scale(${k})">${curve(col)}</g>`;
 };
 
-/* Round 6's tile, as the owner chose it: 12% in from each side, the curve
- * set a little low so its weight sits on the middle. */
+/* THE ICON IS THE SPLASH (owner, 2026-12-01: "Let's make it the same thing
+ * that's on the splash"; of six shadows drawn, "A is good", no shadow): the
+ * mark centred at the splash's 62%, flat. Until then (11-28) it was round 6's
+ * tile, 12% in from each side and set a little low; `tile` is kept below. */
+const SPLASH_W = 0.62;
 const PAD = 0.12;
 const K = 1 - 2 * PAD;
 const tile = `<g transform="translate(${PAD * 100} ${PAD * 100 + 6 * K}) scale(${K})">${curve(BLUE)}</g>`;
@@ -45,16 +48,16 @@ const diag = FG_W * Math.hypot(1, EXTENT.h / EXTENT.w);
 if (diag > 0.61 * 0.85) throw new Error("the mark leaves Android's safe circle");
 
 async function png(name, svgText, { flatten = false, size = 1024 } = {}) {
-  /* Drawn at twice the size and brought down, for a clean edge. */
-  let img = sharp(Buffer.from(svgText), { density: 144 }).resize(size, size);
+  /* Drawn at four times the size and brought down, for a crisp edge (12-01: "a little fuzzy"). */
+  let img = sharp(Buffer.from(svgText), { density: 288 }).resize(size, size);
   img = flatten ? img.flatten({ background: CREAM }).removeAlpha() : img.ensureAlpha();
   const info = await img.png({ compressionLevel: 9 }).toFile(OUT + name);
   console.log(`assets/${name}  ${info.width}x${info.height}  ${info.channels === 4 ? "transparent" : "opaque"}  ${info.size} bytes`);
 }
 
-await png("icon.png", svg(tile, CREAM), { flatten: true });
-await png("favicon.png", svg(tile, CREAM), { flatten: true });
+await png("icon.png", svg(centred(SPLASH_W, BLUE), CREAM), { flatten: true });
+await png("favicon.png", svg(centred(SPLASH_W, BLUE), CREAM), { flatten: true });
 await png("android-icon-foreground.png", svg(centred(FG_W, BLUE)));
 await png("android-icon-monochrome.png", svg(centred(FG_W, INK)));
 await png("android-icon-background.png", svg("", CREAM), { flatten: true, size: 512 });
-await png("splash-icon.png", svg(centred(0.62, BLUE), CREAM), { flatten: true });
+await png("splash-icon.png", svg(centred(SPLASH_W, BLUE), CREAM), { flatten: true });
