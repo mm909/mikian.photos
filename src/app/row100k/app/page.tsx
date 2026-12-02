@@ -15,6 +15,7 @@ import { Clip } from "./Clip";
 import { Bib } from "./Bib";
 import { Deck } from "./Deck";
 import { LiveMeters } from "./LiveMeters";
+import { LiveStrokes } from "./LiveStrokes";
 import { ForceLive, PaceLive } from "./LiveCharts";
 import { ForceVsCard, LengthVsCard, LifetimeCard, PacingVsCard, RateLengthCard, SameVsCard, SplitsCard, SpreadVsCard, SteadyCard, WorkCard } from "./ReadCharts";
 
@@ -153,6 +154,24 @@ async function nextRowerNumber(): Promise<number | null> {
   }
 }
 
+/* THE STROKES ON RECORD (owner, 2026-12-01: "a count of the running total of total strokes
+ * recorded through telemetry"): every real recording's strokes (demo ones left out), and how many
+ * a second the last week's came in at, for the count to climb by (LiveStrokes.tsx). Null when the
+ * database does not answer; the band then shows no count. */
+async function strokesOnRecord(): Promise<{ total: number; perSec: number } | null> {
+  try {
+    const week = new Date(Date.now() - 7 * 86400e3);
+    const [all, recent] = await Promise.all([
+      db.rowTelemetry.aggregate({ where: { simulated: false }, _sum: { strokes: true } }),
+      db.rowTelemetry.aggregate({ where: { simulated: false, startedAt: { gte: week } }, _sum: { strokes: true } }),
+    ]);
+    return { total: all._sum.strokes ?? 0, perSec: (recent._sum.strokes ?? 0) / (7 * 86400) };
+  } catch (err) {
+    console.error("app landing: no stroke count", err);
+    return null;
+  }
+}
+
 /* THE APP'S ICON, as it sits on a phone (owner, 2026-11-29: "the icon of
  * our app should be on this page here, like, and look like the icon"):
  * mobile/assets/icon.png, rounded as a home screen rounds it. */
@@ -169,6 +188,23 @@ function Lockup({ className = "" }: { className?: string }) {
       <AppIcon />
       <WordmarkWord className="al-name" />
     </div>
+  );
+}
+
+/* A BAR OF ITS OWN (owner, 2026-12-01: "we actually do need that top bar ... the row up the top
+ * left and something on the right ... it looks a little silly if there's not"; of the icon by the
+ * stores, "It just doesn't look good down there at the bottom. It has to go up top"): the icon and
+ * ROW on the left, the way to the stores on the right. Still nothing on it points into the site. */
+function Bar() {
+  return (
+    <header className="al-bar">
+      <div className="al-wrap al-bar-in">
+        <Lockup className="al-brand-bar" />
+        <a className="al-bar-get mono" href="#get">
+          Get the app
+        </a>
+      </div>
+    </header>
   );
 }
 
@@ -246,14 +282,14 @@ function Pair({ children }: { children: ReactNode }) {
 }
 
 /* The ask, with the rower number: after the proof, and at the end. */
-function Ask({ next, h, line, end = false, bib = false }: { next: number | null; h: string; line: string; end?: boolean; bib?: boolean }) {
+function Ask({ next, h, line, end = false, bib = false, id }: { next: number | null; h: string; line?: string; end?: boolean; bib?: boolean; id?: string }) {
   return (
-    <section className={`al-ask${end ? " al-ask-end" : ""}`}>
+    <section id={id} className={`al-ask${end ? " al-ask-end" : ""}`}>
       <div className="al-wrap al-ask-in">
         <div>
           {end ? <Lockup className="al-brand-end" /> : null}
           <h2 className="al-ask-h">{h}</h2>
-          <p className="al-line">{line}</p>
+          {line ? <p className="al-line">{line}</p> : null}
         </div>
         <div className="al-ask-cta">
           {bib && next ? <Bib next={next} /> : null}
@@ -290,7 +326,7 @@ function TeleMark() {
 export default async function AppLandingPage() {
   const viewer = await resolveViewer();
   if (process.env.NODE_ENV === "production" && !viewer.isAdmin) notFound();
-  const [snapshot, next] = await Promise.all([meterSnapshot(), nextRowerNumber()]);
+  const [snapshot, next, strokes] = await Promise.all([meterSnapshot(), nextRowerNumber(), strokesOnRecord()]);
 
   return (
     <div className={`row100k al-page ${archivo.variable} ${archivoBlack.variable} ${spaceMono.variable}`}>
@@ -302,17 +338,27 @@ export default async function AppLandingPage() {
           first screen on every phone): the words take what they need, the
           stores sit at the foot, and the phones fill what is left
           (appCss.ts .al-fold, .al-deck-fit). No bar over it (2026-12-01). */}
+      <Bar />
+
       <section className="al-fold">
         <div className="al-wrap al-fold-in">
           <div className="al-fold-words">
-            <h1 className="al-h">If you want to row far, row together.</h1>
-            <p className="al-pm5 mono">For the Concept2 PM5</p>
+            {/* ROW TOGETHER IS THE BIG WORD (owner, 2026-12-01: "I want the row together to be kind of
+                the big bold thing, and then if you want to row far, it can kind of be like the
+                subtext ... maybe above it"). No "For the Concept2 PM5" ("it's not just for the
+                Concept2 PM5 ... we don't need to say that it's just for that"). */}
+            <h1 className="al-h">
+              <span className="al-h-pre">If you want to row far,</span> row together.
+            </h1>
             <LiveMeters snapshot={snapshot} />
           </div>
+          {/* THE SHOW RETIRED, THE RACE LEFT OF THE PACE (owner, 2026-12-01: "we retire the show off
+              to the left for sure. So put the racing off to the left of the pace chart. And I think
+              we still show the pace chart as our primary thing"). The race clip is the one on hand;
+              the new kart race takes its place when it lands. */}
           <Deck kind="phone" fit dots={false} start={1} label={`${APP_NAME}, screen by screen: during a row, after it, your bests and everyone else`}>
-            <Phone src={`${IMG}/live-show.webp`} clip={`${IMG}/live-show.mp4`} alt="The show, live: meters left, average pace and finish over the race, the camera moving between the boats and the field" />
-            <Phone src={`${IMG}/live-pace.webp`} clip={`${IMG}/live-pace.mp4`} alt="Pace, live: average pace, the finish it is on pace for, current pace, meters and time, counting as the row goes" eager />
             <Phone src={`${IMG}/live-race.webp`} clip={`${IMG}/live-race.mp4`} alt="The race, live: your boat in the middle lane against other rowers' recorded rows, the gap to each in seconds" />
+            <Phone src={`${IMG}/live-pace.webp`} clip={`${IMG}/live-pace.mp4`} alt="Pace, live: average pace, the finish it is on pace for, current pace, meters and time, counting as the row goes" eager />
             <Phone src={`${IMG}/board.webp`} alt="The September board on the 15th: meters rowed this month and the 100K club" />
             <Phone src={`${IMG}/feed.webp`} alt="The feed: rows with their distance, pace, time and photo" />
             <Phone src={`${IMG}/bests.webp`} alt="Your bests: your fastest 5Ks, ranked, each with its date, split and time" />
@@ -320,7 +366,6 @@ export default async function AppLandingPage() {
             <Phone src={`${IMG}/profile.webp`} alt="A rower page: the number, the photo, lifetime meters and a photo from every row" />
           </Deck>
           <div className="al-fold-cta">
-            <Lockup />
             <Stores />
           </div>
         </div>
@@ -333,7 +378,7 @@ export default async function AppLandingPage() {
           <TeleMark />
           <h2 className="al-tele-h">Every stroke, live.</h2>
           <p className="al-tele-line">Your phone connects to the PM5 over Bluetooth and records every stroke as you row.</p>
-          <p className="al-tele-read mono">PM5 over Bluetooth · 503 strokes · 19,299 packets</p>
+          {strokes && strokes.total > 0 ? <LiveStrokes total={strokes.total} perSec={strokes.perSec} /> : null}
         </div>
       </section>
 
@@ -342,12 +387,14 @@ export default async function AppLandingPage() {
           <Head eyebrow="Your data" h="Every stroke, on the record." line="Are you getting better? Now you will know." />
         </div>
         <Deck kind="card" label="Every stroke of one row, charted: live, then after">
+          {/* HIS ORDER (owner, 2026-12-01): force curve, how steady, rate and length, pace, work a
+              stroke, splits. */}
           <ForceLive />
-          <PaceLive />
-          <SplitsCard />
-          <RateLengthCard />
-          <WorkCard />
           <SteadyCard />
+          <RateLengthCard />
+          <PaceLive />
+          <WorkCard />
+          <SplitsCard />
         </Deck>
       </section>
 
@@ -356,7 +403,7 @@ export default async function AppLandingPage() {
           vertical screens"): a row's read, then the rower's page. */}
       <section>
         <div className="al-wrap">
-          <Head eyebrow="Analytics" h="See all the work you have done." line="Splits, pace, rate, force and how steady, after every row and across all of them." />
+          <Head eyebrow="Analytics" h="See all the work you have done." line="Splits, pace, rate, force and how steady your stroke is. After every row, and against every row before it." />
         </div>
         <Deck kind="phone" label="A row's analytics and a rower's stats, screen by screen">
           <Phone src={`${IMG}/a-analytics.webp`} alt="A row's analytics: the time, the distance, the average split, this 5K against the ones before and the meters in a week" />
@@ -383,7 +430,9 @@ export default async function AppLandingPage() {
         </div>
       </section>
 
-      <Ask bib next={next} h="Get your rower number." line="Download the app and row. The number is yours for good." />
+      {/* No "download the app ... yours for good" (owner, 2026-12-01: "I think we just need to say,
+          get your rower number"). */}
+      <Ask bib next={next} h="Get your rower number." />
 
       <section>
         <div className="al-wrap">
@@ -469,7 +518,7 @@ export default async function AppLandingPage() {
 
       {/* THE CLOSING LINE (owner, 2026-12-01: "remove the, if you want to go fast, go alone ... If you
           want to row far, row together"). */}
-      <Ask end next={next} h="Row together." line="If you want to row far, row together." />
+      <Ask end id="get" next={next} h="Row together." line="If you want to row far, row together." />
 
       <RowFooter front />
     </div>

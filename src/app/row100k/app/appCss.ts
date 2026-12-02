@@ -18,7 +18,15 @@ export const appCss = `
 /* No bar on this page (owner, 2026-12-01: as if the site is retired), so
  * the fold is the whole first screen. Nothing on it selects as text when
  * pressed and held: the pictures are pictures. */
-.row100k.al-page{--al-bar:0px}
+.row100k.al-page{--al-bar:52px}
+/* THE BAR (owner, 2026-12-01: we do need that top bar): the icon and ROW at the left, the way to
+ * the stores at the right, white over the page as it scrolls. */
+.row100k .al-bar{position:sticky;top:0;z-index:20;height:var(--al-bar);background:var(--paper,#fff);border-bottom:1px solid #E6E6E6}
+.row100k .al-bar-in{height:100%;display:flex;align-items:center;justify-content:space-between}
+.row100k .al-brand-bar{gap:9px}
+.row100k .al-brand-bar .al-icon{width:30px;height:30px;box-shadow:0 1px 4px rgba(0,0,0,.14)}
+.row100k .al-brand-bar .al-name{height:13px}
+.row100k .al-bar-get{padding:8px 13px;border-radius:999px;background:var(--ink);color:var(--paper,#fff);font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;text-decoration:none}
 .row100k .al-phone,.row100k .al-story,.row100k .al-posters,.row100k .al-coach,.row100k .al-deck-item{-webkit-user-select:none;user-select:none}
 
 /* ------------------------------------------------------------ THE FOLD
@@ -37,7 +45,8 @@ export const appCss = `
 /* The head is the line (owner, 2026-12-01: If you want to row far, row
  * together), the lede gone but for the PM5 in small mono. */
 .row100k .al-h{font-family:var(--row-archivo-black),sans-serif;font-weight:400;font-size:clamp(30px,8.6vw,56px);line-height:.95;letter-spacing:-.025em;text-transform:uppercase;text-wrap:balance;color:var(--ink);max-width:12em}
-.row100k .al-pm5{font-size:10.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--gray)}
+/* ROW TOGETHER, BIG; THE HALF BEFORE IT SMALL, ABOVE (owner, 2026-12-01). */
+.row100k .al-h-pre{display:block;margin-bottom:6px;font-family:var(--row-archivo),sans-serif;font-weight:700;font-size:clamp(16px,4.6vw,22px);line-height:1.2;letter-spacing:0;text-transform:none;color:var(--gray)}
 .row100k .al-fold .al-deck-fit{flex:1 1 0;min-height:200px;margin-top:10px}
 /* TO THE EDGE OF A PHONE (owner, 2026-12-01: let it go all the way to the
  * edge, just like our tables do): the fold s phones run out past the
@@ -123,7 +132,7 @@ export const appCss = `
  * little under them before the next section. Every slide in a row is as
  * tall as the tallest. */
 .row100k .al-deck{position:relative;width:100%;min-width:0}
-.row100k .al-deck-row{display:flex;align-items:stretch;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding:6px calc(50% - var(--slide-w) / 2) 26px;outline:none;overscroll-behavior-x:contain}
+.row100k .al-deck-row{display:flex;align-items:stretch;gap:14px;overflow-x:auto;overflow-y:hidden;touch-action:pan-x pan-y;scroll-snap-type:x mandatory;scrollbar-width:none;padding:6px calc(50% - var(--slide-w) / 2) 26px;outline:none;overscroll-behavior-x:contain}
 .row100k .al-deck-row::-webkit-scrollbar{display:none}
 .row100k .al-deck-item{flex:none;width:var(--slide-w);scroll-snap-align:center;display:flex;justify-content:center}
 .row100k .al-deck-phone{--slide-w:var(--ph-w,min(300px,76vw))}
@@ -159,7 +168,7 @@ export const appCss = `
 @keyframes al-pulse{50%{opacity:.25}}
 @media (prefers-reduced-motion:reduce){.row100k .al-tag-live i{animation:none}}
 .row100k .al-chart-head{margin-top:6px;font-size:15px;line-height:1.35;color:#4a4d52}
-.row100k .al-chart-body{width:100%;margin-top:12px;flex:1;display:flex;flex-direction:column;justify-content:center}
+.row100k .al-chart-body{width:100%;margin-top:12px;flex:1;display:flex;flex-direction:column;justify-content:flex-start}
 .row100k .al-chart svg{display:block;width:100%;height:auto}
 .row100k .al-chart-foot{margin-top:14px;padding-top:12px;border-top:1px solid #EDEDED;font-size:13.5px;line-height:1.45;color:#3b3e42}
 .row100k .al-chart-foot b{color:#15171a}
@@ -245,7 +254,9 @@ export const appCss = `
 .row100k .al-tele-mark svg{display:block;width:22px;height:auto;overflow:visible}
 .row100k .al-tele-h{margin-top:20px;font-family:var(--row-archivo-black),sans-serif;font-weight:400;font-size:clamp(34px,9vw,64px);line-height:.95;letter-spacing:-.02em;text-transform:uppercase;color:#fff}
 .row100k .al-tele-line{margin-top:14px;max-width:30em;font-size:17px;line-height:1.45;color:#d6d6d6}
-.row100k .al-tele-read{margin-top:22px;padding-top:14px;border-top:1px solid #333;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:#8a8d91}
+.row100k .al-tele-count{margin-top:22px;padding-top:16px;border-top:1px solid #333;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.row100k .al-tele-count b{font-family:var(--row-archivo-black),sans-serif;font-weight:400;font-size:clamp(30px,8vw,44px);line-height:1;color:#fff;font-variant-numeric:tabular-nums}
+.row100k .al-tele-count span{font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#8a8d91}
 
 /* The phones of a deck outside the fold: the screen s width on a phone,
  * so the ones beside it peek in from the edges, as the cards do. */

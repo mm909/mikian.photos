@@ -92,7 +92,7 @@ export function ChartCard({ title, tag, live = false, head, foot, children, box,
 /* PACE ALONG THE PIECE, live: the whole 5,000 m drawn across in five
  * seconds, held a beat, and rowed again. The first 50 m are left off
  * (owner, 2026-11-29: the first pull's 2:03 stretched the axes). */
-const PL = { l: 46, r: 10, t: 22, b: 34 };
+const PL = { l: 46, r: 10, t: 22, b: 24 };
 const PACE = READ.pace.filter(([m]) => m >= 50);
 const P_LO = Math.floor(Math.min(...PACE.map((p) => p[1]))) - 0.5;
 const P_HI = Math.ceil(Math.max(...PACE.map((p) => p[1]))) + 0.5;
@@ -135,7 +135,6 @@ export function PaceLive() {
         <path d={d} fill="none" stroke={BLUE} strokeWidth={2.4} strokeLinejoin="round" strokeLinecap="round" />
         <circle cx={x(head[0])} cy={y(head[1])} r={4} fill={BLUE} />
         <text x={Math.min(x(head[0]) + 8, W - PL.r - 44)} y={y(head[1]) + (head[1] > avg ? 16 : -8)} className="al-val">{pace(head[1])}</text>
-        <text x={W - PL.r} y={H - 4} textAnchor="end" className="al-ax">{`${Math.round(head[0]).toLocaleString("en-US")} OF 5,000 M`}</text>
       </svg>
     </ChartCard>
   );

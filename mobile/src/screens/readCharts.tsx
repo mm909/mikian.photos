@@ -321,7 +321,10 @@ export function GradeTile({ title, score, field, ladder }: { title: string; scor
   return (
     <>
       <Pressable {...noTap} accessibilityRole="button" accessibilityLabel={`${title}: grade ${letter}, ${score} out of 100${field ? `, better than ${field.pct}% of rowers` : ""}`} accessibilityHint="What each grade takes" onPress={() => setOpen(true)} style={({ pressed }) => ({ flex: 1, opacity: pressed ? 0.6 : 1 })}>
-        <Text style={mono(10, false, C.gray)}>
+        {/* ONE LINE, SO THE TWO LETTERS SIT LEVEL (owner, 2026-12-01, of How steady: "The B's are
+            off-centered from each other"): STROKE CONSISTENCY ›, too wide for half a phone, broke
+            onto a second line and dropped its B below the other. The title shrinks to fit. */}
+        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={mono(10, false, C.gray)}>
           {title}
           <Text style={{ color: C.accent }}> ›</Text>
         </Text>
