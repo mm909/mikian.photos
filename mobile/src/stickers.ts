@@ -190,6 +190,31 @@ export async function shareTesters(t: Testers): Promise<"share" | "download" | "
   return shareFile(await testersPic(t), testersName(t), "image/png", "public.png");
 }
 
+/* THE SKICEMBER METERS, HIS TO SET (owner, 2026-12-02: "Add that December
+ * sticker to the section of my stickers, and allow me to edit the number
+ * there"). The site draws it (/api/row100k/app/owner-pic?kind=ski&m=), and
+ * the meters last set are kept on the phone. */
+export const SKI_DEFAULT = 542;
+const SKI_KEY = "row.skiMeters";
+const okSki = (m: unknown): m is number => Number.isInteger(m) && (m as number) >= 0 && (m as number) <= 9_999_999;
+export async function savedSki(): Promise<number> {
+  try {
+    const m: unknown = JSON.parse((await AsyncStorage.getItem(SKI_KEY)) ?? "null");
+    return okSki(m) ? m : SKI_DEFAULT;
+  } catch {
+    return SKI_DEFAULT;
+  }
+}
+export function keepSki(m: number): void {
+  if (okSki(m)) AsyncStorage.setItem(SKI_KEY, JSON.stringify(m)).catch(() => null);
+}
+const skiName = (m: number) => `skicember-${m}-m.png`;
+const skiPic = (m: number) => once(`ski|${m}`, () => fetchFile(`${API}/api/row100k/app/owner-pic?kind=ski&m=${m}`, skiName(m)));
+export const skiUri = (m: number) => skiPic(m).then((f) => f.uri);
+export async function shareSki(m: number): Promise<"share" | "download" | "none"> {
+  return shareFile(await skiPic(m), skiName(m), "image/png", "public.png");
+}
+
 /* ---- the recommender --------------------------------------------------- */
 
 /* WHICH STICKERS, IN WHAT ORDER (owner, 2026-11-29: "the order of these

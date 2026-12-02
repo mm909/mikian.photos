@@ -275,24 +275,22 @@ function SteadySection({ s, force }: { s: RowerSteady; force: RowerForce | null 
           );
         })}
       </View>
-      {shown && w > 0 ? <TileDetail t={shown} s={s} force={force} w={w} /> : null}
+      {shown && w > 0 ? <TileDetail t={shown} force={force} w={w} /> : null}
     </>
   );
 }
 
 const SAY: Record<TileKey, string> = {
-  steady: "Each row's Steady score: how well it held its split.",
-  same: "Your average stroke, the band your strokes fall in, each row's own line. Under it, each row's Same stroke score.",
-  spread: "How far each row's split wandered, seconds a 500. Lower is steadier.",
-  rateSd: "How far each row's stroke rate wandered, strokes a minute. Lower is steadier.",
+  steady: "Your split spread as a score against your own pace: 100, less ten for every 1% the split wandered. A 2:00 held within 1.2 s scores 90.",
+  same: "Your average stroke and the band your strokes fall in, each row its own line.",
+  spread: "How far your split wandered from its average, in seconds a 500. About two strokes in three fall inside it. Lower is steadier.",
+  rateSd: "How far your stroke rate wandered from its average, strokes a minute. Lower is steadier.",
 };
 
-/* The open tile's chart: each row's figure as a bar by its day, the average dashed across;
- * Same stroke has the force curve and its band above. */
-function TileDetail({ t, s, force, w }: { t: Tile; s: RowerSteady; force: RowerForce | null; w: number }) {
-  const rows = (s.perRow ?? []).filter((r) => typeof r[t.k] === "number");
-  const avg = s[t.k]?.v ?? null;
-  const score = t.k === "steady" || t.k === "same";
+/* The open tile: what it means, and for Same stroke the force curve and its band. THE BARS
+ * ARE GONE (owner, 2026-12-02: "I don't think the bar charts accomplish what they want to,
+ * but the curve looks good"): one bar a row by its day said little a tile's figure did not. */
+function TileDetail({ t, force, w }: { t: Tile; force: RowerForce | null; w: number }) {
   return (
     <View style={{ marginBottom: 18 }}>
       <Text style={{ fontFamily: F.sans, fontSize: 15, lineHeight: 21, color: C.soft, marginBottom: 8 }}>{SAY[t.k]}</Text>
@@ -305,52 +303,10 @@ function TileDetail({ t, s, force, w }: { t: Tile; s: RowerSteady; force: RowerF
           </View>
         </View>
       ) : null}
-      {rows.length ? <RowBars vals={rows.map((r) => r[t.k] as number)} days={rows.map((r) => r.day)} avg={avg} top={score ? 100 : null} unit={score ? "" : t.k === "spread" ? " s" : " spm"} fixed={score ? 0 : 1} w={w} /> : null}
     </View>
   );
 }
 
-const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const dayWord = (d: string) => {
-  const [, m, n] = d.split("-").map(Number);
-  return m && n ? `${MON[m - 1]} ${n}` : d;
-};
-
-/* ONE BAR A ROW, oldest at the left, the newest full blue. A score's axis is 0 to 100; a
- * spread's runs to its biggest. The average is the dashed line, its figure at the right; the
- * first and last day under. */
-function RowBars({ vals, days, avg, top, unit, fixed, w }: { vals: number[]; days: string[]; avg: number | null; top: number | null; unit: string; fixed: number; w: number }) {
-  const h = 130;
-  const pad = { l: 2, r: 2, t: 16, b: 18 };
-  const pw = w - pad.l - pad.r;
-  const ph = h - pad.t - pad.b;
-  const max = top ?? (Math.max(...vals, avg ?? 0) * 1.15 || 1);
-  const n = vals.length;
-  const slot = pw / n;
-  const bw = Math.min(28, Math.max(4, slot * 0.62));
-  const sy = (v: number) => pad.t + (1 - Math.max(0, Math.min(v, max)) / max) * ph;
-  const base = pad.t + ph;
-  const fmt = (v: number) => `${v.toFixed(fixed)}${unit}`;
-  return (
-    <View accessible accessibilityLabel={`${n} ${n === 1 ? "row" : "rows"}: ${vals.map((v, i) => `${dayWord(days[i])} ${fmt(v)}`).join(", ")}${avg !== null ? `. Average ${fmt(avg)}` : ""}`}>
-      <Svg width={w} height={h}>
-        <Line x1={pad.l} x2={w - pad.r} y1={base} y2={base} stroke={C.ink} strokeWidth={1.5} />
-        {vals.map((v, i) => {
-          const y = sy(v);
-          return <Rect key={i} x={pad.l + slot * i + (slot - bw) / 2} y={y} width={bw} height={Math.max(1, base - y)} rx={Math.min(3, bw / 3)} fill={C.accent} opacity={i === n - 1 ? 1 : 0.55} />;
-        })}
-        {avg !== null ? (
-          <>
-            <Line x1={pad.l} x2={w - pad.r} y1={sy(avg)} y2={sy(avg)} stroke={C.ink} strokeWidth={1.2} strokeDasharray="5 4" />
-            <Lab x={w - pad.r} y={Math.max(10, sy(avg) - 5)} anchor="end" color={C.ink} bold>{`AVG ${fmt(avg)}`}</Lab>
-          </>
-        ) : null}
-        <Lab x={pad.l} y={h - 4}>{dayWord(days[0]).toUpperCase()}</Lab>
-        {n > 1 ? <Lab x={w - pad.r} y={h - 4} anchor="end">{dayWord(days[n - 1]).toUpperCase()}</Lab> : null}
-      </Svg>
-    </View>
-  );
-}
 
 function ForceCurve({ f }: { f: RowerForce | null }) {
   const [w, setW] = useState(0);

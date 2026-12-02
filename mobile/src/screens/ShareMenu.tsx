@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
-import { ActivityIndicator, Image, Modal, Platform, Pressable, SafeAreaView, ScrollView, StatusBar, Text, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Image, Modal, Platform, Pressable, SafeAreaView, ScrollView, StatusBar, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { copyLink } from "../files";
 import { CloseIcon, LinkIcon } from "../icons";
 import { pacificToday } from "../pacific";
 import { useSession } from "../session";
 import { Chip, Dash, Eye, mono } from "../site";
 import { Mark } from "../mark";
-import { M2D_REELS, OWNER_PICS, TESTERS_DEFAULT, keepTesters, ownerPicUrl, savedTesters, shareOwnerPic, shareTesters, testersUri, copySticker, deck, monthDeck, monthReels, rankStickers, sawStickers, shareSticker, type ReelSource, type Sticker, rowerDeck } from "../stickers";
+import { M2D_REELS, OWNER_PICS, SKI_DEFAULT, keepSki, savedSki, shareSki, skiUri, TESTERS_DEFAULT, keepTesters, ownerPicUrl, savedTesters, shareOwnerPic, shareTesters, testersUri, copySticker, deck, monthDeck, monthReels, rankStickers, sawStickers, shareSticker, type ReelSource, type Sticker, rowerDeck } from "../stickers";
 import { C, F } from "../theme";
 import { Btn, sideways, useLoad, useModalHold, holdTouches } from "../ui";
 import { MAX_W, colW } from "../layout";
@@ -527,6 +527,41 @@ export function OwnerShelf({ rowId, rowerNumber }: { rowId?: string; rowerNumber
       live = false;
     };
   }, [testers]);
+  /* The SKICEMBER meters: typed in, drawn by the site a moment after the
+   * typing stops (stickers.ts skiUri), kept on the phone. */
+  const [ski, setSki] = useState(SKI_DEFAULT);
+  const [skiText, setSkiText] = useState(String(SKI_DEFAULT));
+  const [skiDrawn, setSkiDrawn] = useState("");
+  const [skiRatio, setSkiRatio] = useState(3);
+  useEffect(() => {
+    savedSki().then((m) => {
+      setSki(m);
+      setSkiText(String(m));
+    });
+  }, []);
+  useEffect(() => {
+    const m = Number(skiText.replace(/[^0-9]/g, ""));
+    if (!skiText.trim() || !Number.isInteger(m) || m === ski) return;
+    const t = setTimeout(() => {
+      setSki(m);
+      keepSki(m);
+    }, 600);
+    return () => clearTimeout(t);
+  }, [skiText, ski]);
+  useEffect(() => {
+    let live = true;
+    setSkiDrawn("");
+    skiUri(ski)
+      .then((u) => {
+        if (!live) return;
+        setSkiDrawn(u);
+        Image.getSize(u, (iw, ih) => live && ih > 0 && setSkiRatio(iw / ih), () => null);
+      })
+      .catch(() => null);
+    return () => {
+      live = false;
+    };
+  }, [ski]);
   const stock = testers.n === TESTERS_DEFAULT.n && testers.of === TESTERS_DEFAULT.of;
   const setCount = (t: { n: number; of: number }) => {
     const of = Math.max(1, Math.min(999, t.of));
@@ -557,6 +592,30 @@ export function OwnerShelf({ rowId, rowerNumber }: { rowId?: string; rowerNumber
           />
         </View>
       ))}
+      <View style={{ marginTop: 30 }}>
+        <Eye left="Skicember" right={`${ski.toLocaleString("en-US")} m`} />
+        <View style={{ borderRadius: 12, borderCurve: "continuous", overflow: "hidden", backgroundColor: stickerGround(), padding: 10, alignItems: "center", justifyContent: "center", minHeight: (w - 20) / 3 }}>
+          {skiDrawn ? <Image source={{ uri: skiDrawn }} style={{ width: w - 20, height: (w - 20) / skiRatio }} resizeMode="contain" accessibilityLabel={`Skicember, ${ski} meters`} /> : <ActivityIndicator color={C.gray} />}
+        </View>
+        <View style={{ flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 10, marginTop: 12 }}>
+          <TextInput
+            value={skiText}
+            onChangeText={(t) => setSkiText(t.replace(/[^0-9]/g, "").slice(0, 7))}
+            keyboardType="number-pad"
+            returnKeyType="done"
+            selectTextOnFocus
+            accessibilityLabel="Skicember meters"
+            style={{ fontFamily: F.black, fontSize: 24, color: C.ink, minWidth: 120, textAlign: "center", borderBottomWidth: 2, borderColor: C.ink, paddingVertical: 4, fontVariant: ["tabular-nums"] }}
+          />
+          <Text style={mono(11, false, C.gray)}>M</Text>
+        </View>
+        <Btn
+          label={busy === "ski" ? "Opening" : "Share"}
+          disabled={!!busy || !skiDrawn}
+          onPress={() => run("ski", async () => ((await shareSki(ski)) === "download" ? "Saved to your downloads." : ""))}
+          style={{ marginTop: 12 }}
+        />
+      </View>
       {note ? <Text style={[mono(10, false, C.gray, 0.06), { marginTop: 14, textAlign: "center" }]}>{note}</Text> : null}
     </ScrollView>
   );

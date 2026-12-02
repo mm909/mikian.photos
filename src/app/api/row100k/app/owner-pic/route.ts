@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createCanvas } from "@napi-rs/canvas";
+import { createCanvas, type CanvasGradient } from "@napi-rs/canvas";
 import { resolveViewer } from "@/lib/row100kViewer";
 import { loadFaces } from "@/app/row100k/share/faces";
 
@@ -70,11 +70,77 @@ function drawTesters(n: number, of: number): Buffer {
   return canvas.toBuffer("image/png");
 }
 
+/* THE SKICEMBER METERS STICKER, WITH THE METERS HE SETS (owner, 2026-12-02:
+ * "Add that December sticker to the section of my stickers, and allow me to
+ * edit the number there"). GET ?kind=ski&m=542: SKICEMBER in a white-to-ice
+ * gradient over the meters in cream, both on a blue edge a few pixels down
+ * and a soft shadow, on no ground, as the 328 M and 542 M files were drawn.
+ * Archivo Black stands in for the Segoe UI Black those files used. No
+ * address on it. */
+const ICE_EDGE = "#2b7fb0";
+function drawSki(m: number): Buffer {
+  loadFaces();
+  const S = 2;
+  const wordPx = 150 * S;
+  const numPx = 170 * S;
+  const unitPx = 125 * S;
+  const word = "SKICEMBER";
+  const num = String(m);
+  const probe = createCanvas(10, 10).getContext("2d");
+  probe.font = `${wordPx}px "Archivo Black"`;
+  const wordW = probe.measureText(word).width;
+  probe.font = `${numPx}px "Archivo Black"`;
+  const numW = probe.measureText(num).width;
+  probe.font = `${unitPx}px "Archivo Black"`;
+  const unitW = probe.measureText(" M").width;
+  const pad = 40 * S;
+  const cw = Math.ceil(Math.max(wordW, numW + unitW) + pad * 2);
+  const wordBase = pad + wordPx * 0.8;
+  const numBase = wordBase + 12 * S + numPx * 0.82;
+  const ch = Math.ceil(numBase + pad);
+  const canvas = createCanvas(cw, ch);
+  const ctx = canvas.getContext("2d");
+  ctx.textBaseline = "alphabetic";
+  ctx.textAlign = "left";
+  const layer = (fill: string | CanvasGradient) => {
+    ctx.font = `${wordPx}px "Archivo Black"`;
+    ctx.fillStyle = fill;
+    ctx.fillText(word, (cw - wordW) / 2, wordBase);
+    const nx = (cw - numW - unitW) / 2;
+    ctx.font = `${numPx}px "Archivo Black"`;
+    ctx.fillStyle = fill === ICE_EDGE ? ICE_EDGE : "#f6ecd9";
+    ctx.fillText(num, nx, numBase);
+    ctx.font = `${unitPx}px "Archivo Black"`;
+    ctx.fillText(" M", nx + numW, numBase);
+  };
+  /* The soft shadow and the blue edge: the same letters, 4 px down. */
+  ctx.save();
+  ctx.translate(0, 4 * S);
+  ctx.shadowColor = "rgba(0,0,0,0.45)";
+  ctx.shadowBlur = 14 * S;
+  ctx.shadowOffsetY = 2 * S;
+  layer(ICE_EDGE);
+  ctx.restore();
+  const g = ctx.createLinearGradient(0, wordBase - wordPx * 0.75, 0, wordBase);
+  g.addColorStop(0, "#ffffff");
+  g.addColorStop(0.45, "#dff4ff");
+  g.addColorStop(1, "#7fd3f7");
+  layer(g);
+  return canvas.toBuffer("image/png");
+}
+
 export async function GET(req: Request) {
   try {
     const viewer = await resolveViewer();
     if (!viewer.actor || !viewer.isAdmin) return NextResponse.json({ ok: false, error: "Not here." }, { status: 404, headers: NO_STORE });
     const q = new URL(req.url).searchParams;
+    if (q.get("kind") === "ski") {
+      const raw = Number(q.get("m"));
+      const m = Number.isInteger(raw) && raw >= 0 && raw <= 9_999_999 ? raw : 0;
+      return new NextResponse(new Uint8Array(drawSki(m)), {
+        headers: { "Content-Type": "image/png", "Content-Disposition": `inline; filename="skicember-${m}-m.png"`, ...NO_STORE },
+      });
+    }
     const n = whole(q.get("n"), 10);
     const of = whole(q.get("of"), 12);
     return new NextResponse(new Uint8Array(drawTesters(n, of)), {
