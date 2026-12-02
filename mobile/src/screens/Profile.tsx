@@ -34,7 +34,7 @@ import type { SettingsPage } from "./Settings";
 import { FollowButton, RowerDetailsView, RowerMenu, Sheet, type PeopleList } from "./Social";
 import { BestsBlock, DragLine, MedalIcon, Milestones, StatsHead, TelemetryLog } from "./profileCards";
 import { ForceSection } from "./forceShapes";
-import { FirstRowCallout, SetupCard, isSetUp } from "./ProfileSetup";
+import { FirstRowCallout, SetupCard, isSetUp, setNewRowerDemo, useNewRowerDemo } from "./ProfileSetup";
 
 /* A ROWER'S PROFILE, the site's /r/[num] on a phone (looks/Profile.tsx and
  * its pieces), in the site's order:
@@ -230,6 +230,7 @@ export function ProfileScreen({
   const dir = useScrollDir(onScrollDir);
   const { ready, me } = useSession();
   const setUp = isSetUp(me.me?.division);
+  const demo = useNewRowerDemo();
   /* The columns this viewer gets: the game only where the arcade is drawn. */
   const own = num === undefined;
   const info = !own && !!me.isAdmin && num !== me.me?.rowerNumber;
@@ -456,8 +457,17 @@ export function ProfileScreen({
          until a board is picked; then, with no rows yet, where the first
          one is logged (ProfileSetup.tsx). */
       <>
-        {own && p.isMe && !setUp && onSetup ? <SetupCard onPress={onSetup} /> : null}
-        <RowGrid num={p.rower.rowerNumber} mine={p.isMe} onRow={(id) => onRow?.(id)} more={near} empty={own && p.isMe && onLog ? setUp ? <FirstRowCallout onPress={onLog} /> : null : undefined} />
+        {own && p.isMe && demo ? (
+          <>
+            <Pressable accessibilityRole="button" accessibilityLabel="End the new rower preview" onPress={() => setNewRowerDemo(false)} style={{ alignSelf: "center", marginTop: 10, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 14, backgroundColor: C.tint }}>
+              <Text style={{ fontFamily: F.monoBold, fontSize: 11, letterSpacing: 1.4, color: C.accent }}>REPLAY · A NEW ROWER · END</Text>
+            </Pressable>
+            {onSetup ? <SetupCard onPress={onSetup} /> : null}
+            {onLog ? <FirstRowCallout onPress={onLog} /> : null}
+          </>
+        ) : null}
+        {own && p.isMe && !setUp && onSetup && !demo ? <SetupCard onPress={onSetup} /> : null}
+        {own && p.isMe && demo ? null : <RowGrid num={p.rower.rowerNumber} mine={p.isMe} onRow={(id) => onRow?.(id)} more={near} empty={own && p.isMe && onLog ? setUp ? <FirstRowCallout onPress={onLog} /> : null : undefined} />}
       </>
     ) : sub === "badges" ? (
       <Milestones num={p.rower.rowerNumber} />

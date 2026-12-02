@@ -7,6 +7,7 @@ import { useSession } from "../session";
 import { useAllTimeMeters, zeroed } from "../splash";
 import { C, F, onLook } from "../theme";
 import { BigBtn, Btn, Eyebrow, LinkChip, styles } from "../ui";
+import { MetersUp } from "../splash";
 import { Wordmark } from "../wordmark";
 
 /* SIGNING IN AND JOINING, the two doors in front of a rower's own screens.
@@ -165,6 +166,9 @@ export function SignIn({ bare }: { why: string; bare?: boolean }) {
       ) : (
         <View style={{ flex: 1, justifyContent: "flex-end", paddingTop: 24, paddingBottom: 34 }}>
           <Masthead />
+          <View style={{ marginTop: 18 }}>
+            <MetersUp size={30} />
+          </View>
         </View>
       )}
       <View style={{ flex: 1, width: "100%", maxWidth: 400, alignSelf: "center", rowGap: 12 }}>

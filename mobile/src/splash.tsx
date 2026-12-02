@@ -88,6 +88,47 @@ export function zeroed(n: number, total: number): string {
   return String(Math.max(0, n)).padStart(width, "0").replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
 
+/* THE LEADING ZEROS, FADED (owner, 2026-12-01: "that front 0, I think it should be a little
+ * opaque ... because it's not filled in yet"): the places not reached yet, and their commas, at
+ * a third, then the figure. */
+export function Zeroed({ n, total, color }: { n: number; total: number; color: string }) {
+  const s = zeroed(n, total);
+  const lead = s.match(/^[0,]*(?=\d)/)?.[0] ?? "";
+  return (
+    <>
+      <Text style={{ color, opacity: 0.3 }}>{lead}</Text>
+      <Text style={{ color }}>{s.slice(lead.length)}</Text>
+    </>
+  );
+}
+
+/* EVERY METER, ZEROS FIRST, ROLLING UP (owner, 2026-12-01, of the signed-out profile: "on this
+ * page, let's have our meters counting up"): the kept total at once (or a million's worth of
+ * zeros), from 0 to it over 1.8 s, eased. */
+export function MetersUp({ size = 34 }: { size?: number }) {
+  const total = useAllTimeMeters();
+  const [n, setN] = useState(0);
+  const t0 = useRef(0);
+  useEffect(() => {
+    if (!(total > 0)) return;
+    t0.current = Date.now();
+    const id = setInterval(() => {
+      const k = Math.min(1, (Date.now() - t0.current) / 1800);
+      setN(Math.floor(total * (1 - Math.pow(1 - k, 3))));
+      if (k >= 1) clearInterval(id);
+    }, 33);
+    return () => clearInterval(id);
+  }, [total]);
+  return (
+    <View style={{ alignItems: "center" }}>
+      <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: size, lineHeight: size * 1.15, color: C.accent, fontVariant: ["tabular-nums"] }}>
+        <Zeroed n={n} total={Math.max(total, 1_000_000)} color={C.accent} />
+      </Text>
+      <Text style={{ fontFamily: F.monoBold, fontSize: 12, letterSpacing: 2, color: C.ink, marginTop: 4 }}>METERS ROWED</Text>
+    </View>
+  );
+}
+
 /* THE SAME TOTAL, FOR THE SIGN-IN PAGE (owner, 2026-11-24: "login page
  * should probably have the same preview as our splash screen"): the last
  * total this phone kept, at once, then the fresh one when it lands. 0 when

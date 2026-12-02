@@ -14,6 +14,28 @@ import { Sheet } from "./Social";
  * their own profile carries the card that opens this. */
 export const isSetUp = (division: string | undefined | null): boolean => division === "M" || division === "F";
 
+/* WHAT A NEW ROWER LANDS ON, FOR A REPLAY (owner, 2026-12-01: "I then need to be able to see what
+ * it looks like on the gallery, like once you finish the first touch"): a replayed first touch
+ * ends on his own profile drawn as a new rower's, the card and the first-row callout over an
+ * empty grid, until he ends it (its chip) or leaves the profile. */
+let demo = false;
+const demoSubs = new Set<() => void>();
+export function setNewRowerDemo(v: boolean) {
+  demo = v;
+  demoSubs.forEach((f) => f());
+}
+export function useNewRowerDemo(): boolean {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const f = () => tick((x) => x + 1);
+    demoSubs.add(f);
+    return () => {
+      demoSubs.delete(f);
+    };
+  }, []);
+  return demo;
+}
+
 const WEB_NO_RING = (Platform.OS === "web" ? { outlineStyle: "none" } : {}) as object;
 const HANDLE = /^@?[a-zA-Z0-9._]{1,30}$/;
 

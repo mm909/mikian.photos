@@ -12,7 +12,7 @@ import { BigBtn } from "../ui";
 import Svg, { Path, Circle, Defs, LinearGradient, Line as SvgLine, Rect, Stop, Text as SvgText } from "react-native-svg";
 import type { BoardData } from "../api";
 import { SignIn } from "./Account";
-import { zeroed } from "../splash";
+import { Zeroed } from "../splash";
 import { M2D_PATH } from "./M2D";
 
 /* THE FIRST TOUCH (owner, 2026-11-30: "lets make a whole intro first touch
@@ -235,7 +235,7 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
     body = (
       <Page>
         <Wordmark cap={44} />
-        <Text numberOfLines={1} adjustsFontSizeToFit style={{ alignSelf: "stretch", textAlign: "center", fontFamily: F.black, fontSize: 48, lineHeight: 54, color: C.accent, fontVariant: ["tabular-nums"], marginTop: 28 }}>{zeroed(lifetime ?? 0, Math.max(lifetime ?? 0, 1_000_000))}</Text>
+        <Text numberOfLines={1} adjustsFontSizeToFit style={{ alignSelf: "stretch", textAlign: "center", fontFamily: F.black, fontSize: 48, lineHeight: 54, color: C.accent, fontVariant: ["tabular-nums"], marginTop: 28 }}><Zeroed n={lifetime ?? 0} total={Math.max(lifetime ?? 0, 1_000_000)} color={C.accent} /></Text>
         {/* THE LEADING 0, AS THE SPLASH HAS IT (owner, 2026-12-01: "we need that leading 0 ...
             That's kind of like a brand piece"), and only METERS ROWED under it ("I don't want the
             meters rowed on row. I just want meters rowed"). */}
@@ -314,9 +314,11 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
           ) : null}
           <Text style={{ fontFamily: F.monoBold, fontSize: 10, letterSpacing: 1.6, color: C.accent }}>{preview ? "REPLAY · NOTHING IS SAVED" : ""}</Text>
         </View>
-        {explaining || preview ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={preview ? "Close the replay" : "Skip"} onPress={preview ? onClose : skip} hitSlop={12}>
-            <Text style={{ fontFamily: F.monoBold, fontSize: 12, letterSpacing: 2, color: C.gray }}>{preview ? "CLOSE" : "SKIP"}</Text>
+        {/* No SKIP (owner, 2026-12-01: "we can't have the skip on the top right anymore because
+            it's just one row"): a replay's CLOSE alone. */}
+        {preview ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Close the replay" onPress={onClose} hitSlop={12}>
+            <Text style={{ fontFamily: F.monoBold, fontSize: 12, letterSpacing: 2, color: C.gray }}>CLOSE</Text>
           </Pressable>
         ) : null}
       </View>
@@ -537,6 +539,8 @@ function RowerNumber({ n, rows }: { n: number; rows: { num: number; m: number }[
   /* THE BAR'S PLACE GOES DOWN THE LIST WITH IT (owner, 2026-12-01: "since it says 95, that number
      should be changing as it's going down the list as well"): the place of the row under the
      bar this moment, to theirs at the end; its number counts with the big one. */
+  /* and its meters are the meters of the row it is passing, down to its own 0 (owner,
+     2026-12-01: "the meters could start at the top and then be counting down to 0") */
   const [place, setPlace] = useState(1);
   const boardTop = h * 0.42;
   const barY = h * 0.78;
@@ -588,7 +592,7 @@ function RowerNumber({ n, rows }: { n: number; rows: { num: number; m: number }[
             <Rect x="0" y="0" width="100%" height="100%" fill="url(#edge)" />
           </Svg>
           {/* their bar, still, from the first frame */}
-          <View pointerEvents="none" style={{ position: "absolute", left: 28, right: 28, top: barY }}>{rowView(place, shown, 0, true, "me")}</View>
+          <View pointerEvents="none" style={{ position: "absolute", left: 28, right: 28, top: barY }}>{rowView(place, shown, place <= rows.length ? (rows[place - 1]?.m ?? 0) : 0, true, "me")}</View>
           {/* the number */}
           <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, height: boardTop, alignItems: "center", justifyContent: "center" }}>
             <Text style={{ fontFamily: F.monoBold, fontSize: 15, letterSpacing: 2, color: C.ink }}>YOU ARE ROWER</Text>

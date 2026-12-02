@@ -28,7 +28,7 @@ import { RowScreen, type Faked, type Logged } from "./src/screens/RowScreen";
 import { SettingsScreen, type SettingsPage } from "./src/screens/Settings";
 import { WikiScreen } from "./src/screens/Wiki";
 import { Intro, introDone } from "./src/screens/Intro";
-import { SetupSheet, isSetUp } from "./src/screens/ProfileSetup";
+import { SetupSheet, isSetUp, setNewRowerDemo } from "./src/screens/ProfileSetup";
 import { LockerScreen } from "./src/screens/Locker";
 import { NewsScreen, PeopleScreen, SearchScreen, type PeopleList } from "./src/screens/Social";
 import { StoriesScreen, StoryScreen, type StoryId } from "./src/screens/Stories";
@@ -401,6 +401,13 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   const [setupOpen, setSetupOpen] = useState(false);
   const needsSetup = !!me.me && !isSetUp(me.me.division);
   const openLog = () => {
+    /* SIGNED OUT, THE + IS THE PROFILE'S SIGN-IN (owner, 2026-12-01: "Let's just have them do it
+       on the profile page"), not the log's own sign-in. */
+    if (!me.signedIn) {
+      setStack([]);
+      goTab("profile");
+      return;
+    }
     if (needsSetup && !rowing && log === "closed") {
       setStack([]);
       goTab("profile");
@@ -829,6 +836,9 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
     ) : null;
   /* ONE TAB'S HEAD, drawn in its place in the row of heads. */
   const head = (t: Tab): ReactNode => {
+    /* Signed out, the profile is the sign-in and nothing over it (owner, 2026-12-01: "we can hide
+       the top banner there ... We can hide the plus"). */
+    if (t === "profile" && !me.signedIn) return null;
     if (t === "search")
       return (
         /* THE SEARCH FIELD, where the mark is on the other tabs, the blue
@@ -1154,6 +1164,12 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
             if (live && me.signedIn) {
               setStack([]);
               goTab("profile");
+            }
+            /* a replay ends on his profile as a new rower's (ProfileSetup.tsx setNewRowerDemo) */
+            if (!live && me.signedIn) {
+              setStack([]);
+              goTab("profile");
+              setNewRowerDemo(true);
             }
           }}
           onFirstRow={openLog}
