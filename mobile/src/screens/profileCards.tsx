@@ -353,28 +353,111 @@ export function dragOf(pieces: TelemetryPiece[]): { usual: number; rows: number;
   }
   return { usual: Math.round(mid(real.map((r) => r.drag as number))), rows: real.length, fastest };
 }
+/* TAP THE DRAG, SEE WHY (owner, 2026-12-02: "When you recommend me a drag factor of 110 to 130,
+ * I want to be able to click on it and see more details, more explanation. Why for me it should
+ * be this versus that"). The line opens in place: what the drag is, why the range, what to do
+ * with the rower's own, their rows at their most rowed distance by the drag they were rowed at
+ * (only when there are rows in more than one band), and how to set it on the monitor. */
+const BANDS: { label: string; lo: number; hi: number }[] = [
+  { label: "Under 110", lo: 0, hi: 110 },
+  { label: "110 to 119", lo: 110, hi: 120 },
+  { label: "120 to 130", lo: 120, hi: 131 },
+  { label: "131 to 140", lo: 131, hi: 141 },
+  { label: "Over 140", lo: 141, hi: 999 },
+];
+function dragRows(pieces: TelemetryPiece[]) {
+  const real = pieces.filter((r) => !r.simulated && typeof r.drag === "number" && r.drag >= 60 && r.drag <= 250 && r.meters > 0 && r.tenths > 0);
+  let group: TelemetryPiece[] = [];
+  for (const r of real) {
+    const alike = real.filter((o) => Math.abs(o.meters - r.meters) <= Math.max(10, r.meters * 0.01));
+    if (alike.length > group.length) group = alike;
+  }
+  if (group.length < 2) return null;
+  const m = group[0].meters;
+  const lines = BANDS.map((b) => {
+    const rs = group.filter((r) => (r.drag as number) >= b.lo && (r.drag as number) < b.hi);
+    if (!rs.length) return null;
+    const best = Math.min(...rs.map((r) => r.tenths / 10 / (r.meters / 500)));
+    const avg = rs.reduce((a, r) => a + r.tenths / 10, 0) / rs.reduce((a, r) => a + r.meters / 500, 0);
+    return { label: b.label, n: rs.length, avg, best, inRange: b.lo >= DRAG_LO && b.hi <= DRAG_HI + 1 };
+  }).filter((l): l is NonNullable<typeof l> => l !== null);
+  if (lines.length < 2) return null;
+  return { name: m % 1000 === 0 ? `${m / 1000}K` : `${fmtInt(m)} m`, lines };
+}
 export function DragLine({ num }: { num: number }) {
   const path = `/api/row100k/app/telemetry-log?num=${num}`;
   const { data } = useLoad(() => readLog(path), [path], path);
+  const [open, setOpen] = useState(false);
   const d = dragOf(data?.pieces ?? []);
   if (!d) return null;
   const say = d.usual > DRAG_HI ? "Lower it: a higher drag is a heavier stroke, not more work." : d.usual < DRAG_LO ? "A little higher gives the legs more to push on." : "You are in it. Higher is only a heavier stroke.";
+  const yours =
+    d.usual > DRAG_HI
+      ? `You usually row at ${d.usual}, above the range. Each stroke is heavier than it needs to be: the same pace costs your back and legs more, and your rate drops. Close the damper a notch or two and hold the same split at a slightly quicker rate.`
+      : d.usual < DRAG_LO
+        ? `You usually row at ${d.usual}, below the range. The wheel is light, so the drive is over before your legs have pushed. Open the damper a notch and feel the legs catch the wheel.`
+        : `You usually row at ${d.usual}, inside the range. Keep it there, and change your split by how hard you push, not by the damper.`;
+  const own = open ? dragRows(data?.pieces ?? []) : null;
+  const para = { fontFamily: F.sans, fontSize: 14, lineHeight: 20, color: C.soft, marginTop: 6 };
+  const head = { fontFamily: F.bold, fontSize: 14, color: C.ink, marginTop: 14 };
+  const th = mono(9, true, C.gray, 0.1);
   return (
-    <View accessible accessibilityLabel={`Drag factor: usually ${d.usual}. Recommended ${DRAG_LO} to ${DRAG_HI}. ${say}`} style={{ flexDirection: "row", alignItems: "center", gap: 14, marginTop: 10, borderRadius: 14, borderCurve: "continuous", backgroundColor: C.tint, paddingHorizontal: 14, paddingVertical: 11 }}>
-      <View>
-        <Text numberOfLines={1} style={mono(9.5, true, C.gray, 0.12)}>Drag factor</Text>
-        <Text style={{ fontFamily: F.black, fontSize: 20, lineHeight: 26, color: C.ink, fontVariant: ["tabular-nums"], marginTop: 4 }}>{d.usual}</Text>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ expanded: open }}
+      accessibilityLabel={`Drag factor: usually ${d.usual}. Recommended ${DRAG_LO} to ${DRAG_HI}. ${say} ${open ? "Hide" : "Show"} why`}
+      onPress={() => setOpen(!open)}
+      style={({ pressed }) => ({ marginTop: 10, borderRadius: 14, borderCurve: "continuous", backgroundColor: C.tint, borderWidth: 1.5, borderColor: open ? C.accent : "transparent", paddingHorizontal: 14, paddingVertical: 11, opacity: pressed ? 0.7 : 1 })}
+    >
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+        <View>
+          <Text numberOfLines={1} style={mono(9.5, true, open ? C.accent : C.gray, 0.12)}>Drag factor</Text>
+          <Text style={{ fontFamily: F.black, fontSize: 20, lineHeight: 26, color: C.ink, fontVariant: ["tabular-nums"], marginTop: 4 }}>{d.usual}</Text>
+        </View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontFamily: F.bold, fontSize: 14, color: C.ink }}>
+            {`Aim for ${DRAG_LO} to ${DRAG_HI}`}
+            {d.fastest ? <Text style={{ fontFamily: F.sans, color: C.soft }}>{` · fastest ${d.fastest.name} at ${d.fastest.drag}`}</Text> : null}
+          </Text>
+          <Text numberOfLines={2} style={{ fontFamily: F.sans, fontSize: 13, lineHeight: 17, color: C.soft, marginTop: 2 }}>
+            {say}
+          </Text>
+        </View>
+        <Text style={{ fontFamily: F.bold, fontSize: 18, color: open ? C.accent : C.gray }}>{open ? "−" : "+"}</Text>
       </View>
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontFamily: F.bold, fontSize: 14, color: C.ink }}>
-          {`Aim for ${DRAG_LO} to ${DRAG_HI}`}
-          {d.fastest ? <Text style={{ fontFamily: F.sans, color: C.soft }}>{` · fastest ${d.fastest.name} at ${d.fastest.drag}`}</Text> : null}
-        </Text>
-        <Text numberOfLines={2} style={{ fontFamily: F.sans, fontSize: 13, lineHeight: 17, color: C.soft, marginTop: 2 }}>
-          {say}
-        </Text>
-      </View>
-    </View>
+      {open ? (
+        <View>
+          <Text style={head}>For you</Text>
+          <Text style={para}>{yours}</Text>
+          {d.fastest ? <Text style={para}>{`Your quickest ${d.fastest.name} were rowed at about ${d.fastest.drag}.${d.fastest.drag > DRAG_HI ? " Strong rowers can go a little higher for a short sprint, but for anything long, try the same pace inside the range." : ""}`}</Text> : null}
+          {own ? (
+            <View style={{ marginTop: 12 }}>
+              <Text style={th}>{`Your ${own.name} rows by drag`}</Text>
+              <View style={{ flexDirection: "row", paddingVertical: 6, borderBottomWidth: 1, borderColor: C.line, marginTop: 4 }}>
+                <Text style={[th, { flex: 1 }]}>Drag</Text>
+                <Text style={[th, { width: 44, textAlign: "right" }]}>Rows</Text>
+                <Text style={[th, { width: 60, textAlign: "right" }]}>Avg</Text>
+                <Text style={[th, { width: 60, textAlign: "right" }]}>Best</Text>
+              </View>
+              {own.lines.map((l) => (
+                <View key={l.label} style={{ flexDirection: "row", paddingVertical: 7, borderBottomWidth: 1, borderColor: C.line }}>
+                  <Text style={{ flex: 1, fontFamily: l.inRange ? F.bold : F.sans, fontSize: 13, color: C.ink }}>{l.label}</Text>
+                  <Text style={{ width: 44, textAlign: "right", fontFamily: F.mono, fontSize: 13, color: C.soft }}>{l.n}</Text>
+                  <Text style={{ width: 60, textAlign: "right", fontFamily: F.mono, fontSize: 13, color: C.soft }}>{fmtClock(l.avg, false)}</Text>
+                  <Text style={{ width: 60, textAlign: "right", fontFamily: F.monoBold, fontSize: 13, color: C.ink }}>{fmtClock(l.best, false)}</Text>
+                </View>
+              ))}
+            </View>
+          ) : null}
+          <Text style={head}>{`Why ${DRAG_LO} to ${DRAG_HI}`}</Text>
+          <Text style={para}>It is Concept2's own advice, about damper 3 to 5 on a clean machine. The monitor already counts the extra effort of a heavier wheel, so a higher drag gives you no more meters for the same work. It only makes each stroke slower and heavier, like a bike in a high gear: more load on your back, a lower rate, and you tire sooner. Too light, and the drive is over before your legs have done their part.</Text>
+          <Text style={head}>What it is</Text>
+          <Text style={para}>How quickly the flywheel slows between strokes: how heavy the wheel feels. The damper sets it, and so does how dusty the fan is, so damper 5 on one machine is not damper 5 on the next. The drag factor is the true number.</Text>
+          <Text style={head}>Setting it</Text>
+          <Text style={para}>On the PM5: More Options, then Display Drag Factor. Take a few easy strokes and move the damper until the number sits where you want it. Check it each time you change machines.</Text>
+        </View>
+      ) : null}
+    </Pressable>
   );
 }
 const pressOf = (r: TelemetryPiece, onRow?: (id: string) => void, onErg?: (id: string) => void) => (r.entryId ? (onRow ? () => onRow(r.entryId as string) : undefined) : onErg ? () => onErg(r.id) : undefined);

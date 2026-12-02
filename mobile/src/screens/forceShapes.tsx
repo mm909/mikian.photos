@@ -227,74 +227,70 @@ export function ForceSection({ num, period }: { num: number; period?: string }) 
 /* HOW STEADY, OVER THE LATEST ROWS (owner, 2026-12-01: "we don't have anything about overall
  * steadiness ... we should probably include the steadiness and consistency"). The row page's
  * HOW STEADY (screens/Review.tsx), averaged over the same recorded rows the force curve is read
- * from: the two scores out of 100, Steady (the split held) and Same stroke (each stroke's shape
- * against the average one), and the two spreads they come from. Four tiles, the bests' look. */
-type TileKey = "steady" | "same" | "spread" | "rateSd";
-type Tile = { k: TileKey; label: string; v: string; u: string; foot: string };
-
-/* TAP A TILE, SEE ITS ROWS (owner, 2026-12-01: "I should be able to click on these 4 little
- * boxes and probably have some sort of chart show up ... if I click on same stroke ... here's
- * the force curve and here's your variation ... when I click on how steady, maybe it shows me
- * ... the variation of my paces ... with split spread or rate held ... probably what those
- * numbers usually are"). One tile open at a time, its chart under the four; a tap on it again
- * puts it away. */
+ * from.
+ *
+ * TWO SECTIONS, TWO FIGURES EACH (owner, 2026-12-02: "maybe we can combine steady and split
+ * spread ... stroke rates and rate held could be combined ... two sections, one for steady and
+ * split spread and the other for stroke"). Steady is the split spread made a score against
+ * the rower's own pace, so the two sit together under HOLDING THE PACE; Same stroke and the
+ * rate held are the stroke, under THE STROKE. A section is one card, its score big at the left
+ * and its spread at the right; a tap opens what they mean, and the stroke's force curve. */
+type Pair = { key: "pace" | "stroke"; title: string; score: Avg; scoreLabel: string; spread: Avg; spreadLabel: string; unit: string };
 function SteadySection({ s, force }: { s: RowerSteady; force: RowerForce | null }) {
   const [w, setW] = useState(0);
-  const [open, setOpen] = useState<TileKey | null>(null);
-  const tileW = w > 0 ? (w - 10) / 2 : 0;
-  const tiles = [
-    s.steady ? { k: "steady", label: "STEADY", v: String(Math.round(s.steady.v)), u: "/100", foot: "the split held" } : null,
-    s.same ? { k: "same", label: "SAME STROKE", v: String(Math.round(s.same.v)), u: "/100", foot: "each stroke's shape" } : null,
-    s.spread ? { k: "spread", label: "SPLIT SPREAD", v: `± ${s.spread.v.toFixed(1)}`, u: "s", foot: "a 500, row to row" } : null,
-    s.rateSd ? { k: "rateSd", label: "RATE HELD", v: `± ${s.rateSd.v.toFixed(1)}`, u: "spm", foot: "strokes a minute" } : null,
-  ].filter((t): t is Tile => t !== null);
-  if (!tiles.length) return null;
-  const shown = open ? (tiles.find((t) => t.k === open) ?? null) : null;
+  const [open, setOpen] = useState<Pair["key"] | null>(null);
+  const pairs: Pair[] = [
+    { key: "pace" as const, title: "Holding the pace", score: s.steady, scoreLabel: "STEADY", spread: s.spread, spreadLabel: "SPLIT SPREAD", unit: "s" },
+    { key: "stroke" as const, title: "The stroke", score: s.same, scoreLabel: "SAME STROKE", spread: s.rateSd, spreadLabel: "RATE HELD", unit: "spm" },
+  ].filter((p) => p.score || p.spread);
+  if (!pairs.length) return null;
+  const rows = `${fmtInt(s.rows)} ${s.rows === 1 ? "row" : "rows"}`;
   return (
-    <>
-      <Eye left="How steady" right={`${fmtInt(s.rows)} ${s.rows === 1 ? "row" : "rows"}`} />
-      <View onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))} style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, marginBottom: 14 }}>
-        {tiles.map((t) => {
-          const on = open === t.k;
-          return (
+    <View onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))}>
+      {pairs.map((p) => {
+        const on = open === p.key;
+        const fig = (label: string, v: string, u: string, foot: string, right?: boolean) => (
+          <View style={{ flex: 1, minWidth: 0, alignItems: right ? "flex-end" : "flex-start" }}>
+            <Text numberOfLines={1} style={mono(10, true, on ? C.accent : C.gray, 0.14)}>{label}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: right ? 22 : 30, lineHeight: 36, color: C.ink, fontVariant: ["tabular-nums"], marginTop: 4 }}>
+              {v}
+              <Text style={{ fontFamily: F.bold, fontSize: 12 }}> {u}</Text>
+            </Text>
+            <Text numberOfLines={1} style={[mono(10, false, C.gray, 0.06), { marginTop: 4 }]}>{foot}</Text>
+          </View>
+        );
+        return (
+          <View key={p.key}>
+            <Eye left={p.title} right={rows} />
             <Pressable
-              key={t.k}
               accessibilityRole="button"
               accessibilityState={{ expanded: on }}
-              accessibilityLabel={`${t.label}: ${t.v} ${t.u}. ${on ? "Hide" : "Show"} each row`}
-              onPress={() => setOpen(on ? null : t.k)}
-              style={({ pressed }) => ({ width: tileW || "48%", borderRadius: 14, borderCurve: "continuous", backgroundColor: C.tint, borderWidth: 1.5, borderColor: on ? C.accent : "transparent", padding: 12.5, opacity: pressed ? 0.6 : 1 })}
+              accessibilityLabel={`${p.title}. ${p.score ? `${p.scoreLabel} ${Math.round(p.score.v)} out of 100.` : ""} ${p.spread ? `${p.spreadLabel} plus or minus ${p.spread.v.toFixed(1)} ${p.unit}.` : ""} ${on ? "Hide" : "Show"} what it means`}
+              onPress={() => setOpen(on ? null : p.key)}
+              style={({ pressed }) => ({ flexDirection: "row", alignItems: "flex-end", gap: 14, borderRadius: 14, borderCurve: "continuous", backgroundColor: C.tint, borderWidth: 1.5, borderColor: on ? C.accent : "transparent", padding: 14, marginBottom: 14, opacity: pressed ? 0.6 : 1 })}
             >
-              <Text numberOfLines={1} style={mono(10, true, on ? C.accent : C.gray, 0.14)}>{t.label}</Text>
-              <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 24, lineHeight: 30, color: C.ink, fontVariant: ["tabular-nums"], marginTop: 6 }}>
-                {t.v}
-                <Text style={{ fontFamily: F.bold, fontSize: 12 }}> {t.u}</Text>
-              </Text>
-              <Text numberOfLines={1} style={[mono(10, false, C.gray, 0.06), { marginTop: 6 }]}>{t.foot}</Text>
+              {p.score ? fig(p.scoreLabel, String(Math.round(p.score.v)), "/100", p.key === "pace" ? "the split held" : "each stroke's shape") : null}
+              {p.spread ? fig(p.spreadLabel, `± ${p.spread.v.toFixed(1)}`, p.unit, p.key === "pace" ? "a 500, stroke to stroke" : "strokes a minute", true) : null}
             </Pressable>
-          );
-        })}
-      </View>
-      {shown && w > 0 ? <TileDetail t={shown} force={force} w={w} /> : null}
-    </>
+            {on && w > 0 ? <PairDetail k={p.key} force={force} w={w} /> : null}
+          </View>
+        );
+      })}
+    </View>
   );
 }
 
-const SAY: Record<TileKey, string> = {
-  steady: "Your split spread as a score against your own pace: 100, less ten for every 1% the split wandered. A 2:00 held within 1.2 s scores 90.",
-  same: "Your average stroke and the band your strokes fall in, each row its own line.",
-  spread: "How far your split wandered from its average, in seconds a 500. About two strokes in three fall inside it. Lower is steadier.",
-  rateSd: "How far your stroke rate wandered from its average, strokes a minute. Lower is steadier.",
+const SAY: Record<Pair["key"], string> = {
+  pace: "Split spread is how far your split wandered from its average, seconds a 500: about two strokes in three fall inside it. Steady is the same spread as a score against your own pace, 100 less ten for every 1%. A 2:00 held within 1.2 s scores 90.",
+  stroke: "Same stroke is how alike your strokes are in shape: your average stroke, the band your strokes fall in, each row its own line. Rate held is how far your stroke rate wandered, strokes a minute. Lower is steadier.",
 };
 
-/* The open tile: what it means, and for Same stroke the force curve and its band. THE BARS
- * ARE GONE (owner, 2026-12-02: "I don't think the bar charts accomplish what they want to,
- * but the curve looks good"): one bar a row by its day said little a tile's figure did not. */
-function TileDetail({ t, force, w }: { t: Tile; force: RowerForce | null; w: number }) {
+/* The open section: what its two figures mean, and for the stroke the force curve and its band. */
+function PairDetail({ k, force, w }: { k: Pair["key"]; force: RowerForce | null; w: number }) {
   return (
     <View style={{ marginBottom: 18 }}>
-      <Text style={{ fontFamily: F.sans, fontSize: 15, lineHeight: 21, color: C.soft, marginBottom: 8 }}>{SAY[t.k]}</Text>
-      {t.k === "same" && force && force.mean.length >= 2 ? (
+      <Text style={{ fontFamily: F.sans, fontSize: 15, lineHeight: 21, color: C.soft, marginBottom: 8 }}>{SAY[k]}</Text>
+      {k === "stroke" && force && force.mean.length >= 2 ? (
         <View style={{ marginBottom: 12 }}>
           <ShapeChart mean={force.mean} band={force.sd} threads={force.rows.length > 1 ? force.rows : null} w={w} h={150} />
           <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: 12, rowGap: 2, marginTop: 4 }}>
