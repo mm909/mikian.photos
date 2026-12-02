@@ -14,11 +14,11 @@
   .strip { display:flex; gap:16px; padding:8px 18px 14px; overflow:hidden; }
   .av { display:flex; flex-direction:column; align-items:center; gap:6px; width:66px; }
   .ring { width:64px; height:64px; border-radius:50%; padding:3px; background:var(--line); position:relative; }
-  .ring.live { background:var(--ink); padding:3px; }
+  .ring.live { background:var(--red); padding:3px; }
   .ring .in { width:100%; height:100%; border-radius:50%; border:3px solid var(--paper); background:#b9c7cf; background-size:cover; }
   .ring.live .in { border-color:var(--paper); }
-  .pill { position:absolute; left:50%; bottom:-7px; transform:translateX(-50%); background:var(--red); color:#fff; font:700 9px/1 "Space Mono", monospace; letter-spacing:1px; padding:3px 6px; border-radius:6px; border:2px solid var(--paper); display:flex; align-items:center; gap:4px; }
-  .pill i { width:5px; height:5px; border-radius:50%; background:#fff; display:inline-block; }
+  .pill { position:absolute; left:50%; bottom:-7px; transform:translateX(-50%); background:var(--ink); color:#fff; font:700 9px/1 "Space Mono", monospace; letter-spacing:1px; padding:3px 6px; border-radius:6px; border:2px solid var(--paper); display:flex; align-items:center; gap:4px; }
+  .pill i { width:5px; height:5px; border-radius:50%; background:var(--red); display:inline-block; }
   .nm { font-size:12px; font-weight:700; color:var(--ink); }
   .feedcard { margin:6px 18px 0; height:420px; border-radius:16px; background:linear-gradient(160deg,#6f8796,#2d3a42); position:relative; overflow:hidden; }
   .feedcard .who { position:absolute; left:14px; top:14px; display:flex; align-items:center; gap:10px; color:#fff; }
@@ -59,7 +59,7 @@
   <div class="feedcard">
     <div class="who"><div class="ring live"><div class="in" style="background:#a7b9c4"></div></div><div><div class="black" style="font-size:15px">Ben</div><div style="font:700 10px/1.4 'Space Mono',monospace;letter-spacing:1px;opacity:.85">LIVE · 2,682 M</div></div></div>
   </div>
-  <div class="note"><b>The live ring.</b> Black, with a white gap, and a red LIVE tag: on anyone on a monitor with telemetry right now, wherever their picture is (the strip, the feed, search, the board). A tap opens the live view.</div>
+  <div class="note"><b>The live ring.</b> Red, with a white gap, and a black LIVE tag with a red dot: on anyone on a monitor with telemetry right now, wherever their picture is (the strip, the feed, search, the board). A tap opens the live view.</div>
 </div>
 
 <!-- 2: the live view -->
