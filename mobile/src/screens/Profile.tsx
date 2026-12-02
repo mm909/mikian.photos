@@ -1333,8 +1333,8 @@ const BESTS: { key: string; label: string; at?: number }[] = [
  * time, the rower's own line marked. Only on the menu of a rower who came
  * here from that line. */
 const RACE = { key: "raceday", label: "Race day 5k" };
-type RaceLine = { place: number; rowerNumber: number; name: string; division: string; bracket: string; bracketPlace: number; time: string; wave: number | null };
-function RaceDay({ num, onRower }: { num: number; onRower?: (n: number) => void }) {
+type RaceLine = { place: number; rowerNumber: number; name: string; division: string; bracket: string; bracketPlace: number; time: string; wave: number | null; rowId?: string | null };
+function RaceDay({ num, onRower, onRow }: { num: number; onRower?: (n: number) => void; onRow?: (id: string) => void }) {
   const path = "/api/row100k/app/raceday";
   const { data, error, reload } = useLoad(() => api<{ title: string; dayStr: string; results: RaceLine[] }>(path), [path], path);
   if (!data) return <Waiting error={error} onRetry={reload} />;
@@ -1348,7 +1348,7 @@ function RaceDay({ num, onRower }: { num: number; onRower?: (n: number) => void 
       {data.results.map((r) => {
         const me = r.rowerNumber === num;
         return (
-          <Pressable key={r.rowerNumber} accessibilityRole="link" accessibilityLabel={`${r.name}, ${r.time}`} disabled={!onRower} onPress={() => onRower?.(r.rowerNumber)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 54, borderBottomWidth: 1, borderColor: C.line, backgroundColor: me ? C.pale : "transparent", paddingHorizontal: 6, opacity: pressed ? 0.6 : 1 })}>
+          <Pressable key={r.rowerNumber} accessibilityRole="link" accessibilityLabel={`${r.name}, ${r.time}`} disabled={!onRower && !(r.rowId && onRow)} onPress={() => (r.rowId && onRow ? onRow(r.rowId) : onRower?.(r.rowerNumber))} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 54, borderBottomWidth: 1, borderColor: C.line, backgroundColor: me ? C.pale : "transparent", paddingHorizontal: 6, opacity: pressed ? 0.6 : 1 })}>
             <Text style={{ width: 30, fontFamily: F.mono, fontSize: 13, color: me ? C.accent : C.gray, fontVariant: ["tabular-nums"] }}>{r.place}</Text>
             <View style={{ flex: 1 }}>
               <Text numberOfLines={1} style={{ fontFamily: F.bold, fontSize: 15, color: C.ink }}>
@@ -1473,7 +1473,7 @@ export function BestsScreen({ num, best, onRow, onRower, onRankings }: { num: nu
         <Text style={[mono(10, true, C.gray, 0.14), { marginTop: 6 }]}>{key === RACE.key ? "Everyone who raced" : count}</Text>
       </View>
       {key === RACE.key ? (
-        <RaceDay num={who} onRower={onRower} />
+        <RaceDay num={who} onRower={onRower} onRow={onRow} />
       ) : (
         <>
       <View style={{ height: 2, backgroundColor: C.ink, marginTop: 18 }} />

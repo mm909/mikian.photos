@@ -244,7 +244,7 @@ export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boo
  * recent searches"): the field idle and empty, the explore page alone; the
  * field focused (App.tsx onFocus) and empty, the recent rowers as lines, no
  * way to clear them; something typed, the search. */
-export function SearchScreen({ text, focused, onRower, onRow, onScrollDir }: { text: string; focused?: boolean; onRower: (n: number) => void; onRow: (id: string) => void; onScrollDir?: (down: boolean) => void }) {
+export function SearchScreen({ text, focused, onRower, onRow, onScrollDir, onM2d }: { text: string; focused?: boolean; onRower: (n: number) => void; onRow: (id: string) => void; onScrollDir?: (down: boolean) => void; onM2d?: () => void }) {
   const dir = useScrollDir(onScrollDir);
   const [q, setQ] = useState("");
   const [found, setFound] = useState<Person[] | null>(null);
@@ -332,7 +332,7 @@ export function SearchScreen({ text, focused, onRower, onRow, onScrollDir }: { t
         renderItem={({ item }) => <PersonLine p={item} sub={subOf(item)} onRower={() => open(item)} />}
       />
     );
-  if (!searching) return <ExploreView onRower={onRower} onRow={onRow} onScrollDir={onScrollDir} />;
+  if (!searching) return <ExploreView onRower={onRower} onRow={onRow} onScrollDir={onScrollDir} onM2d={onM2d} />;
   if (!list) return <Waiting error={error} />;
   return (
     <FlatList

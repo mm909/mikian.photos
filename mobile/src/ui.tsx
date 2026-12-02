@@ -775,6 +775,13 @@ export function setSideDrag(on: boolean): void {
   side.on = on;
   side.subs.forEach((f) => f());
 }
+/* EVERY FINGER UP: nothing is being dragged across, whatever missed being told (App.tsx). */
+export function freeTouches(e: { nativeEvent: { touches?: ArrayLike<unknown> } }): void {
+  if ((e.nativeEvent.touches?.length ?? 0) > 0) return;
+  scrub.on = false;
+  scrub.chart = false;
+  setSideDrag(false);
+}
 export function useModalHold(): void {
   useEffect(() => {
     modals.open++;

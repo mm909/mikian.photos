@@ -40,7 +40,7 @@ import { loadRows, saveDoc, saveRows, type Row } from "./src/store";
 import { C, F, fmtClock, fmtInt, isDark, setLook } from "./src/theme";
 import { onPushTap, registerPush } from "./src/push";
 import { forgetStickers } from "./src/stickers";
-import { Avatar, ScrollTell, ScrollTop, modals, scrub, setSideDrag } from "./src/ui";
+import { Avatar, ScrollTell, ScrollTop, freeTouches, modals, scrub, setSideDrag } from "./src/ui";
 import { buzz } from "./src/buzz";
 import { monitorShown } from "./src/orient";
 import { colW } from "./src/layout";
@@ -720,7 +720,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   const [tops, setTops] = useState<Partial<Record<Tab, number>>>({});
   const [feedAgain, setFeedAgain] = useState(0);
   const feedPane = useMemo(() => <FeedScreen onRower={ev.openRower} onRow={ev.openRow} onLog={ev.tapPlus} stamp={stamp} again={feedAgain} onScrollDir={setAway} onWatch={ev.openWatch} inView={feedIn} />, [ev, stamp, feedIn, feedAgain]);
-  const searchPane = useMemo(() => <SearchScreen text={find} focused={findFocus} onRower={ev.openRower} onRow={ev.openRow} onScrollDir={setAway} />, [ev, find, findFocus]);
+  const searchPane = useMemo(() => <SearchScreen text={find} focused={findFocus} onRower={ev.openRower} onRow={ev.openRow} onScrollDir={setAway} onM2d={() => { setM2dOn(true); goTab("board"); }} />, [ev, find, findFocus, goTab]);
   const boardPane = useMemo(
     () =>
       m2dOn ? (
@@ -990,7 +990,13 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   const out = bleed && monitor && wide && Platform.OS !== "android" ? insets : null;
   return (
     <>
-    <SafeAreaView style={{ flex: 1, backgroundColor: C.paper }}>
+    {/* NO PAGE STAYS FROZEN (owner, 2026-12-01: after a drag across a pace chart "I can't scroll
+        anywhere ... I can still swipe between [the tabs]. Oh, there we go. Now I can go
+        vertically"). A drag across switches the page's scroll off until its finger lifts
+        (ui.tsx setSideDrag); when that lift was never told to the drag, the scroll stayed off
+        until a tab swipe turned it back on. Now the last finger off the screen turns it back on,
+        whoever was told. */}
+    <SafeAreaView style={{ flex: 1, backgroundColor: C.paper }} onTouchEnd={freeTouches} onTouchCancel={freeTouches}>
       <StatusBar style={dark ? "light" : "dark"} hidden={monitor && wide} />
       <View style={{ flex: 1, marginLeft: out ? -out.left : 0, marginRight: out ? -out.right : 0, marginBottom: out ? -out.bottom : 0, marginTop: out ? -out.top : 0 }}>
       <Padded>

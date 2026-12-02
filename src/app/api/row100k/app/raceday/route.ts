@@ -1,4 +1,5 @@
-import { fmtDay } from "@/lib/row100k";
+import { db } from "@/lib/db";
+import { CHALLENGE, fmtDay } from "@/lib/row100k";
 import { pacificDayKey } from "@/lib/rowPeriod";
 import { listRacers } from "@/app/row100k/racedayData";
 import { resolvedRace } from "@/app/row100k/racedaySettings";
@@ -23,6 +24,24 @@ export async function GET() {
     const done = (await listRacers(race))
       .filter((r) => r.role === "racer" && !r.withdrewAt && r.status === "finished" && r.tenths !== null)
       .sort((a, b) => (a.tenths as number) - (b.tenths as number));
+    /* THE ROW OF IT (owner, 2026-12-01: "when I click my name, it just goes to my profile, not the
+     * 5K I did on that race day. It should take me to the 5K"). A result is not tied to a row, so
+     * each racer's row of about 5K logged on the race's day, the one nearest the race time, is
+     * taken; a racer who logged none has no row and the line goes to the profile as before. Who may
+     * see the row is the row page's own call, as everywhere. */
+    const day = pacificDayKey(race.firstWaveAt);
+    const logged = done.length
+      ? await db.rowEntry.findMany({
+          where: { challenge: CHALLENGE, participantId: { in: done.map((r) => r.participantId) }, day, meters: { gte: 4900, lte: 5100 } },
+          select: { id: true, participantId: true, seconds: true },
+        })
+      : [];
+    const rowOf = (r: (typeof done)[number]): string | null => {
+      const t = (r.tenths as number) / 10;
+      let best: { id: string; d: number } | null = null;
+      for (const e of logged) if (e.participantId === r.participantId && (!best || Math.abs(e.seconds - t) < best.d)) best = { id: e.id, d: Math.abs(e.seconds - t) };
+      return best?.id ?? null;
+    };
     const seen = new Map<string, number>();
     const results = done.map((r, i) => {
       const inBracket = (seen.get(r.division) ?? 0) + 1;
@@ -36,9 +55,10 @@ export async function GET() {
         bracketPlace: inBracket,
         time: fmtRaceTime((r.tenths as number) / 10),
         wave: r.wave,
+        rowId: rowOf(r),
       };
     });
-    return yes({ title: race.title, dayStr: fmtDay(pacificDayKey(race.firstWaveAt)), results });
+    return yes({ title: race.title, dayStr: fmtDay(day), results });
   } catch (err) {
     console.error("row app: failed to read the race day results", err);
     return no("That could not be read just now.", 500);

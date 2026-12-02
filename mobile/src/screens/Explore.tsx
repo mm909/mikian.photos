@@ -159,7 +159,37 @@ const dayIndex = () => Math.floor(Date.parse(`${pacificToday()}T00:00:00Z`) / 86
  * to the next, round either way. Which figure is shown is held by its name,
  * so one coming or going (ROWING NOW) does not move the one being read. */
 type Figure = { key: string; eyebrow: string; big: string; unit: string; stats: [number | string, string][]; zeroed?: number };
-function CommunityCard({ c, w, h, latest, onRow, onRower }: { c: Community; w: number; h: number; latest: Latest | null; onRow: (id: string) => void; onRower: (n: number) => void }) {
+/* ALL TIME, MOVING (owner, 2026-12-01: "On this all-time meters on the search bar, we should
+ * increment at the pace that ... we calculate"). The site's counter's rate (lib/homeStats.ts
+ * meterSnapshot): this month's meters over the seconds the month has run, an hour at the least.
+ * The figure starts on the total read and climbs a meter at a time at that rate; it never runs
+ * more than an hour of it ahead, and a fresh read that is higher takes over. */
+function useClimbing(total: number | null, monthKey: string, monthMeters: number): number | null {
+  const [n, setN] = useState<number | null>(total);
+  const base = useRef({ total: 0, at: 0 });
+  useEffect(() => {
+    if (total == null) return;
+    base.current = { total, at: Date.now() };
+    setN((was) => (was == null || total > was ? total : was));
+  }, [total]);
+  useEffect(() => {
+    if (total == null) return;
+    const start = Date.parse(`${monthKey}-01T08:00:00Z`);
+    const secs = Math.max(3600, (Date.now() - start) / 1000);
+    const rate = monthMeters > 0 && Number.isFinite(secs) ? monthMeters / secs : 0;
+    if (!(rate > 0)) return;
+    const every = Math.max(60, Math.min(2000, 1000 / rate));
+    const t = setInterval(() => {
+      const b = base.current;
+      const ahead = Math.min(rate * 3600, (rate * (Date.now() - b.at)) / 1000);
+      setN(Math.floor(b.total + ahead));
+    }, every);
+    return () => clearInterval(t);
+  }, [total, monthKey, monthMeters]);
+  return n;
+}
+
+function CommunityCard({ c, w, h, latest, onRow, onRower, onM2d }: { c: Community; w: number; h: number; latest: Latest | null; onRow: (id: string) => void; onRower: (n: number) => void; onM2d?: () => void }) {
   /* WHO ROWED LAST, AND HOW MANY ARE ROWING (owner, 2026-11-30: "let's add
    * one of those stats for the last person that rowed. And also the number
    * of people that are rowing"): ROWING NOW is everyone on a monitor this
@@ -177,6 +207,7 @@ function CommunityCard({ c, w, h, latest, onRow, onRower }: { c: Community; w: n
     api<{ meters: number }>("/api/row100k/app/total").then((r) => setAllTime(r.meters), () => null);
     api<M2dView>(M2D_PATH).then((v) => setM2d(v.window.started && !v.window.over ? v : null), () => null);
   }, []);
+  const climbing = useClimbing(allTime, c.monthKey, c.monthMeters);
   const left = daysLeftIn(c.monthKey);
   const figures: Figure[] = [
     { key: "month", eyebrow: `${c.month.toUpperCase()}${left !== null ? ` · ${left} ${left === 1 ? "DAY" : "DAYS"} LEFT` : ""}`, big: fmtInt(c.monthMeters), unit: "meters", stats: [[c.todayRowers, "ROWERS TODAY"], [c.todayMeters, "METERS TODAY"]] },
@@ -202,7 +233,7 @@ function CommunityCard({ c, w, h, latest, onRow, onRower }: { c: Community; w: n
     /* THE LEADING 0, FADED (owner, 2026-12-01: "when we're showing the
      * all-time meters, let's put that 0 in the front. Let's fade it"): one
      * place more than the total, as the splash counts it (splash.tsx Zeroed). */
-    ...(allTime ? [{ key: "all", eyebrow: "ALL TIME", big: zeroed(allTime, allTime), unit: "meters", stats: [] as [number | string, string][], zeroed: allTime }] : []),
+    ...(allTime && climbing ? [{ key: "all", eyebrow: "ALL TIME", big: zeroed(climbing, climbing), unit: "meters", stats: [] as [number | string, string][], zeroed: climbing }] : []),
     ...(m2d ? [{ key: "m2d", eyebrow: `M2D · DAY ${m2d.window.day} OF ${m2d.window.days}`, big: usd(totalOf(m2d)), unit: "raised for Las Vegas charities", stats: [[m2d.totals.rowers, "ROWERS"], [m2d.totals.meters, "METERS"]] as [number | string, string][] }] : []),
   ];
   const i = Math.max(0, figures.findIndex((x) => x.key === at));
@@ -217,12 +248,41 @@ function CommunityCard({ c, w, h, latest, onRow, onRower }: { c: Community; w: n
    * person's page"): on that card the words at the foot are a button over
    * the halves, opening the row (the rower, should there be no row); the
    * photo above them still turns left and right. */
-  const openLast = f.key === "last" && latest ? () => (latest.entryId ? onRow(latest.entryId) : onRower(latest.rowerNumber)) : null;
+  /* A BUTTON, NOT THE FOOT OF THE CARD (owner, 2026-12-01: "if I just click anywhere on the
+   * bottom part of this photo, I get taken to the row ... maybe it's like a literal ... take me
+   * to it button"): the pill alone opens; everywhere else on the card still turns left and right.
+   * The M2D card has one too, to the M2D page ("the M2D search page should also have a link"). */
+  const open: { label: string; a11y: string; go: () => void } | null =
+    f.key === "last" && latest
+      ? { label: "OPEN ROW ›", a11y: `Open ${latest.name}'s last row`, go: () => (latest.entryId ? onRow(latest.entryId) : onRower(latest.rowerNumber)) }
+      : f.key === "m2d" && onM2d
+        ? { label: "OPEN M2D ›", a11y: "Open M2D", go: onM2d }
+        : null;
   /* The figure fits across the card whatever its length (14,405,966 is ten
      wide): a black digit is about 0.62 of its size across. */
   const bigSize = Math.min(64, Math.floor((w - 40) / (f.big.length * 0.62)));
   const shadow = { textShadowColor: "rgba(0,0,0,0.5)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 8 } as const;
-  const words = (
+  /* THE LAST ROW ACROSS, THE NAME FIRST (owner, 2026-12-01: "we can make this last row more
+   * horizontal than vertical ... my name should be a little more present, and then the meters,
+   * and then pace"). */
+  const lastWords =
+    f.key === "last" && latest ? (
+      <>
+        <Text style={[{ fontFamily: F.monoBold, fontSize: 11, letterSpacing: 1.6, color: "#FFFFFF", textAlign: "center" }, shadow]}>{f.eyebrow}</Text>
+        <Text numberOfLines={1} adjustsFontSizeToFit style={[{ alignSelf: "stretch", textAlign: "center", fontFamily: F.black, fontSize: 38, lineHeight: 44, color: "#FFFFFF", marginTop: 4 }, shadow]}>
+          {latest.name}
+        </Text>
+        <View style={{ flexDirection: "row", justifyContent: "center", alignItems: "flex-end", gap: 22, marginTop: 8 }}>
+          {[[fmtInt(latest.meters), "METERS"] as const, ...f.stats.map(([v, l]) => [typeof v === "number" ? fmtInt(v) : v, l === "/500M" ? "PACE /500M" : l] as const)].map(([v, l]) => (
+            <View key={l} style={{ alignItems: "center" }}>
+              <Text style={[{ fontFamily: F.black, fontSize: 26, color: "#FFFFFF", fontVariant: ["tabular-nums"] }, shadow]}>{v}</Text>
+              <Text style={[{ fontFamily: F.monoBold, fontSize: 10, letterSpacing: 1, color: "rgba(255,255,255,0.9)" }, shadow]}>{l}</Text>
+            </View>
+          ))}
+        </View>
+      </>
+    ) : null;
+  const words = lastWords ?? (
     <>
       <Text style={[{ fontFamily: F.monoBold, fontSize: 11, letterSpacing: 1.6, color: "#FFFFFF", textAlign: "center" }, shadow]}>{f.eyebrow}</Text>
       <Text accessibilityElementsHidden numberOfLines={1} adjustsFontSizeToFit style={[{ alignSelf: "stretch", textAlign: "center", fontFamily: F.black, fontSize: bigSize, lineHeight: Math.round(bigSize * 1.1), color: "#FFFFFF", fontVariant: ["tabular-nums"], marginTop: 4 }, shadow]}>
@@ -237,11 +297,6 @@ function CommunityCard({ c, w, h, latest, onRow, onRower }: { c: Community; w: n
               <Text style={[{ fontFamily: F.monoBold, fontSize: 10, letterSpacing: 1, color: "rgba(255,255,255,0.9)" }, shadow]}>{label}</Text>
             </View>
           ))}
-        </View>
-      ) : null}
-      {openLast ? (
-        <View style={{ marginTop: 14, paddingHorizontal: 14, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: "rgba(255,255,255,0.85)" }}>
-          <Text style={[{ fontFamily: F.monoBold, fontSize: 11, letterSpacing: 1.4, color: "#FFFFFF" }, shadow]}>OPEN ROW ›</Text>
         </View>
       ) : null}
     </>
@@ -260,21 +315,19 @@ function CommunityCard({ c, w, h, latest, onRow, onRower }: { c: Community; w: n
         </Defs>
         <SvgRect x="0" y="0" width={w} height={h} fill="url(#shade)" />
       </Svg>
-      {openLast ? null : (
-        <View pointerEvents="none" style={foot}>
-          {words}
-        </View>
-      )}
+      <View pointerEvents="none" style={[foot, open ? { paddingBottom: 34 + 48 } : null]}>
+        {words}
+      </View>
       {/* The two halves, over everything: left the one before, right the next. */}
       <View style={{ position: "absolute", left: 0, top: 0, width: w, height: h, flexDirection: "row" }}>
         <Pressable accessibilityRole="button" accessibilityLabel={`${f.eyebrow}: ${f.big} ${f.unit}. The figure before.`} onPress={() => go(-1)} style={{ flex: 1 }} />
         <Pressable accessibilityRole="button" accessibilityLabel="The next figure." onPress={() => go(1)} style={{ flex: 1 }} />
       </View>
-      {/* The last row's words over the halves, a button of their own. */}
-      {openLast ? (
+      {/* The one button, over the halves. */}
+      {open ? (
         <View pointerEvents="box-none" style={foot}>
-          <Pressable accessibilityRole="link" accessibilityLabel={`Open the last row: ${latest?.name ?? ""}, ${f.big} meters`} onPress={openLast} style={({ pressed }) => ({ alignSelf: "stretch", alignItems: "center", opacity: pressed ? 0.7 : 1 })}>
-            {words}
+          <Pressable accessibilityRole="link" accessibilityLabel={open.a11y} onPress={open.go} hitSlop={6} style={({ pressed }) => ({ paddingHorizontal: 18, paddingVertical: 9, borderRadius: 999, backgroundColor: "#FFFFFF", opacity: pressed ? 0.7 : 1 })}>
+            <Text style={{ fontFamily: F.monoBold, fontSize: 12, letterSpacing: 1.4, color: "#000000" }}>{open.label}</Text>
           </Pressable>
         </View>
       ) : null}
@@ -300,14 +353,14 @@ function TilePic({ photo, w, h }: { photo: Photo; w: number; h: number }) {
 
 /* The cards in one frame, crossfading every few seconds (one card today: the
  * month's, whose figures turn under the finger). */
-function Hero({ data, width, onRow, onRower }: { data: ExploreData; width: number; onRow: (id: string) => void; onRower: (n: number) => void }) {
+function Hero({ data, width, onRow, onRower, onM2d }: { data: ExploreData; width: number; onRow: (id: string) => void; onRower: (n: number) => void; onM2d?: () => void }) {
   const cards: ReactElement[] = [];
   /* THE MONTH IN NUMBERS ALONE (owner, 2026-11-29: "let's just do the stats
    * page on the search and not the blown up profile"): the last row's card
    * is kept below, unused, should he want it back. */
   void LatestCard;
   const tallH = Math.min(640, Math.round(width * 1.25));
-  cards.push(<CommunityCard key="community" c={data.community} w={width} h={tallH} latest={data.latest} onRow={onRow} onRower={onRower} />);
+  cards.push(<CommunityCard key="community" c={data.community} w={width} h={tallH} latest={data.latest} onRow={onRow} onRower={onRower} onM2d={onM2d} />);
   const [at, setAt] = useState(0);
   const fade = useRef(new Animated.Value(1)).current;
   const n = cards.length;
@@ -332,7 +385,7 @@ function Hero({ data, width, onRow, onRower }: { data: ExploreData; width: numbe
 
 /* ---- the page ------------------------------------------------------- */
 
-export function ExploreView({ onRower, onRow, onScrollDir }: { onRower: (n: number) => void; onRow: (id: string) => void; onScrollDir?: (down: boolean) => void }) {
+export function ExploreView({ onRower, onRow, onScrollDir, onM2d }: { onRower: (n: number) => void; onRow: (id: string) => void; onScrollDir?: (down: boolean) => void; onM2d?: () => void }) {
   const dir = useScrollDir(onScrollDir);
   const { me } = useSession();
   /* A ROW HELD, AS ON THE PROFILE (owner, 2026-12-01: "if I hold on that
@@ -439,7 +492,7 @@ export function ExploreView({ onRower, onRow, onScrollDir }: { onRower: (n: numb
           refreshControl={<RefreshControl refreshing={loading} onRefresh={pulled(reload)} tintColor={C.ink} />}
           /* The recent rowers are not here (owner, 2026-12-01): they are the
              list under the field once it is pressed (Social.tsx SearchScreen). */
-          ListHeaderComponent={<Hero data={data} width={width} onRow={onRow} onRower={onRower} />}
+          ListHeaderComponent={<Hero data={data} width={width} onRow={onRow} onRower={onRower} onM2d={onM2d} />}
           renderItem={({ item, index }) => (
             <Pressable accessibilityRole="button" accessibilityLabel={item.kind === "row" ? `A row by ${item.name}` : item.name} onPress={() => press(item, index)} delayLongPress={HOLD_MS} onLongPress={item.kind === "row" && item.entryId ? () => lift(item) : undefined} style={({ pressed }) => ({ width: side, height: tall, backgroundColor: C.pale, opacity: pressed ? 0.7 : 1 })}>
               <View
