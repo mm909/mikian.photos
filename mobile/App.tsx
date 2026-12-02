@@ -319,6 +319,9 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   const [m2dOn, setM2dOn] = useState(shotName !== "board");
   /* What is typed in the search field, which sits in the bar on that tab. */
   const [find, setFind] = useState("");
+  /* Whether the search field has the cursor: empty and focused, the search
+     tab lists the recent rowers (Social.tsx SearchScreen, owner 2026-12-01). */
+  const [findFocus, setFindFocus] = useState(false);
   /* The pieces this phone has recorded, for THE READ to rank against. */
   const [rows, setRows] = useState<Row[]>([]);
   useEffect(() => {
@@ -690,7 +693,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   const ev = useLatest({ openRower, openRow, openWatch, openPeople, tapPlus, push, monthShareables, onPlus });
   const feedIn = !over && tab === "feed";
   const feedPane = useMemo(() => <FeedScreen onRower={ev.openRower} onRow={ev.openRow} onLog={ev.tapPlus} stamp={stamp} onScrollDir={setAway} onWatch={ev.openWatch} inView={feedIn} />, [ev, stamp, feedIn]);
-  const searchPane = useMemo(() => <SearchScreen text={find} onRower={ev.openRower} onRow={ev.openRow} onScrollDir={setAway} />, [ev, find]);
+  const searchPane = useMemo(() => <SearchScreen text={find} focused={findFocus} onRower={ev.openRower} onRow={ev.openRow} onScrollDir={setAway} />, [ev, find, findFocus]);
   const boardPane = useMemo(
     () =>
       m2dOn ? (
@@ -853,6 +856,8 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
               accessibilityLabel="Search rowers by name, Instagram or number"
               value={find}
               onChangeText={setFind}
+              onFocus={() => setFindFocus(true)}
+              onBlur={() => setFindFocus(false)}
               autoCorrect={false}
               autoCapitalize="none"
               returnKeyType="search"

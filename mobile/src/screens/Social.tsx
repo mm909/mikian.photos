@@ -221,8 +221,18 @@ export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boo
  * Since 2026-11-29, with nothing typed, the EXPLORE PAGE instead
  * (Explore.tsx; owner: "What would it look like if we copied Instagram's
  * search page"): the big card and the grid of rowers' pictures, the recent
- * rowers riding along at its top as faces. */
-export function SearchScreen({ text, onRower, onRow, onScrollDir }: { text: string; onRower: (n: number) => void; onRow: (id: string) => void; onScrollDir?: (down: boolean) => void }) {
+ * rowers riding along at its top as faces.
+ *
+ * THREE STATES (owner, 2026-12-01: "When we first get to the search page and
+ * we haven't clicked anything yet, we remove the search history, those
+ * bubbles from the top, and just have this preview and those preview rows.
+ * And then when I click on the search bar ... it will replace it with my
+ * current search history, like in a list ... my name and my profile icon and
+ * my total meters rowed lifetime"; "Let's not let users hit the X on those
+ * recent searches"): the field idle and empty, the explore page alone; the
+ * field focused (App.tsx onFocus) and empty, the recent rowers as lines, no
+ * way to clear them; something typed, the search. */
+export function SearchScreen({ text, focused, onRower, onRow, onScrollDir }: { text: string; focused?: boolean; onRower: (n: number) => void; onRow: (id: string) => void; onScrollDir?: (down: boolean) => void }) {
   const dir = useScrollDir(onScrollDir);
   const [q, setQ] = useState("");
   const [found, setFound] = useState<Person[] | null>(null);
@@ -292,17 +302,25 @@ export function SearchScreen({ text, onRower, onRow, onScrollDir }: { text: stri
     Keyboard.dismiss();
     onRower(p.rowerNumber);
   };
-  const forget = () => {
-    setRecent([]);
-    AsyncStorage.removeItem(RECENT).catch(() => null);
-  };
-
   const searching = text.trim() !== "";
   const list = found;
   /* The grey line: the rower's number, then their all-time meters. */
   const subOf = (p: Person) => (p.meters !== null ? `${p.numStr} · ${fmtInt(p.meters)} m` : p.numStr);
 
-  if (!searching) return <ExploreView recent={recent} onRecent={open} onForget={forget} onRower={onRower} onRow={onRow} onScrollDir={onScrollDir} />;
+  if (!searching && focused)
+    return (
+      <FlatList
+        data={recent}
+        keyExtractor={(p) => String(p.rowerNumber)}
+        /* The list stays while it is dragged: a drag that put the keyboard
+           away would blur the field and swap the page back to explore. */
+        keyboardDismissMode="none"
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 6, paddingBottom: 360 }}
+        renderItem={({ item }) => <PersonLine p={item} sub={subOf(item)} onRower={() => open(item)} />}
+      />
+    );
+  if (!searching) return <ExploreView onRower={onRower} onRow={onRow} onScrollDir={onScrollDir} />;
   if (!list) return <Waiting error={error} />;
   return (
     <FlatList

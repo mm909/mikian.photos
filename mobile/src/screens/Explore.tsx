@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
-import { Animated, Easing, FlatList, Image, Pressable, RefreshControl, ScrollView, Text, View, type ImageSourcePropType } from "react-native";
-import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
+import { Animated, Easing, FlatList, Image, Pressable, RefreshControl, Text, View, type ImageSourcePropType } from "react-native";
+import Svg, { Defs, LinearGradient, Rect as SvgRect, Stop } from "react-native-svg";
 import { pulled } from "../buzz";
 import { M2D_PATH, totalOf, usd, type M2dView } from "./M2D";
 import { useSession } from "../session";
-import { api, type Person, type Photo } from "../api";
+import { api, peek, type Photo } from "../api";
 import { C, F, daysLeftIn, fmtInt, wholeSplit } from "../theme";
-import { Avatar, Thumb, Waiting, scrub, useLoad, useScrollDir } from "../ui";
+import { Avatar, HOLD_MS, Thumb, Waiting, useLoad, useScrollDir } from "../ui";
+import { LiftMenu, whereOnScreen, type Rect, type Spot } from "../lift";
+import { LinkIcon } from "../icons";
+import { shareRowLink } from "../files";
 import { gridCols } from "../layout";
 import { pacificToday } from "../pacific";
 import { useLiveNow } from "../live/watch";
@@ -36,6 +39,8 @@ type Tile = { key: string; kind: "row" | "rower"; entryId: string | null; rowerN
 type Latest = { entryId: string; rowerNumber: number; numStr: string; name: string; avatar: string | null; photo: Photo | null; meters: number; seconds: number; splitStr: string; totalMeters: number; absIso: string };
 type Community = { month: string; monthKey: string; monthMeters: number; monthRowers: number; todayMeters: number; todayRows: number; todayRowers: number };
 export type ExploreData = { latest: Latest | null; community: Community; tiles: Tile[] };
+/* What a held tile needs of its row (api/row100k/app/row, as RowPage.tsx reads it). */
+type HeldRow = { id: string; rowerNumber: number; name: string; avatar?: string | null; rowedStr: string; clockStr: string; metersStr: string; splitStr: string; durationStr: string; photos: Photo[]; masked: boolean };
 
 const GAP = 2;
 const TURN_MS = 6000;
@@ -141,15 +146,25 @@ const dayIndex = () => Math.floor(Date.parse(`${pacificToday()}T00:00:00Z`) / 86
  * for M2D"): each tap the next photo and the next figure, round again. The
  * month first, then every meter ever, then M2D while the Holiday Challenge
  * is on. Today's photo opens it, so the first look still changes daily. */
-type Figure = { eyebrow: string; big: string; unit: string; stats: [number | string, string][] };
+/* LEFT GOES BACK, RIGHT GOES ON, NO DOTS (owner, 2026-12-01: "If I click
+ * left, then I should go to the last one ... Right now, if I just click, it
+ * just keeps going forward. Also, I don't think I want the dots there at the
+ * bottom"): the card's left half turns to the figure before, its right half
+ * to the next, round either way. Which figure is shown is held by its name,
+ * so one coming or going (ROWING NOW) does not move the one being read. */
+type Figure = { key: string; eyebrow: string; big: string; unit: string; stats: [number | string, string][] };
 function CommunityCard({ c, w, h, latest }: { c: Community; w: number; h: number; latest: Latest | null }) {
   /* WHO ROWED LAST, AND HOW MANY ARE ROWING (owner, 2026-11-30: "let's add
    * one of those stats for the last person that rowed. And also the number
    * of people that are rowing"): ROWING NOW is everyone on a monitor this
-   * minute (api/row100k/app/live/now, the feed's ROWING NOW strip), shown
-   * when anybody is; the last row is a card of its own (below). */
+   * minute (api/row100k/app/live/now, the feed's ROWING NOW strip). A CARD OF
+   * ITS OWN (owner, 2026-12-01: "One of these stats pages I think can be
+   * current number of rowers, like how many people are rowing right now ...
+   * If there isn't any, we don't include it"): after the month's, only while
+   * anybody is. */
   const rowingNow = useLiveNow(true).length;
   const [turn, setTurn] = useState(0);
+  const [at, setAt] = useState<string | null>(null);
   const [allTime, setAllTime] = useState<number | null>(null);
   const [m2d, setM2d] = useState<M2dView | null>(null);
   useEffect(() => {
@@ -158,23 +173,29 @@ function CommunityCard({ c, w, h, latest }: { c: Community; w: number; h: number
   }, []);
   const left = daysLeftIn(c.monthKey);
   const figures: Figure[] = [
-    { eyebrow: `${c.month.toUpperCase()}${left !== null ? ` · ${left} ${left === 1 ? "DAY" : "DAYS"} LEFT` : ""}`, big: fmtInt(c.monthMeters), unit: "meters", stats: [...(rowingNow > 0 ? ([[rowingNow, "ROWING NOW"]] as [number, string][]) : []), [c.todayRowers, "ROWERS TODAY"], [c.todayMeters, "METERS TODAY"]] },
+    { key: "month", eyebrow: `${c.month.toUpperCase()}${left !== null ? ` · ${left} ${left === 1 ? "DAY" : "DAYS"} LEFT` : ""}`, big: fmtInt(c.monthMeters), unit: "meters", stats: [[c.todayRowers, "ROWERS TODAY"], [c.todayMeters, "METERS TODAY"]] },
+    ...(rowingNow > 0 ? [{ key: "now", eyebrow: "ROWING NOW", big: fmtInt(rowingNow), unit: rowingNow === 1 ? "rower" : "rowers", stats: [] as [number | string, string][] }] : []),
     /* THE LAST ROW, A CARD OF ITS OWN (owner, 2026-12-01, a screenshot of the
      * month's card with the last row under its stats: "puts the total meters
      * rowed for the month and also the last row ... on 2 different cards"). */
-    ...(latest ? [{ eyebrow: `LAST ROW · ${ago(latest.absIso).toUpperCase()}`, big: fmtInt(latest.meters), unit: `meters · ${latest.name.split(" ")[0]}`, stats: [] as [number | string, string][] }] : []),
-    ...(allTime ? [{ eyebrow: "ALL TIME", big: fmtInt(allTime), unit: "meters", stats: [] as [number | string, string][] }] : []),
-    ...(m2d ? [{ eyebrow: `M2D · DAY ${m2d.window.day} OF ${m2d.window.days}`, big: usd(totalOf(m2d)), unit: "raised for Las Vegas charities", stats: [[m2d.totals.rowers, "ROWERS"], [m2d.totals.meters, "METERS"]] as [number | string, string][] }] : []),
+    ...(latest ? [{ key: "last", eyebrow: `LAST ROW · ${ago(latest.absIso).toUpperCase()}`, big: fmtInt(latest.meters), unit: `meters · ${latest.name.split(" ")[0]}`, stats: [] as [number | string, string][] }] : []),
+    ...(allTime ? [{ key: "all", eyebrow: "ALL TIME", big: fmtInt(allTime), unit: "meters", stats: [] as [number | string, string][] }] : []),
+    ...(m2d ? [{ key: "m2d", eyebrow: `M2D · DAY ${m2d.window.day} OF ${m2d.window.days}`, big: usd(totalOf(m2d)), unit: "raised for Las Vegas charities", stats: [[m2d.totals.rowers, "ROWERS"], [m2d.totals.meters, "METERS"]] as [number | string, string][] }] : []),
   ];
-  const f = figures[turn % figures.length];
-  const pic = MONTH_PICS[(dayIndex() + turn) % MONTH_PICS.length];
+  const i = Math.max(0, figures.findIndex((x) => x.key === at));
+  const f = figures[i];
+  const go = (by: 1 | -1) => {
+    setAt(figures[(i + by + figures.length) % figures.length].key);
+    setTurn((t) => t + by);
+  };
+  const pic = MONTH_PICS[(((dayIndex() + turn) % MONTH_PICS.length) + MONTH_PICS.length) % MONTH_PICS.length];
   const low = pic.at === "bottom";
   /* The figure fits across the card whatever its length (14,405,966 is ten
      wide): a black digit is about 0.62 of its size across. */
   const bigSize = Math.min(64, Math.floor((w - 40) / (f.big.length * 0.62)));
   const shadow = { textShadowColor: "rgba(0,0,0,0.5)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 8 } as const;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${f.eyebrow}: ${f.big} ${f.unit}. Tap for the next.`} onPress={() => setTurn((t) => t + 1)} style={{ width: w, height: h, backgroundColor: C.pale, overflow: "hidden" }}>
+    <View style={{ width: w, height: h, backgroundColor: C.pale, overflow: "hidden" }}>
       <Image source={pic.src} resizeMode="cover" accessibilityIgnoresInvertColors style={{ position: "absolute", left: 0, top: 0, width: w, height: h }} />
       {/* A shade only where the words are. */}
       <Svg width={w} height={h} style={{ position: "absolute", left: 0, top: 0 }} pointerEvents="none">
@@ -184,7 +205,7 @@ function CommunityCard({ c, w, h, latest }: { c: Community; w: number; h: number
             <Stop offset="1" stopColor="#000" stopOpacity="0.66" />
           </LinearGradient>
         </Defs>
-        <Rect x="0" y="0" width={w} height={h} fill="url(#shade)" />
+        <SvgRect x="0" y="0" width={w} height={h} fill="url(#shade)" />
       </Svg>
       <View pointerEvents="none" style={[{ position: "absolute", left: 0, right: 0, paddingHorizontal: 20, alignItems: "center" }, low ? { bottom: 0, paddingBottom: 34 } : { top: 0, paddingTop: 24 }]}>
         <Text style={[{ fontFamily: F.monoBold, fontSize: 11, letterSpacing: 1.6, color: "#FFFFFF", textAlign: "center" }, shadow]}>{f.eyebrow}</Text>
@@ -203,17 +224,12 @@ function CommunityCard({ c, w, h, latest }: { c: Community; w: number; h: number
           </View>
         ) : null}
       </View>
-      {/* Which of the figures this is: a dot each, the one shown white, at the
-          card's foot whatever the photo (owner, 2026-12-01, the dots circled
-          on her eyes). */}
-      {figures.length > 1 ? (
-        <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: 12, flexDirection: "row", justifyContent: "center", gap: 6 }}>
-          {figures.map((x, i) => (
-            <View key={x.eyebrow} style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: i === turn % figures.length ? "#FFFFFF" : "rgba(255,255,255,0.4)", shadowColor: "#000", shadowOpacity: 0.5, shadowRadius: 3 }} />
-          ))}
-        </View>
-      ) : null}
-    </Pressable>
+      {/* The two halves, over everything: left the one before, right the next. */}
+      <View style={{ position: "absolute", left: 0, top: 0, width: w, height: h, flexDirection: "row" }}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`${f.eyebrow}: ${f.big} ${f.unit}. The figure before.`} onPress={() => go(-1)} style={{ flex: 1 }} />
+        <Pressable accessibilityRole="button" accessibilityLabel="The next figure." onPress={() => go(1)} style={{ flex: 1 }} />
+      </View>
+    </View>
   );
 }
 
@@ -233,8 +249,8 @@ function TilePic({ photo, w, h }: { photo: Photo; w: number; h: number }) {
   );
 }
 
-/* The two cards in one frame, crossfading every few seconds; a press on a
- * dot turns it at once. */
+/* The cards in one frame, crossfading every few seconds (one card today: the
+ * month's, whose figures turn under the finger). */
 function Hero({ data, width, onRow, onRower }: { data: ExploreData; width: number; onRow: (id: string) => void; onRower: (n: number) => void }) {
   const cards: ReactElement[] = [];
   /* THE MONTH IN NUMBERS ALONE (owner, 2026-11-29: "let's just do the stats
@@ -259,25 +275,37 @@ function Hero({ data, width, onRow, onRower }: { data: ExploreData; width: numbe
   const shown = Math.min(at, n - 1);
   return (
     <View style={{ marginBottom: GAP }}>
+      {/* No dots (owner, 2026-12-01: "I don't think I want the dots there at the bottom"). */}
       <Animated.View style={{ width, height: tallH, opacity: fade }}>{cards[shown]}</Animated.View>
-      {n > 1 ? (
-        <View style={{ position: "absolute", top: 12, right: 12, flexDirection: "row", gap: 6 }}>
-          {cards.map((c, i) => (
-            <Pressable key={c.key} accessibilityRole="button" accessibilityLabel={`Card ${i + 1} of ${n}`} hitSlop={8} onPress={() => setAt(i)}>
-              <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: i === shown ? "#FFFFFF" : "rgba(255,255,255,0.45)" }} />
-            </Pressable>
-          ))}
-        </View>
-      ) : null}
     </View>
   );
 }
 
 /* ---- the page ------------------------------------------------------- */
 
-export function ExploreView({ recent, onRecent, onForget, onRower, onRow, onScrollDir }: { recent: Person[]; onRecent: (p: Person) => void; onForget: () => void; onRower: (n: number) => void; onRow: (id: string) => void; onScrollDir?: (down: boolean) => void }) {
+export function ExploreView({ onRower, onRow, onScrollDir }: { onRower: (n: number) => void; onRow: (id: string) => void; onScrollDir?: (down: boolean) => void }) {
   const dir = useScrollDir(onScrollDir);
   const { me } = useSession();
+  /* A ROW HELD, AS ON THE PROFILE (owner, 2026-12-01: "if I hold on that
+   * search page ... those suggested rows ... the same thing should happen
+   * when I hold it down on my profile, which it like brings it up, shows me
+   * the distance, pace, stuff like that"): the profile grid's LiftMenu
+   * (Feed.tsx RowGrid, lift.tsx), lifted off the square at once with the
+   * tile's photo; the row's figures and its photos are read (the row page's
+   * own route, so its page opens from what is in hand) and filled in. A
+   * profile-picture tile has no row and is not held. */
+  const [held, setHeld] = useState<{ tile: Tile; from?: Rect; row: HeldRow | null } | null>(null);
+  const squares = useRef(new Map<string, Spot | null>());
+  const lift = (t: Tile) => {
+    if (!t.entryId) return;
+    const path = `/api/row100k/app/row?id=${t.entryId}`;
+    const had = peek<{ row: HeldRow }>(path)?.row ?? null;
+    whereOnScreen(squares.current.get(t.key), (r) => setHeld({ tile: t, from: r, row: had }));
+    api<{ row: HeldRow }>(path).then(
+      (d) => setHeld((h) => (h && h.tile.key === t.key ? { ...h, row: d.row } : h)),
+      () => null,
+    );
+  };
   /* Read again for whoever is signed in: who may be shown is theirs. */
   const { data, error, loading, reload } = useLoad(() => api<ExploreData & { ok: true }>(EXPLORE), [me.me?.rowerNumber], EXPLORE);
   const [width, setWidth] = useState(0);
@@ -360,39 +388,33 @@ export function ExploreView({ recent, onRecent, onForget, onRower, onRow, onScro
           initialNumToRender={cols * 3}
           windowSize={7}
           refreshControl={<RefreshControl refreshing={loading} onRefresh={pulled(reload)} tintColor={C.ink} />}
-          ListHeaderComponent={
-            <View>
-              {recent.length ? (
-                /* The rowers lately opened from here, as faces in a line. */
-                /* BIGGER (owner, 2026-11-30: "those like search history bubbles,
-                   they need to be way bigger"): a face the size of a story's,
-                   the name under it, a line that scrolls. */
-                <View style={{ flexDirection: "row", alignItems: "center", paddingTop: 10, paddingBottom: 14 }}>
-                  {/* A DRAG ALONG THE RECENT ROWERS SCROLLS THEM, NOT THE PAGES (owner, 2026-12-01: "when
-                      I'm trying to scroll, horizontally through my recently searched things, it's
-                      swapping the screens"): a finger on the strip holds off the swipe between
-                      screens (ui.tsx scrub), as a chart being scrubbed does. */}
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 14 }} onTouchStart={() => (scrub.on = true)} onTouchEnd={() => (scrub.on = false)} onTouchCancel={() => (scrub.on = false)} onMomentumScrollEnd={() => (scrub.on = false)}>
-                    {recent.map((p) => (
-                      <Pressable key={p.rowerNumber} accessibilityRole="link" accessibilityLabel={`${p.name}, rower ${p.numStr}`} onPress={() => onRecent(p)} style={({ pressed }) => ({ width: 68, alignItems: "center", opacity: pressed ? 0.6 : 1 })}>
-                        <Avatar uri={p.avatar} name={p.name} num={p.numStr} size={64} />
-                        <Text numberOfLines={1} style={{ fontFamily: F.bold, fontSize: 12, color: C.ink, marginTop: 5, maxWidth: 68 }}>{p.name}</Text>
-                      </Pressable>
-                    ))}
-                  </ScrollView>
-                  <Pressable accessibilityRole="button" accessibilityLabel="Clear the recent rowers" onPress={onForget} hitSlop={10} style={{ paddingHorizontal: 14, alignSelf: "flex-start", paddingTop: 22 }}>
-                    <Text style={{ fontFamily: F.monoBold, fontSize: 14, color: C.gray }}>✕</Text>
-                  </Pressable>
-                </View>
-              ) : null}
-              <Hero data={data} width={width} onRow={onRow} onRower={onRower} />
-            </View>
-          }
+          /* The recent rowers are not here (owner, 2026-12-01): they are the
+             list under the field once it is pressed (Social.tsx SearchScreen). */
+          ListHeaderComponent={<Hero data={data} width={width} onRow={onRow} onRower={onRower} />}
           renderItem={({ item, index }) => (
-            <Pressable accessibilityRole="button" accessibilityLabel={item.kind === "row" ? `A row by ${item.name}` : item.name} onPress={() => press(item, index)} style={({ pressed }) => ({ width: side, height: tall, backgroundColor: C.pale, opacity: pressed ? 0.7 : 1 })}>
-              <TilePic photo={item.photo} w={side} h={tall} />
+            <Pressable accessibilityRole="button" accessibilityLabel={item.kind === "row" ? `A row by ${item.name}` : item.name} onPress={() => press(item, index)} delayLongPress={HOLD_MS} onLongPress={item.kind === "row" && item.entryId ? () => lift(item) : undefined} style={({ pressed }) => ({ width: side, height: tall, backgroundColor: C.pale, opacity: pressed ? 0.7 : 1 })}>
+              <View
+                ref={(v) => {
+                  squares.current.set(item.key, v);
+                }}
+                collapsable={false}
+              >
+                <TilePic photo={item.photo} w={side} h={tall} />
+              </View>
             </Pressable>
           )}
+        />
+      ) : null}
+      {held && held.tile.entryId ? (
+        <LiftMenu
+          head={{ name: held.row?.name ?? held.tile.name, sub: held.row ? `${held.row.rowedStr} · ${held.row.clockStr}` : undefined, avatar: held.row?.avatar ?? null, num: held.tile.numStr || held.tile.rowerNumber }}
+          photo={held.tile.photo}
+          photos={held.row && !held.row.masked ? held.row.photos.slice(0, 2) : undefined}
+          figures={held.row ? { meters: held.row.metersStr, pace: wholeSplit(held.row.splitStr), time: held.row.durationStr } : { meters: "–", pace: "–", time: "–" }}
+          from={held.from}
+          onClose={() => setHeld(null)}
+          onOpen={() => onRow(held.tile.entryId as string)}
+          items={[{ label: "Share link", icon: <LinkIcon />, wait: true, onPress: () => (held.row ? shareRowLink(held.row) : Promise.resolve()) }]}
         />
       ) : null}
     </View>
