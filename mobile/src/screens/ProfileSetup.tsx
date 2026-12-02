@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { api, edits, type SocialSettings } from "../api";
+import { ERG_STEPS, ErgStepArt } from "../ergSteps";
 import { BirthdayPicker, HeightPicker, WeightPicker } from "../pickers";
 import { useSession } from "../session";
 import { C, F } from "../theme";
@@ -11,12 +12,12 @@ import { Sheet } from "./Social";
  * makes a rower from a name alone (the join's nameOnly: the overall board,
  * "X"). Set up is a board picked, Men or Women, the join's "M" or "F"; the
  * rest here is optional. Until then the + brings them here (App.tsx), and
- * their own profile carries the card that opens this. */
+ * their own profile carries a small FINISH SETTING UP that opens this. */
 export const isSetUp = (division: string | undefined | null): boolean => division === "M" || division === "F";
 
 /* WHAT A NEW ROWER LANDS ON, FOR A REPLAY (owner, 2026-12-01: "I then need to be able to see what
  * it looks like on the gallery, like once you finish the first touch"): a replayed first touch
- * ends on his own profile drawn as a new rower's, the card and the first-row callout over an
+ * ends on his own profile drawn as a new rower's, FINISH SETTING UP and LOG YOUR FIRST ROW in place of an
  * empty grid, until he ends it (its chip) or leaves the profile. */
 let demo = false;
 const demoSubs = new Set<() => void>();
@@ -39,29 +40,42 @@ export function useNewRowerDemo(): boolean {
 const WEB_NO_RING = (Platform.OS === "web" ? { outlineStyle: "none" } : {}) as object;
 const HANDLE = /^@?[a-zA-Z0-9._]{1,30}$/;
 
-/* TWO THINGS, IN ORDER (owner, 2026-12-01: "I'm not in love with this landing page ... I like
- * that we have to do two things here. One, do a setup, and then two ... we don't have to have log
- * your first row before they've set up their profile ... I actually don't like calling out the
- * tap here or tap the plus at the top. We can just give them a button"). Their own empty profile:
- * 1 FINISH SETTING UP, its button; 2 LOG YOUR FIRST ROW, faint until 1 is done, then a button.
- * Once set up, 1 is ticked and 2 is the one to press. */
-export function FirstSteps({ setUp, onSetup, onLog }: { setUp: boolean; onSetup: () => void; onLog: () => void }) {
-  const step = (n: number, title: string, done: boolean, on: boolean, label: string, onPress: () => void) => (
-    <View style={{ flexDirection: "row", gap: 14, opacity: on || done ? 1 : 0.4 }}>
-      <View style={{ width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: done ? C.accent : on ? C.ink : "transparent", borderWidth: on || done ? 0 : 2, borderColor: C.gray }}>
-        <Text style={{ fontFamily: F.black, fontSize: 15, color: done || on ? C.paper : C.gray }}>{done ? "✓" : String(n)}</Text>
-      </View>
-      <View style={{ flex: 1, paddingTop: 4 }}>
-        <Text style={{ fontFamily: F.black, fontSize: 20, color: C.ink, textDecorationLine: done ? "line-through" : "none" }}>{title}</Text>
-        {on ? <View style={{ marginTop: 14 }}><BigBtn label={label} onPress={onPress} /></View> : null}
+/* LOG YOUR FIRST ROW (owner, 2026-12-01: "this landing page can just be honestly like the log
+ * instructions and also a call to manually log a row ... connect your erg on the monitor, press
+ * this, tap this, select workouts, and then the buttons we can have is like connect to your
+ * monitor or log by hand"). Setting up moved into the first touch, so a new rower's own empty
+ * profile is the log's three steps, the same lines and pictures as its connect page
+ * (ergSteps.tsx), then the two ways in: CONNECT TO YOUR MONITOR opens the log, which looks for
+ * monitors as it opens; LOG BY HAND opens it on the form. Sized to sit under the profile's head
+ * on a phone without a scroll. */
+export function LogFirstRow({ onConnect, onByHand }: { onConnect: () => void; onByHand: () => void }) {
+  return (
+    <View style={{ marginHorizontal: 16, marginTop: 8, marginBottom: 16 }}>
+      <Text style={{ fontFamily: F.black, fontSize: 24, lineHeight: 28, color: C.ink, marginBottom: 2 }}>
+        Log your first <Text style={{ color: C.accent }}>row</Text>
+      </Text>
+      {ERG_STEPS.map((line, i) => (
+        <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8, borderBottomWidth: 1, borderColor: C.line }}>
+          <Text style={{ fontFamily: F.black, fontSize: 24, lineHeight: 28, color: C.accent, width: 18 }}>{i + 1}</Text>
+          <Text style={{ flex: 1, fontFamily: F.bold, fontSize: 15, lineHeight: 20, color: C.ink }}>{line}</Text>
+          <ErgStepArt step={i as 0 | 1 | 2} height={48} />
+        </View>
+      ))}
+      <View style={{ marginTop: 14, gap: 10 }}>
+        <BigBtn label="Connect to your monitor" onPress={onConnect} />
+        <BigBtn label="Log by hand" quiet onPress={onByHand} />
       </View>
     </View>
   );
+}
+
+/* FINISH SETTING UP, small, over LogFirstRow, for the rare rower with no board yet (the first
+ * touch asks for it now, owner, 2026-12-01). The + still brings them to the panel (App.tsx). */
+export function SetupLink({ onPress }: { onPress: () => void }) {
   return (
-    <View style={{ marginHorizontal: 16, marginTop: 8, marginBottom: 12, padding: 20, borderRadius: 16, borderCurve: "continuous", backgroundColor: C.tint, gap: 22 }}>
-      {step(1, "Finish setting up", setUp, !setUp, "Set up", onSetup)}
-      {step(2, "Log your first row", false, setUp, "Log a row", onLog)}
-    </View>
+    <Pressable accessibilityRole="button" onPress={onPress} hitSlop={6} style={({ pressed }) => ({ alignSelf: "flex-start", marginHorizontal: 16, marginTop: 10, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 14, backgroundColor: C.ink, opacity: pressed ? 0.7 : 1 })}>
+      <Text style={{ fontFamily: F.monoBold, fontSize: 11, letterSpacing: 1.4, color: C.paper }}>FINISH SETTING UP</Text>
+    </Pressable>
   );
 }
 

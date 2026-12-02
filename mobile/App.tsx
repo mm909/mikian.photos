@@ -398,12 +398,14 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   /* Each open of the log from the plus, so a form left there goes
    * (RowScreen, `opened`). */
   const [logOpened, setLogOpened] = useState(0);
+  /* That opening was a new rower's LOG BY HAND (owner, 2026-12-01; ProfileSetup.tsx LogFirstRow). */
+  const [logByHand, setLogByHand] = useState(false);
   /* FINISH SETTING UP YOUR PROFILE (owner, 2026-12-01; screens/ProfileSetup.tsx):
    * a rower with no board picked is taken to their own profile, the panel up,
    * instead of the log. A row in progress, or a form left open, still opens. */
   const [setupOpen, setSetupOpen] = useState(false);
   const needsSetup = !!me.me && !isSetUp(me.me.division);
-  const openLog = () => {
+  const openLog = (byHand = false) => {
     /* SIGNED OUT, THE + IS THE PROFILE'S SIGN-IN (owner, 2026-12-01: "Let's just have them do it
        on the profile page"), not the log's own sign-in. */
     if (!me.signedIn) {
@@ -418,12 +420,13 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
       return;
     }
     setLog("shown");
+    setLogByHand(byHand);
     setLogOpened((n) => n + 1);
   };
   /* What the plus at the top left does, for the feed's LOG A ROW too
    * (owner, 2026-11-28: "It does the same thing that clicking the top left
    * button does"). */
-  const tapPlus = !rowing && clubOpen ? () => push({ kind: "club" }) : openLog;
+  const tapPlus = !rowing && clubOpen ? () => push({ kind: "club" }) : () => openLog();
   const openRower = (num: number) => push({ kind: "rower", num });
   const openWatch = (num: number) => push({ kind: "watch", num });
   const openRow = (id: string, talk?: boolean) => push({ kind: "row", id, talk });
@@ -702,7 +705,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   /* EACH TAB'S SCREEN IS MADE ONCE AND KEPT (the jitter, above): handed
    * only handlers that never change (useLatest), it is drawn again when what
    * it shows changes, not each time the shell is. */
-  const ev = useLatest({ openRower, openRow, openWatch, openPeople, tapPlus, push, monthShareables, onPlus });
+  const ev = useLatest({ openRower, openRow, openWatch, openPeople, tapPlus, openLog, push, monthShareables, onPlus });
   const feedIn = !over && tab === "feed";
   /* A SECOND PRESS ON THE TAB ALREADY OPEN (owner, 2026-12-01: "if I am
    * already on the home page and I click the home icon, it should throw me
@@ -725,7 +728,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   const statsPane = useMemo(() => <StatsScreen onRower={ev.openRower} onRow={ev.openRow} onRankings={(period, rec) => ev.push({ kind: "rankings", period, rec })} onScrollDir={setAway} onShareables={ev.monthShareables} />, [ev]);
   const profilePane = useMemo(
     () => (
-      <ProfileScreen key={stamp} onLocker={() => ev.push({ kind: "locker" })} onM2dFaq={() => ev.push({ kind: "m2dfaq" })} onPlus={ev.onPlus} onEdit={() => ev.push({ kind: "settings", page: "account" })} onRow={ev.openRow} onPeople={ev.openPeople} onErg={(id) => ev.push({ kind: "erg", id })} onBest={(num, best) => ev.push({ kind: "bests", num, best })} onTelemetryLog={(num) => ev.push({ kind: "telemetrylog", num })} onScrollDir={setAway} onWatch={ev.openWatch} onSetup={() => setSetupOpen(true)} onLog={ev.tapPlus} />
+      <ProfileScreen key={stamp} onLocker={() => ev.push({ kind: "locker" })} onM2dFaq={() => ev.push({ kind: "m2dfaq" })} onPlus={ev.onPlus} onEdit={() => ev.push({ kind: "settings", page: "account" })} onRow={ev.openRow} onPeople={ev.openPeople} onErg={(id) => ev.push({ kind: "erg", id })} onBest={(num, best) => ev.push({ kind: "bests", num, best })} onTelemetryLog={(num) => ev.push({ kind: "telemetrylog", num })} onScrollDir={setAway} onWatch={ev.openWatch} onSetup={() => setSetupOpen(true)} onLog={() => ev.openLog()} onLogByHand={() => ev.openLog(true)} />
     ),
     [ev, stamp],
   );
@@ -946,7 +949,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
     ) : o.kind === "settings" ? (
       <SettingsScreen page={o.page} onPage={(page) => push({ kind: "settings", page })} onPeople={openPeople} onSignedOut={() => setStack([])} onWiki={() => push({ kind: "wiki" })} onLocker={() => push({ kind: "locker" })} onClub={() => push({ kind: "club" })} onRower={openRower} onRow={openRow} onErg={(id) => push({ kind: "erg", id })} onIntro={() => setIntro("replay")} />
     ) : o.kind === "club" ? (
-      <RowClubScreen erg={erg} onRow={openLog} />
+      <RowClubScreen erg={erg} onRow={() => openLog()} />
     ) : o.kind === "locker" ? (
       <LockerScreen />
     ) : o.kind === "m2dfaq" ? (
@@ -1126,6 +1129,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
               <RowScreen
                 erg={erg}
                 opened={logOpened}
+                byHand={logByHand}
                 shown={logOn}
                 onLogged={logged}
                 onLeave={back}
@@ -1150,7 +1154,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
                  shouldn't be able to happen"). It was a line at the foot of
                  the page, and the bar floats over the foot of the page. */
               rowing ? (
-                <Pressable accessibilityRole="button" accessibilityLabel="Back to the row in progress" onPress={openLog} style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, backgroundColor: isDark() ? "rgba(56,56,56,0.94)" : "rgba(21,23,26,0.94)", borderCurve: "continuous", borderRadius: 23, paddingHorizontal: 18, minHeight: 46, marginBottom: 8, opacity: pressed ? 0.8 : 1 }, Platform.OS === "web" ? ({ backdropFilter: "blur(14px)" } as object) : null]}>
+                <Pressable accessibilityRole="button" accessibilityLabel="Back to the row in progress" onPress={() => openLog()} style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, backgroundColor: isDark() ? "rgba(56,56,56,0.94)" : "rgba(21,23,26,0.94)", borderCurve: "continuous", borderRadius: 23, paddingHorizontal: 18, minHeight: 46, marginBottom: 8, opacity: pressed ? 0.8 : 1 }, Platform.OS === "web" ? ({ backdropFilter: "blur(14px)" } as object) : null]}>
                   <Text numberOfLines={1} style={{ flexShrink: 1, fontFamily: F.monoBold, fontSize: 12, letterSpacing: 2, color: "#FFFFFF", fontVariant: ["tabular-nums"] }}>
                     <Text style={{ color: C.accentLight }}>● </Text>
                     {erg.live.ended ? "FINISHED" : erg.demoCtl?.speed === 0 ? "PAUSED" : "ROWING"} · {fmtInt(Math.floor(erg.live.meters))} M · {fmtClock(erg.live.elapsedS, false)}
@@ -1216,7 +1220,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
               setNewRowerDemo(true);
             }
           }}
-          onFirstRow={openLog}
+          onFirstRow={() => openLog()}
         />
       ) : null}
       {setupOpen ? <SetupSheet onClose={() => setSetupOpen(false)} /> : null}    </SafeAreaView>

@@ -23,6 +23,11 @@ import { C, F } from "./theme";
  * the link as radio waves. Drawn, not photographed: the monitor's screen is
  * a sketch of its menu, not the menu. */
 
+/* Connect your erg, the three steps, one line each, in the order of the
+ * pictures below: the log's connect page (RowScreen.tsx) and a new rower's
+ * empty profile (ProfileSetup.tsx LogFirstRow) read the same words. */
+export const ERG_STEPS = ["On the monitor, press Connect.", "Tap Connect below, then your monitor.", "Set a workout and row."] as const;
+
 const stroke = (color: string, w = 2) => ({ stroke: color, strokeWidth: w, fill: "none", strokeLinecap: "round" as const, strokeLinejoin: "round" as const });
 
 /* The monitor, its top left at x, y: 52 wide, 44 tall. `screen` draws in

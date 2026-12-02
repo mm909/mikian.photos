@@ -34,7 +34,7 @@ import type { SettingsPage } from "./Settings";
 import { FollowButton, RowerDetailsView, RowerMenu, Sheet, type PeopleList } from "./Social";
 import { BestsBlock, DragLine, MedalIcon, Milestones, StatsHead, TelemetryLog } from "./profileCards";
 import { ForceSection } from "./forceShapes";
-import { FirstSteps, isSetUp, setNewRowerDemo, useNewRowerDemo } from "./ProfileSetup";
+import { isSetUp, LogFirstRow, setNewRowerDemo, SetupLink, useNewRowerDemo } from "./ProfileSetup";
 
 /* A ROWER'S PROFILE, the site's /r/[num] on a phone (looks/Profile.tsx and
  * its pieces), in the site's order:
@@ -194,6 +194,7 @@ export function ProfileScreen({
   onWatch,
   onTelemetryLog,
   onSetup,
+  onLogByHand,
 }: {
   /* FINISH SETTING UP YOUR PROFILE, pressed: the panel (App.tsx holds it). */
   onSetup?: () => void;
@@ -211,7 +212,10 @@ export function ProfileScreen({
   onSettings?: (page: SettingsPage) => void;
   /* Whether this rower wears the black check, for the bar over the page. */
   onPlus?: (num: number, on: boolean) => void;
+  /* LOG YOUR FIRST ROW's two buttons (owner, 2026-12-01): the log, looking
+     for monitors; and the log open on the by-hand form. */
   onLog?: () => void;
+  onLogByHand?: () => void;
   onRow?: (id: string) => void;
   onPeople?: (list: PeopleList, num?: number) => void;
   /* The three dots in the top bar, pressed (App.tsx holds it). */
@@ -464,20 +468,23 @@ export function ProfileScreen({
   swipeOk.current = !locked && !p.masked;
   const panel = (sub: Sub): ReactNode =>
     sub === "rows" ? (
-      /* FINISH SETTING UP (owner, 2026-12-01): on their own page, the card
-         until a board is picked; then, with no rows yet, where the first
-         one is logged (ProfileSetup.tsx). */
+      /* LOG YOUR FIRST ROW (owner, 2026-12-01: "this landing page can just
+         be honestly like the log instructions and also a call to manually
+         log a row"): their own page with no rows yet is the log's steps and
+         its two buttons (ProfileSetup.tsx LogFirstRow). A rower with no
+         board yet gets a small FINISH SETTING UP over it. */
       <>
         {own && p.isMe && demo ? (
           <>
             <Pressable accessibilityRole="button" accessibilityLabel="End the new rower preview" onPress={() => setNewRowerDemo(false)} style={{ alignSelf: "center", marginTop: 10, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 14, backgroundColor: C.tint }}>
               <Text style={{ fontFamily: F.monoBold, fontSize: 11, letterSpacing: 1.4, color: C.accent }}>REPLAY · A NEW ROWER · END</Text>
             </Pressable>
-            <FirstSteps setUp={demoSet} onSetup={() => setDemoSet(true)} onLog={() => onLog?.()} />
+            {demoSet ? null : <SetupLink onPress={() => setDemoSet(true)} />}
+            <LogFirstRow onConnect={() => onLog?.()} onByHand={() => (onLogByHand ?? onLog)?.()} />
           </>
         ) : null}
-        {own && p.isMe && !setUp && onSetup && !demo ? <FirstSteps setUp={false} onSetup={onSetup} onLog={() => onLog?.()} /> : null}
-        {own && p.isMe && demo ? null : <RowGrid num={p.rower.rowerNumber} mine={p.isMe} onRow={(id) => onRow?.(id)} more={near} empty={own && p.isMe && onLog && setUp ? <FirstSteps setUp onSetup={() => onSetup?.()} onLog={onLog} /> : undefined} />}
+        {own && p.isMe && !setUp && onSetup && !demo ? <SetupLink onPress={onSetup} /> : null}
+        {own && p.isMe && demo ? null : <RowGrid num={p.rower.rowerNumber} mine={p.isMe} onRow={(id) => onRow?.(id)} more={near} empty={own && p.isMe && onLog ? <LogFirstRow onConnect={onLog} onByHand={onLogByHand ?? onLog} /> : undefined} />}
       </>
     ) : sub === "badges" ? (
       <Milestones num={p.rower.rowerNumber} />

@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef, useState, type ComponentRef, type ReactNod
 import { ActivityIndicator, Animated, Easing, Image, Modal, PanResponder, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewStyle } from "react-native";
 import { useKeepAwake } from "expo-keep-awake";
 import { milestone, projectedMeters } from "../erg/milestone";
-import { ErgStepArt } from "../ergSteps";
+import { ERG_STEPS, ErgStepArt } from "../ergSteps";
 import type { DemoCtl, Erg } from "../erg/useErg";
 import type { TelemetryDoc } from "../pm5/session";
 import { arcadeFor } from "../arcade/gate";
@@ -93,7 +93,7 @@ export type Faked = { title: string; caption: string; seconds: number; photos: {
 const DEMO_METERS = 5000;
 const DEMO_SPEED = 10;
 /* Connect your erg, the three steps (each its picture in ergSteps.tsx). */
-const STEPS = ["On the monitor, press Connect.", "Tap Connect below, then your monitor.", "Set a workout and row."];
+const STEPS = ERG_STEPS;
 
 /* WHAT YOU HAVE DONE ON THIS ERG (owner, 2026-11-29: "when we find that
  * monitor, maybe that's where we can display, hey, you've connected to this.
@@ -131,7 +131,7 @@ function useErgTallies(on: boolean): (name: string) => string {
   };
 }
 
-export function RowScreen({ erg, opened, shown = true, onLogged, onLeave, onDemoRead }: { erg: Erg; /* Counts each time the plus opens this screen (App.tsx). */ opened: number; /* The screen is the one in front (App.tsx logOn); it stays mounted behind. */ shown?: boolean; onLogged: (r: Logged) => void; onLeave: () => void; /* A demo row, finished or left: its analytics open, and nothing is logged. */ onDemoRead: (doc: TelemetryDoc, meters: number) => void }) {
+export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave, onDemoRead }: { erg: Erg; /* Counts each time the plus opens this screen (App.tsx). */ opened: number; /* This opening was a LOG BY HAND (the empty profile's, App.tsx openLog): the form at once. */ byHand?: boolean; /* The screen is the one in front (App.tsx logOn); it stays mounted behind. */ shown?: boolean; onLogged: (r: Logged) => void; onLeave: () => void; /* A demo row, finished or left: its analytics open, and nothing is logged. */ onDemoRead: (doc: TelemetryDoc, meters: number) => void }) {
   const { ready, me } = useSession();
   const [arcadeOpen, setArcadeOpen] = useState(false);
   /* A demo's pretend title, the one the form gives it ("November #12"),
@@ -155,7 +155,20 @@ export function RowScreen({ erg, opened, shown = true, onLogged, onLeave, onDemo
    * row that is on the board already (`erg`, `old`) is kept, as that row is
    * waiting on its photos. */
   useEffect(() => {
+    /* OPENED BY HAND (owner, 2026-12-01: "the buttons we can have is like connect to your monitor
+     * or log by hand"): a new rower's LOG BY HAND, on their empty profile, opens straight on the
+     * form, with no looking for monitors behind it (marked as looked for this opening, so its
+     * BACK lands on the connect page as a STOP LOOKING would). A row on the monitor, or a form
+     * about a row already on the board, is left in front. */
+    if (byHand && (erg.phase === "idle" || erg.phase === "scanning")) {
+      lookedFor.current = opened;
+      if (erg.phase === "scanning") erg.discard();
+      setForm((f) => (f === "none" || f === "manual" ? "manual" : f));
+      return;
+    }
     setForm((f) => (f === "manual" ? "none" : f));
+    // Each opening, with how it was asked for then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [opened]);
   /* LOOKING AS IT OPENS (owner, 2026-11-29: "can we just look for
    * Bluetooth in the background and show that page? ... we don't have to
