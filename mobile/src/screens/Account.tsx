@@ -7,7 +7,7 @@ import { useSession } from "../session";
 import { useAllTimeMeters, zeroed } from "../splash";
 import { C, F, onLook } from "../theme";
 import { BigBtn, Btn, Eyebrow, LinkChip, styles } from "../ui";
-import { MetersUp } from "../splash";
+import { DrawnMark, MetersUp } from "../splash";
 import { Wordmark } from "../wordmark";
 
 /* SIGNING IN AND JOINING, the two doors in front of a rower's own screens.
@@ -161,7 +161,9 @@ export function SignIn({ bare }: { why: string; bare?: boolean }) {
         /* THE LOGO, NO WORDS (owner, 2026-12-01: "instead of sign in to keep
            your rows ... we just need to show our logo"). */
         <View style={{ flex: 1, justifyContent: "flex-end", alignItems: "center", paddingBottom: 36 }}>
-          <Wordmark cap={48} />
+          {/* the splash's mark, drawing itself in (owner, 2026-12-01: "when I hit next to go to the
+              login page, let's draw the logo") */}
+          <DrawnMark count={false} />
         </View>
       ) : (
         <View style={{ flex: 1, justifyContent: "flex-end", paddingTop: 24, paddingBottom: 34 }}>

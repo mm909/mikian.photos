@@ -13,7 +13,7 @@ import Svg, { Path, Circle, Defs, LinearGradient, Line as SvgLine, Rect, Stop, T
 import type { BoardData } from "../api";
 import { SignIn } from "./Account";
 import { BirthdayPicker, HeightPicker, WeightPicker } from "../pickers";
-import { Zeroed } from "../splash";
+import { DrawnMark } from "../splash";
 import { M2D_PATH } from "./M2D";
 
 /* THE FIRST TOUCH (owner, 2026-11-30: "lets make a whole intro first touch
@@ -244,12 +244,9 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
   if (step === "row")
     body = (
       <Page>
-        <Wordmark cap={44} />
-        <Text numberOfLines={1} adjustsFontSizeToFit style={{ alignSelf: "stretch", textAlign: "center", fontFamily: F.black, fontSize: 48, lineHeight: 54, color: C.accent, fontVariant: ["tabular-nums"], marginTop: 28 }}><Zeroed n={lifetime ?? 0} total={Math.max(lifetime ?? 0, 1_000_000)} color={C.accent} /></Text>
-        {/* THE LEADING 0, AS THE SPLASH HAS IT (owner, 2026-12-01: "we need that leading 0 ...
-            That's kind of like a brand piece"), and only METERS ROWED under it ("I don't want the
-            meters rowed on row. I just want meters rowed"). */}
-        <Text style={{ fontFamily: F.monoBold, fontSize: 13, letterSpacing: 2, color: C.ink, marginTop: 6 }}>METERS ROWED</Text>
+        {/* THE SPLASH, AGAIN (owner, 2026-12-01: "that animation and count up should just be the
+            same as our splash screen"): the mark draws itself and every meter rolls up with it. */}
+        <DrawnMark />
       </Page>
     );
   else if (step === "log")
@@ -540,14 +537,22 @@ const ROW_H = 46;
  * stops with their place, the slot after the last, under the bar. The number counts up over the
  * same time, so the two land together. */
 function RowerNumber({ n, rows, naming, name, setName, onSubmit }: { n: number; rows: { num: number; m: number }[]; naming: boolean; name: string; setName: (v: string) => void; onSubmit: () => void }) {
+  /* NO JUMP ON OPT IN (owner, 2026-12-01: "when I click opt-in, the whole page kind of jumps ...
+     really high. And ... also did the animation again. We don't need to do the animation again.
+     We just need to be able to input our name and have it not jump up to the top"). The board is
+     laid out once, on the first height it is given; the keyboard shrinking the screen moves
+     nothing but the lift, and the lift is only what keeps the bar clear of the keyboard (none
+     where the bar is clear already). */
   const [h, setH] = useState(0);
+  const [hNow, setHNow] = useState(0);
   /* After OPT IN the whole of it rides up, the number off the top, until their bar sits a third
      of the way down with the board over it and room for the keyboard under it; the bar is where
      the name is typed. */
   const lift = useRef(new Animated.Value(0)).current;
+  const fadeNum = useRef(new Animated.Value(1)).current;
   useEffect(() => {
-    Animated.timing(lift, { toValue: naming ? 1 : 0, duration: 420, easing: Easing.inOut(Easing.cubic), useNativeDriver: true }).start();
-  }, [naming, lift]);
+    Animated.timing(fadeNum, { toValue: naming ? 0 : 1, duration: 300, useNativeDriver: true }).start();
+  }, [naming, fadeNum]);
   const y = useRef(new Animated.Value(0)).current;
   const [shown, setShown] = useState(0);
   /* THE BAR'S PLACE GOES DOWN THE LIST WITH IT (owner, 2026-12-01: "since it says 95, that number
@@ -578,7 +583,10 @@ function RowerNumber({ n, rows, naming, name, setName, onSubmit }: { n: number; 
       y.removeListener(id0);
     };
   }, [rows.length, h, n, y, boardTop, barY, dur]);
-  const rise = barY - h * 0.34;
+  const need = naming && h > 0 && hNow > 0 ? Math.max(0, barY + ROW_H + 44 - hNow) : 0;
+  useEffect(() => {
+    Animated.timing(lift, { toValue: need, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, [need, lift]);
   const rowView = (rank: number, num: number, m: number, me: boolean, key: string) => (
     <View key={key} style={{ height: ROW_H, flexDirection: "row", alignItems: "center", borderRadius: 14, paddingHorizontal: 14, backgroundColor: me ? C.accent : "transparent" }}>
       <Text style={{ width: 52, fontFamily: F.black, fontSize: 18, color: me ? C.onAccent : C.ink, fontVariant: ["tabular-nums"] }}>{rank}</Text>
@@ -587,12 +595,19 @@ function RowerNumber({ n, rows, naming, name, setName, onSubmit }: { n: number; 
     </View>
   );
   return (
-    <View style={{ flex: 1, overflow: "hidden" }} onLayout={(e) => setH(e.nativeEvent.layout.height)}>
+    <View
+      style={{ flex: 1, overflow: "hidden" }}
+      onLayout={(e) => {
+        const v = e.nativeEvent.layout.height;
+        setHNow(v);
+        setH((was) => was || v);
+      }}
+    >
       {h > 0 ? (
-        <Animated.View style={{ flex: 1, transform: [{ translateY: Animated.multiply(lift, -rise) }] }}>
+        <Animated.View style={{ flex: 1, transform: [{ translateY: Animated.multiply(lift, -1) }] }}>
           {/* the board, behind, clipped to the lower part of the screen */}
-          <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: naming ? boardTop - rise : boardTop, bottom: 0, overflow: "hidden" }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            <Animated.View style={{ transform: [{ translateY: Animated.subtract(y, naming ? boardTop - rise : boardTop) }], paddingHorizontal: 28, opacity: 0.32 }}>
+          <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: naming ? Math.max(0, boardTop - need) : boardTop, bottom: 0, overflow: "hidden" }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <Animated.View style={{ transform: [{ translateY: Animated.subtract(y, naming ? Math.max(0, boardTop - need) : boardTop) }], paddingHorizontal: 28, opacity: 0.32 }}>
               {rows.map((r, i) => rowView(i + 1, r.num, r.m, false, `${r.num}-${i}`))}
             </Animated.View>
           </View>
@@ -637,7 +652,7 @@ function RowerNumber({ n, rows, naming, name, setName, onSubmit }: { n: number; 
             <View pointerEvents="none" style={{ position: "absolute", left: 28, right: 28, top: barY }}>{rowView(place, shown, place <= rows.length ? (rows[place - 1]?.m ?? 0) : 0, true, "me")}</View>
           )}
           {/* the number */}
-          <Animated.View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, height: boardTop, alignItems: "center", justifyContent: "center", opacity: Animated.subtract(1, lift) }}>
+          <Animated.View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, height: boardTop, alignItems: "center", justifyContent: "center", opacity: fadeNum }}>
             <Text style={{ fontFamily: F.monoBold, fontSize: 15, letterSpacing: 2, color: C.ink }}>YOU ARE ROWER</Text>
             <Text style={{ fontFamily: F.black, fontSize: 104, lineHeight: 112, color: C.accent, fontVariant: ["tabular-nums"] }}>
               <Bib n={shown} color={C.accent} />

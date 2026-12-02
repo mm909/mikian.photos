@@ -34,7 +34,10 @@ import type { SettingsPage } from "./Settings";
 import { FollowButton, RowerDetailsView, RowerMenu, Sheet, type PeopleList } from "./Social";
 import { BestsBlock, DragLine, MedalIcon, Milestones, StatsHead, TelemetryLog } from "./profileCards";
 import { ForceSection } from "./forceShapes";
-import { isSetUp, LogFirstRow, setNewRowerDemo, SetupLink, useNewRowerDemo } from "./ProfileSetup";
+/* No FINISH SETTING UP on the profile (owner, 2026-12-01: "We no longer need the finish setting
+ * up ... we've already finished setting up"): the first touch's About you sets the board; a rower
+ * without one is still taken to it by the + (App.tsx). */
+import { isSetUp, LogFirstRow, setNewRowerDemo, useNewRowerDemo } from "./ProfileSetup";
 
 /* A ROWER'S PROFILE, the site's /r/[num] on a phone (looks/Profile.tsx and
  * its pieces), in the site's order:
@@ -479,11 +482,9 @@ export function ProfileScreen({
             <Pressable accessibilityRole="button" accessibilityLabel="End the new rower preview" onPress={() => setNewRowerDemo(false)} style={{ alignSelf: "center", marginTop: 10, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 14, backgroundColor: C.tint }}>
               <Text style={{ fontFamily: F.monoBold, fontSize: 11, letterSpacing: 1.4, color: C.accent }}>REPLAY · A NEW ROWER · END</Text>
             </Pressable>
-            {demoSet ? null : <SetupLink onPress={() => setDemoSet(true)} />}
             <LogFirstRow onConnect={() => onLog?.()} onByHand={() => (onLogByHand ?? onLog)?.()} />
           </>
         ) : null}
-        {own && p.isMe && !setUp && onSetup && !demo ? <SetupLink onPress={onSetup} /> : null}
         {own && p.isMe && demo ? null : <RowGrid num={p.rower.rowerNumber} mine={p.isMe} onRow={(id) => onRow?.(id)} more={near} empty={own && p.isMe && onLog ? <LogFirstRow onConnect={onLog} onByHand={onLogByHand ?? onLog} /> : undefined} />}
       </>
     ) : sub === "badges" ? (

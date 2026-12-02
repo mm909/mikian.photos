@@ -129,6 +129,61 @@ export function MetersUp({ size = 34 }: { size?: number }) {
   );
 }
 
+/* THE SPLASH'S OPENING, ANYWHERE (owner, 2026-12-01, of the first touch: "that animation and
+ * count up should just be the same as our splash screen ... let's have that like the logo draw
+ * itself, the meters count up, just the same as our splash screen ... when I hit next to go to the
+ * login page, let's draw the logo"). The mark draws itself in over DRAW_MS and, with `count`, every
+ * meter rolls up on the same 0 → 1, zeros first, its M in the blue: the opening as Splash has it,
+ * without the fade. It starts on the kept total, or after WAIT_MS with none. */
+export function DrawnMark({ count = true }: { count?: boolean }) {
+  const total = useAllTimeMeters();
+  const draw = useRef(new Animated.Value(0)).current;
+  const target = useRef(0);
+  const [meters, setMeters] = useState(0);
+  const started = useRef(false);
+  const p = useRef(0);
+  target.current = Math.max(target.current, total);
+  useEffect(() => {
+    const sub = draw.addListener(({ value }) => {
+      p.current = value;
+      setMeters(Math.round(target.current * value));
+    });
+    const go = () => {
+      if (started.current) return;
+      started.current = true;
+      Animated.timing(draw, { toValue: 1, duration: DRAW_MS, easing: DRAW_EASE, useNativeDriver: false }).start(() => setMeters(target.current));
+    };
+    const wait = setTimeout(go, WAIT_MS);
+    if (target.current > 0) go();
+    return () => {
+      clearTimeout(wait);
+      draw.removeListener(sub);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (total > 0 && !started.current) {
+      started.current = true;
+      Animated.timing(draw, { toValue: 1, duration: DRAW_MS, easing: DRAW_EASE, useNativeDriver: false }).start(() => setMeters(target.current));
+    } else if (p.current >= 1) setMeters(target.current);
+  }, [total, draw]);
+  return (
+    <View style={{ alignItems: "center" }}>
+      <View accessibilityRole="header" accessibilityLabel="Row" style={{ height: LOGO_W * LOGO_ASPECT }}>
+        <Logo size={LOGO_W} color={C.accent} draw={draw} />
+      </View>
+      {count ? (
+        <View style={{ height: 64, alignItems: "center", justifyContent: "flex-start", marginTop: 14 }}>
+          <Text style={{ fontFamily: F.black, fontSize: 30, lineHeight: 36, color: C.ink, fontVariant: ["tabular-nums"] }}>
+            <Zeroed n={meters} total={Math.max(target.current, 1_000_000)} color={C.ink} />
+            <Text style={{ color: C.accent }}> M</Text>
+          </Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 /* THE SAME TOTAL, FOR THE SIGN-IN PAGE (owner, 2026-11-24: "login page
  * should probably have the same preview as our splash screen"): the last
  * total this phone kept, at once, then the fresh one when it lands. 0 when
