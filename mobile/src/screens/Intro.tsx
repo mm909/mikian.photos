@@ -72,7 +72,7 @@ function useM2dOn(): boolean {
  * eased, then on at the rate. */
 const COUNT_MS = 1800;
 function useLifetime(): number | null {
-  const [shown, setShown] = useState<number | null>(null);
+  const [shown, setShown] = useState<number | null>(0);
   const base = useRef<{ m: number; rate: number; at: number } | null>(null);
   useEffect(() => {
     api<{ meters: number; perSec?: number }>("/api/row100k/app/total").then(
@@ -85,6 +85,8 @@ function useLifetime(): number | null {
     const id = setInterval(() => {
       const b = base.current;
       if (!b) return;
+      /* all zeros from the first frame, rolling once the total is in (owner, 2026-12-01: "it
+         needs to start in at all zeros and then start rolling up ... It just pops in") */
       const k = Math.min(1, (Date.now() - b.at) / COUNT_MS);
       const live = b.m + ((Date.now() - b.at) / 1000) * b.rate;
       setShown(Math.floor(live * (1 - Math.pow(1 - k, 3))));
@@ -158,6 +160,33 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
     onClose();
   };
   const [opting, setOpting] = useState(false);
+  /* THE NAME, its LET'S ROW at the foot where every NEXT is (owner, 2026-12-01: "the let's row
+     should be at the bottom as well"). The sign-in's name, one word, is in it to start. */
+  const [nameDraft, setNameDraft] = useState("");
+  const [nameBusy, setNameBusy] = useState(false);
+  const [nameErr, setNameErr] = useState("");
+  useEffect(() => {
+    if (step !== "name") return;
+    const had = (me.me?.displayName ?? me.name ?? "").trim().split(/\s+/)[0] ?? "";
+    setNameDraft((d) => d || (had === "Rower" ? "" : had));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step]);
+  const saveName = async () => {
+    const v = nameDraft.trim();
+    if (v.length < 2) return;
+    if (preview || v === (me.me?.displayName ?? "").trim()) return close();
+    setNameBusy(true);
+    setNameErr("");
+    try {
+      await api("/api/row100k/join", { body: { displayName: v, nameOnly: true } });
+      await refresh();
+      setNameBusy(false);
+      close();
+    } catch (err) {
+      setNameBusy(false);
+      setNameErr(err instanceof Error ? err.message : "That did not work.");
+    }
+  };
   /* OPT IN makes the rower (owner, 2026-12-01: "on the rower number, it's the opt-in"; "we don't
      use the word join. This is opt in"): the join, under the name the sign-in gave (theirs to
      change on the next screen), then this month's 100K. Already a rower: the 100K alone. */
@@ -206,7 +235,7 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
     body = (
       <Page>
         <Wordmark cap={44} />
-        <Text numberOfLines={1} adjustsFontSizeToFit style={{ alignSelf: "stretch", textAlign: "center", fontFamily: F.black, fontSize: 48, lineHeight: 54, color: C.accent, fontVariant: ["tabular-nums"], marginTop: 28 }}>{lifetime === null ? " " : zeroed(lifetime, Math.max(lifetime, 1_000_000))}</Text>
+        <Text numberOfLines={1} adjustsFontSizeToFit style={{ alignSelf: "stretch", textAlign: "center", fontFamily: F.black, fontSize: 48, lineHeight: 54, color: C.accent, fontVariant: ["tabular-nums"], marginTop: 28 }}>{zeroed(lifetime ?? 0, Math.max(lifetime ?? 0, 1_000_000))}</Text>
         {/* THE LEADING 0, AS THE SPLASH HAS IT (owner, 2026-12-01: "we need that leading 0 ...
             That's kind of like a brand piece"), and only METERS ROWED under it ("I don't want the
             meters rowed on row. I just want meters rowed"). */}
@@ -258,18 +287,13 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
       </Page>
     );
   else if (step === "signin")
-    body = preview ? (
-      /* Replayed: the sign-in as a new rower sees it, nothing pressable. */
-      <View style={{ flex: 1 }} pointerEvents="none">
-        <SignIn why="" bare />
-      </View>
-    ) : (
-      <SignIn why="" bare />
-    );
+    /* Replayed too, the buttons work (owner, 2026-12-01: "Can I simulate the signing with
+       Google?"): a press is a real sign-in, as whoever presses it. */
+    body = <SignIn why="" bare />;
   else if (step === "name")
     body = (
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
-        <NameStep preview={preview} onDone={close} />
+        <NameField name={nameDraft} setName={setNameDraft} error={nameErr} onSubmit={() => void saveName()} />
       </ScrollView>
     );
   else body = <RowerNumber n={n != null && !preview ? n : (board.next ?? 142)} rows={board.rows} />;
@@ -319,6 +343,7 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
             opt-in ... The button is opt-in. And it's big"): this month's
             100K, as the board's own OPT IN; then into the app. */}
         {step === "number" ? <BigBtn label="Opt in" busy={opting} onPress={optIn} /> : null}
+        {step === "name" ? <BigBtn label="Let's row" busy={nameBusy} disabled={nameDraft.trim().length < 2} onPress={() => void saveName()} /> : null}
       </View>
       </SafeAreaView>
     </View>
@@ -509,6 +534,10 @@ function RowerNumber({ n, rows }: { n: number; rows: { num: number; m: number }[
   const [h, setH] = useState(0);
   const y = useRef(new Animated.Value(0)).current;
   const [shown, setShown] = useState(0);
+  /* THE BAR'S PLACE GOES DOWN THE LIST WITH IT (owner, 2026-12-01: "since it says 95, that number
+     should be changing as it's going down the list as well"): the place of the row under the
+     bar this moment, to theirs at the end; its number counts with the big one. */
+  const [place, setPlace] = useState(1);
   const boardTop = h * 0.42;
   const barY = h * 0.78;
   const dur = Math.min(5200, 1600 + rows.length * 28);
@@ -517,14 +546,19 @@ function RowerNumber({ n, rows }: { n: number; rows: { num: number; m: number }[
     const from = boardTop;
     const to = Math.min(from, barY - rows.length * ROW_H);
     y.setValue(from);
-    Animated.timing(y, { toValue: to, duration: dur, delay: 250, easing: Easing.inOut(Easing.cubic), useNativeDriver: true }).start();
+    setPlace(1);
+    const id0 = y.addListener(({ value }) => setPlace(Math.max(1, Math.min(rows.length + 1, Math.round((barY - value) / ROW_H) + 1))));
+    Animated.timing(y, { toValue: to, duration: dur, delay: 250, easing: Easing.inOut(Easing.cubic), useNativeDriver: true }).start(() => setPlace(rows.length + 1));
     const t0 = Date.now() + 250;
     const id = setInterval(() => {
       const k = Math.max(0, Math.min(1, (Date.now() - t0) / dur));
       setShown(Math.round(n * (1 - Math.pow(1 - k, 3))));
       if (k >= 1) clearInterval(id);
     }, 33);
-    return () => clearInterval(id);
+    return () => {
+      clearInterval(id);
+      y.removeListener(id0);
+    };
   }, [rows.length, h, n, y, boardTop, barY, dur]);
   const rowView = (rank: number, num: number, m: number, me: boolean, key: string) => (
     <View key={key} style={{ height: ROW_H, flexDirection: "row", alignItems: "center", borderRadius: 14, paddingHorizontal: 14, backgroundColor: me ? C.accent : "transparent" }}>
@@ -554,7 +588,7 @@ function RowerNumber({ n, rows }: { n: number; rows: { num: number; m: number }[
             <Rect x="0" y="0" width="100%" height="100%" fill="url(#edge)" />
           </Svg>
           {/* their bar, still, from the first frame */}
-          <View pointerEvents="none" style={{ position: "absolute", left: 28, right: 28, top: barY }}>{rowView(rows.length + 1, n, 0, true, "me")}</View>
+          <View pointerEvents="none" style={{ position: "absolute", left: 28, right: 28, top: barY }}>{rowView(place, shown, 0, true, "me")}</View>
           {/* the number */}
           <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, height: boardTop, alignItems: "center", justifyContent: "center" }}>
             <Text style={{ fontFamily: F.monoBold, fontSize: 15, letterSpacing: 2, color: C.ink }}>YOU ARE ROWER</Text>
@@ -572,31 +606,12 @@ function RowerNumber({ n, rows }: { n: number; rows: { num: number; m: number }[
  * can put their name on the board ... it could just be ... let's row"). The name the sign-in
  * gave is in the field; LET'S ROW saves a changed one (the join route, name only) and goes into
  * the app. A replay sends nothing. */
-function NameStep({ preview, onDone }: { preview?: boolean; onDone: () => void }) {
-  const { me, refresh } = useSession();
-  const had = (me.me?.displayName ?? me.name ?? "").trim().split(/\s+/)[0] ?? "";
-  const [name, setName] = useState(had === "Rower" ? "" : had);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const ok = name.trim().length >= 2;
-  const go = async () => {
-    if (preview || name.trim() === (me.me?.displayName ?? "").trim()) return onDone();
-    setBusy(true);
-    setError("");
-    try {
-      await api("/api/row100k/join", { body: { displayName: name.trim(), nameOnly: true } });
-      await refresh();
-      onDone();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "That did not work.");
-    }
-    setBusy(false);
-  };
+function NameField({ name, setName, error, onSubmit }: { name: string; setName: (v: string) => void; error: string; onSubmit: () => void }) {
   return (
     <View style={{ flex: 1, justifyContent: "center", padding: 24, width: "100%", maxWidth: 440, alignSelf: "center" }}>
       <Text style={{ fontFamily: F.monoBold, fontSize: 13, letterSpacing: 1.6, color: C.gray }}>YOUR NAME ON THE BOARD</Text>
       <TextInput
-        style={[{ marginTop: 10, marginBottom: 26, paddingVertical: 10, borderBottomWidth: 2, borderColor: C.ink, fontFamily: F.black, fontSize: 30, color: C.ink }, Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]}
+        style={[{ marginTop: 10, paddingVertical: 10, borderBottomWidth: 2, borderColor: C.ink, fontFamily: F.black, fontSize: 30, color: C.ink }, Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]}
         value={name}
         /* ONE WORD, NO SPACES (owner, 2026-12-01: "Let's not allow spaces"): the board name is a
            handle (lib/row100kJoin.ts handleOf). */
@@ -608,11 +623,10 @@ function NameStep({ preview, onDone }: { preview?: boolean; onDone: () => void }
         autoComplete="name"
         textContentType="name"
         returnKeyType="done"
-        onSubmitEditing={() => ok && go()}
+        onSubmitEditing={onSubmit}
         accessibilityLabel="Name on the board"
       />
-      <BigBtn label="Let's row" busy={busy} disabled={!ok} onPress={go} />
-      {error ? <Text style={{ fontFamily: F.bold, fontSize: 15, color: C.accent, marginTop: 12, textAlign: "center" }}>{error}</Text> : null}
+      {error ? <Text style={{ fontFamily: F.bold, fontSize: 15, color: C.accent, marginTop: 12 }}>{error}</Text> : null}
     </View>
   );
 }
