@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Alert, Animated, Easing, Image, Platform, Pressable, SafeAreaView, ScrollView, Text, TextInput, View, useWindowDimensions, type GestureResponderEvent, type ImageSourcePropType } from "react-native";
+import { Alert, Animated, Easing, Image, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, ScrollView, Text, TextInput, View, useWindowDimensions, type GestureResponderEvent, type ImageSourcePropType } from "react-native";
 import { api } from "../api";
 import { ErgStepArt } from "../ergSteps";
 import { PlusIcon } from "../icons";
@@ -12,6 +12,7 @@ import { BigBtn } from "../ui";
 import Svg, { Path, Circle, Defs, LinearGradient, Line as SvgLine, Rect, Stop, Text as SvgText } from "react-native-svg";
 import type { BoardData } from "../api";
 import { SignIn } from "./Account";
+import { BirthdayPicker, HeightPicker, WeightPicker } from "../pickers";
 import { Zeroed } from "../splash";
 import { M2D_PATH } from "./M2D";
 
@@ -42,7 +43,7 @@ export const INTRO_KEY = "row.intro.done";
 export const introDone = async (): Promise<boolean> => (await AsyncStorage.getItem(INTRO_KEY).catch(() => null)) === "1";
 const markDone = () => AsyncStorage.setItem(INTRO_KEY, "1").catch(() => null);
 
-type Step = "row" | "log" | "live" | "after" | "month" | "m2d" | "signin" | "number" | "name";
+type Step = "row" | "log" | "live" | "after" | "month" | "m2d" | "signin" | "number" | "details";
 
 /* AN AD FOR THE APP, NOT A TOUR OF ITS BUTTONS (owner, 2026-11-30: "should
  * also just introduce/touch on analytics and the live view ... instead of a
@@ -133,7 +134,13 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
      number on the lifetime board, OPT IN; their name on the board, LET'S ROW. The month, the two
      ways to log, the race, the coaching and M2D are off it; their screens are kept below. */
   void m2d;
-  const steps = useMemo<Step[]>(() => ["row", ...(needs.signin ? (["signin"] as const) : []), "number", ...(needs.join ? (["name"] as const) : [])], [needs]);
+  /* THE NAME IS TYPED INTO THEIR BAR, THEN THE REST ON ONE SCREEN (owner, 2026-12-01: "When we
+     click opt-in, the menu is going to animate to where the bar that currently has my number ...
+     that's where I'm going to be typing in my name ... if we can keep the board above them";
+     "after I put in my name is where we'll ask for ... gender, age, height, weight, all on that
+     page"): ROW, the sign-in, the number (OPT IN, then the name in the bar, LET'S ROW), and the
+     details. */
+  const steps = useMemo<Step[]>(() => ["row", ...(needs.signin ? (["signin"] as const) : []), "number", ...(needs.join ? (["details"] as const) : [])], [needs]);
   const [at, setAt] = useState(0);
   const step = steps[Math.min(at, steps.length - 1)];
   const last = at >= steps.length - 1;
@@ -165,26 +172,28 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
   const [nameDraft, setNameDraft] = useState("");
   const [nameBusy, setNameBusy] = useState(false);
   const [nameErr, setNameErr] = useState("");
+  const [opted, setOpted] = useState(false);
   useEffect(() => {
-    if (step !== "name") return;
+    if (!opted) return;
     const had = (me.me?.displayName ?? me.name ?? "").trim().split(/\s+/)[0] ?? "";
     setNameDraft((d) => d || (had === "Rower" ? "" : had));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step]);
+  }, [opted]);
   const saveName = async () => {
     const v = nameDraft.trim();
     if (v.length < 2) return;
-    if (preview || v === (me.me?.displayName ?? "").trim()) return close();
+    if (preview || v === (me.me?.displayName ?? "").trim()) return next();
     setNameBusy(true);
     setNameErr("");
     try {
       await api("/api/row100k/join", { body: { displayName: v, nameOnly: true } });
       await refresh();
       setNameBusy(false);
-      close();
+      next();
     } catch (err) {
       setNameBusy(false);
       setNameErr(err instanceof Error ? err.message : "That did not work.");
+      Alert.alert("That name did not save", err instanceof Error ? err.message : "Try again.");
     }
   };
   /* OPT IN makes the rower (owner, 2026-12-01: "on the rower number, it's the opt-in"; "we don't
@@ -207,7 +216,8 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
       }
       setOpting(false);
     }
-    next();
+    /* stays on the board: the bar takes the name now */
+    setOpted(true);
   };
 
   /* Signed in, or joined: on to the next screen by itself. */
@@ -290,13 +300,8 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
     /* Replayed too, the buttons work (owner, 2026-12-01: "Can I simulate the signing with
        Google?"): a press is a real sign-in, as whoever presses it. */
     body = <SignIn why="" bare />;
-  else if (step === "name")
-    body = (
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
-        <NameField name={nameDraft} setName={setNameDraft} error={nameErr} onSubmit={() => void saveName()} />
-      </ScrollView>
-    );
-  else body = <RowerNumber n={n != null && !preview ? n : (board.next ?? 142)} rows={board.rows} />;
+  else if (step === "details") body = <Details preview={preview} onDone={close} />;
+  else body = <RowerNumber n={n != null && !preview ? n : (board.next ?? 142)} rows={board.rows} naming={opted} name={nameDraft} setName={setNameDraft} onSubmit={() => void saveName()} />;
 
   return (
     <View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: C.paper }}>
@@ -304,6 +309,7 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
           sat under an iPhone's clock (owner, 2026-11-30: "There's like text
           behind stuff"). */}
       <SafeAreaView style={{ flex: 1 }}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       {/* The head: SKIP while explaining, a REPLAY tag when replayed. */}
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingTop: 12, minHeight: 44 }}>
         <View style={{ flexDirection: "row", alignItems: "center", columnGap: 12 }}>
@@ -344,9 +350,10 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
         {/* OPT IN, and nothing else (owner, 2026-11-30: "It should be
             opt-in ... The button is opt-in. And it's big"): this month's
             100K, as the board's own OPT IN; then into the app. */}
-        {step === "number" ? <BigBtn label="Opt in" busy={opting} onPress={optIn} /> : null}
-        {step === "name" ? <BigBtn label="Let's row" busy={nameBusy} disabled={nameDraft.trim().length < 2} onPress={() => void saveName()} /> : null}
+        {step === "number" && !opted ? <BigBtn label="Opt in" busy={opting} onPress={optIn} /> : null}
+        {step === "number" && opted ? <BigBtn label="Let's row" busy={nameBusy} disabled={nameDraft.trim().length < 2} onPress={() => void saveName()} /> : null}
       </View>
+      </KeyboardAvoidingView>
       </SafeAreaView>
     </View>
   );
@@ -532,8 +539,15 @@ const ROW_H = 46;
  * opened, so it is there at once) runs up behind it from the leader down to the last rower, and
  * stops with their place, the slot after the last, under the bar. The number counts up over the
  * same time, so the two land together. */
-function RowerNumber({ n, rows }: { n: number; rows: { num: number; m: number }[] }) {
+function RowerNumber({ n, rows, naming, name, setName, onSubmit }: { n: number; rows: { num: number; m: number }[]; naming: boolean; name: string; setName: (v: string) => void; onSubmit: () => void }) {
   const [h, setH] = useState(0);
+  /* After OPT IN the whole of it rides up, the number off the top, until their bar sits a third
+     of the way down with the board over it and room for the keyboard under it; the bar is where
+     the name is typed. */
+  const lift = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(lift, { toValue: naming ? 1 : 0, duration: 420, easing: Easing.inOut(Easing.cubic), useNativeDriver: true }).start();
+  }, [naming, lift]);
   const y = useRef(new Animated.Value(0)).current;
   const [shown, setShown] = useState(0);
   /* THE BAR'S PLACE GOES DOWN THE LIST WITH IT (owner, 2026-12-01: "since it says 95, that number
@@ -564,6 +578,7 @@ function RowerNumber({ n, rows }: { n: number; rows: { num: number; m: number }[
       y.removeListener(id0);
     };
   }, [rows.length, h, n, y, boardTop, barY, dur]);
+  const rise = barY - h * 0.34;
   const rowView = (rank: number, num: number, m: number, me: boolean, key: string) => (
     <View key={key} style={{ height: ROW_H, flexDirection: "row", alignItems: "center", borderRadius: 14, paddingHorizontal: 14, backgroundColor: me ? C.accent : "transparent" }}>
       <Text style={{ width: 52, fontFamily: F.black, fontSize: 18, color: me ? C.onAccent : C.ink, fontVariant: ["tabular-nums"] }}>{rank}</Text>
@@ -572,12 +587,12 @@ function RowerNumber({ n, rows }: { n: number; rows: { num: number; m: number }[
     </View>
   );
   return (
-    <View style={{ flex: 1 }} onLayout={(e) => setH(e.nativeEvent.layout.height)}>
+    <View style={{ flex: 1, overflow: "hidden" }} onLayout={(e) => setH(e.nativeEvent.layout.height)}>
       {h > 0 ? (
-        <>
+        <Animated.View style={{ flex: 1, transform: [{ translateY: Animated.multiply(lift, -rise) }] }}>
           {/* the board, behind, clipped to the lower part of the screen */}
-          <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: boardTop, bottom: 0, overflow: "hidden" }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            <Animated.View style={{ transform: [{ translateY: Animated.subtract(y, boardTop) }], paddingHorizontal: 28, opacity: 0.32 }}>
+          <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: naming ? boardTop - rise : boardTop, bottom: 0, overflow: "hidden" }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <Animated.View style={{ transform: [{ translateY: Animated.subtract(y, naming ? boardTop - rise : boardTop) }], paddingHorizontal: 28, opacity: 0.32 }}>
               {rows.map((r, i) => rowView(i + 1, r.num, r.m, false, `${r.num}-${i}`))}
             </Animated.View>
           </View>
@@ -591,46 +606,119 @@ function RowerNumber({ n, rows }: { n: number; rows: { num: number; m: number }[
             </Defs>
             <Rect x="0" y="0" width="100%" height="100%" fill="url(#edge)" />
           </Svg>
-          {/* their bar, still, from the first frame */}
-          <View pointerEvents="none" style={{ position: "absolute", left: 28, right: 28, top: barY }}>{rowView(place, shown, place <= rows.length ? (rows[place - 1]?.m ?? 0) : 0, true, "me")}</View>
+          {/* their bar, still, from the first frame; after OPT IN, where the name is typed */}
+          {naming ? (
+            <View style={{ position: "absolute", left: 28, right: 28, top: barY }}>
+              <View style={{ height: ROW_H, flexDirection: "row", alignItems: "center", borderRadius: 14, paddingHorizontal: 14, backgroundColor: C.accent }}>
+                <Text style={{ width: 52, fontFamily: F.black, fontSize: 18, color: C.onAccent, fontVariant: ["tabular-nums"] }}>{rows.length + 1}</Text>
+                <TextInput
+                  value={name}
+                  /* ONE WORD, NO SPACES (owner, 2026-12-01: "Let's not allow spaces"): the board
+                     name is a handle (lib/row100kJoin.ts handleOf). */
+                  onChangeText={(t) => setName(t.replace(/^\s+/, "").replace(/\s.*$/, ""))}
+                  autoFocus
+                  maxLength={30}
+                  placeholder="Your name"
+                  placeholderTextColor="rgba(255,255,255,0.6)"
+                  autoCapitalize="words"
+                  autoComplete="name"
+                  textContentType="name"
+                  returnKeyType="done"
+                  onSubmitEditing={onSubmit}
+                  accessibilityLabel="Your name on the board"
+                  selectionColor={C.onAccent}
+                  style={[{ flex: 1, fontFamily: F.black, fontSize: 18, color: C.onAccent, paddingVertical: 0 }, Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]}
+                />
+                <Text style={{ fontFamily: F.black, fontSize: 18, color: C.onAccent, fontVariant: ["tabular-nums"] }}>{String(n).padStart(3, "0")}</Text>
+              </View>
+              <Text style={{ fontFamily: F.monoBold, fontSize: 11, letterSpacing: 1.6, color: C.gray, textAlign: "center", marginTop: 10 }}>YOUR NAME ON THE BOARD</Text>
+            </View>
+          ) : (
+            <View pointerEvents="none" style={{ position: "absolute", left: 28, right: 28, top: barY }}>{rowView(place, shown, place <= rows.length ? (rows[place - 1]?.m ?? 0) : 0, true, "me")}</View>
+          )}
           {/* the number */}
-          <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, height: boardTop, alignItems: "center", justifyContent: "center" }}>
+          <Animated.View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, height: boardTop, alignItems: "center", justifyContent: "center", opacity: Animated.subtract(1, lift) }}>
             <Text style={{ fontFamily: F.monoBold, fontSize: 15, letterSpacing: 2, color: C.ink }}>YOU ARE ROWER</Text>
             <Text style={{ fontFamily: F.black, fontSize: 104, lineHeight: 112, color: C.accent, fontVariant: ["tabular-nums"] }}>
               <Bib n={shown} color={C.accent} />
             </Text>
-          </View>
-        </>
+          </Animated.View>
+        </Animated.View>
       ) : null}
     </View>
   );
 }
 
-/* THEIR NAME ON THE BOARD, LAST (owner, 2026-12-01: "after they accept their rower number, they
- * can put their name on the board ... it could just be ... let's row"). The name the sign-in
- * gave is in the field; LET'S ROW saves a changed one (the join route, name only) and goes into
- * the app. A replay sends nothing. */
-function NameField({ name, setName, error, onSubmit }: { name: string; setName: (v: string) => void; error: string; onSubmit: () => void }) {
+/* THE REST, ON ONE SCREEN, AFTER THE NAME (owner, 2026-12-01: "after I put in my name is where
+ * we'll ask for ... gender, age, height, weight, all on that page"; Instagram "optional"). The
+ * board (Men or Women) is what is needed; birthday, height, weight and Instagram are asked here
+ * and may be left. DONE saves them (the join for the board and the handle, the app's settings
+ * for the rest) and goes into the app. A replay sends nothing. */
+function Details({ preview, onDone }: { preview?: boolean; onDone: () => void }) {
+  const { me, refresh } = useSession();
+  const [div, setDiv] = useState<"M" | "F" | null>(me.me?.division === "M" || me.me?.division === "F" ? (me.me.division as "M" | "F") : null);
+  const [born, setBorn] = useState<string | null>(null);
+  const [cm, setCm] = useState<number | null>(null);
+  const [kg, setKg] = useState<number | null>(null);
+  const [ig, setIg] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [bad, setBad] = useState("");
+  const done = async () => {
+    if (!div) return;
+    if (preview || !me.me) return onDone();
+    const cleanIg = ig.trim().replace(/^@+/, "");
+    if (cleanIg && !/^[a-zA-Z0-9._]{1,30}$/.test(cleanIg)) return setBad("That Instagram handle does not look right.");
+    setBusy(true);
+    setBad("");
+    try {
+      await api("/api/row100k/join", { body: { displayName: me.me.displayName, instagram: cleanIg, division: div } });
+      const body: Record<string, unknown> = {};
+      if (born) body.birthday = born;
+      if (cm) body.heightCm = Math.round(cm);
+      if (kg) body.weightKg = Math.round(kg * 10) / 10;
+      if (Object.keys(body).length) await api("/api/row100k/app/settings", { body });
+      await refresh();
+      setBusy(false);
+      onDone();
+    } catch (err) {
+      setBusy(false);
+      setBad(err instanceof Error ? err.message : "That did not save.");
+    }
+  };
+  const board = (v: "M" | "F", t: string) => (
+    <Pressable key={v} accessibilityRole="button" accessibilityState={{ selected: div === v }} onPress={() => setDiv(v)} style={({ pressed }) => ({ flex: 1, height: 58, borderRadius: 14, borderCurve: "continuous", alignItems: "center", justifyContent: "center", backgroundColor: div === v ? C.accent : C.tint, opacity: pressed ? 0.7 : 1 })}>
+      <Text style={{ fontFamily: F.black, fontSize: 19, color: div === v ? C.onAccent : C.ink }}>{t}</Text>
+    </Pressable>
+  );
+  const head = (t: string) => <Text style={{ fontFamily: F.monoBold, fontSize: 12, letterSpacing: 1.6, color: C.gray, marginTop: 22, marginBottom: 8 }}>{t}</Text>;
   return (
-    <View style={{ flex: 1, justifyContent: "center", padding: 24, width: "100%", maxWidth: 440, alignSelf: "center" }}>
-      <Text style={{ fontFamily: F.monoBold, fontSize: 13, letterSpacing: 1.6, color: C.gray }}>YOUR NAME ON THE BOARD</Text>
-      <TextInput
-        style={[{ marginTop: 10, paddingVertical: 10, borderBottomWidth: 2, borderColor: C.ink, fontFamily: F.black, fontSize: 30, color: C.ink }, Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]}
-        value={name}
-        /* ONE WORD, NO SPACES (owner, 2026-12-01: "Let's not allow spaces"): the board name is a
-           handle (lib/row100kJoin.ts handleOf). */
-        onChangeText={(t) => setName(t.replace(/\s+/g, ""))}
-        maxLength={30}
-        placeholder="Your name"
-        placeholderTextColor={C.gray}
-        autoCapitalize="words"
-        autoComplete="name"
-        textContentType="name"
-        returnKeyType="done"
-        onSubmitEditing={onSubmit}
-        accessibilityLabel="Name on the board"
-      />
-      {error ? <Text style={{ fontFamily: F.bold, fontSize: 15, color: C.accent, marginTop: 12 }}>{error}</Text> : null}
+    <View style={{ flex: 1 }}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 24, paddingTop: 8, width: "100%", maxWidth: 440, alignSelf: "center" }} keyboardShouldPersistTaps="handled">
+        <Text style={{ fontFamily: F.black, fontSize: 28, color: C.ink }}>About you</Text>
+        {head("YOUR BOARD")}
+        <View style={{ flexDirection: "row", gap: 10 }}>
+          {board("M", "Men")}
+          {board("F", "Women")}
+        </View>
+        <View style={{ height: 14 }} />
+        <BirthdayPicker value={born} onChange={setBorn} />
+        <HeightPicker value={cm} onChange={setCm} />
+        <WeightPicker value={kg} onChange={setKg} />
+        {head("INSTAGRAM · OPTIONAL")}
+        <TextInput
+          value={ig}
+          onChangeText={setIg}
+          placeholder="@handle"
+          placeholderTextColor={C.gray}
+          autoCapitalize="none"
+          autoCorrect={false}
+          style={[{ borderBottomWidth: 2, borderColor: C.ink, paddingVertical: 8, fontFamily: F.black, fontSize: 20, color: C.ink }, Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]}
+        />
+        {bad ? <Text style={{ fontFamily: F.bold, fontSize: 15, color: C.accent, marginTop: 12 }}>{bad}</Text> : null}
+      </ScrollView>
+      <View style={{ paddingHorizontal: 20, paddingTop: 8 }}>
+        <BigBtn label="Done" busy={busy} disabled={!div} onPress={() => void done()} />
+      </View>
     </View>
   );
 }
