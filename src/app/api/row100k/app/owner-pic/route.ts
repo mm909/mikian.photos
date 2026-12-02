@@ -59,6 +59,13 @@ function drawTesters(n: number, of: number): Buffer {
   }
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
+  /* A BLACK EDGE ON THE COUNT (owner, 2026-12-02: "Give me this sticker with
+   * black outline on the text"): white alone vanished on a light photo.
+   * Stroked first, round at the joins, so the fill sits on top of it. */
+  ctx.strokeStyle = "#000000";
+  ctx.lineWidth = Math.max(8, Math.round(size * 0.07));
+  ctx.lineJoin = "round";
+  ctx.strokeText(words, W / 2, 456);
   ctx.fillText(words, W / 2, 456);
   return canvas.toBuffer("image/png");
 }
