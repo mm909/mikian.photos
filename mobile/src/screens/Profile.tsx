@@ -202,7 +202,7 @@ export function ProfileScreen({
   /* FINISH SETTING UP YOUR PROFILE, pressed: the panel (App.tsx holds it). */
   onSetup?: () => void;
   /* VIEW LOG under the telemetry log's three: the whole log, its own page. */
-  onTelemetryLog?: (num: number) => void;
+  onTelemetryLog?: (num: number, device?: string) => void;
   /* The column to open on (PICK MY CHARITY opens the M2D one). */
   startSub?: "rows" | "stats" | "badges" | "m2d" | "ratings";
   num?: number;
@@ -590,7 +590,7 @@ export function ProfileScreen({
           {/* Room under the calendar (owner, 2026-11-30: "it needs a little more space below the cal"). */}
           {p.isMe && p.ergRows.length ? <View style={{ marginTop: 22 }}><DragLine num={p.rower.rowerNumber} /></View> : null}
           {p.ergRows.length ? <TelemetryLog p={p} onRow={onRow} onErg={onErg} onAll={onTelemetryLog ? () => onTelemetryLog(p.rower.rowerNumber) : undefined} /> : null}
-          {p.isMe ? <MonitorsRowed /> : null}
+          {p.isMe ? <MonitorsRowed onOpen={onTelemetryLog ? (device) => onTelemetryLog(p.rower.rowerNumber, device) : undefined} /> : null}
           </View>
           </>
     );
@@ -1266,10 +1266,15 @@ function ChartHead({ children, note }: { children: ReactNode; note?: string }) {
  * the connect screen had them since 2026-11-28). Each monitor by the name
  * the phone saw it by, its meters, and the last day it was rowed, newest
  * first, off the account's own recordings (GET /api/row100k/app/monitors,
- * which leaves out pieces filed against other rowers). A line is not a
- * press. Nothing at all while there is none, or the site has no answer. */
+ * which leaves out pieces filed against other rowers). Nothing at all while
+ * there is none, or the site has no answer.
+ *
+ * A LINE OPENS ITS LOG (owner, 2026-12-01: "I also really want to click
+ * these monitors ... Maybe just the telemetry log for that rower ... a
+ * filtered version of the telemetry log"): the log page, only the pieces
+ * rowed on that monitor. */
 type Rowed = { device: string; meters: number; pieces: number; lastAt: string | null };
-function MonitorsRowed() {
+function MonitorsRowed({ onOpen }: { onOpen?: (device: string) => void }) {
   const [list, setList] = useState<Rowed[]>([]);
   const [news, setNews] = useState(0);
   useEffect(() => onRowsChanged(() => setNews((n) => n + 1)), []);
@@ -1297,7 +1302,7 @@ function MonitorsRowed() {
     <>
       <Eye left="Monitors rowed on" right={`${list.length}`} />
       {list.map((m) => (
-        <View key={m.device} accessibilityLabel={`${m.device}: ${fmtInt(m.meters)} meters, last ${when(m.lastAt)}`} style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderColor: C.line }}>
+        <Pressable key={m.device} accessibilityRole={onOpen ? "link" : undefined} accessibilityLabel={`${m.device}: ${fmtInt(m.meters)} meters, last ${when(m.lastAt)}`} disabled={!onOpen} onPress={() => onOpen?.(m.device)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderColor: C.line, opacity: pressed ? 0.6 : 1 })}>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text numberOfLines={1} style={{ fontFamily: F.bold, fontSize: 15, color: C.ink }}>
               {m.device}
@@ -1307,7 +1312,7 @@ function MonitorsRowed() {
           <Text style={{ fontFamily: F.mono, fontSize: 13, color: C.ink, fontVariant: ["tabular-nums"] }}>
             <Text style={{ fontFamily: F.monoBold }}>{fmtInt(m.meters)}</Text> m
           </Text>
-        </View>
+        </Pressable>
       ))}
     </>
   );

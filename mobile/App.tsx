@@ -128,7 +128,7 @@ type Over = { k: number } & (
   | { kind: "bests"; num: number; best: string }
   /* THE WHOLE TELEMETRY LOG (owner, 2026-11-29: "a button that says like
    * view log and take me to another page that shows the whole log"). */
-  | { kind: "telemetrylog"; num: number }
+  | { kind: "telemetrylog"; num: number; /* Only one monitor's pieces (owner, 2026-12-01: "a filtered version of the telemetry log"). */ device?: string }
   /* ROW CLUB'S LOBBY (owner, 2026-11-28): screens/RowClub.tsx. */
   | { kind: "club" }
   /* ONE ROWER, WATCHED LIVE (owner, 2026-11-29): screens/Watch.tsx. */
@@ -728,7 +728,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   const statsPane = useMemo(() => <StatsScreen onRower={ev.openRower} onRow={ev.openRow} onRankings={(period, rec) => ev.push({ kind: "rankings", period, rec })} onScrollDir={setAway} onShareables={ev.monthShareables} />, [ev]);
   const profilePane = useMemo(
     () => (
-      <ProfileScreen key={stamp} onLocker={() => ev.push({ kind: "locker" })} onM2dFaq={() => ev.push({ kind: "m2dfaq" })} onPlus={ev.onPlus} onEdit={() => ev.push({ kind: "settings", page: "account" })} onRow={ev.openRow} onPeople={ev.openPeople} onErg={(id) => ev.push({ kind: "erg", id })} onBest={(num, best) => ev.push({ kind: "bests", num, best })} onTelemetryLog={(num) => ev.push({ kind: "telemetrylog", num })} onScrollDir={setAway} onWatch={ev.openWatch} onSetup={() => setSetupOpen(true)} onLog={() => ev.openLog()} onLogByHand={() => ev.openLog(true)} />
+      <ProfileScreen key={stamp} onLocker={() => ev.push({ kind: "locker" })} onM2dFaq={() => ev.push({ kind: "m2dfaq" })} onPlus={ev.onPlus} onEdit={() => ev.push({ kind: "settings", page: "account" })} onRow={ev.openRow} onPeople={ev.openPeople} onErg={(id) => ev.push({ kind: "erg", id })} onBest={(num, best) => ev.push({ kind: "bests", num, best })} onTelemetryLog={(num, device) => ev.push({ kind: "telemetrylog", num, device })} onScrollDir={setAway} onWatch={ev.openWatch} onSetup={() => setSetupOpen(true)} onLog={() => ev.openLog()} onLogByHand={() => ev.openLog(true)} />
     ),
     [ev, stamp],
   );
@@ -933,7 +933,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
 
   const screen = (o: Over): ReactNode =>
     o.kind === "rower" ? (
-      <ProfileScreen num={o.num} startSub={o.sub} onM2dFaq={() => push({ kind: "m2dfaq" })} onPlus={onPlus} onRow={openRow} onPeople={openPeople} onSettings={(page) => push({ kind: "settings", page })} menu={menu && top === o} onMenu={setMenu} onGone={drop} onErg={(id) => push({ kind: "erg", id })} onBest={(num, best) => push({ kind: "bests", num, best })} onTelemetryLog={(num) => push({ kind: "telemetrylog", num })} onScrollDir={setAway} onWatch={openWatch} />
+      <ProfileScreen num={o.num} startSub={o.sub} onM2dFaq={() => push({ kind: "m2dfaq" })} onPlus={onPlus} onRow={openRow} onPeople={openPeople} onSettings={(page) => push({ kind: "settings", page })} menu={menu && top === o} onMenu={setMenu} onGone={drop} onErg={(id) => push({ kind: "erg", id })} onBest={(num, best) => push({ kind: "bests", num, best })} onTelemetryLog={(num, device) => push({ kind: "telemetrylog", num, device })} onScrollDir={setAway} onWatch={openWatch} />
     ) : o.kind === "watch" ? (
       <WatchScreen num={o.num} onRower={openRower} />
     ) : o.kind === "people" ? (
@@ -941,7 +941,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
     ) : o.kind === "bests" ? (
       <BestsScreen num={o.num} best={o.best} onRow={openRow} onRower={openRower} onRankings={(period, rec) => push({ kind: "rankings", period, rec })} />
     ) : o.kind === "telemetrylog" ? (
-      <TelemetryLogScreen num={o.num} onRow={openRow} onErg={(id) => push({ kind: "erg", id })} />
+      <TelemetryLogScreen num={o.num} device={o.device} onRow={openRow} onErg={(id) => push({ kind: "erg", id })} />
     ) : o.kind === "erg" ? (
       <ErgPage id={o.id} rows={rows} onMetric={openMetric} onPlan={() => push({ kind: "settings", page: "plan" })} />
     ) : o.kind === "rankings" ? (

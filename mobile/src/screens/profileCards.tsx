@@ -403,15 +403,22 @@ export function TelemetryLog({ p, onRow, onErg, onAll }: { p: Profile; onRow?: (
 }
 
 /* THE WHOLE TELEMETRY LOG, a page of its own (VIEW LOG): every recorded
- * piece of the rower's, newest first, the same lines. */
-export function TelemetryLogScreen({ num, onRow, onErg, all }: { num: number; onRow?: (id: string) => void; onErg?: (id: string) => void; /* Every recording, a logged row or not (Developer > All telemetry). */ all?: boolean }) {
+ * piece of the rower's, newest first, the same lines.
+ *
+ * ONE MONITOR'S PIECES (owner, 2026-12-01: "I also really want to click
+ * these monitors ... a filtered version of the telemetry log"): with a
+ * device, only the real pieces rowed on that monitor, as the profile's
+ * Monitors rowed on counts them. The log already says each piece's device,
+ * so the filter is here, no new route. */
+export function TelemetryLogScreen({ num, device, onRow, onErg, all }: { num: number; device?: string; onRow?: (id: string) => void; onErg?: (id: string) => void; /* Every recording, a logged row or not (Developer > All telemetry). */ all?: boolean }) {
   const path = `/api/row100k/app/telemetry-log?num=${num}`;
   const { data, error, reload } = useLoad(() => api<{ pieces?: TelemetryPiece[] }>(path), [path], path);
-  const pieces = all ? data?.pieces : data?.pieces?.filter((r) => r.entryId);
+  const listed = all ? data?.pieces : data?.pieces?.filter((r) => r.entryId);
+  const pieces = device ? listed?.filter((r) => r.device === device && !r.simulated) : listed;
   if (!pieces) return <Waiting error={error} onRetry={reload} />;
   return (
     <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: 140 }}>
-      <Eye left="Telemetry log" right={`${pieces.length} ${pieces.length === 1 ? "piece" : "pieces"}`} />
+      <Eye left={device ?? "Telemetry log"} right={`${pieces.length} ${pieces.length === 1 ? "piece" : "pieces"}`} />
       <PieceLines pieces={[...pieces].sort(newest)} onRow={onRow} onErg={onErg} />
     </ScrollView>
   );

@@ -32,6 +32,12 @@ import { validateTelemetryDoc } from "@/lib/pm5/session";
  *           the Steady and Same stroke scores out of 100, the split spread
  *           (seconds a 500) and the rate held (strokes a minute).
  *
+ *   perRow  the same four figures for each measured piece, oldest first,
+ *           with its day (Pacific, YYYY-MM-DD), for the chart each tile
+ *           opens on the stats tab (owner, 2026-12-01: "I should be able
+ *           to click on these 4 little boxes and probably have some sort of
+ *           chart show up").
+ *
  * Only these figures leave the database (the samples never do). */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -40,6 +46,8 @@ const NO_STORE = { "Cache-Control": "no-store, max-age=0" };
 const no = (error: string, status: number) => NextResponse.json({ ok: false, error }, { status, headers: NO_STORE });
 const RECENT = 10;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
+const r2 = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.round(v * 100) / 100 : null);
+const dayOf = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 
 export async function GET(req: Request) {
   try {
@@ -70,22 +78,26 @@ export async function GET(req: Request) {
     const picked = (real.length ? real : listed).slice(0, RECENT).map((r) => r.id);
     if (!picked.length) return none;
 
-    const got = await db.rowTelemetry.findMany({ where: { id: { in: picked } }, select: { id: true, data: true } });
+    const got = await db.rowTelemetry.findMany({ where: { id: { in: picked } }, select: { id: true, data: true, startedAt: true } });
     const byId = new Map(got.map((g) => [g.id, (g.data as { forceCurves?: unknown } | null)?.forceCurves]));
     /* Each piece's steadiness, as its row page reads it. */
-    const measures = got.flatMap((g) => {
+    const measured = got.flatMap((g) => {
       try {
         const doc = validateTelemetryDoc(g.data);
-        return typeof doc === "string" ? [] : [measureOf(analyseSession({ doc, id: g.id, history: [], compare: null }), doc)];
+        return typeof doc === "string" ? [] : [{ at: g.startedAt, m: measureOf(analyseSession({ doc, id: g.id, history: [], compare: null }), doc) }];
       } catch {
         return [];
       }
     });
+    const measures = measured.map((x) => x.m);
+    const perRow = [...measured]
+      .sort((a, b) => a.at.getTime() - b.at.getTime())
+      .map(({ at, m }) => ({ day: dayOf(at), steady: r2(m.steady), same: r2(m.same), spread: r2(m.spread), rateSd: r2(m.rateSd) }));
     const avgOf = (k: "steady" | "same" | "spread" | "rateSd") => {
       const v = measures.map((m) => m[k]).filter((x): x is number => typeof x === "number" && Number.isFinite(x));
       return v.length ? { v: Math.round(meanOf(v) * 100) / 100, n: v.length } : null;
     };
-    const steady = { steady: avgOf("steady"), same: avgOf("same"), spread: avgOf("spread"), rateSd: avgOf("rateSd"), rows: measures.length };
+    const steady = { steady: avgOf("steady"), same: avgOf("same"), spread: avgOf("spread"), rateSd: avgOf("rateSd"), rows: measures.length, perRow };
     const all: number[][] = [];
     const rows: number[][] = [];
     for (const id of picked) {

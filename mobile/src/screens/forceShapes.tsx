@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Text, View } from "react-native";
-import Svg, { Path } from "react-native-svg";
+import { Pressable, Text, View } from "react-native";
+import Svg, { Line, Path, Rect } from "react-native-svg";
 import { api } from "../api";
 import { letterOf, LETTERS, SCORE_CUTS, type Letter } from "../erg/grades";
 import { adviceOf, bandAt, IDEAL, IDEAL_PEAK, readShape, rmsAtScore, shapeOf, verdictOf, type ShapeRead, type ShapeSpread } from "../pm5/shape";
@@ -194,7 +194,9 @@ export function IdealAnswer() {
 
 type RowerForce = { mean: number[]; sd: number[]; rms: number; strokes: number; rows: number[][] };
 type Avg = { v: number; n: number } | null;
-type RowerSteady = { steady: Avg; same: Avg; spread: Avg; rateSd: Avg; rows: number };
+/* Each measured row's own four figures, oldest first; absent from a site before 2026-12-01. */
+type PerRow = { day: string; steady: number | null; same: number | null; spread: number | null; rateSd: number | null };
+type RowerSteady = { steady: Avg; same: Avg; spread: Avg; rateSd: Avg; rows: number; perRow?: PerRow[] };
 type ForceAnswer = { force?: RowerForce | null; steady?: RowerSteady | null };
 const cache = new Map<string, Promise<ForceAnswer>>();
 const readForce = (path: string) => {
@@ -216,7 +218,7 @@ export function ForceSection({ num, period }: { num: number; period?: string }) 
   const st = data?.steady ?? null;
   return (
     <>
-      {st && st.rows > 0 ? <SteadySection s={st} /> : null}
+      {st && st.rows > 0 ? <SteadySection s={st} force={data?.force ?? null} /> : null}
       <ForceCurve f={data?.force ?? null} />
     </>
   );
@@ -227,32 +229,126 @@ export function ForceSection({ num, period }: { num: number; period?: string }) 
  * HOW STEADY (screens/Review.tsx), averaged over the same recorded rows the force curve is read
  * from: the two scores out of 100, Steady (the split held) and Same stroke (each stroke's shape
  * against the average one), and the two spreads they come from. Four tiles, the bests' look. */
-function SteadySection({ s }: { s: RowerSteady }) {
+type TileKey = "steady" | "same" | "spread" | "rateSd";
+type Tile = { k: TileKey; label: string; v: string; u: string; foot: string };
+
+/* TAP A TILE, SEE ITS ROWS (owner, 2026-12-01: "I should be able to click on these 4 little
+ * boxes and probably have some sort of chart show up ... if I click on same stroke ... here's
+ * the force curve and here's your variation ... when I click on how steady, maybe it shows me
+ * ... the variation of my paces ... with split spread or rate held ... probably what those
+ * numbers usually are"). One tile open at a time, its chart under the four; a tap on it again
+ * puts it away. */
+function SteadySection({ s, force }: { s: RowerSteady; force: RowerForce | null }) {
   const [w, setW] = useState(0);
+  const [open, setOpen] = useState<TileKey | null>(null);
   const tileW = w > 0 ? (w - 10) / 2 : 0;
   const tiles = [
-    s.steady ? { k: "STEADY", v: String(Math.round(s.steady.v)), u: "/100", foot: "the split held" } : null,
-    s.same ? { k: "SAME STROKE", v: String(Math.round(s.same.v)), u: "/100", foot: "each stroke's shape" } : null,
-    s.spread ? { k: "SPLIT SPREAD", v: `± ${s.spread.v.toFixed(1)}`, u: "s", foot: "a 500, row to row" } : null,
-    s.rateSd ? { k: "RATE HELD", v: `± ${s.rateSd.v.toFixed(1)}`, u: "spm", foot: "strokes a minute" } : null,
-  ].filter((t): t is { k: string; v: string; u: string; foot: string } => t !== null);
+    s.steady ? { k: "steady", label: "STEADY", v: String(Math.round(s.steady.v)), u: "/100", foot: "the split held" } : null,
+    s.same ? { k: "same", label: "SAME STROKE", v: String(Math.round(s.same.v)), u: "/100", foot: "each stroke's shape" } : null,
+    s.spread ? { k: "spread", label: "SPLIT SPREAD", v: `± ${s.spread.v.toFixed(1)}`, u: "s", foot: "a 500, row to row" } : null,
+    s.rateSd ? { k: "rateSd", label: "RATE HELD", v: `± ${s.rateSd.v.toFixed(1)}`, u: "spm", foot: "strokes a minute" } : null,
+  ].filter((t): t is Tile => t !== null);
   if (!tiles.length) return null;
+  const shown = open ? (tiles.find((t) => t.k === open) ?? null) : null;
   return (
     <>
       <Eye left="How steady" right={`${fmtInt(s.rows)} ${s.rows === 1 ? "row" : "rows"}`} />
       <View onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))} style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, marginBottom: 14 }}>
-        {tiles.map((t) => (
-          <View key={t.k} style={{ width: tileW || "48%", borderRadius: 14, borderCurve: "continuous", backgroundColor: C.tint, padding: 14 }}>
-            <Text numberOfLines={1} style={mono(10, true, C.gray, 0.14)}>{t.k}</Text>
-            <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 24, lineHeight: 30, color: C.ink, fontVariant: ["tabular-nums"], marginTop: 6 }}>
-              {t.v}
-              <Text style={{ fontFamily: F.bold, fontSize: 12 }}> {t.u}</Text>
-            </Text>
-            <Text numberOfLines={1} style={[mono(10, false, C.gray, 0.06), { marginTop: 6 }]}>{t.foot}</Text>
-          </View>
-        ))}
+        {tiles.map((t) => {
+          const on = open === t.k;
+          return (
+            <Pressable
+              key={t.k}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: on }}
+              accessibilityLabel={`${t.label}: ${t.v} ${t.u}. ${on ? "Hide" : "Show"} each row`}
+              onPress={() => setOpen(on ? null : t.k)}
+              style={({ pressed }) => ({ width: tileW || "48%", borderRadius: 14, borderCurve: "continuous", backgroundColor: C.tint, borderWidth: 1.5, borderColor: on ? C.accent : "transparent", padding: 12.5, opacity: pressed ? 0.6 : 1 })}
+            >
+              <Text numberOfLines={1} style={mono(10, true, on ? C.accent : C.gray, 0.14)}>{t.label}</Text>
+              <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 24, lineHeight: 30, color: C.ink, fontVariant: ["tabular-nums"], marginTop: 6 }}>
+                {t.v}
+                <Text style={{ fontFamily: F.bold, fontSize: 12 }}> {t.u}</Text>
+              </Text>
+              <Text numberOfLines={1} style={[mono(10, false, C.gray, 0.06), { marginTop: 6 }]}>{t.foot}</Text>
+            </Pressable>
+          );
+        })}
       </View>
+      {shown && w > 0 ? <TileDetail t={shown} s={s} force={force} w={w} /> : null}
     </>
+  );
+}
+
+const SAY: Record<TileKey, string> = {
+  steady: "Each row's Steady score: how well it held its split.",
+  same: "Your average stroke, the band your strokes fall in, each row's own line. Under it, each row's Same stroke score.",
+  spread: "How far each row's split wandered, seconds a 500. Lower is steadier.",
+  rateSd: "How far each row's stroke rate wandered, strokes a minute. Lower is steadier.",
+};
+
+/* The open tile's chart: each row's figure as a bar by its day, the average dashed across;
+ * Same stroke has the force curve and its band above. */
+function TileDetail({ t, s, force, w }: { t: Tile; s: RowerSteady; force: RowerForce | null; w: number }) {
+  const rows = (s.perRow ?? []).filter((r) => typeof r[t.k] === "number");
+  const avg = s[t.k]?.v ?? null;
+  const score = t.k === "steady" || t.k === "same";
+  return (
+    <View style={{ marginBottom: 18 }}>
+      <Text style={{ fontFamily: F.sans, fontSize: 15, lineHeight: 21, color: C.soft, marginBottom: 8 }}>{SAY[t.k]}</Text>
+      {t.k === "same" && force && force.mean.length >= 2 ? (
+        <View style={{ marginBottom: 12 }}>
+          <ShapeChart mean={force.mean} band={force.sd} threads={force.rows.length > 1 ? force.rows : null} w={w} h={150} />
+          <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: 12, rowGap: 2, marginTop: 4 }}>
+            <Key color={C.accent} label="You" />
+            <Text style={mono(9, false, C.gray, 0.1)}>{`Band: strokes ${pct1(force.rms)}`}</Text>
+          </View>
+        </View>
+      ) : null}
+      {rows.length ? <RowBars vals={rows.map((r) => r[t.k] as number)} days={rows.map((r) => r.day)} avg={avg} top={score ? 100 : null} unit={score ? "" : t.k === "spread" ? " s" : " spm"} fixed={score ? 0 : 1} w={w} /> : null}
+    </View>
+  );
+}
+
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const dayWord = (d: string) => {
+  const [, m, n] = d.split("-").map(Number);
+  return m && n ? `${MON[m - 1]} ${n}` : d;
+};
+
+/* ONE BAR A ROW, oldest at the left, the newest full blue. A score's axis is 0 to 100; a
+ * spread's runs to its biggest. The average is the dashed line, its figure at the right; the
+ * first and last day under. */
+function RowBars({ vals, days, avg, top, unit, fixed, w }: { vals: number[]; days: string[]; avg: number | null; top: number | null; unit: string; fixed: number; w: number }) {
+  const h = 130;
+  const pad = { l: 2, r: 2, t: 16, b: 18 };
+  const pw = w - pad.l - pad.r;
+  const ph = h - pad.t - pad.b;
+  const max = top ?? (Math.max(...vals, avg ?? 0) * 1.15 || 1);
+  const n = vals.length;
+  const slot = pw / n;
+  const bw = Math.min(28, Math.max(4, slot * 0.62));
+  const sy = (v: number) => pad.t + (1 - Math.max(0, Math.min(v, max)) / max) * ph;
+  const base = pad.t + ph;
+  const fmt = (v: number) => `${v.toFixed(fixed)}${unit}`;
+  return (
+    <View accessible accessibilityLabel={`${n} ${n === 1 ? "row" : "rows"}: ${vals.map((v, i) => `${dayWord(days[i])} ${fmt(v)}`).join(", ")}${avg !== null ? `. Average ${fmt(avg)}` : ""}`}>
+      <Svg width={w} height={h}>
+        <Line x1={pad.l} x2={w - pad.r} y1={base} y2={base} stroke={C.ink} strokeWidth={1.5} />
+        {vals.map((v, i) => {
+          const y = sy(v);
+          return <Rect key={i} x={pad.l + slot * i + (slot - bw) / 2} y={y} width={bw} height={Math.max(1, base - y)} rx={Math.min(3, bw / 3)} fill={C.accent} opacity={i === n - 1 ? 1 : 0.55} />;
+        })}
+        {avg !== null ? (
+          <>
+            <Line x1={pad.l} x2={w - pad.r} y1={sy(avg)} y2={sy(avg)} stroke={C.ink} strokeWidth={1.2} strokeDasharray="5 4" />
+            <Lab x={w - pad.r} y={Math.max(10, sy(avg) - 5)} anchor="end" color={C.ink} bold>{`AVG ${fmt(avg)}`}</Lab>
+          </>
+        ) : null}
+        <Lab x={pad.l} y={h - 4}>{dayWord(days[0]).toUpperCase()}</Lab>
+        {n > 1 ? <Lab x={w - pad.r} y={h - 4} anchor="end">{dayWord(days[n - 1]).toUpperCase()}</Lab> : null}
+      </Svg>
+    </View>
   );
 }
 
