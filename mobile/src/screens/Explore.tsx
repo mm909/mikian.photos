@@ -5,7 +5,8 @@ import { pulled } from "../buzz";
 import { M2D_PATH, totalOf, usd, type M2dView } from "./M2D";
 import { useSession } from "../session";
 import { api, peek, type Photo } from "../api";
-import { C, F, daysLeftIn, fmtInt, wholeSplit } from "../theme";
+import { C, F, daysLeftIn, fmtClock, fmtInt, wholeSplit } from "../theme";
+import { Zeroed, zeroed } from "../splash";
 import { Avatar, HOLD_MS, Thumb, Waiting, useLoad, useScrollDir } from "../ui";
 import { LiftMenu, whereOnScreen, type Rect, type Spot } from "../lift";
 import { LinkIcon } from "../icons";
@@ -119,17 +120,22 @@ function LatestCard({ it, onRow, onRower }: { it: Latest; onRow: (id: string) =>
  * mid-frame, and the block with its stats under it ran down from the dark
  * ceiling onto it; the foot is her arms and the handle, and the shade
  * carries the words there. */
-const MONTH_PICS: { src: ImageSourcePropType; at: "top" | "bottom" }[] = [
-  { src: require("../../assets/months/m01.jpg"), at: "bottom" },
-  { src: require("../../assets/months/m02.jpg"), at: "bottom" },
-  { src: require("../../assets/months/m03.jpg"), at: "bottom" },
-  { src: require("../../assets/months/m04.jpg"), at: "bottom" },
-  { src: require("../../assets/months/m05.jpg"), at: "bottom" },
-  { src: require("../../assets/months/m06.jpg"), at: "bottom" },
-  { src: require("../../assets/months/m07.jpg"), at: "top" },
-  { src: require("../../assets/months/m08.jpg"), at: "bottom" },
-  { src: require("../../assets/months/m09.jpg"), at: "bottom" },
-  { src: require("../../assets/months/m10.jpg"), at: "bottom" },
+/* THE FIGURES ALWAYS AT THE FOOT (owner, 2026-12-01: "if we can't put the
+ * metric that we're looking at towards the bottom of the photo, let's just
+ * not do it. Let's keep the metrics down at the bottom of the photo"): no
+ * photo places its words at the top any more (m07 was the one); the shade
+ * at the foot and the text shadow carry them over a busy or light floor. */
+const MONTH_PICS: ImageSourcePropType[] = [
+  require("../../assets/months/m01.jpg"),
+  require("../../assets/months/m02.jpg"),
+  require("../../assets/months/m03.jpg"),
+  require("../../assets/months/m04.jpg"),
+  require("../../assets/months/m05.jpg"),
+  require("../../assets/months/m06.jpg"),
+  require("../../assets/months/m07.jpg"),
+  require("../../assets/months/m08.jpg"),
+  require("../../assets/months/m09.jpg"),
+  require("../../assets/months/m10.jpg"),
 ];
 const dayIndex = () => Math.floor(Date.parse(`${pacificToday()}T00:00:00Z`) / 86_400_000);
 
@@ -152,8 +158,8 @@ const dayIndex = () => Math.floor(Date.parse(`${pacificToday()}T00:00:00Z`) / 86
  * bottom"): the card's left half turns to the figure before, its right half
  * to the next, round either way. Which figure is shown is held by its name,
  * so one coming or going (ROWING NOW) does not move the one being read. */
-type Figure = { key: string; eyebrow: string; big: string; unit: string; stats: [number | string, string][] };
-function CommunityCard({ c, w, h, latest }: { c: Community; w: number; h: number; latest: Latest | null }) {
+type Figure = { key: string; eyebrow: string; big: string; unit: string; stats: [number | string, string][]; zeroed?: number };
+function CommunityCard({ c, w, h, latest, onRow, onRower }: { c: Community; w: number; h: number; latest: Latest | null; onRow: (id: string) => void; onRower: (n: number) => void }) {
   /* WHO ROWED LAST, AND HOW MANY ARE ROWING (owner, 2026-11-30: "let's add
    * one of those stats for the last person that rowed. And also the number
    * of people that are rowing"): ROWING NOW is everyone on a monitor this
@@ -178,8 +184,25 @@ function CommunityCard({ c, w, h, latest }: { c: Community; w: number; h: number
     /* THE LAST ROW, A CARD OF ITS OWN (owner, 2026-12-01, a screenshot of the
      * month's card with the last row under its stats: "puts the total meters
      * rowed for the month and also the last row ... on 2 different cards"). */
-    ...(latest ? [{ key: "last", eyebrow: `LAST ROW · ${ago(latest.absIso).toUpperCase()}`, big: fmtInt(latest.meters), unit: `meters · ${latest.name.split(" ")[0]}`, stats: [] as [number | string, string][] }] : []),
-    ...(allTime ? [{ key: "all", eyebrow: "ALL TIME", big: fmtInt(allTime), unit: "meters", stats: [] as [number | string, string][] }] : []),
+    /* A LITTLE MORE THAN THE METERS (owner, 2026-12-01: "we can include
+     * things like their pace here. We can give a little more than just the
+     * meters"): the pace a 500 and the time under the meters, where the row
+     * has them. */
+    ...(latest
+      ? [
+          {
+            key: "last",
+            eyebrow: `LAST ROW · ${ago(latest.absIso).toUpperCase()}`,
+            big: fmtInt(latest.meters),
+            unit: `meters · ${latest.name.split(" ")[0]}`,
+            stats: [...(latest.splitStr && latest.seconds > 0 ? [[wholeSplit(latest.splitStr), "/500M"]] : []), ...(latest.seconds > 0 ? [[fmtClock(latest.seconds, false), "TIME"]] : [])] as [number | string, string][],
+          },
+        ]
+      : []),
+    /* THE LEADING 0, FADED (owner, 2026-12-01: "when we're showing the
+     * all-time meters, let's put that 0 in the front. Let's fade it"): one
+     * place more than the total, as the splash counts it (splash.tsx Zeroed). */
+    ...(allTime ? [{ key: "all", eyebrow: "ALL TIME", big: zeroed(allTime, allTime), unit: "meters", stats: [] as [number | string, string][], zeroed: allTime }] : []),
     ...(m2d ? [{ key: "m2d", eyebrow: `M2D · DAY ${m2d.window.day} OF ${m2d.window.days}`, big: usd(totalOf(m2d)), unit: "raised for Las Vegas charities", stats: [[m2d.totals.rowers, "ROWERS"], [m2d.totals.meters, "METERS"]] as [number | string, string][] }] : []),
   ];
   const i = Math.max(0, figures.findIndex((x) => x.key === at));
@@ -189,46 +212,72 @@ function CommunityCard({ c, w, h, latest }: { c: Community; w: number; h: number
     setTurn((t) => t + by);
   };
   const pic = MONTH_PICS[(((dayIndex() + turn) % MONTH_PICS.length) + MONTH_PICS.length) % MONTH_PICS.length];
-  const low = pic.at === "bottom";
+  /* THE LAST ROW OPENS (owner, 2026-12-01: "if I click on the last row one,
+   * I feel like I should be able to click to that person's row or that
+   * person's page"): on that card the words at the foot are a button over
+   * the halves, opening the row (the rower, should there be no row); the
+   * photo above them still turns left and right. */
+  const openLast = f.key === "last" && latest ? () => (latest.entryId ? onRow(latest.entryId) : onRower(latest.rowerNumber)) : null;
   /* The figure fits across the card whatever its length (14,405,966 is ten
      wide): a black digit is about 0.62 of its size across. */
   const bigSize = Math.min(64, Math.floor((w - 40) / (f.big.length * 0.62)));
   const shadow = { textShadowColor: "rgba(0,0,0,0.5)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 8 } as const;
+  const words = (
+    <>
+      <Text style={[{ fontFamily: F.monoBold, fontSize: 11, letterSpacing: 1.6, color: "#FFFFFF", textAlign: "center" }, shadow]}>{f.eyebrow}</Text>
+      <Text accessibilityElementsHidden numberOfLines={1} adjustsFontSizeToFit style={[{ alignSelf: "stretch", textAlign: "center", fontFamily: F.black, fontSize: bigSize, lineHeight: Math.round(bigSize * 1.1), color: "#FFFFFF", fontVariant: ["tabular-nums"], marginTop: 4 }, shadow]}>
+        {f.zeroed != null ? <Zeroed n={f.zeroed} total={f.zeroed} color="#FFFFFF" /> : f.big}
+      </Text>
+      <Text style={[{ fontFamily: F.monoBold, fontSize: 13, color: "rgba(255,255,255,0.92)", textAlign: "center" }, shadow]}>{f.unit}</Text>
+      {f.stats.length ? (
+        <View style={{ flexDirection: "row", justifyContent: "center", gap: f.stats.length > 2 ? 18 : 28, marginTop: 12 }}>
+          {f.stats.map(([n, label]) => (
+            <View key={label} style={{ alignItems: "center" }}>
+              <Text style={[{ fontFamily: F.bold, fontSize: 20, color: "#FFFFFF", fontVariant: ["tabular-nums"] }, shadow]}>{typeof n === "number" ? fmtInt(n) : n}</Text>
+              <Text style={[{ fontFamily: F.monoBold, fontSize: 10, letterSpacing: 1, color: "rgba(255,255,255,0.9)" }, shadow]}>{label}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+      {openLast ? (
+        <View style={{ marginTop: 14, paddingHorizontal: 14, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: "rgba(255,255,255,0.85)" }}>
+          <Text style={[{ fontFamily: F.monoBold, fontSize: 11, letterSpacing: 1.4, color: "#FFFFFF" }, shadow]}>OPEN ROW ›</Text>
+        </View>
+      ) : null}
+    </>
+  );
+  const foot = { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingBottom: 34, alignItems: "center" } as const;
   return (
     <View style={{ width: w, height: h, backgroundColor: C.pale, overflow: "hidden" }}>
-      <Image source={pic.src} resizeMode="cover" accessibilityIgnoresInvertColors style={{ position: "absolute", left: 0, top: 0, width: w, height: h }} />
-      {/* A shade only where the words are. */}
+      <Image source={pic} resizeMode="cover" accessibilityIgnoresInvertColors style={{ position: "absolute", left: 0, top: 0, width: w, height: h }} />
+      {/* A shade only where the words are, at the foot. */}
       <Svg width={w} height={h} style={{ position: "absolute", left: 0, top: 0 }} pointerEvents="none">
         <Defs>
-          <LinearGradient id="shade" x1="0" y1={low ? "0" : "1"} x2="0" y2={low ? "1" : "0"}>
+          <LinearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
             <Stop offset="0.45" stopColor="#000" stopOpacity="0" />
             <Stop offset="1" stopColor="#000" stopOpacity="0.66" />
           </LinearGradient>
         </Defs>
         <SvgRect x="0" y="0" width={w} height={h} fill="url(#shade)" />
       </Svg>
-      <View pointerEvents="none" style={[{ position: "absolute", left: 0, right: 0, paddingHorizontal: 20, alignItems: "center" }, low ? { bottom: 0, paddingBottom: 34 } : { top: 0, paddingTop: 24 }]}>
-        <Text style={[{ fontFamily: F.monoBold, fontSize: 11, letterSpacing: 1.6, color: "#FFFFFF", textAlign: "center" }, shadow]}>{f.eyebrow}</Text>
-        <Text accessibilityElementsHidden numberOfLines={1} adjustsFontSizeToFit style={[{ alignSelf: "stretch", textAlign: "center", fontFamily: F.black, fontSize: bigSize, lineHeight: Math.round(bigSize * 1.1), color: "#FFFFFF", fontVariant: ["tabular-nums"], marginTop: 4 }, shadow]}>
-          {f.big}
-        </Text>
-        <Text style={[{ fontFamily: F.monoBold, fontSize: 13, color: "rgba(255,255,255,0.92)", textAlign: "center" }, shadow]}>{f.unit}</Text>
-        {f.stats.length ? (
-          <View style={{ flexDirection: "row", justifyContent: "center", gap: f.stats.length > 2 ? 18 : 28, marginTop: 12 }}>
-            {f.stats.map(([n, label]) => (
-              <View key={label} style={{ alignItems: "center" }}>
-                <Text style={[{ fontFamily: F.bold, fontSize: 20, color: "#FFFFFF", fontVariant: ["tabular-nums"] }, shadow]}>{typeof n === "number" ? fmtInt(n) : n}</Text>
-                <Text style={[{ fontFamily: F.monoBold, fontSize: 10, letterSpacing: 1, color: "rgba(255,255,255,0.9)" }, shadow]}>{label}</Text>
-              </View>
-            ))}
-          </View>
-        ) : null}
-      </View>
+      {openLast ? null : (
+        <View pointerEvents="none" style={foot}>
+          {words}
+        </View>
+      )}
       {/* The two halves, over everything: left the one before, right the next. */}
       <View style={{ position: "absolute", left: 0, top: 0, width: w, height: h, flexDirection: "row" }}>
         <Pressable accessibilityRole="button" accessibilityLabel={`${f.eyebrow}: ${f.big} ${f.unit}. The figure before.`} onPress={() => go(-1)} style={{ flex: 1 }} />
         <Pressable accessibilityRole="button" accessibilityLabel="The next figure." onPress={() => go(1)} style={{ flex: 1 }} />
       </View>
+      {/* The last row's words over the halves, a button of their own. */}
+      {openLast ? (
+        <View pointerEvents="box-none" style={foot}>
+          <Pressable accessibilityRole="link" accessibilityLabel={`Open the last row: ${latest?.name ?? ""}, ${f.big} meters`} onPress={openLast} style={({ pressed }) => ({ alignSelf: "stretch", alignItems: "center", opacity: pressed ? 0.7 : 1 })}>
+            {words}
+          </Pressable>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -258,7 +307,7 @@ function Hero({ data, width, onRow, onRower }: { data: ExploreData; width: numbe
    * is kept below, unused, should he want it back. */
   void LatestCard;
   const tallH = Math.min(640, Math.round(width * 1.25));
-  cards.push(<CommunityCard key="community" c={data.community} w={width} h={tallH} latest={data.latest} />);
+  cards.push(<CommunityCard key="community" c={data.community} w={width} h={tallH} latest={data.latest} onRow={onRow} onRower={onRower} />);
   const [at, setAt] = useState(0);
   const fade = useRef(new Animated.Value(1)).current;
   const n = cards.length;

@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { CHALLENGE } from "@/lib/row100k";
+import { isRow100kAdmin } from "@/lib/row100k";
 
 /* WHO WEARS THE BLACK CHECK (owner, 2026-11-22: "we should denote
  * somewhere here if they are a telemetry subscriber ... definitely never
@@ -22,15 +22,17 @@ import { CHALLENGE } from "@/lib/row100k";
  * more meters, come later as their own lines. */
 export const PLUS_METERS = 250_000;
 
+/* THE OWNER'S ALONE (owner, 2026-12-01: "Why is Anthony verified? ... I
+ * should be the only one that has that"): the check is worn by the site's
+ * own owner account (isRow100kAdmin: the owner role or ADMIN_EMAILS) and
+ * nobody else, whatever they have rowed. The 250K line above is kept, unused
+ * here, should it come back; nothing anybody has is deleted. */
 export async function plusUsers(userIds: string[]): Promise<Set<string>> {
   const ids = [...new Set(userIds.filter(Boolean))];
   if (!ids.length) return new Set();
   try {
-    const people = await db.rowParticipant.findMany({ where: { challenge: CHALLENGE, userId: { in: ids } }, select: { id: true, userId: true } });
-    if (!people.length) return new Set();
-    const sums = await db.rowEntry.groupBy({ by: ["participantId"], where: { challenge: CHALLENGE, participantId: { in: people.map((p) => p.id) } }, _sum: { meters: true } });
-    const over = new Set(sums.filter((x) => (x._sum.meters ?? 0) >= PLUS_METERS).map((x) => x.participantId));
-    return new Set(people.filter((p) => over.has(p.id)).map((p) => p.userId));
+    const accounts = await db.photographer.findMany({ where: { id: { in: ids } }, select: { id: true, email: true, roles: true } });
+    return new Set(accounts.filter((a) => isRow100kAdmin(a.email ?? "", a.roles ?? [])).map((a) => a.id));
   } catch (err) {
     console.error("rowPlus: failed to read who wears the check", err);
     return new Set();
