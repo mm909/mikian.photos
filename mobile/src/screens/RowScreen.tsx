@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
-import { ActivityIndicator, Animated, Easing, Image, Modal, PanResponder, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewStyle } from "react-native";
+import { ActivityIndicator, Alert, Animated, Easing, Image, Modal, PanResponder, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewStyle } from "react-native";
 import { useKeepAwake } from "expo-keep-awake";
 import { milestone, projectedMeters } from "../erg/milestone";
 import { ERG_STEPS, ErgStepArt } from "../ergSteps";
@@ -17,7 +17,7 @@ import * as ble from "../erg/ble";
 import { PENDING_MIN_M, dropPending, loadPending, loadPendingDoc, onPending, type Pending } from "../store";
 import { C, F, MONTHS, fmtClock, fmtInt, fmtPace, onLook } from "../theme";
 import { Btn, Eyebrow, TelemetryMark, styles, sideways, holdTouches } from "../ui";
-import { FRAME, finishRow, logRow, pacificToday, pickPhoto, pickPhotos, shiftDay, type Picked, type Progress } from "../upload";
+import { FRAME, finishRow, logRow, twinOf, pacificToday, pickPhoto, pickPhotos, shiftDay, type Picked, type Progress } from "../upload";
 import { SignIn } from "./Account";
 import { EditRow, type Editable } from "./EditRow";
 import { GhostRace, useRace } from "./GhostRace";
@@ -232,19 +232,27 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
    * "These rows were logged, yeah?" — they were: December #2). The monitor can report a finished
    * piece again under a new id after it is logged (a reconnect), and those copies, totals only,
    * slipped past the logged list, which goes by id. So each time the log opens, the rower's own
-   * logged recordings (api/row100k/app/telemetry-log) are read, and a kept piece of the same meters
-   * (to 2 m) begun within ten minutes of one of them is dropped for good. A read that fails drops
-   * nothing. */
+   * logged recordings (api/row100k/app/telemetry-log) are read, and a kept piece that is one of
+   * them is dropped for good: one that overlaps it in time with the same meters (to 2 m), or one of
+   * the same meters and time to the meter and the second. NOT "the same meters within ten minutes":
+   * his real rows that night were 330, 329, 331 and 327 m, four to eight minutes apart. A read
+   * that fails drops nothing. */
   const pendingCount = pending.length;
   useEffect(() => {
     if (!pendingCount || !me.me) return;
     let on = true;
-    api<{ pieces: { entryId: string | null; startedAt: string; meters: number }[] }>("/api/row100k/app/telemetry-log").then(
+    api<{ pieces: { entryId: string | null; startedAt: string; meters: number; tenths: number }[] }>("/api/row100k/app/telemetry-log").then(
       (r) => {
         if (!on) return;
-        const logged = (r.pieces ?? []).filter((x) => x.entryId).map((x) => ({ at: Date.parse(x.startedAt), m: x.meters }));
+        const logged = (r.pieces ?? []).filter((x) => x.entryId).map((x) => ({ at: Date.parse(x.startedAt), m: x.meters, ms: Math.max(1000, x.tenths * 100) }));
         for (const p of pending) {
-          if (logged.some((l) => Math.abs(l.m - p.meters) <= 2 && Math.abs(l.at - p.at) < 10 * 60_000)) void dropPending(p.id).catch(() => null);
+          const ms = Math.max(1000, p.seconds * 1000);
+          const same = logged.some((l) => {
+            const dm = Math.abs(l.m - p.meters);
+            const overlap = l.at < p.at + ms && p.at < l.at + l.ms;
+            return (overlap && dm <= 2) || (dm <= 1 && Math.abs(l.ms - ms) <= 1000 && Math.abs(l.at - p.at) < 24 * 3600e3);
+          });
+          if (same) void dropPending(p.id).catch(() => null);
         }
       },
       () => null,
@@ -1624,9 +1632,23 @@ function LogForm({
     }
     if (!photos[0] || !photos[1]) return;
     setError("");
+    /* THE SAME ROW TWICE (owner, 2026-12-01): said before a photo goes up, and logged only if
+       the rower says it is another row. */
+    const twin = await twinOf(day, m, s);
+    if (twin) {
+      const go = await new Promise<boolean>((done) => {
+        const words = `${twin.title} is already on your board: the same meters and time, the same day.`;
+        if (Platform.OS === "web") return done(typeof window !== "undefined" && window.confirm(`Already logged? ${words} Log this one too?`));
+        Alert.alert("Already logged?", words, [
+          { text: "Don't log", style: "cancel", onPress: () => done(false) },
+          { text: "Log it anyway", onPress: () => done(true) },
+        ], { cancelable: true, onDismiss: () => done(false) });
+      });
+      if (!go) return;
+    }
     setBusy({ at: 0, to: 0.02, word: "Getting photo 1 ready" });
     try {
-      const r = await logRow({ day, meters: m, seconds: s, title: "", caption, photos: [photos[0], photos[1]], doc }, setBusy);
+      const r = await logRow({ day, meters: m, seconds: s, title: "", caption, photos: [photos[0], photos[1]], doc, anyway: !!twin }, setBusy);
       setBusy(null);
       onDone(r.id, day, m, s, doc);
     } catch (err) {

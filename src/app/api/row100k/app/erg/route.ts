@@ -5,7 +5,7 @@ import { rateLimit } from "@/lib/rateLimit";
 import { columnsFrom, validateTelemetryDoc, type TelemetryDoc } from "@/lib/pm5/session";
 import { ErgStoreError, insertErgSession } from "@/lib/pm5/store";
 import { ergAppDenial, ergViewer, type ErgViewer } from "@/app/erg/gate";
-import { saveRow } from "@/app/row100k/logEntry";
+import { findTwin, saveRow } from "@/app/row100k/logEntry";
 
 /* THE PIECE BEHIND A LOGGED ROW (2026-11-20). The phone app logs a row
  * through /api/row100k/rows like everybody else, then, when the row came
@@ -107,6 +107,29 @@ async function logOffTheMonitor(viewer: ErgViewer, userId: string, doc: Telemetr
     return NextResponse.json({ ok: true, id: had.id, entryId: e.id, day: e.day, meters: e.meters, seconds: e.seconds, title: e.title, recorded: true, again: true });
   }
 
+  /* THE SAME PIECE, SENT AGAIN UNDER ANOTHER NAME (owner, 2026-12-01: two copies of a logged
+   * 329 m row sat on his phone as "Rowed, not logged yet"). A monitor that reconnects can report a
+   * finished piece afresh, its start a little off the first. Two real pieces off one account
+   * cannot overlap in time, so a logged recording this one overlaps, of the same meters to 2, is
+   * this one; so is one of the same meters and time, to the meter and the second, begun within
+   * the day. Either way the rower is told of the row already made and no second one is. */
+  const start = cols.startedAt.getTime();
+  const span = Math.max(1000, cols.tenths * 100);
+  const near = await db.rowTelemetry.findMany({
+    where: { userId, simulated: false, entryId: { not: null }, startedAt: { gte: new Date(start - 24 * 3600e3), lte: new Date(start + 24 * 3600e3) } },
+    select: { id: true, entryId: true, startedAt: true, tenths: true, meters: true },
+  });
+  const same = near.find((t) => {
+    const a = t.startedAt.getTime();
+    const overlap = a < start + span && start < a + Math.max(1000, t.tenths * 100);
+    const m = Math.abs(t.meters - cols.meters);
+    return (overlap && m <= 2) || (m <= 1 && Math.abs(t.tenths - cols.tenths) <= 10);
+  });
+  if (same?.entryId) {
+    const e = await db.rowEntry.findFirst({ where: { id: same.entryId, participantId: participant.id }, select: { id: true, day: true, meters: true, seconds: true, title: true } });
+    if (e) return NextResponse.json({ ok: true, id: same.id, entryId: e.id, day: e.day, meters: e.meters, seconds: e.seconds, title: e.title, recorded: true, again: true });
+  }
+
   /* The day it finished, Pacific, as the boards count days. A phone whose
    * clock runs ahead cannot date a row into tomorrow; and the clock the
    * rest of the site is on (lib/row100k nowMs: shifted in the demo copy,
@@ -115,6 +138,20 @@ async function logOffTheMonitor(viewer: ErgViewer, userId: string, doc: Telemetr
   const day = pacificDay(end + (nowMs() - Date.now()));
   const check = validateEntry({ day, meters: Math.floor(cols.meters), seconds: Math.max(1, Math.round(cols.tenths / 10)), title: "" }, nowMs(), { admin: viewer.isAdmin });
   if (!check.ok) return no(check.error, 400);
+
+  /* TYPED IN ALREADY: a row of the same day, meters and time logged by hand, with no recording
+   * behind it, gets this one, and no second row is made. */
+  const twin = await findTwin(participant.id, check.value.day, check.value.meters, check.value.seconds);
+  if (twin && !(await db.rowTelemetry.findFirst({ where: { entryId: twin.id }, select: { id: true } }))) {
+    try {
+      const rec = await insertErgSession({ userId, doc, title: twin.title, rower: { participantId: participant.id, rowerNumber: participant.rowerNumber, challenge: CHALLENGE } });
+      await db.rowTelemetry.update({ where: { id: rec.id }, data: { entryId: twin.id } });
+      return NextResponse.json({ ok: true, id: rec.id, entryId: twin.id, day: twin.day, meters: twin.meters, seconds: twin.seconds, title: twin.title, recorded: true, again: true });
+    } catch (err) {
+      console.error("row app: a monitor row matched a typed one and its recording could not be tied to it", err);
+      return NextResponse.json({ ok: true, id: null, entryId: twin.id, day: twin.day, meters: twin.meters, seconds: twin.seconds, title: twin.title, recorded: false, again: true });
+    }
+  }
 
   const saved = await saveRow(participant, check.value, []);
   if (!saved.ok) return no(saved.error, saved.status);

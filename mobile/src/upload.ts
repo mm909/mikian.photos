@@ -179,7 +179,7 @@ export async function setAvatar(p: Picked): Promise<void> {
   await api("/api/row100k/app/settings", { body: { avatarKey: key } });
 }
 
-export type NewRow = { day: string; meters: number; seconds: number; title: string; caption?: string; photos: [Picked, Picked]; doc?: TelemetryDoc };
+export type NewRow = { /* logged though the site says it is already there (api/row100k/rows findTwin) */ anyway?: boolean; day: string; meters: number; seconds: number; title: string; caption?: string; photos: [Picked, Picked]; doc?: TelemetryDoc };
 
 /* HOW FAR A ROW HAS GOT ON ITS WAY IN (owner, 2026-11-23: "we need like a
  * animation for loading/sending or a % going up. Whenever we hit the submit
@@ -227,6 +227,18 @@ async function sendTwo(photos: [Picked, Picked], step: (p: Progress) => void, PR
 
 /* Log it. `step` says where it has got to, for the bar. Answers the new
  * row's id and whether the recording went with it. */
+/* ALREADY LOGGED? Asked before any photo goes up (owner, 2026-12-01: "it should be pretty hard
+ * for you to log the same row twice"). The row it would be the same as, or null; a read that fails
+ * says null, and the site asks again when the row is saved. */
+export async function twinOf(day: string, meters: number, seconds: number): Promise<{ id: string; title: string } | null> {
+  try {
+    const r = await api<{ twin: { id: string; title: string } | null }>(`/api/row100k/rows?day=${day}&meters=${Math.round(meters)}&seconds=${Math.round(seconds)}&t=${Date.now()}`);
+    return r.twin ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export async function logRow(row: NewRow, step: (p: Progress) => void): Promise<{ id: string; recorded: boolean }> {
   const PREP = 0.12;
   const REC = row.doc ? 0.1 : 0;
@@ -237,7 +249,7 @@ export async function logRow(row: NewRow, step: (p: Progress) => void): Promise<
 
   const saved = PREP + UP;
   step({ at: saved, to: saved + SAVE * 0.9, word: "Saving the row" });
-  const made = await api<{ id: string }>("/api/row100k/rows", { body: { day: row.day, meters: row.meters, seconds: row.seconds, title: row.title, photos: [a, b] } });
+  const made = await api<{ id: string }>("/api/row100k/rows", { body: { day: row.day, meters: row.meters, seconds: row.seconds, title: row.title, photos: [a, b], ...(row.anyway ? { anyway: true } : {}) } });
   /* The caption goes on once the row exists; a row is not lost for it. */
   if (row.caption?.trim()) await api("/api/row100k/app/row", { body: { id: made.id, caption: row.caption } }).catch(() => null);
   let recorded = false;

@@ -2,12 +2,30 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getEffectiveActor } from "@/lib/permissions";
 import { CHALLENGE, isRow100kAdmin, nowMs, validateEntry } from "@/lib/row100k";
-import { saveRow } from "@/app/row100k/logEntry";
+import { findTwin, saveRow } from "@/app/row100k/logEntry";
 
 export const runtime = "nodejs";
 
 /* Log one rowing session. Requires a session AND a participant row (join
  * first). All the real rules live in validateEntry() in src/lib/row100k.ts. */
+/* ASKED FIRST, before any photo goes up (the app, 2026-12-01): GET ?day=&meters=&seconds= answers
+ * the row already logged that this one would be the same as, or null. */
+export async function GET(req: Request) {
+  const actor = await getEffectiveActor();
+  if (!actor) return NextResponse.json({ ok: false, error: "Sign in with Google first." }, { status: 401 });
+  const participant = await db.rowParticipant.findUnique({
+    where: { challenge_userId: { challenge: CHALLENGE, userId: actor.photographerId } },
+    select: { id: true },
+  });
+  const q = new URL(req.url).searchParams;
+  const day = q.get("day") ?? "";
+  const meters = Number(q.get("meters"));
+  const seconds = Number(q.get("seconds"));
+  if (!participant || !/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(meters) || !Number.isFinite(seconds)) return NextResponse.json({ ok: true, twin: null });
+  const twin = await findTwin(participant.id, day, Math.round(meters), Math.round(seconds));
+  return NextResponse.json({ ok: true, twin }, { headers: { "Cache-Control": "no-store" } });
+}
+
 export async function POST(req: Request) {
   const actor = await getEffectiveActor();
   if (!actor) {
@@ -58,6 +76,18 @@ export async function POST(req: Request) {
       { ok: false, error: "Two photos required — you and the screen." },
       { status: 400 },
     );
+  }
+
+  /* ALREADY LOGGED? (owner, 2026-12-01, logEntry.ts findTwin). Said, not refused: a rower who
+   * really did row the same piece twice says so (`anyway`) and it goes in. */
+  if (body.anyway !== true) {
+    const twin = await findTwin(participant.id, check.value.day, check.value.meters, check.value.seconds);
+    if (twin) {
+      return NextResponse.json(
+        { ok: false, error: `This looks like a row you already logged: ${twin.title}, the same meters and time on the same day.`, twin },
+        { status: 409 },
+      );
+    }
   }
 
   /* The saving itself (the rate limit, the caps, the title, the row, the

@@ -37,6 +37,24 @@ import { censorFor, crossedMilestones, freshPublicRow, milestoneMail, rowLoggedM
 
 export type SaveParticipant = { id: string; displayName: string; rowerNumber: number; division: string; instagram: string };
 
+/* THE SAME ROW TWICE (owner, 2026-12-01: "it should be pretty hard for you to log the same row
+ * twice, especially if it's got telemetry ... at the very least we should surface a warning").
+ *
+ * A row already on the rower's board on the same day, of the same meters and the same time (each
+ * to within one), is taken for the same row: a rower's back-to-back pieces tonight were 330, 329,
+ * 331 and 327 m, minutes apart, and never the same to the meter AND the second. The form asks
+ * first (api/row100k/rows: 409 unless `anyway`); a row off the monitor is never made twice
+ * (api/row100k/app/erg). */
+export type TwinRow = { id: string; title: string; day: string; meters: number; seconds: number };
+
+export async function findTwin(participantId: string, day: string, meters: number, seconds: number): Promise<TwinRow | null> {
+  return db.rowEntry.findFirst({
+    where: { participantId, day, meters: { gte: meters - 1, lte: meters + 1 }, seconds: { gte: seconds - 1, lte: seconds + 1 } },
+    select: { id: true, title: true, day: true, meters: true, seconds: true },
+    orderBy: { createdAt: "asc" },
+  });
+}
+
 export type SavedRow = { ok: true; id: string; title: string } | { ok: false; error: string; status: number; retryAfterSec?: number };
 
 export async function saveRow(participant: SaveParticipant, input: EntryInput, photos: string[]): Promise<SavedRow> {
