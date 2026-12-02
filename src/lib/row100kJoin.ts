@@ -16,6 +16,36 @@ import { CHALLENGE } from "@/lib/row100k";
  * returned untouched: whoever called us decides whether to update it. */
 export type ParticipantKey = { id: string; rowerNumber: number; division: string; created: boolean };
 
+/* NAMES ARE HANDLES (owner, 2026-12-01, of names cut off on the stories: "let's just show their
+ * first name ... Does Instagram allow spaces? ... Let's not allow spaces ... if you have a space,
+ * we just drop everything after the space ... if two people have the first name, then we'll
+ * append their rower number to the end of it with an underscore ... worst case scenario, we
+ * revert back. Keep the history"). The board name is the first word of what the rower wrote,
+ * with only letters, digits, dots and underscores; the whole of what they wrote is kept in
+ * `fullName`. A rower whose word is already someone else's (the earlier rower keeps it) wears
+ * _<their number>: Ben, Ben_141. Undo: scripts/row-handles.mjs --revert. */
+export function handleOf(name: string): string {
+  const first = name.trim().split(/\s+/)[0] ?? "";
+  const clean = first.replace(/[^\p{L}\p{N}._]/gu, "").slice(0, 30);
+  return clean.length >= 2 ? clean : clean ? `${clean}_` : "Rower";
+}
+
+/* The handle this rower may wear: `base`, or base_<number> when an earlier rower has it. */
+export async function uniqueHandle(base: string, rowerNumber: number, selfId: string): Promise<string> {
+  const taken = await db.rowParticipant.findFirst({
+    where: { challenge: CHALLENGE, id: { not: selfId }, rowerNumber: { lt: rowerNumber }, displayName: { equals: base, mode: "insensitive" } },
+    select: { id: true },
+  });
+  return taken ? `${base}_${rowerNumber}` : base;
+}
+
+/* Writes the handle for what the rower wrote, and what they wrote, onto their row. */
+export async function settleHandle(id: string, rowerNumber: number, written: string): Promise<string> {
+  const handle = await uniqueHandle(handleOf(written), rowerNumber, id);
+  await db.rowParticipant.update({ where: { id }, data: { displayName: handle, fullName: written }, select: { id: true } });
+  return handle;
+}
+
 export async function ensureParticipant(o: {
   userId: string;
   displayName: string;
@@ -65,6 +95,7 @@ export async function ensureParticipant(o: {
         },
         select: { id: true, rowerNumber: true, division: true },
       });
+      await settleHandle(created.id, created.rowerNumber, o.displayName);
       revalidateTag("row100k-boards");
       return { ...created, created: true };
     } catch (err) {

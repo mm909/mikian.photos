@@ -574,7 +574,7 @@ function RowerNumber({ n, rows }: { n: number; rows: { num: number; m: number }[
  * the app. A replay sends nothing. */
 function NameStep({ preview, onDone }: { preview?: boolean; onDone: () => void }) {
   const { me, refresh } = useSession();
-  const had = me.me?.displayName ?? me.name ?? "";
+  const had = (me.me?.displayName ?? me.name ?? "").trim().split(/\s+/)[0] ?? "";
   const [name, setName] = useState(had === "Rower" ? "" : had);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -598,8 +598,10 @@ function NameStep({ preview, onDone }: { preview?: boolean; onDone: () => void }
       <TextInput
         style={[{ marginTop: 10, marginBottom: 26, paddingVertical: 10, borderBottomWidth: 2, borderColor: C.ink, fontFamily: F.black, fontSize: 30, color: C.ink }, Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]}
         value={name}
-        onChangeText={setName}
-        maxLength={40}
+        /* ONE WORD, NO SPACES (owner, 2026-12-01: "Let's not allow spaces"): the board name is a
+           handle (lib/row100kJoin.ts handleOf). */
+        onChangeText={(t) => setName(t.replace(/\s+/g, ""))}
+        maxLength={30}
         placeholder="Your name"
         placeholderTextColor={C.gray}
         autoCapitalize="words"

@@ -555,7 +555,14 @@ model RowParticipant {
   /// transaction at join; the unique constraint makes races safe (retry).
   rowerNumber Int
   /// Public leaderboard name (defaults to their Google name; editable).
+  /// Since 2026-12-01 a HANDLE: the first word of the name, no spaces, and
+  /// _<rowerNumber> after it when another rower already has that word
+  /// (lib/row100kJoin.ts handleOf, settleHandle).
   displayName String
+  /// The name as the rower wrote it, spaces and all, kept so the handles can
+  /// be undone (owner, 2026-12-01: "Keep the history of what it was so that
+  /// we have the possibility of reverting back"). Null on a row from before.
+  fullName    String?
   /// Instagram handle, stored without the "@". OPTIONAL since 2026-09-24
   /// (owner: "let users register without an Instagram handle") — empty
   /// means none, and every surface that prints one must print nothing.

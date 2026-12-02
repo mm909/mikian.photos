@@ -8,7 +8,7 @@ import { parseJoinExtras } from "@/app/row100k/join/fields";
 import { JOIN_PAGE_LIVE } from "@/app/row100k/join/live";
 import { getEffectiveActor } from "@/lib/permissions";
 import { rateLimit } from "@/lib/rateLimit";
-import { ensureParticipant } from "@/lib/row100kJoin";
+import { ensureParticipant, settleHandle } from "@/lib/row100kJoin";
 import {
   CHALLENGE,
   CHALLENGE_LIVE,
@@ -223,6 +223,8 @@ export async function POST(req: Request) {
           select: { id: true },
         });
         if (shirtSize !== undefined) await saveShirtSize(created.id, shirtSize);
+        /* the name, as a handle (lib/row100kJoin.ts settleHandle) */
+        await settleHandle(created.id, created.rowerNumber, displayName);
         revalidateTag("row100k-boards");
         return NextResponse.json({ ok: true, rowerNumber: created.rowerNumber, updated: true });
       }
