@@ -4,6 +4,7 @@ import * as Clipboard from "expo-clipboard";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Animated, Easing, FlatList, Keyboard, Linking, Modal, Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { buzz, pulled } from "../buzz";
+import { ROWER_URL, shareLink } from "../files";
 import { api, rowsChanged, type Counts, type FollowState, type Notice, type Person, type Rel } from "../api";
 import { SearchIcon } from "../icons";
 import { useSession } from "../session";
@@ -662,6 +663,19 @@ export function RowerMenu({
     <Sheet title={step === "block" ? "Block this rower" : step === "delete" ? "Delete this rower" : "This rower"} right={`${num3(num)} · ${name}`} onClose={onClose}>
       {step === "" ? (
         <>
+          {/* THE PAGE'S ADDRESS, first under the dots (owner, 2026-12-01:
+              "let's put the share, like the link to the accounts in the 3
+              dot options"): a line and the rower's page, to the share sheet,
+              as the profile's SHARE did until that day. The sheet goes when
+              the share sheet does. */}
+          <Act
+            label="Share profile link"
+            onPress={() => {
+              void shareLink(`${name} on ROW.`, ROWER_URL(num))
+                .catch(() => null)
+                .then(onClose);
+            }}
+          />
           {rel.following === "accepted" ? <Act label={rel.bell ? "Turn off notifications" : "Turn on notifications"} onPress={() => flip({ action: "bell", on: !rel.bell })} /> : null}
           <Act label={rel.muted ? "Unmute" : "Mute"} onPress={() => flip({ action: "mute", on: !rel.muted })} />
           <Act label="Block" onPress={() => setStep("block")} />

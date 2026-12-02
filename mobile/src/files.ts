@@ -129,6 +129,19 @@ export const ROW_URL = (num: number, id: string) => `https://www.rowtember.com/r
 export function shareRowLink(r: { name: string; metersStr: string; splitStr: string; rowerNumber: number; id: string }): Promise<unknown> {
   return shareLink(`${r.name} rowed ${r.metersStr} at ${wholeSplit(r.splitStr)} /500m.`, ROW_URL(r.rowerNumber, r.id)).catch(() => null);
 }
+/* COPY THE LINK (owner, 2026-12-01: "on the shareables on the top right ...
+ * there should be a copy link button ... So if it was a row, that would copy
+ * the link to the row. If that was a profile, then it should share a link to
+ * the profile"): the bare address on the clipboard; where the clipboard
+ * cannot be written, the share sheet (which has its own Copy). */
+export async function copyLink(url: string, words = ""): Promise<"share" | "copy" | "none"> {
+  try {
+    await Clipboard.setStringAsync(url);
+    return "copy";
+  } catch {
+    return shareLink(words, url).catch(() => "none" as const);
+  }
+}
 export async function shareLink(words: string, url: string): Promise<"share" | "copy" | "none"> {
   if (Platform.OS !== "web") {
     try {

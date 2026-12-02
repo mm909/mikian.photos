@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { ActivityIndicator, Image, Modal, Platform, Pressable, SafeAreaView, ScrollView, StatusBar, Text, View, useWindowDimensions } from "react-native";
+import { copyLink } from "../files";
 import { CloseIcon, LinkIcon } from "../icons";
 import { pacificToday } from "../pacific";
 import { useSession } from "../session";
@@ -64,8 +65,9 @@ export type ShareMenuProps = {
   cat?: ShareCat;
   /* The sticker to open on, in `cat`. */
   start?: string;
-  /* Opened on a row: share the row's address (files.ts shareRowLink). */
-  link?: () => unknown;
+  /* The address of what it was opened on, a row's (files.ts ROW_URL) or a
+   * rower's page (ROWER_URL): the copy-link button at the top right. */
+  link?: string;
   onClose?: () => void;
 };
 
@@ -217,6 +219,20 @@ export function ShareMenu({ rowId, rowReel, month, monthLabel, hidden, cat: firs
     month: start && isMyMonth(start) ? "me" : "all",
     m2d: start && isM2dAll(start) ? "all" : "me",
   });
+  const [copied, setCopied] = useState(false);
+  const copiedAt = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (copiedAt.current) clearTimeout(copiedAt.current);
+  }, []);
+  const copy = () => {
+    if (!link) return;
+    void copyLink(link).then((how) => {
+      if (how !== "copy") return;
+      setCopied(true);
+      if (copiedAt.current) clearTimeout(copiedAt.current);
+      copiedAt.current = setTimeout(() => setCopied(false), 1600);
+    });
+  };
   /* Opened as a sheet everywhere now (ShareModal); with no way out of its
    * own it would sit under the tab bar, which floats over its foot. */
   return (
@@ -232,13 +248,23 @@ export function ShareMenu({ rowId, rowReel, month, monthLabel, hidden, cat: firs
           <View style={{ flex: 1, alignItems: "center" }}>
             <Mark label="SHAREABLES" kind="word" enter />
           </View>
-          {/* SHARE THE ROW, top right (owner, 2026-12-01: "On the shareables
-              page, we should also have a button to share the link to the
-              row, like up top on the shareables page, on the top right"). */}
+          {/* COPY THE LINK, top right (owner, 2026-12-01: "on the shareables
+              on the top right, I feel like there should be a copy link button
+              ... that'll copy the link to whatever it is that we were
+              sharing"): the row's address on a row, the rower's on a
+              profile, put on the clipboard with a small COPIED under it;
+              where the clipboard fails, the share sheet (files.ts copyLink). */}
           {link ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Share the row" onPress={() => link()} hitSlop={8} style={({ pressed }) => ({ width: 44, height: 44, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 })}>
-              <LinkIcon color={C.ink} size={24} />
-            </Pressable>
+            <View style={{ width: 44, height: 44 }}>
+              <Pressable accessibilityRole="button" accessibilityLabel={copied ? "Link copied" : "Copy the link"} onPress={copy} hitSlop={8} style={({ pressed }) => ({ width: 44, height: 44, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 })}>
+                <LinkIcon color={C.ink} size={24} />
+              </Pressable>
+              {copied ? (
+                <View pointerEvents="none" style={{ position: "absolute", top: 40, right: 0, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: C.ink }}>
+                  <Text accessibilityLiveRegion="polite" style={mono(10, true, C.paper, 0.12)}>Copied</Text>
+                </View>
+              ) : null}
+            </View>
           ) : (
             <View style={{ width: 44 }} />
           )}

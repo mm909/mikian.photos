@@ -8,7 +8,7 @@ import type { TelemetryDoc } from "../pm5/session";
 import { arcadeFor } from "../arcade/gate";
 import { useSession } from "../session";
 import { Chip, Ctl, Dash, Dateline, Dot, Eye, Lead, mono } from "../site";
-import { shareRowLink, type Fetched } from "../files";
+import { ROW_URL, shareRowLink, type Fetched } from "../files";
 import { GROUNDS, M2D_REELS, REEL_MAX_S, REEL_MIN_S, STRIP, deck, filmFps, keepReelLength, reelLengthNow, savedReelLength, filmReel, gifReel, rowReels, shareGif, reelStillUri, reelStripUri, copySticker, shareFilm, shareSticker, stickerUri, type ClipId, type GroundId, type ReelSource, type Sticker } from "../stickers";
 import type { Row } from "../store";
 import type { HistRow } from "../erg/highlights";
@@ -368,7 +368,7 @@ export function RowPage({
           onChange={(what) => (what === "row-gone" || what === "blocked" ? onDone() : reload())}
         />
       ) : null}
-      {sharing ? <ShareModal rowId={r.id} rowReel={fake ? null : rowSrc} month={r.day.slice(0, 7)} cat={sharing === true ? "row" : sharing.cat} start={sharing === true ? undefined : sharing.start} link={fake || r.masked ? undefined : () => shareRowLink(r)} onClose={() => setSharing(false)} /> : null}
+      {sharing ? <ShareModal rowId={r.id} rowReel={fake ? null : rowSrc} month={r.day.slice(0, 7)} cat={sharing === true ? "row" : sharing.cat} start={sharing === true ? undefined : sharing.start} link={fake || r.masked ? undefined : ROW_URL(r.rowerNumber, r.id)} onClose={() => setSharing(false)} /> : null}
       {writing && r.mine && r.meters && r.seconds ? (
         <EditRow
           row={{ id: r.id, day: r.day, meters: r.meters, seconds: r.seconds, title: r.title, caption: r.caption ?? "", photos: r.photos, photoKeys: r.photoKeys ?? [], telemetry: !!r.erg }}

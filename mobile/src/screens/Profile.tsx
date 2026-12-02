@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Alert, Animated, BackHandler, Easing, Image, PanResponder, Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { pulled } from "../buzz";
-import { ROWER_URL, shareLink } from "../files";
+import { ROWER_URL } from "../files";
 import Svg, { Line, Path, Rect } from "react-native-svg";
 import { api, edits, onRowsChanged, type Best, type Blocked, type Counts, type FiveK, type LogRow, type Person, type Profile, type Rel } from "../api";
 import { MonthGrid, PaceLine } from "../charts";
@@ -625,12 +625,20 @@ export function ProfileScreen({
         onRow={onRow}
         onSettings={onSettings}
         onWatch={onWatch}
+        onShare={() => setSharing(true)}
         onChange={(r) => {
           setLive(r);
           /* A follow that opened a private page: read it again. */
           if (r.rel.following !== p.rel.following) reload();
         }}
       />
+      {/* SHARE OPENS SHAREABLES, on anybody's page (owner, 2026-12-01: "that
+          share button should bring up the shareables. Definitely"), with the
+          page's own address on its copy-link button at the top right. On
+          somebody else's page it opens on the month: the site draws a
+          rower's own deck for that rower (and an admin) only, so YOU there
+          is the viewer's. */}
+      {sharing ? <ShareModal cat={p.isMe ? undefined : "month"} link={ROWER_URL(p.rower.rowerNumber)} onClose={() => setSharing(false)} /> : null}
       {menu && onMenu && !p.isMe ? <RowerMenu num={p.rower.rowerNumber} name={p.rower.displayName} rel={rel} adminId={p.adminId} onClose={() => onMenu(false)} onRel={setLive} onBlocked={reload} onGone={() => onGone?.()} /> : null}
 
       {p.masked ? (
@@ -657,7 +665,6 @@ export function ProfileScreen({
                   menu"): the posters are SHAREABLES' last chip. */}
             </View>
           ) : null}
-          {sharing ? <ShareModal onClose={() => setSharing(false)} /> : null}
 
           {locked ? (
             <View style={{ borderWidth: 2, borderColor: C.ink, padding: 18, marginTop: 30 }}>
@@ -725,9 +732,10 @@ export function ProfileScreen({
  * are too big. I don't know if we can come up with some other options"):
  * it was one bar across the page. It is now one of two, as the rower's own
  * page has EDIT PROFILE and SHARE: FOLLOW, in the blue until it is
- * pressed, and SHARE, which hands the address of this rower's page to the
- * phone's share sheet. SHARE beside it is MINE. */
-function SocialLine({ p, rel, counts, onPeople, onChange, onRow, onSettings, onWatch }: { p: Profile; rel: Rel; counts: Counts; onPeople?: (list: PeopleList, num?: number) => void; onChange: (r: { rel: Rel; counts: Counts }) => void; onRow?: (id: string) => void; onSettings?: (page: SettingsPage) => void; onWatch?: (num: number) => void }) {
+ * pressed, and SHARE, which opens Shareables (until 2026-12-01 it handed
+ * the address of this rower's page to the share sheet; that is under the
+ * dots now). SHARE beside it is MINE. */
+function SocialLine({ p, rel, counts, onPeople, onChange, onRow, onSettings, onWatch, onShare }: { p: Profile; rel: Rel; counts: Counts; onPeople?: (list: PeopleList, num?: number) => void; onChange: (r: { rel: Rel; counts: Counts }) => void; onRow?: (id: string) => void; onSettings?: (page: SettingsPage) => void; onWatch?: (num: number) => void; onShare: () => void }) {
   const { me } = useSession();
   const n = p.rower.rowerNumber;
   /* ROWING NOW (owner, 2026-11-29: "when someone is rowing live, show them
@@ -820,7 +828,12 @@ function SocialLine({ p, rel, counts, onPeople, onChange, onRow, onSettings, onW
       {!p.isMe && me.me ? (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 14 }}>
           <FollowButton block num={n} state={rel.following} onChange={onChange} />
-          <Pressable accessibilityRole="button" accessibilityLabel={`Share a link to ${p.rower.displayName}'s page`} onPress={() => shareLink(`${p.rower.displayName} on ROW.`, ROWER_URL(n)).catch(() => null)} style={({ pressed }) => ({ flex: 1, alignItems: "center", justifyContent: "center", height: 32, borderCurve: "continuous", borderRadius: 8, backgroundColor: C.pale, opacity: pressed ? 0.6 : 1 })}>
+          {/* SHAREABLES, NOT THE LINK (owner, 2026-12-01: "let's put the
+              share, like the link to the accounts in the 3 dot options, and
+              then let's move the shareables to the front"): the link is
+              SHARE PROFILE LINK under the dots (Social.tsx RowerMenu) and the
+              copy-link button in Shareables. */}
+          <Pressable accessibilityRole="button" accessibilityLabel="Shareables" onPress={onShare} style={({ pressed }) => ({ flex: 1, alignItems: "center", justifyContent: "center", height: 32, borderCurve: "continuous", borderRadius: 8, backgroundColor: C.pale, opacity: pressed ? 0.6 : 1 })}>
             <Text style={{ fontFamily: F.semi, fontSize: 13.5, color: C.ink }}>Share</Text>
           </Pressable>
           {rel.following === "accepted" ? (

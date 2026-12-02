@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { ActivityIndicator, FlatList, Image, Pressable, RefreshControl, Text, View } from "react-native";
 import { api, edits, onRowsChanged, peek, type FeedItem, type FeedPage } from "../api";
 import { buzz } from "../buzz";
-import { shareRowLink } from "../files";
+import { ROW_URL, shareRowLink } from "../files";
 import { DotsIcon, ExpandIcon, LinkIcon, StickerIcon, SwapIcon, VerifiedIcon } from "../icons";
 import { useSession } from "../session";
 import { Ctl, mono } from "../site";
@@ -228,7 +228,7 @@ function useCards(rows: ReturnType<typeof useRows>, onRower: (n: number) => void
           ]}
         />
       ) : null}
-      {sharing ? <ShareModal rowId={sharing} link={sharingIt ? () => shareRow(sharingIt) : undefined} onClose={() => setSharing(null)} /> : null}
+      {sharing ? <ShareModal rowId={sharing} link={sharingIt ? ROW_URL(sharingIt.rowerNumber, sharingIt.id) : undefined} onClose={() => setSharing(null)} /> : null}
       {talk ? <CommentsSheet entryId={talk} onClose={() => setTalk(null)} onRower={onRower} onCount={(n) => touch(talk, { comments: n })} /> : null}
     </>
   );
