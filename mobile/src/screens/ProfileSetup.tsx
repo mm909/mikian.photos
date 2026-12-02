@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { api, edits, type SocialSettings } from "../api";
 import { PlusIcon } from "../icons";
+import { BirthdayPicker, HeightPicker, WeightPicker } from "../pickers";
 import { useSession } from "../session";
 import { C, F } from "../theme";
 import { BigBtn } from "../ui";
@@ -70,15 +71,18 @@ export function FirstRowCallout({ onPress }: { onPress: () => void }) {
 
 /* The panel: the board, required, two big buttons; then four optional
  * lines, read and saved the way Settings' AccountPage reads them. One
- * SAVE: the board (and the handle) by the join, the rest by the settings. */
+ * SAVE: the board (and the handle) by the join, the rest by the settings.
+ * Birthday, height and weight are the same wheels as ACCOUNT (owner,
+ * 2026-12-01: "It should be a date entry"; src/pickers.tsx). */
 export function SetupSheet({ onClose }: { onClose: () => void }) {
   const { me, refresh } = useSession();
   const [div, setDiv] = useState<"M" | "F" | null>(isSetUp(me.me?.division) ? (me.me!.division as "M" | "F") : null);
   const [ig, setIg] = useState(me.me?.instagram ?? "");
-  const [born, setBorn] = useState("");
-  const [ft, setFt] = useState("");
-  const [inch, setInch] = useState("");
-  const [lb, setLb] = useState("");
+  const [born, setBorn] = useState<string | null>(null);
+  const [cm, setCm] = useState<number | null>(null);
+  const [kg, setKg] = useState<number | null>(null);
+  /* What was kept, so a line cleared here is cleared there too. */
+  const had = useRef({ born: false, cm: false, kg: false });
   const [busy, setBusy] = useState(false);
   const [bad, setBad] = useState("");
   /* What is already kept fills the lines in. */
@@ -87,13 +91,10 @@ export function SetupSheet({ onClose }: { onClose: () => void }) {
     api<{ settings: SocialSettings }>("/api/row100k/app/settings").then(
       ({ settings: s }) => {
         if (!on) return;
-        const inches = s.heightCm ? Math.round(s.heightCm / 2.54) : 0;
-        if (inches) {
-          setFt((v) => v || String(Math.floor(inches / 12)));
-          setInch((v) => v || String(inches % 12));
-        }
-        if (s.weightKg) setLb((v) => v || String(Math.round(s.weightKg! * 2.2046)));
-        if (s.birthday) setBorn((v) => v || `${s.birthday!.slice(5, 7)}/${s.birthday!.slice(8, 10)}/${s.birthday!.slice(0, 4)}`);
+        had.current = { born: !!s.birthday, cm: !!s.heightCm, kg: !!s.weightKg };
+        if (s.heightCm) setCm((v) => v ?? s.heightCm!);
+        if (s.weightKg) setKg((v) => v ?? s.weightKg!);
+        if (s.birthday) setBorn((v) => v ?? s.birthday!.slice(0, 10));
       },
       () => null,
     );
@@ -104,15 +105,15 @@ export function SetupSheet({ onClose }: { onClose: () => void }) {
 
   const save = async () => {
     if (!div || !me.me) return;
-    const b = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(born.trim());
-    if (born.trim() && !b) return setBad("Birthday as month/day/year: 04/23/1994.");
     const cleanIg = ig.trim().replace(/^@+/, "");
     if (cleanIg && !HANDLE.test(cleanIg)) return setBad("That Instagram handle does not look right.");
-    const total = (Number(ft) || 0) * 12 + (Number(inch) || 0);
     const body: Record<string, unknown> = {};
-    if (total > 0) body.heightCm = Math.round(total * 2.54);
-    if (Number(lb) > 0) body.weightKg = Math.round((Number(lb) / 2.2046) * 10) / 10;
-    if (b) body.birthday = `${b[3]}-${b[1].padStart(2, "0")}-${b[2].padStart(2, "0")}`;
+    if (cm) body.heightCm = Math.round(cm);
+    else if (had.current.cm) body.heightCm = null;
+    if (kg) body.weightKg = Math.round(kg * 10) / 10;
+    else if (had.current.kg) body.weightKg = null;
+    if (born) body.birthday = born;
+    else if (had.current.born) body.birthday = null;
     setBad("");
     setBusy(true);
     try {
@@ -128,6 +129,7 @@ export function SetupSheet({ onClose }: { onClose: () => void }) {
   };
 
   const field = { borderWidth: 1, borderColor: C.line, backgroundColor: C.card, borderCurve: "continuous", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 11, fontFamily: F.sans, fontSize: 16, color: C.ink } as const;
+  const head = { fontFamily: F.semi, fontSize: 13, color: C.gray } as const;
   const label = (t: string) => <Text style={{ fontFamily: F.semi, fontSize: 13, color: C.gray, marginTop: 14, marginBottom: 6 }}>{t}</Text>;
   const board = (v: "M" | "F", t: string) => {
     const on = div === v;
@@ -150,24 +152,11 @@ export function SetupSheet({ onClose }: { onClose: () => void }) {
         <Text style={{ fontFamily: F.bold, fontSize: 17, color: C.ink, marginTop: 24 }}>
           Optional <Text style={{ fontFamily: F.sans, fontSize: 14, color: C.gray }}>· only you see these</Text>
         </Text>
-        {label("Birthday")}
-        <TextInput accessibilityLabel="Birthday, month, day, year, optional" value={born} onChangeText={setBorn} keyboardType="numbers-and-punctuation" placeholder="MM/DD/YYYY" placeholderTextColor={C.gray} style={[field, WEB_NO_RING]} />
         {label("Instagram")}
         <TextInput accessibilityLabel="Instagram handle, optional" value={ig} onChangeText={setIg} autoCapitalize="none" autoCorrect={false} maxLength={31} placeholder="@yourhandle" placeholderTextColor={C.gray} style={[field, WEB_NO_RING]} />
-        <View style={{ flexDirection: "row", gap: 10 }}>
-          <View style={{ flex: 1 }}>
-            {label("Height · ft")}
-            <TextInput accessibilityLabel="Height, feet, optional" value={ft} onChangeText={(t) => setFt(t.replace(/\D/g, "").slice(0, 1))} keyboardType="number-pad" placeholder="5" placeholderTextColor={C.gray} style={[field, WEB_NO_RING]} />
-          </View>
-          <View style={{ flex: 1 }}>
-            {label("in")}
-            <TextInput accessibilityLabel="Height, inches, optional" value={inch} onChangeText={(t) => setInch(t.replace(/\D/g, "").slice(0, 2))} keyboardType="number-pad" placeholder="10" placeholderTextColor={C.gray} style={[field, WEB_NO_RING]} />
-          </View>
-          <View style={{ flex: 1.3 }}>
-            {label("Weight · lb")}
-            <TextInput accessibilityLabel="Weight in pounds, optional" value={lb} onChangeText={(t) => setLb(t.replace(/\D/g, "").slice(0, 3))} keyboardType="number-pad" placeholder="180" placeholderTextColor={C.gray} style={[field, WEB_NO_RING]} />
-          </View>
-        </View>
+        <BirthdayPicker value={born} onChange={setBorn} titleStyle={head} />
+        <HeightPicker value={cm} onChange={setCm} titleStyle={head} />
+        <WeightPicker value={kg} onChange={setKg} titleStyle={head} />
       </ScrollView>
       {bad ? <Text style={{ fontFamily: F.sans, fontSize: 14, color: C.accent, marginTop: 10 }}>{bad}</Text> : null}
       <View style={{ marginTop: 14 }}>

@@ -695,7 +695,7 @@ export function RowerMenu({
  * anybody else (403,
  * api/row100k/app/rower-details). Read each time it opens, kept nowhere. */
 type RowerDetails = {
-  rower: { rowerNumber: number; displayName: string; instagram: string; division: string; birthday: string | null; heightCm: number | null; weightKg: number | null; homeGym: string; shirtSize: string; bio: string; joined: string | null; isPrivate: boolean; followers: number; following: number };
+  rower: { rowerNumber: number; displayName: string; instagram: string; division: string; birthday: string | null; heightCm: number | null; weightKg: number | null; shirtSize: string; bio: string; joined: string | null; isPrivate: boolean; followers: number; following: number };
   account: { email: string; name: string; created: string | null; google: boolean; apple: boolean } | null;
   months: { month: string; joined: string | null; cancelled: string | null; choice: string | null }[];
   rows: { count: number; meters: number; seconds: number; first: string | null; last: string | null };
@@ -772,7 +772,7 @@ export function RowerDetailsView({ num }: { num: number }) {
             {line("Birthday", r.birthday ? onDay(r.birthday) : "")}
             {line("Height", inches ? `${Math.floor(inches / 12)} ft ${inches % 12} in` : "")}
             {line("Weight", r.weightKg ? `${Math.round(r.weightKg * 2.2046)} lb` : "")}
-            {line("Home gym", r.homeGym)}
+            {/* No home gym (owner, 2026-12-01: "We no longer need it"). */}
             {line("Shirt size", r.shirtSize)}
             {line("Bio", r.bio)}
             {line("Joined", stamp(r.joined))}

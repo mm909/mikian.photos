@@ -26,6 +26,7 @@ import { pickFace, setAvatar } from "../upload";
 import { Avatar, Waiting, useLoad } from "../ui";
 import { Act, Sheet, Small, type PeopleList } from "./Social";
 import { Concept2Card } from "../concept2";
+import { BirthdayPicker, HeightPicker, WeightPicker } from "../pickers";
 
 /* SETTINGS, behind the three lines on the rower's own profile (owner,
  * 2026-11-21: "the settings should probably just be like ... how do they
@@ -348,28 +349,28 @@ function AccountPage({ s, name, instagram, division, num, save, onPhoto, onDelet
     }
   };
 
-  /* Height and weight are typed the way a rower in the States says them
-   * and kept metric, as the site keeps them. */
-  const inches = s.heightCm ? Math.round(s.heightCm / 2.54) : 0;
+  /* Birthday, height and weight are PICKED on wheels (owner, 2026-12-01:
+   * "It should be a date entry ... We need both those metrics there";
+   * src/pickers.tsx), shown in ft/in or cm and lb or kg, and kept metric,
+   * as the site keeps them. */
   const [bio, setBio] = useState(s.bio ?? "");
   const [nm, setNm] = useState(name);
   const [ig, setIg] = useState(instagram);
-  const [ft, setFt] = useState(inches ? String(Math.floor(inches / 12)) : "");
-  const [inch, setInch] = useState(inches ? String(inches % 12) : "");
-  const [lb, setLb] = useState(s.weightKg ? String(Math.round(s.weightKg * 2.2046)) : "");
-  const [born, setBorn] = useState(s.birthday ? `${s.birthday.slice(5, 7)}/${s.birthday.slice(8, 10)}/${s.birthday.slice(0, 4)}` : "");
+  const [cm, setCm] = useState<number | null>(s.heightCm ?? null);
+  const [kg, setKg] = useState<number | null>(s.weightKg ?? null);
+  const [born, setBorn] = useState<string | null>(s.birthday ? s.birthday.slice(0, 10) : null);
   /* IT SAVES ITSELF (owner, 2026-11-29: "I just want the changes to be
    * saved whenever I leave the page. I don't want to have to click the save
    * button. I definitely don't want to make a change, leave the page, and
    * have it not be saved"). A moment after the typing stops, and again as
    * the page goes (the arrow, a swipe, another tab) or the app does, what is
-   * typed goes up; there is no SAVE. What does not pass (a birthday not
-   * month/day/year, a name too short) stays here with its line in the
+   * typed goes up; there is no SAVE. What does not pass (a name too
+   * short) stays here with its line in the
    * accent, and the rest is saved without it. Until that day, SAVE. */
   const [state, setState] = useState<"" | "busy" | "saved" | "failed">("");
   const [bad, setBad] = useState("");
-  const now = useRef({ nm, ig, bio, ft, inch, lb, born });
-  now.current = { nm, ig, bio, ft, inch, lb, born };
+  const now = useRef({ nm, ig, bio, cm, kg, born });
+  now.current = { nm, ig, bio, cm, kg, born };
   const saveRef = useRef(save);
   saveRef.current = save;
   const alive = useRef(true);
@@ -377,18 +378,15 @@ function AccountPage({ s, name, instagram, division, num, save, onPhoto, onDelet
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const chain = useRef<Promise<void>>(Promise.resolve());
   const read = (v: typeof now.current) => {
-    const b = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(v.born.trim());
-    const bornOk = !v.born.trim() || !!b;
-    const total = (Number(v.ft) || 0) * 12 + (Number(v.inch) || 0);
     const body: Record<string, unknown> = {
       bio: v.bio,
-      heightCm: total > 0 ? Math.round(total * 2.54) : null,
-      weightKg: Number(v.lb) > 0 ? Math.round((Number(v.lb) / 2.2046) * 10) / 10 : null,
+      heightCm: v.cm ? Math.round(v.cm) : null,
+      weightKg: v.kg ? Math.round(v.kg * 10) / 10 : null,
+      birthday: v.born,
     };
-    if (bornOk) body.birthday = b ? `${b[3]}-${b[1].padStart(2, "0")}-${b[2].padStart(2, "0")}` : null;
     const cleanName = v.nm.replace(/\s+/g, " ").trim();
     const cleanIg = v.ig.trim().replace(/^@+/, "");
-    return { body, bornOk, cleanName, nameOk: cleanName.length >= 2 && cleanName.length <= 40, cleanIg, igOk: !cleanIg || HANDLE.test(cleanIg) };
+    return { body, cleanName, nameOk: cleanName.length >= 2 && cleanName.length <= 40, cleanIg, igOk: !cleanIg || HANDLE.test(cleanIg) };
   };
   /* What the server has, so an untouched page sends nothing. */
   const kept = useRef<{ name: string; ig: string; body: string } | null>(null);
@@ -402,7 +400,6 @@ function AccountPage({ s, name, instagram, division, num, save, onPhoto, onDelet
       const k = kept.current!;
       const v = read(now.current);
       const why: string[] = [];
-      if (!v.bornOk) why.push("Write the birthday as month/day/year: 04/23/1994.");
       if (!v.nameOk) why.push("The name on the board is 2 to 40 characters.");
       if (!v.igOk) why.push("That Instagram handle does not look right: letters, numbers, dots and underscores only.");
       let failed = false;
@@ -518,66 +515,27 @@ function AccountPage({ s, name, instagram, division, num, save, onPhoto, onDelet
       />
 
       <Eye left="Only you see these" style={{ marginBottom: 0, marginTop: 30 }} />
-      {label("Birthday")}
-      <TextInput
-        accessibilityLabel="Birthday, month, day, year"
+      <BirthdayPicker
         value={born}
-        onChangeText={(t) => {
-          setBorn(t);
+        onChange={(v) => {
+          setBorn(v);
           edited();
         }}
-        keyboardType="numbers-and-punctuation"
-        placeholder="MM/DD/YYYY"
-        placeholderTextColor={C.gray}
-        style={[field, WEB_NO_RING]}
       />
-      <View style={{ flexDirection: "row", gap: 12 }}>
-        <View style={{ flex: 1 }}>
-          {label("Height · ft")}
-          <TextInput
-            accessibilityLabel="Height, feet"
-            value={ft}
-            onChangeText={(t) => {
-              setFt(t.replace(/\D/g, "").slice(0, 1));
-              edited();
-            }}
-            keyboardType="number-pad"
-            placeholder="5"
-            placeholderTextColor={C.gray}
-            style={[field, WEB_NO_RING]}
-          />
-        </View>
-        <View style={{ flex: 1 }}>
-          {label("in")}
-          <TextInput
-            accessibilityLabel="Height, inches"
-            value={inch}
-            onChangeText={(t) => {
-              setInch(t.replace(/\D/g, "").slice(0, 2));
-              edited();
-            }}
-            keyboardType="number-pad"
-            placeholder="10"
-            placeholderTextColor={C.gray}
-            style={[field, WEB_NO_RING]}
-          />
-        </View>
-        <View style={{ flex: 1.3 }}>
-          {label("Weight · lb")}
-          <TextInput
-            accessibilityLabel="Weight, pounds"
-            value={lb}
-            onChangeText={(t) => {
-              setLb(t.replace(/\D/g, "").slice(0, 3));
-              edited();
-            }}
-            keyboardType="number-pad"
-            placeholder="170"
-            placeholderTextColor={C.gray}
-            style={[field, WEB_NO_RING]}
-          />
-        </View>
-      </View>
+      <HeightPicker
+        value={cm}
+        onChange={(v) => {
+          setCm(v);
+          edited();
+        }}
+      />
+      <WeightPicker
+        value={kg}
+        onChange={(v) => {
+          setKg(v);
+          edited();
+        }}
+      />
 
       {bad ? <Text style={[mono(11, false, C.accent, 0.1), { marginTop: 12 }]}>{bad}</Text> : null}
       {/* No SAVE: a quiet word of where it stands, and RETRY when it did not go. */}
