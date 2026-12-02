@@ -1,11 +1,11 @@
-import { useState } from "react";
-import { Image, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ActionSheetIOS, Alert, Animated, Easing, Image, Modal, PanResponder, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { api, ApiError, rowsChanged, type Photo } from "../api";
 import { CloseIcon } from "../icons";
 import { mono } from "../site";
 import { forgetStickers } from "../stickers";
 import { C, F, fmtInt } from "../theme";
-import { useKeyboardHeight, useModalHold, holdTouches } from "../ui";
+import { TelemetryMark, useKeyboardHeight, useModalHold, holdTouches } from "../ui";
 import { pickPhoto, pickPhotos, uploadPhoto, type Picked } from "../upload";
 import { parseTime } from "./RowScreen";
 import { MAX_W } from "../layout";
@@ -38,7 +38,7 @@ import { MAX_W } from "../layout";
  * It saves through the site's own edit (PATCH api/row100k/rows/[id]: the
  * same checks as logging) and the description's own route. */
 
-export type Editable = { id: string; day: string; meters: number; seconds: number; title: string; caption: string; photos: Photo[]; photoKeys: string[]; telemetry: boolean };
+export type Editable = { id: string; day: string; meters: number; seconds: number; title: string; caption: string; photos: Photo[]; photoKeys: string[]; telemetry: boolean; /* the recording's average rate, for the TELEMETRY line, when known */ spm?: number | null };
 
 const clock = (s: number) => {
   const t = Math.max(0, Math.round(s));
@@ -66,6 +66,23 @@ export function EditRow({ row, onClose, onSaved, onGone }: { row: Editable; onCl
   const [title, setTitle] = useState(row.title);
   const [slots, setSlots] = useState<Slot[]>(() => [0, 1].map((i) => (row.photoKeys[i] && row.photos[i] ? { kind: "kept" as const, key: row.photoKeys[i], uri: row.photos[i].full } : null)));
   const [busy, setBusy] = useState("");
+  /* SAVING YOU CAN SEE (owner, 2026-12-01: "the saving bar at the bottom it's just like text ...
+     We need to see it as like a loading bar"): a bar across the top that fills step by step (each
+     photo up, then the row), with a light running along it while a step is under way, and what it
+     is doing over it. */
+  const [steps, setSteps] = useState({ done: 0, of: 0 });
+  const fill = useRef(new Animated.Value(0)).current;
+  const run = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(fill, { toValue: steps.of ? steps.done / steps.of : 0, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
+  }, [steps, fill]);
+  useEffect(() => {
+    if (!busy) return;
+    const loop = Animated.loop(Animated.timing(run, { toValue: 1, duration: 900, easing: Easing.inOut(Easing.quad), useNativeDriver: false }));
+    run.setValue(0);
+    loop.start();
+    return () => loop.stop();
+  }, [busy, run]);
   const [error, setError] = useState("");
   const [sure, setSure] = useState(false);
 
@@ -79,6 +96,55 @@ export function EditRow({ row, onClose, onSaved, onGone }: { row: Editable; onCl
   const dirty = photosChanged || numbersChanged || wordsChanged;
 
   const put = (i: number, v: Slot) => setSlots((cur) => cur.map((x, k) => (k === i ? v : x)));
+  /* ONE PRESS, THEN WHERE FROM (owner, 2026-12-01: "I don't like how we have camera and library
+     for each of these things"): a press on a place asks Library or Camera; on the web, the
+     library. */
+  const ask = (i: number) => {
+    if (Platform.OS === "web") return void choose(i, "library");
+    if (Platform.OS === "ios")
+      return ActionSheetIOS.showActionSheetWithOptions({ options: ["Library", "Camera", "Cancel"], cancelButtonIndex: 2 }, (k) => {
+        if (k === 0) void choose(i, "library");
+        else if (k === 1) void choose(i, "camera");
+      });
+    Alert.alert(slots[i] ? "Change the photo" : "Add a photo", undefined, [
+      { text: "Library", onPress: () => void choose(i, "library") },
+      { text: "Camera", onPress: () => void choose(i, "camera") },
+      { text: "Cancel", style: "cancel" },
+    ]);
+  };
+  /* DRAG ONE ONTO THE OTHER TO SWAP THEM (owner, 2026-12-01: "there's no way for me to swap. I
+     don't think we need a button, but I do need to be able to drag it with my thumb"). */
+  const swap = () => setSlots((cur) => [cur[1], cur[0]]);
+  const [slotW, setSlotW] = useState(0);
+  const slotWRef = useRef(0);
+  slotWRef.current = slotW;
+  const [lifted, setLifted] = useState<number | null>(null);
+  const drag = useRef([new Animated.Value(0), new Animated.Value(0)]).current;
+  const pans = useMemo(
+    () =>
+      [0, 1].map((i) =>
+        PanResponder.create({
+          onMoveShouldSetPanResponderCapture: (_e, g) => Math.abs(g.dx) > 10 && Math.abs(g.dx) > Math.abs(g.dy) * 1.4,
+          onPanResponderTerminationRequest: () => false,
+          onPanResponderGrant: () => setLifted(i),
+          onPanResponderMove: (_e, g) => drag[i].setValue(i === 0 ? Math.max(0, g.dx) : Math.min(0, g.dx)),
+          onPanResponderRelease: (_e, g) => {
+            const far = Math.abs(g.dx) > slotWRef.current * 0.45;
+            if (far && (i === 0 ? g.dx > 0 : g.dx < 0)) {
+              drag[i].setValue(0);
+              swap();
+            } else Animated.spring(drag[i], { toValue: 0, useNativeDriver: true, bounciness: 6 }).start();
+            setLifted(null);
+          },
+          onPanResponderTerminate: () => {
+            Animated.spring(drag[i], { toValue: 0, useNativeDriver: true }).start();
+            setLifted(null);
+          },
+        }),
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
   const choose = async (i: number, from: "library" | "camera") => {
     setError("");
     try {
@@ -99,6 +165,11 @@ export function EditRow({ row, onClose, onSaved, onGone }: { row: Editable; onCl
   const save = async () => {
     if (!ok || busy) return;
     setError("");
+    const ups = photosChanged ? slots.filter((x) => x?.kind === "new").length : 0;
+    const total = ups + (photosChanged || numbersChanged ? 1 : 0) + (wordsChanged ? 1 : 0);
+    let done = 0;
+    const step = () => setSteps({ done: ++done, of: total });
+    setSteps({ done: 0, of: total });
     try {
       if (photosChanged || numbersChanged) {
         let keys: string[] | undefined;
@@ -109,25 +180,29 @@ export function EditRow({ row, onClose, onSaved, onGone }: { row: Editable; onCl
             if (!x) continue;
             if (x.kind === "kept") keys.push(x.key);
             else {
-              setBusy(`Photo ${i + 1}`);
+              setBusy(ups > 1 ? `Uploading photo ${done + 1} of ${ups}` : "Uploading the photo");
               keys.push(await uploadPhoto(x.pick));
+              step();
             }
           }
         }
-        setBusy("Saving");
+        setBusy("Saving the row");
         await api(`/api/row100k/rows/${row.id}`, { method: "PATCH", body: { day: row.day, meters: m, seconds: s, ...(title.trim() !== row.title ? { title: title.trim() } : {}), ...(keys ? { photos: keys } : {}) } });
+        step();
         /* The stickers print the meters and the time. */
         forgetStickers();
       }
       if (wordsChanged) {
-        setBusy("Saving");
+        setBusy("Saving the description");
         await api("/api/row100k/app/row", { body: { id: row.id, caption: text } });
+        step();
       }
       rowsChanged();
       onSaved();
     } catch (err) {
       setError(err instanceof Error ? err.message : "That did not save. Try again.");
       setBusy("");
+      setSteps({ done: 0, of: 0 });
     }
   };
 
@@ -153,6 +228,15 @@ export function EditRow({ row, onClose, onSaved, onGone }: { row: Editable; onCl
             </Pressable>
           </View>
 
+          {busy ? (
+            <View style={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: 10 }}>
+              <Text style={[mono(11, true, C.ink, 0.12), { marginBottom: 8 }]}>{busy}</Text>
+              <View style={{ height: 8, borderRadius: 4, backgroundColor: C.line, overflow: "hidden" }}>
+                <Animated.View style={{ position: "absolute", left: 0, top: 0, bottom: 0, borderRadius: 4, backgroundColor: C.accent, width: fill.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] }) }} />
+                <Animated.View style={{ position: "absolute", top: 0, bottom: 0, width: "30%", borderRadius: 4, backgroundColor: "rgba(255,255,255,0.45)", left: run.interpolate({ inputRange: [0, 1], outputRange: ["-30%", "100%"] }) }} />
+              </View>
+            </View>
+          ) : null}
           <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 14, paddingBottom: (Platform.OS === "ios" ? 0 : kb) + 60 }}>
             {bare ? <View style={{ marginBottom: 24 }}>{pics()}</View> : null}
             {label("Description")}
@@ -168,6 +252,15 @@ export function EditRow({ row, onClose, onSaved, onGone }: { row: Editable; onCl
             />
             <Text style={[mono(10, false, C.gray, 0.08), { textAlign: "right", marginTop: 4 }]}>{text.length} / 500</Text>
 
+            {/* THE ROW CAME OFF THE MONITOR, SAID SMALL (owner, 2026-12-01: "We can remove the text
+                that says this came off of the monitor ... We could put like the telemetry tag ... above
+                the meters and time section ... just a very small stat"). */}
+            {row.telemetry ? (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 18 }}>
+                <TelemetryMark />
+                {row.spm ? <Text style={mono(10, true, C.gray, 0.12)}>{`${Math.round(row.spm)} SPM AVERAGE`}</Text> : null}
+              </View>
+            ) : null}
             <View style={{ flexDirection: "row", gap: 18, marginTop: 18 }}>
               <View style={{ flex: 1 }}>
                 {label("Meters")}
@@ -185,7 +278,6 @@ export function EditRow({ row, onClose, onSaved, onGone }: { row: Editable; onCl
             ) : (
               <Text style={[mono(10, false, C.accent, 0.1), { marginTop: 8 }]}>The meters, and a time such as 20:00.</Text>
             )}
-            {row.telemetry ? <Text style={{ fontFamily: F.sans, fontSize: 13, lineHeight: 18, color: C.gray, marginTop: 8 }}>This row came off the monitor. What is typed here is what the row counts for; the recording under it keeps what the monitor read.</Text> : null}
 
             <View style={{ marginTop: 22 }}>
               {label("Title")}
@@ -195,7 +287,6 @@ export function EditRow({ row, onClose, onSaved, onGone }: { row: Editable; onCl
             {bare ? null : <View style={{ marginTop: 24 }}>{pics()}</View>}
 
             {error ? <Text style={{ fontFamily: F.sans, fontSize: 14, lineHeight: 20, color: C.accent, marginTop: 18 }}>{error}</Text> : null}
-            {busy ? <Text style={[mono(11, true, C.ink, 0.12), { marginTop: 18 }]}>{busy}</Text> : null}
             {onGone && !busy ? (
               <Text
                 accessibilityRole="button"
@@ -231,8 +322,13 @@ export function EditRow({ row, onClose, onSaved, onGone }: { row: Editable; onCl
               {label("Photos · you, and the monitor")}
               <View style={{ flexDirection: "row", gap: 10 }}>
                 {slots.map((x, i) => (
-                  <View key={i} style={{ flex: 1 }}>
-                    <Pressable accessibilityRole="imagebutton" accessibilityLabel={x ? `Change photo ${i + 1}` : `Add photo ${i + 1}`} onPress={() => choose(i, "library")} style={{ aspectRatio: 4 / 5, borderCurve: "continuous", borderRadius: 8, overflow: "hidden", backgroundColor: C.pale, alignItems: "center", justifyContent: "center", borderWidth: x ? 0 : 1.5, borderStyle: "dashed", borderColor: C.gray }}>
+                  <Animated.View
+                    key={i}
+                    {...(x ? pans[i].panHandlers : {})}
+                    onLayout={i === 0 ? (e) => setSlotW(e.nativeEvent.layout.width) : undefined}
+                    style={{ flex: 1, zIndex: lifted === i ? 2 : 1, transform: [{ translateX: drag[i] }, { scale: lifted === i ? 1.03 : 1 }] }}
+                  >
+                    <Pressable accessibilityRole="imagebutton" accessibilityLabel={x ? `Change photo ${i + 1}. Drag it onto the other to swap them` : `Add photo ${i + 1}`} onPress={() => ask(i)} style={{ aspectRatio: 4 / 5, borderCurve: "continuous", borderRadius: 8, overflow: "hidden", backgroundColor: C.pale, alignItems: "center", justifyContent: "center", borderWidth: x ? 0 : 1.5, borderStyle: "dashed", borderColor: C.gray }}>
                       {x ? <Image source={{ uri: x.kind === "kept" ? x.uri : x.pick.uri }} resizeMode="cover" style={{ width: "100%", height: "100%" }} /> : <Text style={mono(11, true, C.accent, 0.12)}>Add a photo</Text>}
                       {x ? (
                         <Pressable accessibilityRole="button" accessibilityLabel={`Remove photo ${i + 1}`} onPress={() => put(i, null)} hitSlop={8} style={{ position: "absolute", top: 6, right: 6, width: 30, height: 30, borderRadius: 15, backgroundColor: "rgba(0,0,0,0.6)", alignItems: "center", justifyContent: "center" }}>
@@ -240,15 +336,7 @@ export function EditRow({ row, onClose, onSaved, onGone }: { row: Editable; onCl
                         </Pressable>
                       ) : null}
                     </Pressable>
-                    <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 8 }}>
-                      <Text accessibilityRole="button" onPress={() => choose(i, "library")} suppressHighlighting style={mono(10, true, C.ink, 0.1)}>
-                        Library
-                      </Text>
-                      <Text accessibilityRole="button" onPress={() => choose(i, "camera")} suppressHighlighting style={mono(10, true, C.ink, 0.1)}>
-                        Camera
-                      </Text>
-                    </View>
-                  </View>
+                  </Animated.View>
                 ))}
               </View>
               {photosChanged && !full ? <Text style={[mono(10, false, C.accent, 0.1), { marginTop: 10 }]}>A row carries two photos. Fill the open place to save.</Text> : null}
