@@ -393,9 +393,15 @@ export function ProfileScreen({
   }, []);
   const swipe = useRef(
     PanResponder.create({
-      onMoveShouldSetPanResponder: (_e, g) => {
+      /* TAKEN BEFORE THE PAGE SCROLLS (owner, 2026-12-01: "if I'm swiping left and right,
+       * sometimes there's some vertical movement ... it's really hard to scroll left. I have to ...
+       * go really slow"): a drag that is plainly sideways is claimed in the capture phase, ahead
+       * of the page's own up-and-down scroll, at 14 points and half again as wide as it is tall
+       * (it waited for 28 points and more than twice, by when a quick swipe had been read as a
+       * scroll). A chart being scrubbed still keeps its drag (scrub.on). */
+      onMoveShouldSetPanResponderCapture: (_e, g) => {
         if (!swipeOk.current || modals.open !== 0 || scrub.on) return false;
-        if (!(Math.abs(g.dx) > 28 && Math.abs(g.dx) > Math.abs(g.dy) * 2.2)) return false;
+        if (!(Math.abs(g.dx) > 14 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5)) return false;
         /* Past either end there is no tab of this page: the drag is left
          * for the shell, which moves to the tab beside the profile. */
         const i = glide.current ?? subsRef.current.indexOf(tabRef.current);
@@ -560,7 +566,7 @@ export function ProfileScreen({
               optimal show our variations?"): the latest recorded rows'
               average stroke, its band and each row's own line, over the
               ideal (forceShapes.tsx ForceSection). */}
-          {p.ergRows.length ? <View style={{ marginTop: 8 }}><ForceSection num={p.rower.rowerNumber} /></View> : null}
+          {p.ergRows.length ? <View style={{ marginTop: 8 }}><ForceSection num={p.rower.rowerNumber} period={p.period.key} /></View> : null}
 
           {/* THE TELEMETRY LOG (owner, 2026-11-21: "instead of the erg, let's
               label that telemetry"; cards, 2026-11-29; the newest three and

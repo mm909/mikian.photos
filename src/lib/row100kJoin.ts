@@ -23,7 +23,7 @@ export type ParticipantKey = { id: string; rowerNumber: number; division: string
  * revert back. Keep the history"). The board name is the first word of what the rower wrote,
  * with only letters, digits, dots and underscores; the whole of what they wrote is kept in
  * `fullName`. A rower whose word is already someone else's (the earlier rower keeps it) wears
- * _<their number>: Ben, Ben_141. Undo: scripts/row-handles.mjs --revert. */
+ * _<their number>, zeros first: Ben, Ben_141, David_088. Undo: scripts/row-handles.mjs --revert. */
 export function handleOf(name: string): string {
   const first = name.trim().split(/\s+/)[0] ?? "";
   const clean = first.replace(/[^\p{L}\p{N}._]/gu, "").slice(0, 30);
@@ -36,7 +36,8 @@ export async function uniqueHandle(base: string, rowerNumber: number, selfId: st
     where: { challenge: CHALLENGE, id: { not: selfId }, rowerNumber: { lt: rowerNumber }, displayName: { equals: base, mode: "insensitive" } },
     select: { id: true },
   });
-  return taken ? `${base}_${rowerNumber}` : base;
+  /* the number as the board prints it, zeros first (owner, 2026-12-01: "give them the leading zeros") */
+  return taken ? `${base}_${String(rowerNumber).padStart(3, "0")}` : base;
 }
 
 /* Writes the handle for what the rower wrote, and what they wrote, onto their row. */

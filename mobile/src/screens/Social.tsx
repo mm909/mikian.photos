@@ -233,7 +233,22 @@ export function SearchScreen({ text, onRower, onRow, onScrollDir }: { text: stri
 
   useEffect(() => {
     AsyncStorage.getItem(RECENT)
-      .then((raw) => setRecent(raw ? (JSON.parse(raw) as Person[]) : []))
+      .then(async (raw) => {
+        const kept = raw ? (JSON.parse(raw) as Person[]) : [];
+        setRecent(kept);
+        /* KEPT ON THE PHONE, READ AGAIN (owner, 2026-12-01: "I still see Zach Grizzly and Sue
+           Trout instead of just Zach or Sue"): a recent rower is saved as they were when opened,
+           so each one's name and picture are fetched fresh and the list saved again. */
+        const fresh = await Promise.all(
+          kept.map((p) =>
+            api<{ people: Person[] }>(`/api/row100k/app/people?q=${encodeURIComponent(String(p.rowerNumber))}`)
+              .then((r) => r.people.find((x) => x.rowerNumber === p.rowerNumber) ?? p)
+              .catch(() => p),
+          ),
+        );
+        setRecent(fresh);
+        AsyncStorage.setItem(RECENT, JSON.stringify(fresh)).catch(() => null);
+      })
       .catch(() => null);
   }, []);
 

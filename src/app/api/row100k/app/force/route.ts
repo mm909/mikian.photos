@@ -51,7 +51,11 @@ export async function GET(req: Request) {
       num = viewer.me.rowerNumber;
     }
     if (!Number.isInteger(num) || num < 0 || num > 999999) return no("No such rower.", 404);
-    const built = await buildProfile(num, "all");
+    /* THE TIME FRAME PICKED ON THE STATS TAB (owner, 2026-12-01: "when we're filtering for
+     * December here, I still get values on the how steady section ... I don't have any rows in
+     * December yet"): ?p= all or a month, as the profile's own ?m=. */
+    const pk = q.get("p") ?? "all";
+    const built = await buildProfile(num, /^(all|\d{4}-\d{2})$/.test(pk) ? pk : "all");
     if (!built) return no("No such rower.", 404);
     const ids = built.view.ergRows.map((r) => r.id);
     const none = NextResponse.json({ ok: true, force: null }, { headers: NO_STORE });

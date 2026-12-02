@@ -8,6 +8,7 @@
 //   node --env-file=.env.local scripts/row-handles.mjs --apply    fullName = the name as it was
 //                                                                 (only where empty), name = handle
 //   node --env-file=.env.local scripts/row-handles.mjs --revert   name = fullName, where kept
+//   node --env-file=.env.local scripts/row-handles.mjs --tidy [--write]  zero-pad, capital first
 //
 // Nothing is deleted. A rower who already has a fullName keeps it (a second --apply cannot lose
 // the original).
@@ -38,12 +39,30 @@ if (revert) {
   process.exit(0);
 }
 
+/* --tidy (owner, 2026-12-01): the number zero-padded (David_088), and, this once, the first
+ * letter of every handle a capital ("auto capitalize the first letter of their name. On just this
+ * one pass"). Run after --apply; fullName is untouched. */
+if (process.argv.includes("--tidy")) {
+  let n = 0;
+  for (const r of rows) {
+    let v = r.displayName.replace(/_(\d+)$/, (_, d) => `_${d.padStart(3, "0")}`);
+    v = v.charAt(0).toLocaleUpperCase() + v.slice(1);
+    if (v === r.displayName) continue;
+    console.log(`${String(r.rowerNumber).padStart(3, "0")}  ${r.displayName}  ->  ${v}`);
+    if (process.argv.includes("--write")) await db.rowParticipant.update({ where: { id: r.id }, data: { displayName: v }, select: { id: true } });
+    n++;
+  }
+  console.log(`${n} tidied${process.argv.includes("--write") ? "" : " (dry run: add --write)"}`);
+  await db.$disconnect();
+  process.exit(0);
+}
+
 const taken = new Set();
 const plan = [];
 for (const r of rows) {
   const written = r.fullName ?? r.displayName;
   const base = handleOf(written);
-  const handle = taken.has(base.toLowerCase()) ? `${base}_${r.rowerNumber}` : base;
+  const handle = taken.has(base.toLowerCase()) ? `${base}_${String(r.rowerNumber).padStart(3, "0")}` : base;
   taken.add(handle.toLowerCase());
   taken.add(base.toLowerCase());
   plan.push({ ...r, written, handle });

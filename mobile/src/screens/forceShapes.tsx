@@ -210,8 +210,8 @@ const readForce = (path: string) => {
  * average as a faint thread, against the ideal; one line on how they
  * differ. Absent until the site has the route, and for a rower with no
  * recorded strokes. */
-export function ForceSection({ num }: { num: number }) {
-  const path = `/api/row100k/app/force?num=${num}`;
+export function ForceSection({ num, period }: { num: number; period?: string }) {
+  const path = `/api/row100k/app/force?num=${num}${period ? `&p=${encodeURIComponent(period)}` : ""}`;
   const { data } = useLoad(() => readForce(path), [path], path);
   const st = data?.steady ?? null;
   return (

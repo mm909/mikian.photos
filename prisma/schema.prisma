@@ -585,6 +585,9 @@ model RowParticipant {
   /// Home gym, free text, optional (owner, 2026-09-25: "give them the
   /// option to enter their HOME GYM"). Settings page only; nothing prints
   /// it yet. Capped at HOME_GYM_MAX characters by the participants API.
+  /// RETIRED (owner, 2026-12-01: "let's remove home gym. We can deprecate that whole column ...
+  /// We no longer need it"): the app no longer asks or shows it. The column stays until the
+  /// owner drops it by hand (a drop loses data, so the build's db push refuses it on purpose).
   homeGym     String?
   /// Shirt size, optional: "S" | "M" | "L" | "XL" | "2XL" (shirt.ts SIZES).
   /// Asked on the sign-up page (owner, 2026-10-01: "their t-shirt size and
@@ -2051,4 +2054,15 @@ model SantaMember {
   createdAt      DateTime      @default(now())
 
   @@index([groupId])
+}
+
+/// INSTAGRAM, FOLLOWED BY @ROWTEMBER (owner, 2026-12-01: "give me a list of people that the
+/// Rowtember account isn't following that are signed up"). Instagram does not say whom an
+/// account follows to anyone else, so the owner marks each rower followed as he follows them
+/// (the app's Settings → Instagram to follow); the list is every rower with a handle and no row
+/// here. `handle` is the handle that was followed: a rower who changes theirs is listed again.
+model RowIgFollowed {
+  participantId String   @id
+  handle        String
+  createdAt     DateTime @default(now())
 }
