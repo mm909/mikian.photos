@@ -1,6 +1,6 @@
 "use client";
 
-import { Children, useEffect, useRef, useState, type ReactNode } from "react";
+import { Children, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 
 /* A ROW OF SLIDES THAT SWIPES (owner, 2026-11-28, of the race: "This is
  * beautiful ... we want to do the exact same thing for the front"; of the
@@ -13,16 +13,25 @@ import { Children, useEffect, useRef, useState, type ReactNode } from "react";
  * `start` is the slide it opens on (owner, fourth pass, of the phones in
  * the fold: "I want to see screens on both left and right of the one
  * that's originally selected ... race at the start"). Without it a row of
- * cards opens on its second on a wide screen, so one sits each side.
+ * cards or phones opens on its second on a wide screen, so one sits each side.
  *
  * `dots={false}` leaves the dots off (owner, 2026-11-29, of the fold:
  * "people are going to be swiping it"; the slides peeking at each side
  * say so). `fit` sizes the phones to the height the deck is given
- * (appCss.ts .al-deck-fit: the fold measures the screen). */
+ * (appCss.ts .al-deck-fit: the fold measures the screen).
+ *
+ * A TAP TURNS IT, as the app's search cards do (owner, 2026-12-01: tapping
+ * the left or the right of a card goes to the one before or after, as well
+ * as the swipe): a tap on the left half of the slide in the middle goes
+ * back one, on its right half on one, and a tap on a slide at the side
+ * brings that slide to the middle. A press on a link or a button inside a
+ * slide is left alone. The arrow keys do the same when the row has focus. */
 export function Deck({ kind, label, start, dots = true, fit = false, children }: { kind: "phone" | "card" | "story"; label: string; start?: number; dots?: boolean; fit?: boolean; children: ReactNode }) {
   const row = useRef<HTMLDivElement>(null);
   const items = Children.toArray(children);
   const [on, setOn] = useState(start ?? 0);
+  const onRef = useRef(on);
+  onRef.current = on;
   useEffect(() => {
     const el = row.current;
     if (!el) return;
@@ -40,7 +49,7 @@ export function Deck({ kind, label, start, dots = true, fit = false, children }:
       });
       setOn(best);
     };
-    const first = start ?? (kind === "card" && window.innerWidth >= 900 && el.children.length > 2 ? 1 : 0);
+    const first = start ?? (kind !== "story" && window.innerWidth >= 900 && el.children.length > 2 ? 1 : 0);
     if (first > 0 && el.children.length > first) {
       const k = el.children[first] as HTMLElement;
       el.scrollLeft = k.offsetLeft + k.offsetWidth / 2 - el.clientWidth / 2;
@@ -55,11 +64,23 @@ export function Deck({ kind, label, start, dots = true, fit = false, children }:
     if (!el || !k) return;
     el.scrollTo({ left: k.offsetLeft + k.offsetWidth / 2 - el.clientWidth / 2, behavior: "smooth" });
   };
+  const tap = (i: number) => (e: MouseEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest("a,button,input,select,textarea")) return;
+    if (i !== onRef.current) return go(i);
+    const r = e.currentTarget.getBoundingClientRect();
+    go(e.clientX < r.left + r.width / 2 ? i - 1 : i + 1);
+  };
+  const key = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault();
+      go(onRef.current + (e.key === "ArrowLeft" ? -1 : 1));
+    }
+  };
   return (
     <div className={`al-deck al-deck-${kind}${fit ? " al-deck-fit" : ""}${dots ? "" : " al-deck-nodots"}`}>
-      <div className="al-deck-row" ref={row} role="region" aria-label={label} tabIndex={0}>
+      <div className="al-deck-row" ref={row} role="region" aria-label={label} tabIndex={0} onKeyDown={key}>
         {items.map((c, i) => (
-          <div className="al-deck-item" key={i}>
+          <div className="al-deck-item" key={i} onClick={tap(i)}>
             {c}
           </div>
         ))}

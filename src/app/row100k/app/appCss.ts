@@ -15,8 +15,11 @@
 export const appCss = `
 .row100k .al-wrap{max-width:1080px;margin:0 auto;padding:0 20px}
 
-/* No M2D on this page (owner, 2026-11-28), the bar s own link to it included. */
-.row100k .bar a[href$=m2d]{display:none}
+/* No bar on this page (owner, 2026-12-01: as if the site is retired), so
+ * the fold is the whole first screen. Nothing on it selects as text when
+ * pressed and held: the pictures are pictures. */
+.row100k.al-page{--al-bar:0px}
+.row100k .al-phone,.row100k .al-story,.row100k .al-posters,.row100k .al-coach,.row100k .al-deck-item{-webkit-user-select:none;user-select:none}
 
 /* ------------------------------------------------------------ THE FOLD
  * A phone: the mark and the name, the hook, the lede and the meters, then
@@ -26,41 +29,44 @@ export const appCss = `
  * they need and the deck takes the rest, the phones sized to its height
  * (.al-deck-fit). A wide screen: the words and the stores on the left, the
  * phones on the right. */
-.row100k{--al-bar:50px}
-@media(min-width:640px){.row100k{--al-bar:62px}}
 .row100k section.al-fold{padding:12px 0 14px;height:max(540px,calc(100svh - var(--al-bar)))}
 .row100k .al-fold-in{height:100%;display:flex;flex-direction:column}
 .row100k .al-fold-words{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px}
 .row100k .al-brand{display:flex;align-items:center;gap:10px}
-.row100k .al-mark{display:block;width:40px;height:auto;overflow:visible}
-.row100k .al-mark path{stroke:var(--water);stroke-dasharray:1 2;stroke-dashoffset:1;animation:al-draw 1.1s cubic-bezier(.3,.6,.3,1) .15s forwards}
-@keyframes al-draw{to{stroke-dashoffset:0}}
-@media (prefers-reduced-motion:reduce){.row100k .al-mark path{animation:none;stroke-dashoffset:0}}
 .row100k .al-name{display:block;height:15px;width:auto;color:var(--ink)}
-.row100k .al-h{font-family:var(--row-archivo-black),sans-serif;font-weight:400;font-size:clamp(40px,12vw,72px);line-height:.92;letter-spacing:-.025em;text-transform:uppercase;text-wrap:balance;color:var(--ink)}
-.row100k .al-lede{max-width:25em;font-size:clamp(15px,4vw,19px);line-height:1.38;color:var(--ink-soft);text-wrap:balance}
+/* The head is the line (owner, 2026-12-01: If you want to row far, row
+ * together), the lede gone but for the PM5 in small mono. */
+.row100k .al-h{font-family:var(--row-archivo-black),sans-serif;font-weight:400;font-size:clamp(30px,8.6vw,56px);line-height:.95;letter-spacing:-.025em;text-transform:uppercase;text-wrap:balance;color:var(--ink);max-width:12em}
+.row100k .al-pm5{font-size:10.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--gray)}
 .row100k .al-fold .al-deck-fit{flex:1 1 0;min-height:200px;margin-top:10px}
-.row100k .al-fold-cta{display:flex;flex-direction:column;align-items:center;gap:8px;padding-top:4px}
+/* TO THE EDGE OF A PHONE (owner, 2026-12-01: let it go all the way to the
+ * edge, just like our tables do): the fold s phones run out past the
+ * page gutter to the screen s edge. */
+@media(max-width:899px){.row100k .al-fold .al-deck-fit{margin-left:-20px;margin-right:-20px;width:auto}}
+.row100k .al-fold-cta{display:flex;flex-direction:column;align-items:center;gap:10px;padding-top:4px}
+.row100k .al-fold-cta .al-brand{gap:8px}
+.row100k .al-fold-cta .al-icon{width:30px;height:30px;box-shadow:0 2px 6px rgba(0,0,0,.14)}
+.row100k .al-fold-cta .al-name{height:12px}
 @media (max-height:700px) and (max-width:899px){
   .row100k .al-fold-words{gap:4px}
-  .row100k .al-mark{width:32px}
-  .row100k .al-name{height:13px}
-  .row100k .al-lede{font-size:14.5px}
+  .row100k .al-fold-cta{gap:6px}
+  .row100k .al-fold-cta .al-icon{width:26px;height:26px}
 }
 @media(min-width:900px){
   .row100k section.al-fold{padding:28px 0;height:clamp(580px,calc(100svh - var(--al-bar)),660px)}
   .row100k .al-fold-in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);grid-template-rows:1fr auto auto 1fr;column-gap:40px}
-  /* DESKTOP, ONE PASS (owner, 2026-12-01: "on desktop looks pretty bad ... the format here is
-     just really, it just doesn't work"): the words stand in the middle of their column beside the
+  /* DESKTOP, ONE PASS (owner, 2026-12-01: on desktop looks pretty bad ... the format here is
+     just really, it just does not work): the words stand in the middle of their column beside the
      phones, not sunk to its foot, and the head is sized to its column so TOGETHER. no longer
      runs in under the phones. */
   .row100k .al-fold-words{grid-column:1;grid-row:2;align-items:flex-start;text-align:left;gap:16px}
   .row100k .al-fold .al-deck-fit{grid-column:2;grid-row:1 / span 4;margin-top:0;min-height:0}
-  .row100k .al-fold-cta{grid-column:1;grid-row:3;align-items:flex-start;padding:26px 0 8px}
+  .row100k .al-fold-cta{grid-column:1;grid-row:3;flex-direction:row;align-items:center;gap:18px;padding:30px 0 8px}
   .row100k .al-fold-cta .al-stores{justify-content:flex-start}
-  .row100k .al-mark{width:56px}
-  .row100k .al-name{height:19px}
-  .row100k .al-h{font-size:clamp(52px,5.2vw,80px)}
+  .row100k .al-fold-cta .al-icon{width:52px;height:52px}
+  .row100k .al-fold-cta .al-brand{flex-direction:column;gap:6px}
+  .row100k .al-fold-cta .al-name{height:11px}
+  .row100k .al-h{font-size:clamp(44px,4.4vw,60px)}
 }
 
 /* The count: the wheels of the mikianmusser.com counter (Home.tsx), in the
@@ -85,27 +91,13 @@ export const appCss = `
 .row100k a.al-store:hover,.row100k a.al-store:focus-visible{background:var(--water)}
 .row100k .al-store-off{opacity:.38;cursor:default}
 
-/* THE ROWER NUMBER: the opt-in line by the stores, the number as a bib. */
-.row100k .al-num{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 8px;font-size:13.5px;line-height:1.3;color:var(--ink-soft);text-align:left}
-.row100k .al-num b{display:inline-block;padding:2px 7px;border:1.5px solid var(--ink);font-size:13px;font-weight:700;letter-spacing:.06em;color:var(--ink)}
-
-/* THE ICON (sixth pass): the app icon as a home screen shows it. */
+/* THE ICON (sixth pass): the app icon as a home screen shows it; with
+ * the word ROW it is the lockup, low in the fold and at the end (owner,
+ * 2026-12-01: not all the way up at the top). */
 .row100k .al-icon{display:block;width:44px;height:44px;border-radius:22.5%;box-shadow:0 4px 12px rgba(0,0,0,.16)}
-@media (max-height:700px) and (max-width:899px){.row100k .al-icon{width:36px;height:36px}}
-@media(min-width:900px){.row100k .al-icon{width:64px;height:64px}}
-.row100k .al-ask-end .al-icon-end{width:72px;height:72px;margin-bottom:16px}
-
-/* THE ADS (sixth pass, owner: like the App Store pages): a blue frame, a
- * few words at its head, the phone under them running off the foot. No
- * blue panel and the words small (owner, 2026-11-30: still has those blue
- * backgrounds, the screenshots of the app should be bigger, text smaller
- * or less text): the phone is the picture. In
- * the fold each ad is the height the deck gives it. */
-.row100k .al-ad{position:relative;width:100%;display:flex;flex-direction:column;align-items:center;overflow:hidden;color:var(--ink)}
-.row100k .al-deck-fit .al-ad{height:calc(100cqh - 22px)}
-.row100k .al-ad-h{flex:none;margin:0;padding:0 4px 8px;font-size:11px;font-weight:700;line-height:1.2;letter-spacing:.14em;text-transform:uppercase;text-align:center;color:var(--ink-soft);text-wrap:balance}
-.row100k .al-ad-phone{flex:1 1 0;min-height:0;width:100%;display:flex;justify-content:center}
-.row100k .al-deck-fit .al-ad .al-phone,.row100k .al-ad .al-phone{width:100%;flex:none;align-self:flex-start;box-shadow:0 8px 18px rgba(0,0,0,.14)}
+.row100k .al-brand-end{margin-bottom:18px;gap:12px}
+.row100k .al-brand-end .al-icon{width:64px;height:64px}
+.row100k .al-brand-end .al-name{height:18px}
 
 /* THE NEXT ROWER NUMBER, BIG (Bib.tsx): it counts up as it comes into view. */
 .row100k .al-bib{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
@@ -116,8 +108,13 @@ export const appCss = `
 /* ------------------------------------------------------------ THE PHONE
  * A thin dark frame around a screen of the app. */
 .row100k .al-phone{width:var(--ph-w,min(300px,76vw));padding:7px;border-radius:40px;background:var(--ink);box-shadow:0 14px 32px rgba(0,0,0,.14)}
-.row100k .al-phone img,.row100k .al-phone video{display:block;width:100%;height:auto;aspect-ratio:390/844;border-radius:33px;background:#fff;object-fit:cover}
-.row100k .al-clip{position:relative;width:100%;aspect-ratio:390/844;border-radius:33px;overflow:hidden;background:#fff}
+/* THE SCREEN UNDER A STATUS STRIP (owner, 2026-12-01: some screenshots cut
+ * off the app s plus and bell at the top): the frame s round corner sat on
+ * the app s top bar. The screen now starts under a strip of white, as under
+ * a phone s status bar, and its foot runs off the bottom of the glass. */
+.row100k .al-scr{position:relative;width:100%;aspect-ratio:390/844;padding-top:9%;border-radius:33px;overflow:hidden;background:#fff}
+.row100k .al-scr-img{display:block;width:100%;height:auto;-webkit-user-drag:none}
+.row100k .al-clip{position:relative;width:100%;aspect-ratio:390/844;overflow:hidden;background:#fff}
 .row100k .al-clip img,.row100k .al-clip video{position:absolute;inset:0;width:100%;height:100%;border-radius:0;transition:opacity 200ms ease}
 
 /* ------------------------------------------------------------ THE DECK
@@ -223,9 +220,8 @@ export const appCss = `
 .row100k .al-ask-in{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
 .row100k .al-ask-h{font-family:var(--row-archivo-black),sans-serif;font-weight:400;font-size:clamp(30px,8vw,52px);line-height:.95;letter-spacing:-.02em;text-transform:uppercase;color:var(--ink)}
 .row100k .al-ask-cta{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
-.row100k .al-ask .al-num,.row100k .al-ask .al-stores{justify-content:flex-start}
+.row100k .al-ask .al-stores{justify-content:flex-start}
 .row100k section.al-ask-end{margin:56px 0 0;border-bottom:0;padding-bottom:40px}
-.row100k .al-ask-end .al-mark{width:48px;margin-bottom:14px}
 .row100k .al-ask-end .al-ask-h{font-size:clamp(40px,12vw,80px)}
 @media(min-width:900px){.row100k .al-ask-in{grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:40px}}
 
@@ -235,4 +231,23 @@ export const appCss = `
 .row100k .al-story img{display:block;width:100%;height:100%;object-fit:cover}
 .row100k .al-posters{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;max-width:640px}
 .row100k .al-posters img{display:block;width:100%;height:auto;box-shadow:0 10px 30px rgba(0,0,0,.14)}
+/* A poster is a picture to hold or open, never text to select (owner,
+ * 2026-12-01): the phone s own picture menu on a long press, a tap opens it. */
+.row100k .al-posters a{display:block;-webkit-touch-callout:default}
+.row100k .al-story img,.row100k .al-scr-img,.row100k .al-coach img{-webkit-user-drag:none}
+
+/* ------------------------------------------------------- TELEMETRY
+ * White on black, as the app wears its TELEMETRY mark (mobile/src/ui.tsx
+ * TelemetryMark): the ROW curve and the word in white mono on black, a
+ * five corner. The section is a black band the width of the screen. */
+.row100k section.al-tele{margin-top:8px;padding:48px 0 44px;background:#000;color:#fff}
+.row100k .al-tele-mark{display:inline-flex;align-items:center;gap:8px;padding:6px 11px;border:1px solid #fff;border-radius:5px;font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:#fff}
+.row100k .al-tele-mark svg{display:block;width:22px;height:auto;overflow:visible}
+.row100k .al-tele-h{margin-top:20px;font-family:var(--row-archivo-black),sans-serif;font-weight:400;font-size:clamp(34px,9vw,64px);line-height:.95;letter-spacing:-.02em;text-transform:uppercase;color:#fff}
+.row100k .al-tele-line{margin-top:14px;max-width:30em;font-size:17px;line-height:1.45;color:#d6d6d6}
+.row100k .al-tele-read{margin-top:22px;padding-top:14px;border-top:1px solid #333;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:#8a8d91}
+
+/* The phones of a deck outside the fold: the screen s width on a phone,
+ * so the ones beside it peek in from the edges, as the cards do. */
+.row100k .al-deck-phone .al-phone{width:var(--slide-w)}
 `;

@@ -108,7 +108,7 @@ const TABS: { id: Tab; label: string; Icon: ComponentType<{ color?: string; size
 
 
 type Over = { k: number } & (
-  | { kind: "rower"; num: number; sub?: "m2d" }
+  | { kind: "rower"; num: number; sub?: "m2d" | "stats" }
   | { kind: "row"; id: string; fresh?: Fresh; doc?: TelemetryDoc; talk?: boolean; fake?: Faked }
   | { kind: "news" }
   | { kind: "settings"; page?: SettingsPage }
@@ -146,8 +146,11 @@ let nextKey = 1;
 /* DEVELOPMENT ONLY, in a browser: ?shot=<name> opens one screen, signed out
  * and with no first touch over it, for the landing page's pictures
  * (scripts/landing-shots.mjs). board (&month=2026-09 for an earlier month),
- * feed, bests and profile (&num=, rower 001 if none; bests takes &best=),
- * row (&id=). A production build never reads it (__DEV__ is false there). */
+ * feed, bests and profile (&num=, rower 001 if none; bests takes &best=,
+ * profile &sub=stats), row (&id=; with window.__SHOT_DOC, a row's stroke
+ * record handed in by landing-shots.mjs --doc, the page shows the whole
+ * analytics signed out: owner, 2026-12-01, "we need more on the analytics
+ * after a row"). A production build never reads it (__DEV__ is false there). */
 const SHOT = __DEV__ && Platform.OS === "web" && typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
 const shotName = SHOT?.get("shot") ?? null;
 function shotNav(): Nav | null {
@@ -161,8 +164,10 @@ function shotNav(): Nav | null {
   }
   if (shotName === "feed") return { tab: "feed", stack: [] };
   if (shotName === "bests") return { tab: "board", stack: [{ k: nextKey++, kind: "bests", num, best: SHOT.get("best") ?? "fastest5000" }] };
-  if (shotName === "profile") return { tab: "board", stack: [{ k: nextKey++, kind: "rower", num }] };
-  if (shotName === "row" && id) return { tab: "board", stack: [{ k: nextKey++, kind: "row", id }] };
+  const sub = SHOT.get("sub") === "stats" ? ("stats" as const) : undefined;
+  if (shotName === "profile") return { tab: "board", stack: [{ k: nextKey++, kind: "rower", num, sub }] };
+  const doc = (window as unknown as { __SHOT_DOC?: TelemetryDoc }).__SHOT_DOC;
+  if (shotName === "row" && id) return { tab: "board", stack: [{ k: nextKey++, kind: "row", id, doc }] };
   return null;
 }
 

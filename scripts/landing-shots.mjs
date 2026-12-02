@@ -24,9 +24,21 @@
  *
  * Rower 001 is the owner's own account; he cleared it for any picture (src/app/row100k/app/page.tsx).
  *
+ * THE ANALYTICS PICTURES (owner, 2026-12-01: "we need more on the analytics after a row ... more of
+ * our stat pages ... show them in a carousel ... vertical screens"): a-* off one row's analytics and
+ * p-* off rower 001's stats tab. Each is shot in one tall window (390 x TALL) and cut to a phone's
+ * screen at a heading, the app's own top bar laid over its head, so every one shows the bar. The p-*
+ * read only public data. The a-* need the row's stroke record, which signed out the app never gets:
+ *   node --env-file=<a .env with DATABASE_URL> scripts/landing-doc.mjs --row=<row id>   (read-only)
+ *   node scripts/landing-shots.mjs --doc=.landing-shots/doc-<row id>.json --only=a-analytics,...
+ * Without --doc the a-* are left out. Not shootable signed out at all: the ROWER TYPE quadrant and the
+ * against-everyone cards of a row (the field's figures, api/row100k/app/field, are for a signed-in
+ * rower); those are shot by hand from the app, or stay off the page.
+ *
  * NOT SHOT HERE, and why (src/app/row100k/app/page.tsx says how they were made):
  *  - live-show, live-race, live-pace (.mp4 clips and their .webp posters): recorded off a row in
  *    progress on the live screens, which need a PM5 or a demo row played through; not a signed-out screen.
+ *    The race is to be recorded again (owner, 2026-12-01: "we need to redo the race").
  *  - stk-* (stickers on his row photos) and poster-mine / poster-month: drawn 2026-11-28 against a LOCAL
  *    copy of the database through the share menu, which needs the rower signed in as himself.
  *  - coaching.webp: the COACHING block of a saved row's analytics (mobile/src/screens/Review.tsx),
@@ -41,7 +53,7 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:net";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -61,7 +73,19 @@ const SHOTS = [
   { name: "bests", link: "shot=bests&num=1&best=fastest5000", file: "bests.webp", size: [780, 1688], hideTabs: true, wait: 6000 },
   { name: "row", link: "shot=row&id={ROW}", file: "row.webp", size: [780, 1688], hideTabs: true, wait: 7000 },
   { name: "profile", link: "shot=profile&num=1", file: "profile.webp", size: [780, 1688], hideTabs: true, wait: 15000 },
+  /* `at`: the heading the screen is cut at (null: the top). `doc`: needs --doc. */
+  { name: "a-analytics", link: "shot=row&id={ROW}", file: "a-analytics.webp", size: [780, 1688], hideTabs: true, wait: 9000, tall: true, at: "Analytics", doc: true },
+  { name: "a-numbers", link: "shot=row&id={ROW}", file: "a-numbers.webp", size: [780, 1688], hideTabs: true, wait: 9000, tall: true, at: "The numbers", doc: true },
+  { name: "a-steady", link: "shot=row&id={ROW}", file: "a-steady.webp", size: [780, 1688], hideTabs: true, wait: 9000, tall: true, at: "How steady", doc: true },
+  { name: "a-rate", link: "shot=row&id={ROW}", file: "a-rate.webp", size: [780, 1688], hideTabs: true, wait: 9000, tall: true, at: "Rate and length", doc: true },
+  { name: "a-splits", link: "shot=row&id={ROW}", file: "a-splits.webp", size: [780, 1688], hideTabs: true, wait: 9000, tall: true, at: "Splits", doc: true },
+  { name: "p-stats", link: "shot=profile&num=1&sub=stats", file: "p-stats.webp", size: [780, 1688], hideTabs: true, wait: 15000, tall: true, at: null },
+  { name: "p-bests", link: "shot=profile&num=1&sub=stats", file: "p-bests.webp", size: [780, 1688], hideTabs: true, wait: 15000, tall: true, at: "The bests" },
+  { name: "p-steady", link: "shot=profile&num=1&sub=stats", file: "p-steady.webp", size: [780, 1688], hideTabs: true, wait: 15000, tall: true, at: "How steady" },
 ];
+const TALL = 6000;
+/* The app's top bar, in CSS px: laid over the head of every cut. */
+const BAR = 54;
 
 /* ---- flags ---- */
 const args = Object.fromEntries(
@@ -72,7 +96,14 @@ const args = Object.fromEntries(
   }),
 );
 const only = typeof args.only === "string" ? new Set(args.only.split(",").map((s) => s.trim())) : null;
-const shots = SHOTS.filter((s) => !only || only.has(s.name));
+const docFile = typeof args.doc === "string" ? resolve(args.doc) : null;
+/* The doc is one row's: its row is the one the a-* show (doc-<row id>.json), unless --row says. */
+if (docFile && typeof args.row !== "string") {
+  const m = /doc-([^\\/]+)\.json$/.exec(docFile);
+  if (m) args.row = m[1];
+}
+if (only && !docFile) for (const s of SHOTS) if (s.doc && only.has(s.name)) throw new Error(`${s.name} needs --doc (see the header)`);
+const shots = SHOTS.filter((s) => (!only || only.has(s.name)) && (!s.doc || docFile));
 if (only) for (const n of only) if (!SHOTS.some((s) => s.name === n)) throw new Error(`no picture named ${n}; the table has ${SHOTS.map((s) => s.name).join(", ")}`);
 const day = new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
 const OUT = join(ROOT, ".landing-shots", day);
@@ -250,6 +281,8 @@ async function startChrome() {
   await page.send("Page.enable");
   await page.send("Runtime.enable");
   await page.send("Emulation.setDeviceMetricsOverride", { ...VIEW, mobile: true });
+  /* The row's stroke record, there before the app reads its ?shot= link (mobile/App.tsx shotNav). */
+  if (docFile) await page.send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__SHOT_DOC = ${readFileSync(docFile, "utf8")};` });
   return page;
 }
 
@@ -261,6 +294,7 @@ async function go(page, url) {
 
 async function shoot(page, base, s, row) {
   const link = s.link.replace("{ROW}", encodeURIComponent(row));
+  await page.send("Emulation.setDeviceMetricsOverride", { ...VIEW, height: s.tall ? TALL : VIEW.height, mobile: true });
   await go(page, `${base}/?${link}`);
   await until("the app to draw", () => page.eval(`!!document.querySelector('[role="tablist"]')`), 120_000);
   await sleep(s.wait);
@@ -269,12 +303,35 @@ async function shoot(page, base, s, row) {
   await page.eval(HIDE_SCROLLBARS);
   if (s.hideTabs && !(await page.eval(HIDE_TABS))) console.warn(`  ${s.name}: no tab bar found to hide`);
   await sleep(400);
+  /* A cut: where its heading sits, the one actually on top at that spot (the screens under a page
+   * are laid out too). The cut starts a little above it, under the top bar. */
+  let cut = null;
+  if (s.tall) {
+    const y = s.at === null ? BAR : await page.eval(`(() => {
+      const want = ${JSON.stringify(String(s.at).toLowerCase())};
+      let best = null;
+      let inView = null;
+      for (const e of document.querySelectorAll("div,span")) {
+        if ((e.textContent || "").trim().toLowerCase() !== want) continue;
+        const r = e.getBoundingClientRect();
+        if (!r.height || r.left < 0 || r.left >= innerWidth) continue;
+        if (inView === null || r.top < inView) inView = r.top;
+        const top = document.elementFromPoint(r.left + 2, r.top + r.height / 2);
+        if (!top || !(e.contains(top) || top.contains(e))) continue;
+        if (best === null || r.top < best) best = r.top;
+      }
+      /* A swiped column (a rower's tabs) can sit under a layer that takes the touches. */
+      return best ?? inView;
+    })()`);
+    if (y === null) throw new Error(`no heading "${s.at}" on the screen`);
+    cut = { y: Math.max(BAR, Math.round(y) - 14), bar: BAR, h: VIEW.height, scale: VIEW.deviceScaleFactor };
+  }
   const shot = await page.send("Page.captureScreenshot", { format: "png" });
   /* the words on the screen beside the picture, to read when a shot looks wrong */
   writeFileSync(join(OUT, `${s.name}.txt`), String(await page.eval(`document.body.innerText`)));
   const raw = join(OUT, `${s.name}.raw.png`);
   writeFileSync(raw, Buffer.from(shot.data, "base64"));
-  return raw;
+  return { raw, cut };
 }
 
 /* Python PIL: each raw shot to a webp at the old file's size, old | new per picture, one contact sheet. */
@@ -285,6 +342,13 @@ m = json.load(open(sys.argv[1], encoding="utf-8"))
 pairs = []
 for s in m["shots"]:
     new = Image.open(s["raw"]).convert("RGB")
+    c = s.get("cut")
+    if c:
+        k = c["scale"]; bar = c["bar"] * k; y = c["y"] * k; h = c["h"] * k
+        out = Image.new("RGB", (new.width, h), "white")
+        out.paste(new.crop((0, y, new.width, y + h - bar)), (0, bar))
+        out.paste(new.crop((0, 0, new.width, bar)), (0, 0))
+        new = out
     old = Image.open(s["old"]).convert("RGB") if s["old"] else None
     size = tuple(old.size) if old else tuple(s["size"])
     if old and size != tuple(s["size"]):
@@ -333,9 +397,9 @@ try {
   for (const s of shots) {
     console.log(`shooting ${s.name}`);
     try {
-      const raw = await shoot(page, base, s, row);
+      const { raw, cut } = await shoot(page, base, s, row);
       const old = join(PUBLIC, s.file);
-      done.push({ ...s, raw, old: existsSync(old) ? old : null, webp: join(OUT, s.file), sbs: join(OUT, `${s.name}.compare.png`) });
+      done.push({ ...s, raw, cut, old: existsSync(old) ? old : null, webp: join(OUT, s.file), sbs: join(OUT, `${s.name}.compare.png`) });
     } catch (e) {
       console.error(`  ${s.name} FAILED: ${e.message}`);
     }
