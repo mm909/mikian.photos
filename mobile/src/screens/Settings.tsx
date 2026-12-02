@@ -1,4 +1,5 @@
 import Constants from "expo-constants";
+import { IgFollowPage } from "./IgFollow";
 import { M2dPlanner, M2dReturn } from "./M2D";
 import { AppUsage } from "./Usage";
 import { GameTuning } from "../crawler/GameTuning";
@@ -58,7 +59,7 @@ import { BirthdayPicker, HeightPicker, WeightPicker } from "../pickers";
  * account's reset, and the way to PASSWORD. */
 /* An admin's ten-minute pass, then the page in the browser sheet; the phone
  * turns freely until the sheet is closed. */
-export type SettingsPage = "account" | "privacy" | "notifications" | "appearance" | "concept2" | "developer" | "password" | "planner" | "return" | "m2d" | "usage" | "analytics" | "costs" | "churn" | "utilities" | "plan" | "about" | "arcade" | "glossary" | "tuning" | "telemetry";
+export type SettingsPage = "account" | "privacy" | "notifications" | "appearance" | "concept2" | "developer" | "password" | "planner" | "return" | "m2d" | "usage" | "analytics" | "costs" | "churn" | "utilities" | "plan" | "about" | "arcade" | "glossary" | "tuning" | "telemetry" | "igfollow";
 
 const KIND: Record<string, [string, string]> = {
   passed: ["A rower I follow passes me", "At most one a day, however many passed."],
@@ -204,6 +205,7 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
   if (page === "telemetry") return me.isAdmin && me.me ? <TelemetryLogScreen num={me.me.rowerNumber} all onRow={onRow} onErg={onErg} /> : wrap(null);
   if (page === "costs") return wrap(me.isAdmin ? <CostsPage /> : null);
   if (page === "churn") return wrap(me.isAdmin ? <ChurnPage /> : null);
+  if (page === "igfollow") return wrap(me.isAdmin ? <IgFollowPage /> : null);
   /* The Analytics page of before (2026-11-26), kept so a page pushed to it
    * still opens; its rows are on Developer now. */
   if (page === "analytics") return wrap(me.isAdmin ? <AnalyticsRows onPage={onPage} /> : null);
@@ -601,6 +603,7 @@ function AnalyticsRows({ onPage }: { onPage: (p: SettingsPage) => void }) {
       <Go label="M2D" sub="What the match can cost, and what it buys: cost per rower, who keeps rowing." onPress={() => onPage("m2d")} />
       <Go label="Costs" sub="What it costs a month to run, service by service." onPress={() => onPage("costs")} />
       <Go label="Churn" sub="Who signs up and never rows, the odds of another row, month to month." onPress={() => onPage("churn")} />
+      <Go label="Instagram to follow" sub="Rowers with a handle @rowtember hasn't followed yet." onPress={() => onPage("igfollow")} />
     </>
   );
 }
