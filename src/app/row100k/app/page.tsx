@@ -421,7 +421,9 @@ export default async function AppLandingPage() {
         </section>
       ) : null}
 
-      <Ask end next={next} h="Row together." line="If you want to go fast, go alone. If you want to go far, go together." />
+      {/* THE CLOSING LINE (owner, 2026-12-01: "remove the, if you want to go fast, go alone ... If you
+          want to row far, row together"). */}
+      <Ask end next={next} h="Row together." line="If you want to row far, row together." />
 
       <RowFooter />
     </div>

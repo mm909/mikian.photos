@@ -48,15 +48,19 @@ export const appCss = `
   .row100k .al-lede{font-size:14.5px}
 }
 @media(min-width:900px){
-  .row100k section.al-fold{padding:24px 0;height:clamp(600px,calc(100svh - var(--al-bar)),900px)}
-  .row100k .al-fold-in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);grid-template-rows:1fr auto;column-gap:40px}
-  .row100k .al-fold-words{grid-column:1;grid-row:1;align-items:flex-start;text-align:left;justify-content:flex-end;gap:14px}
-  .row100k .al-fold .al-deck-fit{grid-column:2;grid-row:1 / span 2;margin-top:0;min-height:0}
-  .row100k .al-fold-cta{grid-column:1;grid-row:2;align-items:flex-start;padding:22px 0 8px}
+  .row100k section.al-fold{padding:28px 0;height:clamp(580px,calc(100svh - var(--al-bar)),660px)}
+  .row100k .al-fold-in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);grid-template-rows:1fr auto auto 1fr;column-gap:40px}
+  /* DESKTOP, ONE PASS (owner, 2026-12-01: "on desktop looks pretty bad ... the format here is
+     just really, it just doesn't work"): the words stand in the middle of their column beside the
+     phones, not sunk to its foot, and the head is sized to its column so TOGETHER. no longer
+     runs in under the phones. */
+  .row100k .al-fold-words{grid-column:1;grid-row:2;align-items:flex-start;text-align:left;gap:16px}
+  .row100k .al-fold .al-deck-fit{grid-column:2;grid-row:1 / span 4;margin-top:0;min-height:0}
+  .row100k .al-fold-cta{grid-column:1;grid-row:3;align-items:flex-start;padding:26px 0 8px}
   .row100k .al-fold-cta .al-stores{justify-content:flex-start}
   .row100k .al-mark{width:56px}
   .row100k .al-name{height:19px}
-  .row100k .al-h{font-size:clamp(64px,7vw,96px)}
+  .row100k .al-h{font-size:clamp(52px,5.2vw,80px)}
 }
 
 /* The count: the wheels of the mikianmusser.com counter (Home.tsx), in the
