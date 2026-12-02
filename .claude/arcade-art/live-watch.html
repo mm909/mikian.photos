@@ -1,0 +1,122 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Live watch — draft</title>
+<style>
+  :root { --paper:#F4F3EE; --ink:#15171a; --blue:#0077B6; --gray:#8a8780; --line:#dcd8cc; --tint:#ebe8df; --red:#E5332A; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:#d9d6cc; font-family: "Archivo", Helvetica, Arial, sans-serif; display:flex; gap:28px; padding:28px; align-items:flex-start; }
+  .phone { width:375px; height:812px; background:var(--paper); border-radius:36px; overflow:hidden; position:relative; box-shadow:0 10px 40px rgba(0,0,0,.18); }
+  .cap { font: 700 11px/1 "Space Mono", ui-monospace, monospace; letter-spacing:1.6px; color:var(--gray); }
+  .black { font-weight:900; }
+  .status { height:44px; }
+  .bar { height:54px; display:flex; align-items:center; justify-content:space-between; padding:0 18px; }
+  .mark { font-weight:900; font-size:22px; letter-spacing:1px; } .mark b { color:var(--blue); }
+  /* phone 1: the strip */
+  .strip { display:flex; gap:16px; padding:8px 18px 14px; overflow:hidden; }
+  .av { display:flex; flex-direction:column; align-items:center; gap:6px; width:66px; }
+  .ring { width:64px; height:64px; border-radius:50%; padding:3px; background:var(--line); position:relative; }
+  .ring.live { background:var(--ink); padding:3px; }
+  .ring .in { width:100%; height:100%; border-radius:50%; border:3px solid var(--paper); background:#b9c7cf; background-size:cover; }
+  .ring.live .in { border-color:var(--paper); }
+  .pill { position:absolute; left:50%; bottom:-7px; transform:translateX(-50%); background:var(--red); color:#fff; font:700 9px/1 "Space Mono", monospace; letter-spacing:1px; padding:3px 6px; border-radius:6px; border:2px solid var(--paper); display:flex; align-items:center; gap:4px; }
+  .pill i { width:5px; height:5px; border-radius:50%; background:#fff; display:inline-block; }
+  .nm { font-size:12px; font-weight:700; color:var(--ink); }
+  .feedcard { margin:6px 18px 0; height:420px; border-radius:16px; background:linear-gradient(160deg,#6f8796,#2d3a42); position:relative; overflow:hidden; }
+  .feedcard .who { position:absolute; left:14px; top:14px; display:flex; align-items:center; gap:10px; color:#fff; }
+  .feedcard .who .ring { width:40px; height:40px; }
+  .note { position:absolute; left:18px; right:18px; bottom:26px; font-size:13px; line-height:1.45; color:var(--ink); }
+  .note b { font-weight:900; }
+  /* phone 2: the live view */
+  .head { display:flex; align-items:center; gap:12px; padding:0 18px 10px; }
+  .head .ring { width:46px; height:46px; }
+  .head .t1 { font-weight:900; font-size:20px; }
+  .head .t2 { margin-top:3px; }
+  .live-tag { margin-left:auto; display:flex; align-items:center; gap:6px; background:var(--ink); color:#fff; padding:6px 10px; border-radius:10px; font:700 11px/1 "Space Mono",monospace; letter-spacing:1.4px; }
+  .live-tag i { width:7px; height:7px; border-radius:50%; background:var(--red); display:inline-block; }
+  .force { margin:0 18px; background:var(--card,#fbfaf6); border:1px solid var(--line); border-radius:16px; padding:12px 12px 8px; }
+  .row { display:flex; justify-content:space-between; align-items:baseline; }
+  .big { font-weight:900; font-variant-numeric:tabular-nums; color:var(--ink); }
+  .figs { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:12px 18px 0; }
+  .fig { background:var(--tint); border-radius:14px; padding:12px 14px; }
+  .fig .big { font-size:28px; margin-top:6px; }
+  .fig .u { font-size:12px; font-weight:700; }
+  .hero { margin:12px 18px 0; display:flex; justify-content:space-between; align-items:flex-end; }
+  .hero .big { font-size:54px; line-height:1; color:var(--blue); }
+  .pace { margin:12px 18px 0; background:#fbfaf6; border:1px solid var(--line); border-radius:16px; padding:10px 12px 6px; }
+  .scrub { font:700 10px/1 "Space Mono",monospace; color:var(--blue); }
+</style></head><body>
+
+<!-- 1: where a live rower shows -->
+<div class="phone">
+  <div class="status"></div>
+  <div class="bar"><span style="font-size:26px">+</span><span class="mark">R<b>O</b>W</span><span style="font-size:20px">◔</span></div>
+  <div class="cap" style="padding:0 18px 8px">ROWING NOW</div>
+  <div class="strip">
+    <div class="av"><div class="ring live"><div class="in" style="background:#a7b9c4"></div><span class="pill"><i></i>LIVE</span></div><div class="nm">Ben</div></div>
+    <div class="av"><div class="ring live"><div class="in" style="background:#c9b8a6"></div><span class="pill"><i></i>LIVE</span></div><div class="nm">Sue</div></div>
+    <div class="av"><div class="ring"><div class="in" style="background:#b4c2a9"></div></div><div class="nm">Zach</div></div>
+    <div class="av"><div class="ring"><div class="in" style="background:#cdb3b8"></div></div><div class="nm">Mary</div></div>
+  </div>
+  <div class="feedcard">
+    <div class="who"><div class="ring live"><div class="in" style="background:#a7b9c4"></div></div><div><div class="black" style="font-size:15px">Ben</div><div style="font:700 10px/1.4 'Space Mono',monospace;letter-spacing:1px;opacity:.85">LIVE · 2,682 M</div></div></div>
+  </div>
+  <div class="note"><b>The live ring.</b> Black, with a white gap, and a red LIVE tag: on anyone on a monitor with telemetry right now, wherever their picture is (the strip, the feed, search, the board). A tap opens the live view.</div>
+</div>
+
+<!-- 2: the live view -->
+<div class="phone">
+  <div class="status"></div>
+  <div class="bar"><span style="font-size:24px">‹</span><span class="mark">1<b>4</b>1</span><span style="width:20px"></span></div>
+  <div class="head">
+    <div class="ring live"><div class="in" style="background:#a7b9c4"></div></div>
+    <div><div class="t1">Ben</div><div class="cap t2">5,000 M PIECE · 9:41 IN</div></div>
+    <div class="live-tag"><i></i>LIVE</div>
+  </div>
+
+  <div class="force">
+    <div class="row"><span class="cap">THIS STROKE</span><span class="cap">PEAK <span class="big" style="font-size:15px;color:var(--blue)">281</span> LB · 47%</span></div>
+    <svg viewBox="0 0 330 150" width="100%" height="150">
+      <path d="M8 140 C40 138 60 40 120 32 C180 26 230 90 322 140" fill="none" stroke="#c9c5b8" stroke-width="2" stroke-dasharray="5 4"/>
+      <path d="M8 140 C42 136 70 58 128 44 C185 34 226 96 322 140" fill="none" stroke="#9fc6dd" stroke-width="2" opacity=".5"/>
+      <path d="M8 140 C40 135 66 50 124 36 C182 28 228 100 322 140" fill="none" stroke="#9fc6dd" stroke-width="2" opacity=".7"/>
+      <path d="M8 140 C38 134 64 30 118 24 C176 20 226 96 322 140" fill="none" stroke="#0077B6" stroke-width="4" stroke-linecap="round"/>
+    </svg>
+    <div class="row" style="margin-top:2px"><span class="cap" style="color:var(--blue)">● NOW</span><span class="cap">● LAST 3</span><span class="cap">- - IDEAL</span></div>
+  </div>
+
+  <div class="hero">
+    <div><div class="cap">LEFT</div><div class="big">2,318<span style="font-size:20px"> m</span></div></div>
+    <div style="text-align:right"><div class="cap">FINISH AT</div><div class="big" style="font-size:30px;color:var(--ink)">19:21</div></div>
+  </div>
+
+  <div class="figs">
+    <div class="fig"><div class="cap">PACE NOW</div><div class="big">1:54.2<span class="u"> /500</span></div></div>
+    <div class="fig"><div class="cap">AVERAGE</div><div class="big">1:56.0<span class="u"> /500</span></div></div>
+    <div class="fig"><div class="cap">RATE</div><div class="big">28<span class="u"> spm</span></div></div>
+    <div class="fig"><div class="cap">ROWED</div><div class="big">2,682<span class="u"> m</span></div></div>
+  </div>
+
+  <div class="pace">
+    <div class="row"><span class="cap">PACE · EVERY STROKE</span><span class="scrub">◀ DRAG TO SCRUB ▶</span></div>
+    <svg viewBox="0 0 330 70" width="100%" height="70">
+      <line x1="0" y1="35" x2="330" y2="35" stroke="#dcd8cc" stroke-dasharray="3 4"/>
+      <path d="M0 44 L20 30 L40 33 L60 36 L80 31 L100 34 L120 29 L140 37 L160 33 L180 30 L200 35 L220 32 L240 28 L260 33 L280 30 L300 27 L320 29" fill="none" stroke="#0077B6" stroke-width="2.5"/>
+      <line x1="200" y1="4" x2="200" y2="66" stroke="#15171a" stroke-width="1.5"/>
+      <rect x="168" y="2" width="64" height="16" rx="5" fill="#15171a"/><text x="200" y="14" text-anchor="middle" font-family="Space Mono, monospace" font-size="10" font-weight="700" fill="#fff">1:55.8 · 1,900m</text>
+    </svg>
+  </div>
+</div>
+
+<!-- 3: when it ends -->
+<div class="phone">
+  <div class="status"></div>
+  <div class="bar"><span style="font-size:24px">‹</span><span class="mark">1<b>4</b>1</span><span style="width:20px"></span></div>
+  <div style="display:flex;flex-direction:column;align-items:center;padding-top:70px">
+    <div class="ring" style="width:84px;height:84px;background:var(--blue)"><div class="in" style="background:#a7b9c4"></div></div>
+    <div class="cap" style="margin-top:22px">BEN FINISHED</div>
+    <div class="big" style="font-size:64px;margin-top:8px">19:24.6</div>
+    <div class="cap" style="margin-top:6px">5,000 M · 1:56.4 /500 · 27 SPM</div>
+    <div style="margin-top:44px;width:300px;height:58px;border-radius:16px;background:var(--blue);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:18px">See the row</div>
+    <div class="cap" style="margin-top:14px;text-align:center;line-height:1.6">THE BUTTON SHOWS ONCE THE ROW IS LOGGED;<br/>UNTIL THEN, "WAITING FOR THE ROW"</div>
+  </div>
+</div>
+</body></html>

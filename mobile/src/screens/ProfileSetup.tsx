@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { api, edits, type SocialSettings } from "../api";
-import { PlusIcon } from "../icons";
 import { BirthdayPicker, HeightPicker, WeightPicker } from "../pickers";
 import { useSession } from "../session";
 import { C, F } from "../theme";
@@ -40,32 +39,29 @@ export function useNewRowerDemo(): boolean {
 const WEB_NO_RING = (Platform.OS === "web" ? { outlineStyle: "none" } : {}) as object;
 const HANDLE = /^@?[a-zA-Z0-9._]{1,30}$/;
 
-/* The card on their own profile, over the rows. */
-export function SetupCard({ onPress }: { onPress: () => void }) {
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel="Finish setting up your profile" onPress={onPress} style={({ pressed }) => ({ marginHorizontal: 16, marginTop: 4, marginBottom: 12, padding: 18, borderRadius: 14, borderCurve: "continuous", backgroundColor: C.tint, opacity: pressed ? 0.7 : 1 })}>
-      <Text style={{ fontFamily: F.black, fontSize: 20, color: C.ink }}>Finish setting up your profile</Text>
-      <Text style={{ fontFamily: F.sans, fontSize: 15, lineHeight: 21, color: C.soft, marginTop: 6 }}>Pick your board to start logging.</Text>
-      <View style={{ alignSelf: "flex-start", marginTop: 14, height: 40, paddingHorizontal: 18, borderRadius: 12, borderCurve: "continuous", justifyContent: "center", backgroundColor: C.accent }}>
-        <Text style={{ fontFamily: F.bold, fontSize: 15, color: C.onAccent }}>Set up</Text>
+/* TWO THINGS, IN ORDER (owner, 2026-12-01: "I'm not in love with this landing page ... I like
+ * that we have to do two things here. One, do a setup, and then two ... we don't have to have log
+ * your first row before they've set up their profile ... I actually don't like calling out the
+ * tap here or tap the plus at the top. We can just give them a button"). Their own empty profile:
+ * 1 FINISH SETTING UP, its button; 2 LOG YOUR FIRST ROW, faint until 1 is done, then a button.
+ * Once set up, 1 is ticked and 2 is the one to press. */
+export function FirstSteps({ setUp, onSetup, onLog }: { setUp: boolean; onSetup: () => void; onLog: () => void }) {
+  const step = (n: number, title: string, done: boolean, on: boolean, label: string, onPress: () => void) => (
+    <View style={{ flexDirection: "row", gap: 14, opacity: on || done ? 1 : 0.4 }}>
+      <View style={{ width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: done ? C.accent : on ? C.ink : "transparent", borderWidth: on || done ? 0 : 2, borderColor: C.gray }}>
+        <Text style={{ fontFamily: F.black, fontSize: 15, color: done || on ? C.paper : C.gray }}>{done ? "✓" : String(n)}</Text>
       </View>
-    </Pressable>
+      <View style={{ flex: 1, paddingTop: 4 }}>
+        <Text style={{ fontFamily: F.black, fontSize: 20, color: C.ink, textDecorationLine: done ? "line-through" : "none" }}>{title}</Text>
+        {on ? <View style={{ marginTop: 14 }}><BigBtn label={label} onPress={onPress} /></View> : null}
+      </View>
+    </View>
   );
-}
-
-/* Set up, no rows yet: where the first one is logged (owner, 2026-12-01:
- * point at the + at the top; a press opens the log). */
-export function FirstRowCallout({ onPress }: { onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel="Log your first row" onPress={onPress} style={({ pressed }) => ({ marginHorizontal: 16, marginTop: 4, padding: 18, borderRadius: 14, borderCurve: "continuous", backgroundColor: C.tint, flexDirection: "row", alignItems: "center", gap: 14, opacity: pressed ? 0.7 : 1 })}>
-      <View style={{ width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: C.accent }}>
-        <PlusIcon color={C.onAccent} size={26} />
-      </View>
-      <View style={{ flex: 1 }}>
-        <Text style={{ fontFamily: F.black, fontSize: 20, color: C.ink }}>Log your first row</Text>
-        <Text style={{ fontFamily: F.sans, fontSize: 15, lineHeight: 21, color: C.soft, marginTop: 4 }}>Tap here, or the + at the top.</Text>
-      </View>
-    </Pressable>
+    <View style={{ marginHorizontal: 16, marginTop: 8, marginBottom: 12, padding: 20, borderRadius: 16, borderCurve: "continuous", backgroundColor: C.tint, gap: 22 }}>
+      {step(1, "Finish setting up", setUp, !setUp, "Set up", onSetup)}
+      {step(2, "Log your first row", false, setUp, "Log a row", onLog)}
+    </View>
   );
 }
 
