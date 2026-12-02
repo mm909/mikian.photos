@@ -6,7 +6,7 @@ import { M2D_PATH, totalOf, usd, type M2dView } from "./M2D";
 import { useSession } from "../session";
 import { api, type Person, type Photo } from "../api";
 import { C, F, daysLeftIn, fmtInt, wholeSplit } from "../theme";
-import { Avatar, Thumb, Waiting, useLoad, useScrollDir } from "../ui";
+import { Avatar, Thumb, Waiting, scrub, useLoad, useScrollDir } from "../ui";
 import { gridCols } from "../layout";
 import { pacificToday } from "../pacific";
 import { useLiveNow } from "../live/watch";
@@ -368,7 +368,11 @@ export function ExploreView({ recent, onRecent, onForget, onRower, onRow, onScro
                    they need to be way bigger"): a face the size of a story's,
                    the name under it, a line that scrolls. */
                 <View style={{ flexDirection: "row", alignItems: "center", paddingTop: 10, paddingBottom: 14 }}>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 14 }}>
+                  {/* A DRAG ALONG THE RECENT ROWERS SCROLLS THEM, NOT THE PAGES (owner, 2026-12-01: "when
+                      I'm trying to scroll, horizontally through my recently searched things, it's
+                      swapping the screens"): a finger on the strip holds off the swipe between
+                      screens (ui.tsx scrub), as a chart being scrubbed does. */}
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 14 }} onTouchStart={() => (scrub.on = true)} onTouchEnd={() => (scrub.on = false)} onTouchCancel={() => (scrub.on = false)} onMomentumScrollEnd={() => (scrub.on = false)}>
                     {recent.map((p) => (
                       <Pressable key={p.rowerNumber} accessibilityRole="link" accessibilityLabel={`${p.name}, rower ${p.numStr}`} onPress={() => onRecent(p)} style={({ pressed }) => ({ width: 68, alignItems: "center", opacity: pressed ? 0.6 : 1 })}>
                         <Avatar uri={p.avatar} name={p.name} num={p.numStr} size={64} />

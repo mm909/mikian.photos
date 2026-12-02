@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Animated, Easing, Image, Pressable, SafeAreaView, ScrollView, Text, View, useWindowDimensions, type GestureResponderEvent, type ImageSourcePropType } from "react-native";
+import { Alert, Animated, Easing, Image, Platform, Pressable, SafeAreaView, ScrollView, Text, TextInput, View, useWindowDimensions, type GestureResponderEvent, type ImageSourcePropType } from "react-native";
 import { api } from "../api";
 import { ErgStepArt } from "../ergSteps";
 import { PlusIcon } from "../icons";
@@ -11,7 +11,8 @@ import { C, F, daysLeftIn, fmtInt } from "../theme";
 import { BigBtn } from "../ui";
 import Svg, { Path, Circle, Defs, LinearGradient, Line as SvgLine, Rect, Stop, Text as SvgText } from "react-native-svg";
 import type { BoardData } from "../api";
-import { Join, SignIn } from "./Account";
+import { SignIn } from "./Account";
+import { zeroed } from "../splash";
 import { M2D_PATH } from "./M2D";
 
 /* THE FIRST TOUCH (owner, 2026-11-30: "lets make a whole intro first touch
@@ -41,7 +42,7 @@ export const INTRO_KEY = "row.intro.done";
 export const introDone = async (): Promise<boolean> => (await AsyncStorage.getItem(INTRO_KEY).catch(() => null)) === "1";
 const markDone = () => AsyncStorage.setItem(INTRO_KEY, "1").catch(() => null);
 
-type Step = "row" | "log" | "live" | "after" | "month" | "m2d" | "signin" | "join" | "number";
+type Step = "row" | "log" | "live" | "after" | "month" | "m2d" | "signin" | "number" | "name";
 
 /* AN AD FOR THE APP, NOT A TOUR OF ITS BUTTONS (owner, 2026-11-30: "should
  * also just introduce/touch on analytics and the live view ... instead of a
@@ -66,6 +67,10 @@ function useM2dOn(): boolean {
  * run on at the rate of the last seven days (api/row100k/app/total
  * perSec), drawn ten times a second. An older site with no rate: a quiet
  * 1.5 m a second. */
+/* AND IT COUNTS UP FROM NOTHING FIRST (owner, 2026-12-01: "It should scroll all the way up to the
+ * 8 million like we do on the splash with that leading 0"): from 0 to the total over COUNT_MS,
+ * eased, then on at the rate. */
+const COUNT_MS = 1800;
 function useLifetime(): number | null {
   const [shown, setShown] = useState<number | null>(null);
   const base = useRef<{ m: number; rate: number; at: number } | null>(null);
@@ -73,34 +78,60 @@ function useLifetime(): number | null {
     api<{ meters: number; perSec?: number }>("/api/row100k/app/total").then(
       (r) => {
         base.current = { m: r.meters, rate: r.perSec && r.perSec > 0 ? r.perSec : 1.5, at: Date.now() };
-        setShown(r.meters);
+        setShown(0);
       },
       () => null,
     );
     const id = setInterval(() => {
       const b = base.current;
-      if (b) setShown(Math.floor(b.m + ((Date.now() - b.at) / 1000) * b.rate));
-    }, 100);
+      if (!b) return;
+      const k = Math.min(1, (Date.now() - b.at) / COUNT_MS);
+      const live = b.m + ((Date.now() - b.at) / 1000) * b.rate;
+      setShown(Math.floor(live * (1 - Math.pow(1 - k, 3))));
+    }, 33);
     return () => clearInterval(id);
   }, []);
   return shown;
 }
 
+/* THE LIFETIME BOARD (api/row100k/app/lifetime-board), read when the first touch opens so it is
+ * there, whole, the moment the number screen is (owner, 2026-12-01: "the leaderboard, kind of just
+ * pops into place ... we definitely need to show the leaderboard at the same time"). `next` is the
+ * number the next new rower will be given. */
+type Lifetime = { rows: { num: number; m: number; me: boolean }[]; next: number | null };
+function useLifetimeBoard(): Lifetime {
+  const [b, setB] = useState<Lifetime>({ rows: [], next: null });
+  useEffect(() => {
+    api<{ rows: { num: number; m: number; me: boolean }[]; next?: number }>("/api/row100k/app/lifetime-board").then(
+      (r) => setB({ rows: (r.rows ?? []).filter((x) => !x.me && x.m > 0), next: r.next ?? null }),
+      () => null,
+    );
+  }, []);
+  return b;
+}
+
 const monthName = (key: string) => new Date(`${key}-15T12:00:00Z`).toLocaleString("en-US", { month: "long", timeZone: "UTC" });
 
 export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onClose: () => void; onFirstRow: () => void }) {
-  const { me } = useSession();
+  const { me, refresh } = useSession();
   const m2d = useM2dOn();
   /* What the steps were when the intro opened: signing in or joining part
      way through does not take their screens out from under the rower. */
   const [needs] = useState({ signin: preview || !me.signedIn, join: preview || !me.me });
+  const board = useLifetimeBoard();
   /* THE ORDER (owner, 2026-12-01: "the screens are in the wrong order ...
      We need to get them in the app ... show them the brand ... Then ...
      have them sign in"; "There's 2 ways to log a row can go after these
      opt-in process"; "coaching is not a priority"): the brand, the
      sign-in, the name, the month's 100K, the number and OPT IN; then what
      the app does, the arcade first; the coaching last. */
-  const steps = useMemo<Step[]>(() => ["row", ...(needs.signin ? (["signin"] as const) : []), ...(needs.join ? (["join"] as const) : []), "month", "number", "live", "log", "after", ...(m2d ? (["m2d"] as const) : [])], [m2d, needs]);
+  /* FOUR SCREENS (owner, 2026-12-01: "Row, title screen, login, rower number, opt-in. I think I
+     just want those 3 screens"; "after the rower number, they need to put in their name ... it
+     could just be ... let's row"): the brand and every meter counting up; the sign-in; the rower
+     number on the lifetime board, OPT IN; their name on the board, LET'S ROW. The month, the two
+     ways to log, the race, the coaching and M2D are off it; their screens are kept below. */
+  void m2d;
+  const steps = useMemo<Step[]>(() => ["row", ...(needs.signin ? (["signin"] as const) : []), "number", ...(needs.join ? (["name"] as const) : [])], [needs]);
   const [at, setAt] = useState(0);
   const step = steps[Math.min(at, steps.length - 1)];
   const last = at >= steps.length - 1;
@@ -111,7 +142,7 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
   const back = () =>
     setAt((i) => {
       let k = i - 1;
-      while (k > 0 && !preview && ((steps[k] === "signin" && me.signedIn) || (steps[k] === "join" && !!me.me))) k--;
+      while (k > 0 && !preview && steps[k] === "signin" && me.signedIn) k--;
       return Math.max(0, k);
     });
   const lifetime = useLifetime();
@@ -127,10 +158,24 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
     onClose();
   };
   const [opting, setOpting] = useState(false);
+  /* OPT IN makes the rower (owner, 2026-12-01: "on the rower number, it's the opt-in"; "we don't
+     use the word join. This is opt in"): the join, under the name the sign-in gave (theirs to
+     change on the next screen), then this month's 100K. Already a rower: the 100K alone. */
   const optIn = async () => {
     if (!preview) {
       setOpting(true);
-      await api("/api/row100k/month-optin", { body: {} }).catch(() => null);
+      try {
+        if (!me.me) {
+          const given = (me.name ?? "").trim();
+          await api("/api/row100k/join", { body: { displayName: given.length >= 2 ? given : "Rower", nameOnly: true } });
+          await refresh();
+        }
+        await api("/api/row100k/month-optin", { body: {} }).catch(() => null);
+      } catch (err) {
+        setOpting(false);
+        Alert.alert("That did not work", err instanceof Error ? err.message : "Try again.");
+        return;
+      }
       setOpting(false);
     }
     next();
@@ -140,7 +185,6 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
   useEffect(() => {
     if (preview) return;
     if (step === "signin" && me.signedIn) next();
-    if (step === "join" && me.me) next();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, me.signedIn, me.me]);
 
@@ -148,7 +192,7 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
   /* SKIP: past the explaining, to the sign-in or the join if they are
      still to do; with neither, out into the app. */
   const skip = () => {
-    const to = steps.findIndex((s) => s === "signin" || s === "join");
+    const to = steps.findIndex((s) => s === "signin" || s === "number");
     if (to > at && !(steps[to] === "signin" && me.signedIn && !preview)) setAt(to);
     else close();
   };
@@ -162,8 +206,11 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
     body = (
       <Page>
         <Wordmark cap={44} />
-        <Text numberOfLines={1} adjustsFontSizeToFit style={{ alignSelf: "stretch", textAlign: "center", fontFamily: F.black, fontSize: 48, lineHeight: 54, color: C.accent, fontVariant: ["tabular-nums"], marginTop: 28 }}>{lifetime === null ? " " : fmtInt(lifetime)}</Text>
-        <Text style={{ fontFamily: F.monoBold, fontSize: 13, letterSpacing: 2, color: C.ink, marginTop: 6 }}>METERS ROWED ON ROW</Text>
+        <Text numberOfLines={1} adjustsFontSizeToFit style={{ alignSelf: "stretch", textAlign: "center", fontFamily: F.black, fontSize: 48, lineHeight: 54, color: C.accent, fontVariant: ["tabular-nums"], marginTop: 28 }}>{lifetime === null ? " " : zeroed(lifetime, Math.max(lifetime, 1_000_000))}</Text>
+        {/* THE LEADING 0, AS THE SPLASH HAS IT (owner, 2026-12-01: "we need that leading 0 ...
+            That's kind of like a brand piece"), and only METERS ROWED under it ("I don't want the
+            meters rowed on row. I just want meters rowed"). */}
+        <Text style={{ fontFamily: F.monoBold, fontSize: 13, letterSpacing: 2, color: C.ink, marginTop: 6 }}>METERS ROWED</Text>
       </Page>
     );
   else if (step === "log")
@@ -219,14 +266,13 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
     ) : (
       <SignIn why="" bare />
     );
-  else if (step === "join")
+  else if (step === "name")
     body = (
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
-        <Join preview={preview} onPreviewJoin={next} />
+        <NameStep preview={preview} onDone={close} />
       </ScrollView>
     );
-  else
-    body = <RowerNumber n={n != null && !preview ? n : 142} lifetime={lifetime} />;
+  else body = <RowerNumber n={n != null && !preview ? n : (board.next ?? 142)} rows={board.rows} />;
 
   return (
     <View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: C.paper }}>
@@ -269,7 +315,6 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
         </View>
         {explaining || (step === "signin" && preview) ? <BigBtn label={last ? "Let's row" : "Next"} onPress={next} /> : null}
         {step === "signin" && !preview ? <BigBtn label="Look around first" quiet onPress={close} /> : null}
-        {step === "join" && preview ? <BigBtn label="Next" onPress={next} /> : null}
         {/* OPT IN, and nothing else (owner, 2026-11-30: "It should be
             opt-in ... The button is opt-in. And it's big"): this month's
             100K, as the board's own OPT IN; then into the app. */}
@@ -452,80 +497,120 @@ function KartAd() {
  * stands; the number counts up to theirs; every meter rowed counts on over
  * it. */
 const ROW_H = 46;
-function RowerNumber({ n, lifetime }: { n: number; lifetime: number | null }) {
+/* THE LIFETIME BOARD, TOP TO BOTTOM, AND THEIR BAR THE WHOLE WAY (owner, 2026-12-01: "show like
+ * the whole lifetime leaderboard, starting from the top, scrolling all the way to the bottom and
+ * placing them where they're at. But that means we need to see that bar the whole time"; "we
+ * don't put the meters rowed together on this screen. We just do the rower number"). Their blue
+ * bar holds still low on the screen from the first frame; the board (read when the first touch
+ * opened, so it is there at once) runs up behind it from the leader down to the last rower, and
+ * stops with their place, the slot after the last, under the bar. The number counts up over the
+ * same time, so the two land together. */
+function RowerNumber({ n, rows }: { n: number; rows: { num: number; m: number }[] }) {
+  const [h, setH] = useState(0);
+  const y = useRef(new Animated.Value(0)).current;
   const [shown, setShown] = useState(0);
+  const boardTop = h * 0.42;
+  const barY = h * 0.78;
+  const dur = Math.min(5200, 1600 + rows.length * 28);
   useEffect(() => {
-    const t0 = Date.now(), dur = 1400;
+    if (!h) return;
+    const from = boardTop;
+    const to = Math.min(from, barY - rows.length * ROW_H);
+    y.setValue(from);
+    Animated.timing(y, { toValue: to, duration: dur, delay: 250, easing: Easing.inOut(Easing.cubic), useNativeDriver: true }).start();
+    const t0 = Date.now() + 250;
     const id = setInterval(() => {
-      const k = Math.min(1, (Date.now() - t0) / dur);
+      const k = Math.max(0, Math.min(1, (Date.now() - t0) / dur));
       setShown(Math.round(n * (1 - Math.pow(1 - k, 3))));
       if (k >= 1) clearInterval(id);
     }, 33);
     return () => clearInterval(id);
-  }, [n]);
-  const [rows, setRows] = useState<{ num: number; m: number; me: boolean }[]>([]);
-  useEffect(() => {
-    /* A month just begun has nobody on it (owner, 2026-12-01, on the 1st:
-       "I didn't see like a leaderboard"): the month before stands in. */
-    const read = (path: string) => api<BoardData>(path).then((b) => b.rows.filter((r) => !r.me && r.meters > 0).map((r) => ({ num: r.rowerNumber, m: r.meters, me: false })));
-    (async () => {
-      let list = await read("/api/row100k/app/board").catch(() => []);
-      if (list.length < 12) {
-        const [y, mo] = pacificToday().slice(0, 7).split("-").map(Number);
-        const prev = mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, "0")}`;
-        const before = await read(`/api/row100k/app/board?m=${prev}`).catch(() => []);
-        if (before.length > list.length) list = before;
-      }
-      /* The new rower, at the foot with nothing rowed yet. */
-      setRows([...list.slice(0, 60), { num: n, m: 0, me: true }]);
-    })();
-  }, [n]);
-  const [h, setH] = useState(0);
-  const y = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    if (!rows.length || !h) return;
-    const meAt = rows.length - 1;
-    const to = -(meAt * ROW_H - h * 0.72);
-    Animated.timing(y, { toValue: Math.min(0, to), duration: 3200, delay: 300, easing: Easing.inOut(Easing.cubic), useNativeDriver: true }).start();
-  }, [rows, h, y]);
+  }, [rows.length, h, n, y, boardTop, barY, dur]);
+  const rowView = (rank: number, num: number, m: number, me: boolean, key: string) => (
+    <View key={key} style={{ height: ROW_H, flexDirection: "row", alignItems: "center", borderRadius: 14, paddingHorizontal: 14, backgroundColor: me ? C.accent : "transparent" }}>
+      <Text style={{ width: 52, fontFamily: F.black, fontSize: 18, color: me ? C.onAccent : C.ink, fontVariant: ["tabular-nums"] }}>{rank}</Text>
+      <Text style={{ flex: 1, fontFamily: F.black, fontSize: 18, color: me ? C.onAccent : C.ink, fontVariant: ["tabular-nums"] }}>{me ? String(num).padStart(3, "0") : <Bib n={num} color={C.ink} />}</Text>
+      <Text style={{ fontFamily: F.black, fontSize: 18, color: me ? C.onAccent : C.ink, fontVariant: ["tabular-nums"] }}>{fmtInt(m)} m</Text>
+    </View>
+  );
   return (
     <View style={{ flex: 1 }} onLayout={(e) => setH(e.nativeEvent.layout.height)}>
-      {/* the board, faded, behind */}
-      <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, overflow: "hidden" }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <Animated.View style={{ transform: [{ translateY: y }], paddingHorizontal: 28 }}>
-          {rows.map((r, i) => (
-            <View key={`${r.num}-${i}`} style={{ height: ROW_H, flexDirection: "row", alignItems: "center", opacity: r.me ? 1 : 0.22, borderRadius: 14, paddingHorizontal: 14, backgroundColor: r.me ? C.accent : "transparent" }}>
-              <Text style={{ width: 52, fontFamily: F.black, fontSize: 18, color: r.me ? C.onAccent : C.ink, fontVariant: ["tabular-nums"] }}>{i + 1}</Text>
-              <Text style={{ flex: 1, fontFamily: F.black, fontSize: 18, color: r.me ? C.onAccent : C.ink, fontVariant: ["tabular-nums"] }}>{r.me ? String(r.num).padStart(3, "0") : <Bib n={r.num} color={C.ink} />}</Text>
-              <Text style={{ fontFamily: F.black, fontSize: 18, color: r.me ? C.onAccent : C.ink, fontVariant: ["tabular-nums"] }}>{fmtInt(r.m)} m</Text>
-            </View>
-          ))}
-        </Animated.View>
-      </View>
-      {/* The board fades out behind the number and back in under it, so
-          the number reads clean and the rower's own row lands in the clear. */}
-      <Svg pointerEvents="none" width="100%" height="100%" style={{ position: "absolute", left: 0, top: 0 }}>
-        <Defs>
-          <LinearGradient id="clear" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0.18" stopColor={C.paper} stopOpacity="0" />
-            <Stop offset="0.3" stopColor={C.paper} stopOpacity="0.96" />
-            <Stop offset="0.58" stopColor={C.paper} stopOpacity="0.96" />
-            <Stop offset="0.66" stopColor={C.paper} stopOpacity="0" />
-          </LinearGradient>
-        </Defs>
-        <Rect x="0" y="0" width="100%" height="100%" fill="url(#clear)" />
-      </Svg>
-      {/* over it: every meter, and the number */}
-      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 60 }}>
-        <View style={{ alignItems: "center" }}>
-          <Text style={{ fontFamily: F.black, fontSize: 22, color: C.ink, fontVariant: ["tabular-nums"] }}>{lifetime === null ? " " : `${fmtInt(lifetime)} m`}</Text>
-          <Text style={{ fontFamily: F.monoBold, fontSize: 12, letterSpacing: 1.6, color: C.gray, marginTop: 2 }}>ROWED TOGETHER</Text>
-          <Text style={{ fontFamily: F.monoBold, fontSize: 15, letterSpacing: 2, color: C.ink, marginTop: 22 }}>YOU ARE ROWER</Text>
-          <Text style={{ fontFamily: F.black, fontSize: 104, lineHeight: 112, color: C.accent, fontVariant: ["tabular-nums"] }}>
-            <Bib n={shown} color={C.accent} />
-          </Text>
-        </View>
-      </View>
+      {h > 0 ? (
+        <>
+          {/* the board, behind, clipped to the lower part of the screen */}
+          <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: boardTop, bottom: 0, overflow: "hidden" }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <Animated.View style={{ transform: [{ translateY: Animated.subtract(y, boardTop) }], paddingHorizontal: 28, opacity: 0.32 }}>
+              {rows.map((r, i) => rowView(i + 1, r.num, r.m, false, `${r.num}-${i}`))}
+            </Animated.View>
+          </View>
+          {/* the board fades in at its top edge */}
+          <Svg pointerEvents="none" width="100%" height={ROW_H * 2} style={{ position: "absolute", left: 0, top: boardTop }}>
+            <Defs>
+              <LinearGradient id="edge" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor={C.paper} stopOpacity="1" />
+                <Stop offset="1" stopColor={C.paper} stopOpacity="0" />
+              </LinearGradient>
+            </Defs>
+            <Rect x="0" y="0" width="100%" height="100%" fill="url(#edge)" />
+          </Svg>
+          {/* their bar, still, from the first frame */}
+          <View pointerEvents="none" style={{ position: "absolute", left: 28, right: 28, top: barY }}>{rowView(rows.length + 1, n, 0, true, "me")}</View>
+          {/* the number */}
+          <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, height: boardTop, alignItems: "center", justifyContent: "center" }}>
+            <Text style={{ fontFamily: F.monoBold, fontSize: 15, letterSpacing: 2, color: C.ink }}>YOU ARE ROWER</Text>
+            <Text style={{ fontFamily: F.black, fontSize: 104, lineHeight: 112, color: C.accent, fontVariant: ["tabular-nums"] }}>
+              <Bib n={shown} color={C.accent} />
+            </Text>
+          </View>
+        </>
+      ) : null}
+    </View>
+  );
+}
+
+/* THEIR NAME ON THE BOARD, LAST (owner, 2026-12-01: "after they accept their rower number, they
+ * can put their name on the board ... it could just be ... let's row"). The name the sign-in
+ * gave is in the field; LET'S ROW saves a changed one (the join route, name only) and goes into
+ * the app. A replay sends nothing. */
+function NameStep({ preview, onDone }: { preview?: boolean; onDone: () => void }) {
+  const { me, refresh } = useSession();
+  const had = me.me?.displayName ?? me.name ?? "";
+  const [name, setName] = useState(had === "Rower" ? "" : had);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const ok = name.trim().length >= 2;
+  const go = async () => {
+    if (preview || name.trim() === (me.me?.displayName ?? "").trim()) return onDone();
+    setBusy(true);
+    setError("");
+    try {
+      await api("/api/row100k/join", { body: { displayName: name.trim(), nameOnly: true } });
+      await refresh();
+      onDone();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "That did not work.");
+    }
+    setBusy(false);
+  };
+  return (
+    <View style={{ flex: 1, justifyContent: "center", padding: 24, width: "100%", maxWidth: 440, alignSelf: "center" }}>
+      <Text style={{ fontFamily: F.monoBold, fontSize: 13, letterSpacing: 1.6, color: C.gray }}>YOUR NAME ON THE BOARD</Text>
+      <TextInput
+        style={[{ marginTop: 10, marginBottom: 26, paddingVertical: 10, borderBottomWidth: 2, borderColor: C.ink, fontFamily: F.black, fontSize: 30, color: C.ink }, Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]}
+        value={name}
+        onChangeText={setName}
+        maxLength={40}
+        placeholder="Your name"
+        placeholderTextColor={C.gray}
+        autoCapitalize="words"
+        autoComplete="name"
+        textContentType="name"
+        returnKeyType="done"
+        onSubmitEditing={() => ok && go()}
+        accessibilityLabel="Name on the board"
+      />
+      <BigBtn label="Let's row" busy={busy} disabled={!ok} onPress={go} />
+      {error ? <Text style={{ fontFamily: F.bold, fontSize: 15, color: C.accent, marginTop: 12, textAlign: "center" }}>{error}</Text> : null}
     </View>
   );
 }

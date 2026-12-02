@@ -304,7 +304,7 @@ export function Join({ preview, onPreviewJoin }: { preview?: boolean; onPreviewJ
         onSubmitEditing={() => ok && join()}
         accessibilityLabel="Name on the board"
       />
-      <BigBtn label={busy ? "Joining" : "Join"} busy={busy} disabled={!ok} onPress={join} />
+      <BigBtn label={busy ? "Opting in" : "Opt in"} busy={busy} disabled={!ok} onPress={join} />
       {error ? <Text style={[styles.body, { color: C.accent, marginTop: 12, textAlign: "center" }]}>{error}</Text> : null}
       {preview ? null : (
         <Text accessibilityRole="button" onPress={signOut} suppressHighlighting style={{ textAlign: "center", fontFamily: F.bold, fontSize: 15, color: C.gray, paddingVertical: 18 }}>
