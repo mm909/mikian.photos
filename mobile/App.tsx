@@ -1031,12 +1031,23 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
               </View>
               <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
                 {mark ? (
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  /* A ROW'S NUMBER GOES TO ITS ROWER (owner, 2026-12-01: "I
+                   * click on a row, and I'm looking at the row, and then I
+                   * click the bib number up at the top, I should be taken to
+                   * their page"). Pressable on a row page only. */
+                  <Pressable
+                    disabled={!(!logOn && top?.kind === "row" && rowOf)}
+                    accessibilityRole={!logOn && top?.kind === "row" && rowOf ? "button" : undefined}
+                    accessibilityLabel={!logOn && top?.kind === "row" && rowOf ? `Rower ${num3(rowOf)}'s page` : undefined}
+                    onPress={() => rowOf && push({ kind: "rower", num: rowOf })}
+                    hitSlop={8}
+                    style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 6, opacity: pressed ? 0.5 : 1 })}
+                  >
                     <Mark label={mark} kind={markIs} />
                     <BadgeSlot word={mark} on={pageOf !== null && !!checked[pageOf]}>
                       <VerifiedIcon size={17} />
                     </BadgeSlot>
-                  </View>
+                  </Pressable>
                 ) : null}
               </View>
               <View style={[side, { alignItems: "flex-end" }]}>

@@ -3,6 +3,7 @@ import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import { Platform, Share } from "react-native";
 import { SAME_ORIGIN, loadToken } from "./api";
+import { wholeSplit } from "./theme";
 
 /* A PICTURE OR A VIDEO THE SITE MADE, fetched as the signed-in rower and
  * handed on. On a phone it is saved to the cache and given to the share
@@ -121,6 +122,13 @@ export async function copyImage(f: Fetched): Promise<void> {
  * browser with no share sheet the two go on the clipboard. */
 export const ROWER_URL = (num: number) => `https://www.rowtember.com/r/${num}`;
 export const ROW_URL = (num: number, id: string) => `https://www.rowtember.com/r/${num}/${encodeURIComponent(id)}`;
+/* SHARE THE ROW (owner, 2026-12-01: "the link to share the row shares like
+ * the URL"): what was rowed, in a line, and the row's own page. One maker
+ * for the feed's dots and held row, the row page's dots, and the link at
+ * the top right of Shareables. */
+export function shareRowLink(r: { name: string; metersStr: string; splitStr: string; rowerNumber: number; id: string }): Promise<unknown> {
+  return shareLink(`${r.name} rowed ${r.metersStr} at ${wholeSplit(r.splitStr)} /500m.`, ROW_URL(r.rowerNumber, r.id)).catch(() => null);
+}
 export async function shareLink(words: string, url: string): Promise<"share" | "copy" | "none"> {
   if (Platform.OS !== "web") {
     try {

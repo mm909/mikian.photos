@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { ActivityIndicator, FlatList, Image, Pressable, RefreshControl, Text, View } from "react-native";
 import { api, edits, onRowsChanged, peek, type FeedItem, type FeedPage } from "../api";
 import { buzz } from "../buzz";
-import { ROW_URL, shareLink } from "../files";
+import { shareRowLink } from "../files";
 import { DotsIcon, ExpandIcon, LinkIcon, StickerIcon, SwapIcon, VerifiedIcon } from "../icons";
 import { useSession } from "../session";
 import { Ctl, mono } from "../site";
@@ -135,6 +135,8 @@ function useCards(rows: ReturnType<typeof useRows>, onRower: (n: number) => void
   const [menu, setMenu] = useState<FeedItem | null>(null);
   const [sharing, setSharing] = useState<string | null>(null);
   const [talk, setTalk] = useState<string | null>(null);
+  /* The row Shareables is open on, for the link at its top right. */
+  const sharingIt = sharing ? (items ?? []).find((x) => x.id === sharing && !x.masked) : undefined;
   const [held, setHeld] = useState<{ it: FeedItem; h: Held } | null>(null);
 
   /* EVERY PHOTO IN THE LIST, in order, with whose it is: one run a viewer
@@ -178,6 +180,11 @@ function useCards(rows: ReturnType<typeof useRows>, onRower: (n: number) => void
               setSharing(it.id);
             }
       }
+      /* TWO THINGS, NAMED APART (owner, 2026-12-01: "When I click the 3
+       * dots on a row, there should be a link to shareables, and then a link
+       * to share the row. And the link to share the row shares like the
+       * URL"). */
+      onShareLink={it.masked ? undefined : () => shareRow(it)}
       onChange={(what, rel) => {
         const n = it.rowerNumber;
         if (what === "row-gone") setItems((prev) => (prev ?? []).filter((x) => x.id !== it.id));
@@ -221,7 +228,7 @@ function useCards(rows: ReturnType<typeof useRows>, onRower: (n: number) => void
           ]}
         />
       ) : null}
-      {sharing ? <ShareModal rowId={sharing} onClose={() => setSharing(null)} /> : null}
+      {sharing ? <ShareModal rowId={sharing} link={sharingIt ? () => shareRow(sharingIt) : undefined} onClose={() => setSharing(null)} /> : null}
       {talk ? <CommentsSheet entryId={talk} onClose={() => setTalk(null)} onRower={onRower} onCount={(n) => touch(talk, { comments: n })} /> : null}
     </>
   );
@@ -379,9 +386,9 @@ export function RowerRows({ num, mine, onRower, onRow }: { num: number; mine: bo
 }
 
 /* A ROW, SENT AS A LINK: what was rowed, in a line, and the address of the
- * row's own page on the site (files.ts ROW_URL). */
+ * row's own page on the site (files.ts shareRowLink). */
 function shareRow(it: FeedItem): Promise<unknown> {
-  return shareLink(`${it.name} rowed ${it.metersStr} at ${wholeSplit(it.splitStr)} /500m.`, ROW_URL(it.rowerNumber, it.id)).catch(() => null);
+  return shareRowLink(it);
 }
 
 /* THE ROWER'S OWN TWO PHOTOS CHANGE PLACES, for everybody and for good

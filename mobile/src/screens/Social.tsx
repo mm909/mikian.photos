@@ -817,7 +817,7 @@ export function RowerDetailsView({ num }: { num: number }) {
  * remove one photo, or the row. */
 export type RowMenuRow = { id: string; rowerNumber: number; name: string; mine: boolean; photos: number; rel: { following: FollowState; bell: boolean; muted?: boolean } };
 export type RowMenuChange = "rel" | "muted" | "blocked" | "row-gone" | "photo";
-export function RowMenu({ row, onClose, onRower, onRow, onShare, onEdit, onChange }: { row: RowMenuRow; onClose: () => void; onRower?: (n: number) => void; onRow?: (id: string) => void; onShare?: () => void; /* The rower's own row, on its page: EDIT ROW. */ onEdit?: () => void; onChange: (what: RowMenuChange, rel?: { following: FollowState; bell: boolean }) => void }) {
+export function RowMenu({ row, onClose, onRower, onRow, onShare, onShareLink, onEdit, onChange }: { row: RowMenuRow; onClose: () => void; onRower?: (n: number) => void; onRow?: (id: string) => void; /* SHAREABLES: the menu, on this row. */ onShare?: () => void; /* SHARE THE ROW: its address, to the share sheet. */ onShareLink?: () => void; /* The rower's own row, on its page: EDIT ROW. */ onEdit?: () => void; onChange: (what: RowMenuChange, rel?: { following: FollowState; bell: boolean }) => void }) {
   const { me, refresh } = useSession();
   const [step, setStep] = useState<"" | "report" | "row" | "pack" | number>("");
   const num = row.rowerNumber;
@@ -873,12 +873,26 @@ export function RowMenu({ row, onClose, onRower, onRow, onShare, onEdit, onChang
   const others = !row.mine && !!me.me;
   return (
     <Sheet title="This row" right={`${num3(num)} · ${row.name}`} onClose={onClose}>
+      {/* TWO THINGS, NAMED APART (owner, 2026-12-01: "we should just
+          actually call it two different things ... there should be a link
+          to shareables, and then a link to share the row. And the link to
+          share the row shares like the URL, and the shareables opens the
+          shareables menu"). */}
       {onShare && (row.mine || me.isAdmin) ? (
         <Act
-          label="Share"
+          label="Shareables"
           onPress={() => {
             onClose();
             onShare();
+          }}
+        />
+      ) : null}
+      {onShareLink ? (
+        <Act
+          label="Share the row"
+          onPress={() => {
+            onClose();
+            onShareLink();
           }}
         />
       ) : null}

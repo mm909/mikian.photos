@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { ActivityIndicator, Image, Modal, Platform, Pressable, SafeAreaView, ScrollView, StatusBar, Text, View, useWindowDimensions } from "react-native";
-import { CloseIcon } from "../icons";
+import { CloseIcon, LinkIcon } from "../icons";
 import { pacificToday } from "../pacific";
 import { useSession } from "../session";
 import { Chip, Dash, Eye, mono } from "../site";
@@ -64,6 +64,8 @@ export type ShareMenuProps = {
   cat?: ShareCat;
   /* The sticker to open on, in `cat`. */
   start?: string;
+  /* Opened on a row: share the row's address (files.ts shareRowLink). */
+  link?: () => unknown;
   onClose?: () => void;
 };
 
@@ -186,7 +188,7 @@ export function ShareModal(props: ShareMenuProps & { onClose: () => void }) {
   );
 }
 
-export function ShareMenu({ rowId, rowReel, month, monthLabel, hidden, cat: first, start, onClose }: ShareMenuProps) {
+export function ShareMenu({ rowId, rowReel, month, monthLabel, hidden, cat: first, start, link, onClose }: ShareMenuProps) {
   const { me } = useSession();
   const m = month || pacificToday().slice(0, 7);
   const cats: [ShareCat, string][] = [
@@ -230,7 +232,16 @@ export function ShareMenu({ rowId, rowReel, month, monthLabel, hidden, cat: firs
           <View style={{ flex: 1, alignItems: "center" }}>
             <Mark label="SHAREABLES" kind="word" enter />
           </View>
-          <View style={{ width: 44 }} />
+          {/* SHARE THE ROW, top right (owner, 2026-12-01: "On the shareables
+              page, we should also have a button to share the link to the
+              row, like up top on the shareables page, on the top right"). */}
+          {link ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="Share the row" onPress={() => link()} hitSlop={8} style={({ pressed }) => ({ width: 44, height: 44, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 })}>
+              <LinkIcon color={C.ink} size={24} />
+            </Pressable>
+          ) : (
+            <View style={{ width: 44 }} />
+          )}
         </View>
       ) : null}
       <View>
