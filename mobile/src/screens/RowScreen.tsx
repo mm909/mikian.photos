@@ -228,6 +228,32 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
       off();
     };
   }, []);
+  /* ALREADY LOGGED, GONE FROM HERE (owner, 2026-12-01, of two "Rowed, not logged yet" 329 m lines:
+   * "These rows were logged, yeah?" — they were: December #2). The monitor can report a finished
+   * piece again under a new id after it is logged (a reconnect), and those copies, totals only,
+   * slipped past the logged list, which goes by id. So each time the log opens, the rower's own
+   * logged recordings (api/row100k/app/telemetry-log) are read, and a kept piece of the same meters
+   * (to 2 m) begun within ten minutes of one of them is dropped for good. A read that fails drops
+   * nothing. */
+  const pendingCount = pending.length;
+  useEffect(() => {
+    if (!pendingCount || !me.me) return;
+    let on = true;
+    api<{ pieces: { entryId: string | null; startedAt: string; meters: number }[] }>("/api/row100k/app/telemetry-log").then(
+      (r) => {
+        if (!on) return;
+        const logged = (r.pieces ?? []).filter((x) => x.entryId).map((x) => ({ at: Date.parse(x.startedAt), m: x.meters }));
+        for (const p of pending) {
+          if (logged.some((l) => Math.abs(l.m - p.meters) <= 2 && Math.abs(l.at - p.at) < 10 * 60_000)) void dropPending(p.id).catch(() => null);
+        }
+      },
+      () => null,
+    );
+    return () => {
+      on = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [opened, pendingCount, me.me?.rowerNumber]);
   /* LOG on a kept piece. With its recording it is logged there and then,
    * and the form comes up on a row that exists; a piece the phone kept only
    * the totals of goes in the old way, with its two photos. */
