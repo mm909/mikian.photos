@@ -44,7 +44,7 @@ import { Avatar, useModalHold, type HoldItem, holdTouches } from "./ui";
  * would take the whole grid's touches into this, and that is not built. */
 
 export type Rect = { x: number; y: number; w: number; h: number };
-export type Figures = { meters: string; pace: string; time: string };
+export type Figures = { meters: string; pace: string; time: string; /* still being read: each figure a pulsing bar */ loading?: boolean };
 
 const native = Platform.OS !== "web";
 
@@ -218,9 +218,9 @@ export function LiftMenu({ head, photo, photos, figures, from, items, onClose, o
                 }}
               >
                 <Animated.View style={{ height: STATS, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 14, backgroundColor: C.paper, opacity: late }}>
-                  <Figure k="Distance" v={figures.meters} />
-                  <Figure k="Pace" v={figures.pace} u="/500m" />
-                  <Figure k="Time" v={figures.time} />
+                  <Figure k="Distance" v={figures.meters} loading={figures.loading} />
+                  <Figure k="Pace" v={figures.pace} u="/500m" loading={figures.loading} />
+                  <Figure k="Time" v={figures.time} loading={figures.loading} />
                 </Animated.View>
               </Pressable>
             ) : null}
@@ -264,7 +264,33 @@ export function LiftMenu({ head, photo, photos, figures, from, items, onClose, o
 
 /* One figure of the row under the photo, as the feed's card sets them: a
  * small grey word over the number in ink (Feed.tsx Stat). */
-function Figure({ k, v, u }: { k: string; v: string; u?: string }) {
+/* READING, SHOWN AS READING (owner, 2026-12-01: "whenever I'm clicking these things and we're
+ * loading the distance, pace, and time, I feel like there should be some animation there ...
+ * showing that, hey, we're fetching this data, and not that there won't be anything there"): a
+ * figure not in yet is a soft bar that breathes, where its number will be. */
+function Breathing() {
+  const a = useRef(new Animated.Value(0.35)).current;
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(a, { toValue: 0.9, duration: 520, useNativeDriver: native }),
+        Animated.timing(a, { toValue: 0.35, duration: 520, useNativeDriver: native }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [a]);
+  return <Animated.View style={{ width: 62, height: 17, borderRadius: 6, marginTop: 4, backgroundColor: C.line, opacity: a }} />;
+}
+
+function Figure({ k, v, u, loading }: { k: string; v: string; u?: string; loading?: boolean }) {
+  if (loading)
+    return (
+      <View>
+        <Text style={{ fontFamily: F.sans, fontSize: 12.5, color: C.soft }}>{k}</Text>
+        <Breathing />
+      </View>
+    );
   return (
     <View>
       <Text style={{ fontFamily: F.sans, fontSize: 12.5, color: C.soft }}>{k}</Text>

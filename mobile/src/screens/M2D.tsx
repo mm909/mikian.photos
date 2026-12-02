@@ -552,10 +552,12 @@ function Raised({ v, onFaq }: { v: M2dView; onFaq: (k: "concept2" | "rowtember")
   const by = v.match?.by ?? "ROWTEMBER";
   return (
     <View style={{ marginTop: 22 }}>
-      <Text accessibilityLabel={`${usd(total)} raised`} style={{ fontFamily: F.black, fontSize: 64, lineHeight: 70, color: C.accent, fontVariant: ["tabular-nums"] }}>
+      {/* CENTRED (owner, 2026-12-01: "I feel like we should center the meters, the dollars that
+          we've raised on the M2D"); the receipts under it keep their columns. */}
+      <Text accessibilityLabel={`${usd(total)} raised`} style={{ fontFamily: F.black, fontSize: 64, lineHeight: 70, color: C.accent, fontVariant: ["tabular-nums"], textAlign: "center" }}>
         {usd(total)}
       </Text>
-      <Text style={[mono(11, true, C.ink, 0.12), { marginTop: 4 }]}>
+      <Text style={[mono(11, true, C.ink, 0.12), { marginTop: 4, textAlign: "center" }]}>
         Raised{v.window.started ? <Text style={mono(11, false, C.gray, 0.12)}> · {fmtInt(t.meters)} m rowed</Text> : null}
       </Text>
       {/* NO GOAL (owner, 2026-11-26: "Remove the M2D goal of $1000 I don't

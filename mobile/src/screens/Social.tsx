@@ -3,7 +3,7 @@ import { LiveTag } from "./Watch";
 import * as Clipboard from "expo-clipboard";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Animated, Easing, FlatList, Keyboard, Linking, Modal, Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
-import { pulled } from "../buzz";
+import { buzz, pulled } from "../buzz";
 import { api, rowsChanged, type Counts, type FollowState, type Notice, type Person, type Rel } from "../api";
 import { SearchIcon } from "../icons";
 import { useSession } from "../session";
@@ -54,25 +54,36 @@ export function Small({ label, onPress, fill, disabled }: { label: string; onPre
 export function FollowButton({ num, state, onChange, block }: { num: number; state: Rel["following"]; onChange: (r: { rel: Rel; counts: Counts }) => void; /* On a profile: one of the two buttons under the head, as Instagram sets them. */ block?: boolean }) {
   const { me, refresh } = useSession();
   const [busy, setBusy] = useState(false);
+  /* AT ONCE, AND FELT (owner, 2026-12-01: "when I follow, I feel like it should happen quicker
+     ... when we unfollow or follow, it should get a little haptic feedback"): the button turns
+     the moment it is pressed, with a tick, and the server's answer settles it after; a press that
+     fails puts it back. */
+  const [guess, setGuess] = useState<Rel["following"] | null>(null);
+  useEffect(() => setGuess(null), [state]);
   if (!me.me) return null;
+  const shown = guess ?? state;
   const press = async () => {
+    if (busy) return;
+    buzz.tick();
+    const action = shown === "none" ? "follow" : "unfollow";
+    setGuess(action === "follow" ? "accepted" : "none");
     setBusy(true);
     try {
-      onChange(await api<{ rel: Rel; counts: Counts }>("/api/row100k/app/follow", { body: { num, action: state === "none" ? "follow" : "unfollow" } }));
+      onChange(await api<{ rel: Rel; counts: Counts }>("/api/row100k/app/follow", { body: { num, action } }));
       refresh();
     } catch {
-      /* The button stays as it was; a second press tries again. */
+      setGuess(null);
     }
     setBusy(false);
   };
-  const label = state === "none" ? "Follow" : state === "pending" ? "Requested" : "Following";
+  const label = shown === "none" ? "Follow" : shown === "pending" ? "Requested" : "Following";
   if (block)
     return (
-      <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={busy} onPress={press} style={({ pressed }) => ({ flex: 1, alignItems: "center", justifyContent: "center", height: 32, borderCurve: "continuous", borderRadius: 8, backgroundColor: state === "none" ? C.accent : C.pale, opacity: busy ? 0.4 : pressed ? 0.6 : 1 })}>
-        <Text style={{ fontFamily: F.semi, fontSize: 13.5, color: state === "none" ? C.onAccent : C.ink }}>{label}</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={press} style={({ pressed }) => ({ flex: 1, alignItems: "center", justifyContent: "center", height: 32, borderCurve: "continuous", borderRadius: 8, backgroundColor: shown === "none" ? C.accent : C.pale, opacity: pressed ? 0.6 : 1 })}>
+        <Text style={{ fontFamily: F.semi, fontSize: 13.5, color: shown === "none" ? C.onAccent : C.ink }}>{label}</Text>
       </Pressable>
     );
-  return <Small label={label} fill={state === "none"} disabled={busy} onPress={press} />;
+  return <Small label={label} fill={shown === "none"} onPress={press} />;
 }
 
 /* One rower in a list: the grey number, the bold name, the handle under

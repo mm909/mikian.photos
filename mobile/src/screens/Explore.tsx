@@ -410,7 +410,7 @@ export function ExploreView({ onRower, onRow, onScrollDir }: { onRower: (n: numb
           head={{ name: held.row?.name ?? held.tile.name, sub: held.row ? `${held.row.rowedStr} · ${held.row.clockStr}` : undefined, avatar: held.row?.avatar ?? null, num: held.tile.numStr || held.tile.rowerNumber }}
           photo={held.tile.photo}
           photos={held.row && !held.row.masked ? held.row.photos.slice(0, 2) : undefined}
-          figures={held.row ? { meters: held.row.metersStr, pace: wholeSplit(held.row.splitStr), time: held.row.durationStr } : { meters: "–", pace: "–", time: "–" }}
+          figures={held.row ? { meters: held.row.metersStr, pace: wholeSplit(held.row.splitStr), time: held.row.durationStr } : { meters: "", pace: "", time: "", loading: true }}
           from={held.from}
           onClose={() => setHeld(null)}
           onOpen={() => onRow(held.tile.entryId as string)}
