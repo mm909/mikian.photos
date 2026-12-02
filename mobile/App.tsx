@@ -45,6 +45,7 @@ import { monitorShown } from "./src/orient";
 import { colW } from "./src/layout";
 import { setInsets, useBleed, useInsets } from "./src/bleed";
 import { Splash } from "./src/splash";
+import { TelemetryHost } from "./src/arcade/TelemetryScreen";
 import { Playtest } from "./src/crawler/Playtest";
 import { loadTuning } from "./src/crawler/tuning";
 
@@ -228,6 +229,8 @@ function Root({ dark }: { dark: boolean }) {
     <>
       <Shell key={dark ? "dark" : "light"} dark={dark} erg={erg} init={nav.current} onNav={keep} />
       <Splash />
+      {/* Telemetry, the owner's game in development, over everything while it is open (src/telemetryDemo.ts). */}
+      <TelemetryHost />
     </>
   );
 }
