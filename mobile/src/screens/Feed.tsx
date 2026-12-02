@@ -580,7 +580,7 @@ function NoPhoto({ it }: { it: FeedItem }) {
   );
 }
 
-export function RowGrid({ num, mine, onRow, more = 0 }: { num: number; mine: boolean; onRow: (id: string) => void; more?: number }) {
+export function RowGrid({ num, mine, onRow, more = 0, empty }: { num: number; mine: boolean; onRow: (id: string) => void; more?: number; /* What an empty grid shows instead of its line (ProfileSetup.tsx, owner, 2026-12-01). */ empty?: ReactNode }) {
   const rows = useRows(`${PATH}?rower=${num}`, []);
   const { items, older, error, first, next, touch } = rows;
   /* THREE ACROSS ON A PHONE, FOUR ON AN IPAD (src/layout.ts): the grid
@@ -641,6 +641,7 @@ export function RowGrid({ num, mine, onRow, more = 0 }: { num: number; mine: boo
         ))}
       </View>
     );
+  if (items.length === 0 && empty !== undefined) return <>{empty}</>;
   if (items.length === 0) return <Text style={[mono(11, false, C.gray), { paddingVertical: 24, paddingHorizontal: 14 }]}>{mine ? "Nothing logged yet." : "No rows to show."}</Text>;
   return (
     <View>

@@ -28,6 +28,7 @@ import { RowScreen, type Faked, type Logged } from "./src/screens/RowScreen";
 import { SettingsScreen, type SettingsPage } from "./src/screens/Settings";
 import { WikiScreen } from "./src/screens/Wiki";
 import { Intro, introDone } from "./src/screens/Intro";
+import { SetupSheet, isSetUp } from "./src/screens/ProfileSetup";
 import { LockerScreen } from "./src/screens/Locker";
 import { NewsScreen, PeopleScreen, SearchScreen, type PeopleList } from "./src/screens/Social";
 import { StoriesScreen, StoryScreen, type StoryId } from "./src/screens/Stories";
@@ -394,7 +395,18 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   /* Each open of the log from the plus, so a form left there goes
    * (RowScreen, `opened`). */
   const [logOpened, setLogOpened] = useState(0);
+  /* FINISH SETTING UP YOUR PROFILE (owner, 2026-12-01; screens/ProfileSetup.tsx):
+   * a rower with no board picked is taken to their own profile, the panel up,
+   * instead of the log. A row in progress, or a form left open, still opens. */
+  const [setupOpen, setSetupOpen] = useState(false);
+  const needsSetup = !!me.me && !isSetUp(me.me.division);
   const openLog = () => {
+    if (needsSetup && !rowing && log === "closed") {
+      setStack([]);
+      goTab("profile");
+      setSetupOpen(true);
+      return;
+    }
     setLog("shown");
     setLogOpened((n) => n + 1);
   };
@@ -684,7 +696,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   const statsPane = useMemo(() => <StatsScreen onRower={ev.openRower} onRow={ev.openRow} onRankings={(period, rec) => ev.push({ kind: "rankings", period, rec })} onScrollDir={setAway} onShareables={ev.monthShareables} />, [ev]);
   const profilePane = useMemo(
     () => (
-      <ProfileScreen key={stamp} onLocker={() => ev.push({ kind: "locker" })} onM2dFaq={() => ev.push({ kind: "m2dfaq" })} onPlus={ev.onPlus} onEdit={() => ev.push({ kind: "settings", page: "account" })} onRow={ev.openRow} onPeople={ev.openPeople} onErg={(id) => ev.push({ kind: "erg", id })} onBest={(num, best) => ev.push({ kind: "bests", num, best })} onTelemetryLog={(num) => ev.push({ kind: "telemetrylog", num })} onScrollDir={setAway} onWatch={ev.openWatch} />
+      <ProfileScreen key={stamp} onLocker={() => ev.push({ kind: "locker" })} onM2dFaq={() => ev.push({ kind: "m2dfaq" })} onPlus={ev.onPlus} onEdit={() => ev.push({ kind: "settings", page: "account" })} onRow={ev.openRow} onPeople={ev.openPeople} onErg={(id) => ev.push({ kind: "erg", id })} onBest={(num, best) => ev.push({ kind: "bests", num, best })} onTelemetryLog={(num) => ev.push({ kind: "telemetrylog", num })} onScrollDir={setAway} onWatch={ev.openWatch} onSetup={() => setSetupOpen(true)} onLog={ev.tapPlus} />
     ),
     [ev, stamp],
   );
@@ -1130,8 +1142,24 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
       </View>
       {/* Row Club's ten second count, over everything (screens/RowClub.tsx). */}
       <ClubCountdown hidden={!logOn && top?.kind === "club"} />
-      {intro !== "off" ? <Intro preview={intro === "replay"} onClose={() => setIntro("off")} onFirstRow={openLog} /> : null}
-    </SafeAreaView>
+      {/* A real first touch lands on the rower's own profile, where the
+          card to finish setting it up is (owner, 2026-12-01); a replay
+          leaves the app where it was. */}
+      {intro !== "off" ? (
+        <Intro
+          preview={intro === "replay"}
+          onClose={() => {
+            const live = intro === "live";
+            setIntro("off");
+            if (live && me.signedIn) {
+              setStack([]);
+              goTab("profile");
+            }
+          }}
+          onFirstRow={openLog}
+        />
+      ) : null}
+      {setupOpen ? <SetupSheet onClose={() => setSetupOpen(false)} /> : null}    </SafeAreaView>
     {monitor ? <BleedProbe /> : null}
     </>
   );

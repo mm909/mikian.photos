@@ -34,6 +34,7 @@ import type { SettingsPage } from "./Settings";
 import { FollowButton, RowerDetailsView, RowerMenu, Sheet, type PeopleList } from "./Social";
 import { BestsBlock, DragLine, MedalIcon, Milestones, StatsHead, TelemetryLog } from "./profileCards";
 import { ForceSection } from "./forceShapes";
+import { FirstRowCallout, SetupCard, isSetUp } from "./ProfileSetup";
 
 /* A ROWER'S PROFILE, the site's /r/[num] on a phone (looks/Profile.tsx and
  * its pieces), in the site's order:
@@ -192,7 +193,10 @@ export function ProfileScreen({
   startSub,
   onWatch,
   onTelemetryLog,
+  onSetup,
 }: {
+  /* FINISH SETTING UP YOUR PROFILE, pressed: the panel (App.tsx holds it). */
+  onSetup?: () => void;
   /* VIEW LOG under the telemetry log's three: the whole log, its own page. */
   onTelemetryLog?: (num: number) => void;
   /* The column to open on (PICK MY CHARITY opens the M2D one). */
@@ -225,6 +229,7 @@ export function ProfileScreen({
 }) {
   const dir = useScrollDir(onScrollDir);
   const { ready, me } = useSession();
+  const setUp = isSetUp(me.me?.division);
   /* The columns this viewer gets: the game only where the arcade is drawn. */
   const own = num === undefined;
   const info = !own && !!me.isAdmin && num !== me.me?.rowerNumber;
@@ -447,7 +452,13 @@ export function ProfileScreen({
   swipeOk.current = !locked && !p.masked;
   const panel = (sub: Sub): ReactNode =>
     sub === "rows" ? (
-      <RowGrid num={p.rower.rowerNumber} mine={p.isMe} onRow={(id) => onRow?.(id)} more={near} />
+      /* FINISH SETTING UP (owner, 2026-12-01): on their own page, the card
+         until a board is picked; then, with no rows yet, where the first
+         one is logged (ProfileSetup.tsx). */
+      <>
+        {own && p.isMe && !setUp && onSetup ? <SetupCard onPress={onSetup} /> : null}
+        <RowGrid num={p.rower.rowerNumber} mine={p.isMe} onRow={(id) => onRow?.(id)} more={near} empty={own && p.isMe && onLog ? setUp ? <FirstRowCallout onPress={onLog} /> : null : undefined} />
+      </>
     ) : sub === "badges" ? (
       <Milestones num={p.rower.rowerNumber} />
     ) : sub === "info" ? (
