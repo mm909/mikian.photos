@@ -48,7 +48,7 @@ const BLEND = 30;
 /* ---------- helpers (the prototype's) ---------- */
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-function hash2(x: number, y: number, s: number): number {
+export function hash2(x: number, y: number, s: number): number {
   let h = (x * 374761393 + y * 668265263 + (s | 0) * 1442695041) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
@@ -72,7 +72,7 @@ function rgb(hex: string): number[] {
   return r;
 }
 const rgba = (a: number[], al: number) => `rgba(${a[0]},${a[1]},${a[2]},${al})`;
-function mixHex(a: string, b: string, t: number): string {
+export function mixHex(a: string, b: string, t: number): string {
   const A = rgb(a);
   const B = rgb(b);
   return "#" + [0, 1, 2].map((i) => Math.round(lerp(A[i], B[i], t)).toString(16).padStart(2, "0")).join("");
@@ -90,7 +90,7 @@ const gapWord = (s: number) => {
 
 /* ---------- the crawler's ten zones: ten 500 m reaches of one river ---------- */
 type Deco = "crate" | "bones" | "crystal" | "candle" | "barrel" | "rubble" | "skulls";
-const ZONES: { n: string; hue: number; deco: Deco[] }[] = [
+export const ZONES: { n: string; hue: number; deco: Deco[] }[] = [
   { n: "Boathouse Cellar", hue: 30, deco: ["crate", "barrel"] },
   { n: "Sump Tunnels", hue: 110, deco: ["rubble", "bones"] },
   { n: "Barnacle Grotto", hue: 12, deco: ["rubble", "crystal"] },
@@ -199,7 +199,7 @@ function objPal(look: Look): Record<string, string> {
 
 /* ---------- the heroes: the crawler's, and the other rowers' own ---------- */
 type Pal = Record<string, string>;
-const HERO: Record<Look, Pal> = {
+export const HERO: Record<Look, Pal> = {
   stone: { c: "#a8432c", C: "#6e2618", s: "#e8b48a", h: "#4a2e1e", t: "#3f6e8c", T: "#26475e", b: "#6a4426", o: "#3a2a20", m: "#d7dde3", e: "#1b1724" },
   moss: { c: "#c9822e", C: "#83501a", s: "#e8b48a", h: "#3a2618", t: "#e9e2c8", T: "#a89f84", b: "#5a3a22", o: "#3a2a20", m: "#e8f4ff", e: "#141a16" },
   ink: { c: "#0077B6", C: "#004f7a", s: "#efd9be", h: "#1c1a17", t: "#f4efe4", T: "#bdb49f", b: "#1c1a17", o: "#2b2823", m: "#ffffff", e: "#1c1a17" },
@@ -212,7 +212,7 @@ const OTHERS: { pal: Pal; hull: string }[] = [
   { pal: { c: "#2f6f9a", C: "#1c4462", s: "#f0c8a0", h: "#e0d0a0", t: "#7a5a3a", T: "#4a3622", b: "#3a2418", o: "#2a201a", m: "#e8eef2", e: "#10141a" }, hull: "#2f6f9a" },
 ];
 const GHOST_TO = (look: Look) => (look === "ink" ? "#9cc8e6" : "#cfe8ff");
-function palOf(look: Look, base: Pal, ghost: boolean): Pal {
+export function palOf(look: Look, base: Pal, ghost: boolean): Pal {
   const p: Pal = { ...base };
   if (ghost) for (const key in p) p[key] = mixHex(p[key], GHOST_TO(look), 0.55);
   p.k = ghost ? mixHex(LOOKS[look].k, "#7fa8d0", 0.4) : LOOKS[look].k;
@@ -323,13 +323,13 @@ function heroRowArt(P: Painter, f: number) {
     Q("t", 4, 10); Q("s", 4, 11); Q("s", 5, 12); Q("t", 11, 10); Q("s", 11, 11); Q("s", 10, 12);
   }
 }
-const heroSpr = (look: Look, id: string, pal: Pal, f: number) => build(`h|${look}|${id}|${f}`, 16, 20, pal, (P) => heroRowArt(P, f));
-const heroFrame = (p: number) => (p < 0.07 || p > 0.92 ? 0 : p < 0.27 ? 1 : p < 0.5 ? 2 : 3);
+export const heroSpr = (look: Look, id: string, pal: Pal, f: number) => build(`h|${look}|${id}|${f}`, 16, 20, pal, (P) => heroRowArt(P, f));
+export const heroFrame = (p: number) => (p < 0.07 || p > 0.92 ? 0 : p < 0.27 ? 1 : p < 0.5 ? 2 : 3);
 
 /* A scull from above, bow up (the prototype's 5 x 32), turned on the screen to the river's heading. */
 const HULL_W = 5;
-const HULL_H = 32;
-function hullSpr(look: Look, col: string, ghost: boolean): Spr {
+export const HULL_H = 32;
+export function hullSpr(look: Look, col: string, ghost: boolean): Spr {
   const pal: Pal = { a: col, l: mixHex(col, "#ffffff", 0.45), d: mixHex(col, "#000000", 0.55) };
   if (ghost) for (const key in pal) pal[key] = mixHex(pal[key], GHOST_TO(look), 0.5);
   pal.k = ghost ? mixHex(LOOKS[look].k, "#7fa8d0", 0.4) : LOOKS[look].k;
@@ -346,7 +346,7 @@ function hullSpr(look: Look, col: string, ghost: boolean): Spr {
       }
   });
 }
-function flameSpr(look: Look, f: number): Spr {
+export function flameSpr(look: Look, f: number): Spr {
   return build(`flame|${look}|${f}`, 5, 8, objPal(look), (P) => {
     const t = f % 3;
     P.el("F", 2.5, 4.5, 2.2, 3.2);
@@ -1044,7 +1044,7 @@ export function RiverRace({ erg, width, height, active, race, k = 1 }: { erg: Er
 }
 
 /* A sprite with its feet centred at screen (x, y), at a whole-pixel scale. */
-function sprite(key: string, s: Spr, x: number, y: number, S: number): ReactNode {
+export function sprite(key: string, s: Spr, x: number, y: number, S: number): ReactNode {
   const left = Math.round(x - (s.w * S) / 2);
   const top = Math.round(y - (s.h - 1) * S);
   return (
