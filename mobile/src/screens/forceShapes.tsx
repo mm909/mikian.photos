@@ -193,11 +193,14 @@ export function IdealAnswer() {
 /* ---- the profile's section ------------------------------------------------ */
 
 type RowerForce = { mean: number[]; sd: number[]; rms: number; strokes: number; rows: number[][] };
-const cache = new Map<string, Promise<{ force?: RowerForce | null }>>();
+type Avg = { v: number; n: number } | null;
+type RowerSteady = { steady: Avg; same: Avg; spread: Avg; rateSd: Avg; rows: number };
+type ForceAnswer = { force?: RowerForce | null; steady?: RowerSteady | null };
+const cache = new Map<string, Promise<ForceAnswer>>();
 const readForce = (path: string) => {
   const had = cache.get(path);
   if (had) return had;
-  const p = api<{ force?: RowerForce | null }>(path).finally(() => cache.delete(path));
+  const p = api<ForceAnswer>(path).finally(() => cache.delete(path));
   cache.set(path, p);
   return p;
 };
@@ -210,8 +213,51 @@ const readForce = (path: string) => {
 export function ForceSection({ num }: { num: number }) {
   const path = `/api/row100k/app/force?num=${num}`;
   const { data } = useLoad(() => readForce(path), [path], path);
+  const st = data?.steady ?? null;
+  return (
+    <>
+      {st && st.rows > 0 ? <SteadySection s={st} /> : null}
+      <ForceCurve f={data?.force ?? null} />
+    </>
+  );
+}
+
+/* HOW STEADY, OVER THE LATEST ROWS (owner, 2026-12-01: "we don't have anything about overall
+ * steadiness ... we should probably include the steadiness and consistency"). The row page's
+ * HOW STEADY (screens/Review.tsx), averaged over the same recorded rows the force curve is read
+ * from: the two scores out of 100, Steady (the split held) and Same stroke (each stroke's shape
+ * against the average one), and the two spreads they come from. Four tiles, the bests' look. */
+function SteadySection({ s }: { s: RowerSteady }) {
   const [w, setW] = useState(0);
-  const f = data?.force;
+  const tileW = w > 0 ? (w - 10) / 2 : 0;
+  const tiles = [
+    s.steady ? { k: "STEADY", v: String(Math.round(s.steady.v)), u: "/100", foot: "the split held" } : null,
+    s.same ? { k: "SAME STROKE", v: String(Math.round(s.same.v)), u: "/100", foot: "each stroke's shape" } : null,
+    s.spread ? { k: "SPLIT SPREAD", v: `± ${s.spread.v.toFixed(1)}`, u: "s", foot: "a 500, row to row" } : null,
+    s.rateSd ? { k: "RATE HELD", v: `± ${s.rateSd.v.toFixed(1)}`, u: "spm", foot: "strokes a minute" } : null,
+  ].filter((t): t is { k: string; v: string; u: string; foot: string } => t !== null);
+  if (!tiles.length) return null;
+  return (
+    <>
+      <Eye left="How steady" right={`${fmtInt(s.rows)} ${s.rows === 1 ? "row" : "rows"}`} />
+      <View onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))} style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, marginBottom: 14 }}>
+        {tiles.map((t) => (
+          <View key={t.k} style={{ width: tileW || "48%", borderRadius: 14, borderCurve: "continuous", backgroundColor: C.tint, padding: 14 }}>
+            <Text numberOfLines={1} style={mono(10, true, C.gray, 0.14)}>{t.k}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 24, lineHeight: 30, color: C.ink, fontVariant: ["tabular-nums"], marginTop: 6 }}>
+              {t.v}
+              <Text style={{ fontFamily: F.bold, fontSize: 12 }}> {t.u}</Text>
+            </Text>
+            <Text numberOfLines={1} style={[mono(10, false, C.gray, 0.06), { marginTop: 6 }]}>{t.foot}</Text>
+          </View>
+        ))}
+      </View>
+    </>
+  );
+}
+
+function ForceCurve({ f }: { f: RowerForce | null }) {
+  const [w, setW] = useState(0);
   if (!f || f.mean.length < 2) return null;
   const r = readShape(f.mean);
   const rows = f.rows.length;

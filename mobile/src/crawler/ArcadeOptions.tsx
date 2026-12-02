@@ -1,12 +1,12 @@
 import { useState, type ReactNode } from "react";
 import { Modal, Pressable, Text, View } from "react-native";
-import { BugJuicePlaytest } from "../arcade/BugJuiceScreen";
 import { mono } from "../site";
 import { C, F } from "../theme";
 import { Btn } from "../ui";
 import { openTelemetry } from "../telemetryDemo";
 import { KartPlaytest } from "../arcade/KartRace";
 import { Catch } from "../arcade/Catch";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 import { GameTuning } from "./GameTuning";
 import { PacePicker } from "./PacePicker";
 import { Playtest } from "./Playtest";
@@ -36,31 +36,27 @@ export function ArcadeOptions({ onTuning, onDemo, telemetry, admin }: { /* Game 
   /* THE KART RACE WITHOUT A ROWER (owner, 2026-11-30: the race screen played like Mario Kart; in
    * development, so the owner's alone): arcade/KartRace.tsx. */
   const [kart, setKart] = useState(false);
-  /* BUG JUICE, IN DEVELOPMENT (owner, 2026-11-30, mobile/BUG-JUICE.md; single player built 2026-12-01): ../arcade/BugJuiceScreen.tsx, the owner's alone. */
-  const [juice, setJuice] = useState(false);
+  /* BUG JUICE RETIRED (owner, 2026-12-01: "let's kill the bug juice ... it's the same thing, different
+   * skin"): Telemetry is the mining game; ../arcade/BugJuiceScreen.tsx is no longer reached from here. */
   return (
     <View>
       <Text style={[mono(11, true), { marginBottom: 8 }]}>Game pace</Text>
       <PacePicker />
       <Btn label="Play without rowing" quiet onPress={() => setPlaytest(true)} style={{ marginTop: 18 }} />
       {admin ? <Btn label="Kart race" quiet onPress={() => setKart(true)} style={{ marginTop: 10 }} /> : null}
-      {admin ? <Btn label="Bug Juice" quiet onPress={() => setJuice(true)} style={{ marginTop: 10 }} /> : null}
       {telemetry ? <Btn label="Telemetry demo" onPress={() => void openTelemetry()} style={{ marginTop: 10 }} /> : null}
       <Modal visible={playtest} animationType="none" onRequestClose={() => setPlaytest(false)}>
         <Playtest onClose={() => setPlaytest(false)} />
       </Modal>
       {admin ? (
         <Modal visible={kart} animationType="none" supportedOrientations={["portrait", "landscape-left", "landscape-right"]} onRequestClose={() => setKart(false)}>
-          <Catch name="Kart race" onClose={() => setKart(false)}>
-            <KartPlaytest onClose={() => setKart(false)} />
-          </Catch>
-        </Modal>
-      ) : null}
-      {admin ? (
-        <Modal visible={juice} animationType="none" supportedOrientations={["portrait", "landscape-left", "landscape-right"]} onRequestClose={() => setJuice(false)}>
-          <Catch name="Bug Juice" onClose={() => setJuice(false)}>
-            <BugJuicePlaytest onClose={() => setJuice(false)} />
-          </Catch>
+          {/* A Modal is drawn outside the app's own SafeAreaProvider on an iPhone (the owner, Dec 1:
+           * "No safe area value available"), so the race brings its own. */}
+          <SafeAreaProvider>
+            <Catch name="Kart race" onClose={() => setKart(false)}>
+              <KartPlaytest onClose={() => setKart(false)} />
+            </Catch>
+          </SafeAreaProvider>
         </Modal>
       ) : null}
       {onDemo ? (

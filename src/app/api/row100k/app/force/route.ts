@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
-import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { resolveViewer } from "@/lib/row100kViewer";
 import { buildProfile } from "@/app/row100k/r/[num]/profileData";
 import { spreadOf, strokeShapes } from "@/lib/pm5/shape";
+import { analyseSession } from "@/lib/pm5/analysis";
+import { measureOf, meanOf } from "@/lib/pm5/craft";
+import { validateTelemetryDoc } from "@/lib/pm5/session";
 
 /* A ROWER'S FORCE CURVE, for the stats tab of the phone app's profile
  * (owner, 2026-11-30: "we should have a section on the user stat page for
@@ -22,7 +24,15 @@ import { spreadOf, strokeShapes } from "@/lib/pm5/shape";
  *   rows    each piece's own average shape, newest first, for the row to
  *           row variation
  *
- * Only the force curves leave the database (the samples never do). */
+ *   steady  HOW STEADY over the same pieces (owner, 2026-12-01: "we don't
+ *           have anything about overall steadiness ... we should probably
+ *           include the steadiness and consistency"): each piece measured
+ *           as its row page measures it (lib/pm5/craft.ts measureOf), and
+ *           the average of each figure over the pieces that have it —
+ *           the Steady and Same stroke scores out of 100, the split spread
+ *           (seconds a 500) and the rate held (strokes a minute).
+ *
+ * Only these figures leave the database (the samples never do). */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -56,12 +66,22 @@ export async function GET(req: Request) {
     const picked = (real.length ? real : listed).slice(0, RECENT).map((r) => r.id);
     if (!picked.length) return none;
 
-    type C = { id: string; c: unknown };
-    const got = await db.$queryRaw<C[]>`
-      SELECT t."id", t."data"->'forceCurves' AS "c"
-      FROM "RowTelemetry" t
-      WHERE t."id" IN (${Prisma.join(picked)})`;
-    const byId = new Map(got.map((g) => [g.id, g.c]));
+    const got = await db.rowTelemetry.findMany({ where: { id: { in: picked } }, select: { id: true, data: true } });
+    const byId = new Map(got.map((g) => [g.id, (g.data as { forceCurves?: unknown } | null)?.forceCurves]));
+    /* Each piece's steadiness, as its row page reads it. */
+    const measures = got.flatMap((g) => {
+      try {
+        const doc = validateTelemetryDoc(g.data);
+        return typeof doc === "string" ? [] : [measureOf(analyseSession({ doc, id: g.id, history: [], compare: null }), doc)];
+      } catch {
+        return [];
+      }
+    });
+    const avgOf = (k: "steady" | "same" | "spread" | "rateSd") => {
+      const v = measures.map((m) => m[k]).filter((x): x is number => typeof x === "number" && Number.isFinite(x));
+      return v.length ? { v: Math.round(meanOf(v) * 100) / 100, n: v.length } : null;
+    };
+    const steady = { steady: avgOf("steady"), same: avgOf("same"), spread: avgOf("spread"), rateSd: avgOf("rateSd"), rows: measures.length };
     const all: number[][] = [];
     const rows: number[][] = [];
     for (const id of picked) {
@@ -77,8 +97,8 @@ export async function GET(req: Request) {
       rows.push(own.mean.map(r3));
     }
     const s = spreadOf(all);
-    if (!s) return none;
-    return NextResponse.json({ ok: true, force: { mean: s.mean.map(r3), sd: s.sd.map(r3), rms: r3(s.rms), strokes: s.strokes, rows } }, { headers: NO_STORE });
+    if (!s) return NextResponse.json({ ok: true, force: null, steady: measures.length ? steady : null }, { headers: NO_STORE });
+    return NextResponse.json({ ok: true, force: { mean: s.mean.map(r3), sd: s.sd.map(r3), rms: r3(s.rms), strokes: s.strokes, rows }, steady: measures.length ? steady : null }, { headers: NO_STORE });
   } catch (err) {
     console.error("row app: failed to read the rower's force curve", err);
     return no("The force curve could not be read just now.", 500);

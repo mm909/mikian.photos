@@ -470,9 +470,12 @@ function World({ c, look, width, height, cam }: { c: Crawler; look: Look; width:
   /* TWO PULLS (cast.ts): the spell the second pull cast, its name big in its colour, the strike
    * too; the wash and the ring for the others. One cast at a time: the newest replaces it. */
   const two = c.twoPull();
-  const tc = two && G.two.cast && G.t - G.two.cast.t < 0.9 ? G.two.cast : null;
+  /* the spell's name is up twice as long as a one-pull cast's (owner, 2026-12-01: "It needs to be
+   * shown to me for a little longer"); the wash and the ring keep their pace */
+  const NAME_S = two ? 1.8 : 0.9;
+  const tc = two && G.two.cast && G.t - G.two.cast.t < NAME_S ? G.two.cast : null;
   const fx = two ? (tc ? { t: G.t - tc.t, n: tc.n } : null) : G.castFx && G.castFx.skill !== "star" ? G.castFx : null;
-  if (fx && fx.t < 0.9) {
+  if (fx && fx.t < NAME_S) {
     const fc = tc ? spellCol(tc.spell, look) : actCol("ward", look, G.castFx?.skill);
     const fname = tc ? SPELL_NAME[tc.spell].toUpperCase() : heavyLabel(G.castFx?.skill ?? "ward");
     const plain = !!tc && tc.spell === "strike";
@@ -483,7 +486,7 @@ function World({ c, look, width, height, cam }: { c: Crawler; look: Look; width:
       k.out.push(
         <View key={`cfr${fx.n}`} pointerEvents="none" style={{ position: "absolute", left: hx - R2, top: hy - 4 * S - R2, width: R2 * 2, height: R2 * 2, borderRadius: R2, borderWidth: Math.max(6, 5 * S), borderColor: fc, opacity: 0.85 * (1 - u / 0.6) }} />,
       );
-    const ta = clamp(Math.min(u / 0.08, (0.9 - u) / 0.25), 0, 1);
+    const ta = clamp(Math.min(u / 0.08, (NAME_S - u) / 0.25), 0, 1);
     k.out.push(
       <Text key="cfn" pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: height * 0.4, textAlign: "center", fontFamily: F.black, fontSize: Math.min(56, width * 0.12), letterSpacing: 2, color: fc, opacity: ta, textShadowColor: isPaper(look) ? "#fffaf0" : "#000000", textShadowRadius: 8, transform: [{ scale: 1 + 0.25 * clamp(1 - u / 0.15, 0, 1) }] }}>
         {fname}
@@ -1059,6 +1062,7 @@ function HudLayer({ c, crawled, look, width, height, cam }: { c: Crawler; crawle
         <Text style={{ fontFamily: F.black, fontSize: 18 * z, letterSpacing: 5, color: tCol, textShadowColor: u.glow, textShadowRadius: 14 * sh }}>{tt.k}</Text>
         {tt.n ? <Text style={{ fontFamily: F.black, fontSize: (land ? 34 : narrow ? 30 : 38) * z, color: tSk || tSp ? tSkCol : u.title, textAlign: "center", marginTop: 8, marginBottom: 6, textShadowColor: u.glow, textShadowRadius: 14 * sh }}>{tt.n}</Text> : null}
         {tt.s ? <Text style={{ fontFamily: F.black, fontSize: (tSp ? 34 : 21) * z, letterSpacing: tSp ? 6 : 0, color: u.title, opacity: 0.95, textShadowColor: u.glow, textShadowRadius: 14 * sh }}>{tt.s}</Text> : null}
+        {tt.d ? <Text style={{ fontFamily: F.bold, fontSize: (land ? 22 : 24) * z, color: u.title, textAlign: "center", marginTop: 10, textShadowColor: u.glow, textShadowRadius: 14 * sh }}>{tt.d}</Text> : null}
       </View>
     ) : null;
   /* the letterbox: the foot only, so nothing shades the bars at the top */

@@ -9,7 +9,7 @@
  * dives through it with no phone. */
 import { TS, astar, genFloor, walkable, type Door, type Floor, type Room, type RoomSpec } from "./floor";
 import { clamp, lerp, mulberry, type Rnd } from "./rng";
-import { CAST, knownAt, pullOf, pushPull, taughtAt, SPELL_NAME, pullsOf, type Pull, type Spell } from "./cast";
+import { CAST, knownAt, pullOf, pushPull, taughtAt, SPELL_DOES, SPELL_NAME, pullsOf, type Pull, type Spell } from "./cast";
 import { DIFF, ENTER, FLOOR_SEED, HEAVY_ROTATION, HEAVY_SHARE, INTENT, MOBDEF, SKILLS, T, ZONES, actOf, actsOn, heavyName, type Act, type Diff, type Foe, type Intent, type MobType, type Skill } from "./tune";
 
 export type CrawlerCfg = {
@@ -71,7 +71,7 @@ export type Part = { x: number; y: number; vx: number; vy: number; g: number; li
 export type Pop = { x: number; y: number; txt: string; col: "hurt" | "heal" | "dmg" | "big"; size: number; t: number; dur: number };
 export type Orb = { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; heal: number; got?: boolean; mt?: number };
 /* sk: the skills a NEW SKILLS title shows, each with its mark and its three strokes. */
-export type Title = { k: string; n: string; s: string; dur: number; cls: "" | "boss" | "ko" | "skill"; t: number; id: number; sk?: Skill[]; sp?: Spell };
+export type Title = { k: string; n: string; s: string; dur: number; cls: "" | "boss" | "ko" | "skill"; t: number; id: number; sk?: Skill[]; sp?: Spell; /* what a new spell does */ d?: string };
 export type Leg = { pts: [number, number][]; cum: number[]; L: number; meters: number; m: number; door: Door | null; room: Room | null; toStairs: boolean; arrive: boolean; doorS: number; ci: number; qs: Float64Array; N: number; s: number; wait?: number };
 export type Dir = "d" | "u" | "r" | "l";
 export type Hero = { x: number; y: number; vx: number; vy: number; dir: Dir; dist: number; speed: number; throwT: number; throwAt: Mob | null; rollT: number; hurtT: number; sink: number; th: number; omK: number; sgn: number; lx: number; ly: number; rx: number; ry: number; lb: number; rho0: number };
@@ -388,8 +388,8 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
     G.ttl = { k, n, s, dur, cls, t: 0, id: ++ttlId, sk };
   }
   /* A title after the one up now. */
-  function titleNext(k: string, n: string, s: string, dur: number, cls: Title["cls"] = "", sk?: Skill[], sp?: Spell) {
-    G.ttlQ.push({ k, n, s, dur, cls, t: 0, id: ++ttlId, sk, sp });
+  function titleNext(k: string, n: string, s: string, dur: number, cls: Title["cls"] = "", sk?: Skill[], sp?: Spell, d?: string) {
+    G.ttlQ.push({ k, n, s, dur, cls, t: 0, id: ++ttlId, sk, sp, d });
   }
   function startFloor(f: number) {
     G.fi = f;
@@ -466,7 +466,8 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
   function announceSpell() {
     const s = taughtAt(G.idx);
     if (!s) return;
-    titleNext("NEW SPELL", SPELL_NAME[s], pullsOf(s), 3.0, "skill", undefined, s);
+    /* up longer, with what it does (owner, 2026-12-01: "It needs to be shown to me for a little longer") */
+    titleNext("NEW SPELL", SPELL_NAME[s], pullsOf(s), 5.0, "skill", undefined, s, SPELL_DOES[s]);
   }
   function reveal(r: Room) {
     r.seen = true;
@@ -953,6 +954,8 @@ export function createCrawler(cfg: CrawlerCfg, seed?: number): Crawler {
       G.dodges++;
       heroRoll(m ? h.x - m.x : 1, m ? h.y - m.y : 0);
       pop(h.x, h.y - 24, "DODGE", "heal", big ? 40 : 28);
+      /* and hits back (cast.ts CAST.dash) */
+      queueHit("star", CAST.dash / T.skill.star.hit);
       return;
     }
     if (big) G.shake = Math.max(G.shake, 5);

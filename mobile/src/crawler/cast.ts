@@ -40,6 +40,19 @@ export const SPELL_NAME: Record<Spell, string> = {
   bomb: "Bomb",
   rest: "Rest",
 };
+/* WHAT EACH ONE DOES, SAID WHEN IT IS TAUGHT (owner, 2026-12-01: "I need to know like what each one
+ * of these spells are doing, and when to use them"). Short enough to read from the seat. */
+export const SPELL_DOES: Record<Spell, string> = {
+  strike: "A hit",
+  heavy: "A big hit",
+  shield: "Blocks every blow for 2 pulls",
+  dash: "Dodge the next blow and hit back",
+  heal: "+10 health",
+  frost: "Their next move is lost",
+  mark: "Your next hit does double",
+  bomb: "Hits every enemy",
+  rest: "Nothing",
+};
 /* The two pulls a spell takes, as the player reads them: "L L". */
 export const pullsOf = (s: Spell): string => {
   const k = (Object.keys(SPELL) as Pair[]).find((p) => SPELL[p] === s) ?? "NN";
@@ -73,6 +86,12 @@ export const CAST = {
   heal: 10, // N L, HP
   frost: 1, // N H: dots the acting enemy's charge goes back, and it loses that pull's turn
   mark: 2, // L N: the next hit ×
+  /* H L: THE DASH HITS BACK (owner, 2026-12-01: "Why would I use the shield ever instead of the
+   * dash? Or why would I use the dash instead of the shield?"). The shield covers every blow for
+   * its two pulls and then it is gone: for a flurry, or a slam that is coming now. The dash waits
+   * for the one next blow however long that takes, rolls out of it and strikes back for a throw:
+   * for a single big blow you can see coming, cast early. */
+  dash: 1,
 };
 
 /* A pull, read by its pace in whole seconds against the target, the way tune.ts actOf reads it:
