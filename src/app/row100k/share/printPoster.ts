@@ -8,19 +8,26 @@ import { loadFaces } from "./faces";
  * The blue part underneath is the power of the whole piece. Yeah, I really
  * like that"; "We should surface this in the app as a shareable for a row
  * ... Let's try both" — a cream ground and a clear one). Drawn from the PM5
- * recording, three ways:
+ * recording, four ways:
  *
  *   print     every few strokes' force curve is one cut line, taller with
  *             peak force, wider with drive length, heavier with watts; the
  *             blue plate under them is the row's power across the piece.
  *   splits    (owner, same day: "the version that has the splits in there
  *             ... We should provide both options until we find one that
- *             works best") one line per stroke where there is room, the
- *             plate cut into one block per split with the mark and the pace
- *             in the left margin, the stroke count and the drag at the head.
- *   flywheel  (owner: "big fan of the flywheel") one turn of the wheel is
- *             the whole row, clockwise from twelve; each blade is a force
- *             curve laid along a spoke, the rim is the splits.
+ *             works best"; then: "the bands are cool, but ... the version
+ *             that is A with the splits and then with the not banded power
+ *             is probably the best") one line per stroke where there is
+ *             room, the print's own smooth plate, and in the left margin
+ *             the mark and the pace of every split, level with that split's
+ *             strokes; the stroke count and the drag at the head.
+ *   bands     the splits version as first drawn: the plate cut into one
+ *             block per split. Kept, not shown in the app.
+ *   iris      (owner: "I really like the flywheel, like the sort of iris.
+ *             I think that's what we should call it, this iris") one turn
+ *             of the wheel is the whole row, clockwise from twelve; each
+ *             blade is a force curve laid along a spoke, the rim is the
+ *             splits.
  *
  * Off his notes the same day: no registration marks, no colour swatch, no
  * peak dots, whole seconds; "somewhere on here needs to be the row logo"
@@ -38,12 +45,12 @@ const FONT_BIG = '"Archivo Black"';
 const FONT_MONO = '"Space Mono"';
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 const M = 96;
-/* The flywheel's blades are cut on fewer points. */
+/* The iris's blades are cut on fewer points. */
 const MW = 64;
 const LOGO_CAP = 38;
 
 export type PrintGround = "cream" | "clear";
-export type PrintStyle = "print" | "splits" | "flywheel";
+export type PrintStyle = "print" | "splits" | "bands" | "iris";
 export type PrintOpts = { style: PrintStyle; ground: PrintGround; name?: string };
 export type PrintRow = { meters: number; tenths: number; day: string; doc: TelemetryDoc; drag?: number | null };
 
@@ -393,7 +400,9 @@ function drawPrint(ctx: Ctx, row: PrintRow, clear: boolean, name?: string) {
   logo(ctx, clear, L, 78);
 }
 
-/* ================= SPLITS: every stroke, the plate cut into splits ================= */
+/* ================= SPLITS: every stroke, the split marks in the margin =================
+ * `banded` is the first drawing (style "bands"): the plate cut into one
+ * block per split. Without it the plate is the print's smooth one. */
 function splitUnit(meters: number): number {
   const units = [100, 200, 250, 500, 1000, 2000, 2500, 5000];
   let best = units[0];
@@ -401,7 +410,7 @@ function splitUnit(meters: number): number {
   return best;
 }
 type Block = { i0: number; i1: number; w: number; n: number; half: number; y0: number; y1: number; mark: string; pace: string };
-function drawSplits(ctx: Ctx, row: PrintRow, clear: boolean, name?: string) {
+function drawSplits(ctx: Ctx, row: PrintRow, clear: boolean, banded: boolean, name?: string) {
   const tex = mulberry32(78);
   const F = facts(row);
   const G = group(prep(row.doc), 420);
@@ -449,9 +458,35 @@ function drawSplits(ctx: Ctx, row: PrintRow, clear: boolean, name?: string) {
     prevD = d;
     prevT = t;
   });
-  plate(ctx, clear, 0.93, () => {
-    for (const b of blocks) ctx.rect(CX - b.half, b.y0, b.half * 2, b.y1 - b.y0);
-  });
+  if (banded) {
+    plate(ctx, clear, 0.93, () => {
+      for (const b of blocks) ctx.rect(CX - b.half, b.y0, b.half * 2, b.y1 - b.y0);
+    });
+  } else if (R > 0) {
+    /* The print's plate, to this sheet's narrower field. The print smooths
+     * power over seven of its 140 lines; with a line per stroke the same
+     * stretch of the row is more lines, or the edge goes to spikes. */
+    const rad = Math.max(3, Math.round((3 * R) / 140));
+    const sm = rows.map((_, i) => {
+      let acc = 0;
+      let cnt = 0;
+      for (let j = Math.max(0, i - rad); j <= Math.min(R - 1, i + rad); j++) {
+        acc += rows[j].wn;
+        cnt++;
+      }
+      return acc / cnt;
+    });
+    const half = (i: number) => 116 + sm[i] * 268;
+    plate(ctx, clear, 0.93, () => {
+      ctx.moveTo(CX - half(0), Y0 - 14);
+      for (let i = 0; i < R; i++) ctx.lineTo(CX - half(i), Y0 + i * DY);
+      ctx.lineTo(CX - half(R - 1), Y1 + 16);
+      ctx.lineTo(CX + half(R - 1), Y1 + 16);
+      for (let i = R - 1; i >= 0; i--) ctx.lineTo(CX + half(i), Y0 + i * DY);
+      ctx.lineTo(CX + half(0), Y0 - 14);
+      ctx.closePath();
+    });
+  }
 
   /* The margin: the mark and the pace of every split. */
   ctx.textBaseline = "alphabetic";
@@ -486,7 +521,7 @@ function drawSplits(ctx: Ctx, row: PrintRow, clear: boolean, name?: string) {
   logo(ctx, clear, ML, 78);
 }
 
-/* ================= FLYWHEEL ================= */
+/* ================= IRIS (first called the flywheel) ================= */
 
 type WStroke = { watts: number; len: number; peak: number; dist: number; shape: number[] | null; wn: number; ln: number; pn: number; band: number };
 type Blade = { shape: number[]; wn: number; ln: number; pn: number; band: number; sm: number };
@@ -611,7 +646,7 @@ function blades(S: WStroke[], per: number): Blade[] {
   return G;
 }
 
-function drawFlywheel(ctx: Ctx, row: PrintRow, clear: boolean, name?: string) {
+function drawIris(ctx: Ctx, row: PrintRow, clear: boolean, name?: string) {
   const tex = mulberry32(53);
   const F = facts(row);
   const FG = inkOf(clear);
@@ -712,8 +747,8 @@ export function renderPrintPng(row: PrintRow, opts: PrintOpts): Buffer {
   const canvas = createCanvas(W, H);
   const ctx = canvas.getContext("2d");
   const clear = opts.ground === "clear";
-  if (opts.style === "splits") drawSplits(ctx, row, clear, opts.name);
-  else if (opts.style === "flywheel") drawFlywheel(ctx, row, clear, opts.name);
+  if (opts.style === "splits" || opts.style === "bands") drawSplits(ctx, row, clear, opts.style === "bands", opts.name);
+  else if (opts.style === "iris") drawIris(ctx, row, clear, opts.name);
   else drawPrint(ctx, row, clear, opts.name);
   return canvas.toBuffer("image/png");
 }

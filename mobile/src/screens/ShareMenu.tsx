@@ -321,7 +321,9 @@ export function ShareMenu({ rowId, rower, rowReel, month, monthLabel, hidden, ca
 function PrintPane({ id }: { id: string }) {
   const [st, setSt] = useState<PrintStyle>("print");
   const [look, setLook] = useState<PrintLook>("cream");
-  const key = `${st}|${look}`;
+  const [v, setV] = useState<"1" | "2" | "3">("1");
+  const n = Number(v);
+  const key = `${st}|${st === "range" ? v : ""}|${look}`;
   const [uri, setUri] = useState<Record<string, string>>({});
   const [fail, setFail] = useState("");
   const [note, setNote] = useState("");
@@ -330,7 +332,7 @@ function PrintPane({ id }: { id: string }) {
     let live = true;
     setFail("");
     if (!uri[key])
-      printUri(id, st, look)
+      printUri(id, st, look, n)
         .then((u) => live && setUri((o) => ({ ...o, [key]: u })))
         .catch((e) => live && setFail(e instanceof Error ? e.message : "The print did not load."));
     return () => {
@@ -343,9 +345,9 @@ function PrintPane({ id }: { id: string }) {
     setNote("");
     try {
       if (what === "copy") {
-        await copyPrint(id, st, look);
+        await copyPrint(id, st, look, n);
         setNote("Copied");
-      } else if ((await sharePrint(id, st, look)) === "download") setNote("Saved to your downloads.");
+      } else if ((await sharePrint(id, st, look, n)) === "download") setNote("Saved to your downloads.");
     } catch (err) {
       setNote(err instanceof Error ? err.message : "That did not work.");
     }
@@ -374,8 +376,16 @@ function PrintPane({ id }: { id: string }) {
       {words(st, setSt, [
         ["print", "Print"],
         ["splits", "Splits"],
-        ["flywheel", "Flywheel"],
+        ["iris", "Iris"],
+        ["range", "Range"],
       ])}
+      {st === "range"
+        ? words(v, setV, [
+            ["1", "1"],
+            ["2", "2"],
+            ["3", "3"],
+          ])
+        : null}
       {words(look, setLook, [
         ["cream", "Cream"],
         ["clear", "Clear"],
