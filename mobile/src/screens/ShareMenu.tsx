@@ -6,7 +6,7 @@ import { pacificToday } from "../pacific";
 import { useSession } from "../session";
 import { Chip, Dash, Eye, mono } from "../site";
 import { Mark } from "../mark";
-import { M2D_REELS, OWNER_PICS, SKI_DEFAULT, keepSki, savedSki, shareSki, skiUri, TESTERS_DEFAULT, keepTesters, ownerPicUrl, savedTesters, shareOwnerPic, shareTesters, testersUri, copySticker, copyPrint, printUri, sharePrint, type PrintGround, deck, monthDeck, monthReels, rankStickers, sawStickers, shareSticker, type ReelSource, type Sticker, rowerDeck } from "../stickers";
+import { M2D_REELS, OWNER_PICS, SKI_DEFAULT, keepSki, savedSki, shareSki, skiUri, TESTERS_DEFAULT, keepTesters, ownerPicUrl, savedTesters, shareOwnerPic, shareTesters, testersUri, copySticker, copyPrint, printUri, sharePrint, type PrintLook, type PrintStyle, deck, monthDeck, monthReels, rankStickers, sawStickers, shareSticker, type ReelSource, type Sticker, rowerDeck } from "../stickers";
 import { C, F } from "../theme";
 import { Btn, sideways, useLoad, useModalHold, holdTouches } from "../ui";
 import { MAX_W, colW } from "../layout";
@@ -319,41 +319,50 @@ export function ShareMenu({ rowId, rower, rowReel, month, monthLabel, hidden, ca
  * as a shareable for a row ... Let's try both"): one picture, on CREAM or
  * CLEAR, with SHARE and COPY as the pager has them. */
 function PrintPane({ id }: { id: string }) {
-  const [g, setG] = useState<PrintGround>("cream");
-  const [uri, setUri] = useState<Partial<Record<PrintGround, string>>>({});
+  const [st, setSt] = useState<PrintStyle>("print");
+  const [look, setLook] = useState<PrintLook>("cream");
+  const key = `${st}|${look}`;
+  const [uri, setUri] = useState<Record<string, string>>({});
   const [fail, setFail] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState<"" | Act>("");
   useEffect(() => {
     let live = true;
     setFail("");
-    if (!uri[g])
-      printUri(id, g)
-        .then((u) => live && setUri((o) => ({ ...o, [g]: u })))
+    if (!uri[key])
+      printUri(id, st, look)
+        .then((u) => live && setUri((o) => ({ ...o, [key]: u })))
         .catch((e) => live && setFail(e instanceof Error ? e.message : "The print did not load."));
     return () => {
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, g]);
+  }, [id, key]);
   const run = async (what: Act) => {
     setBusy(what);
     setNote("");
     try {
       if (what === "copy") {
-        await copyPrint(id, g);
+        await copyPrint(id, st, look);
         setNote("Copied");
-      } else if ((await sharePrint(id, g)) === "download") setNote("Saved to your downloads.");
+      } else if ((await sharePrint(id, st, look)) === "download") setNote("Saved to your downloads.");
     } catch (err) {
       setNote(err instanceof Error ? err.message : "That did not work.");
     }
     setBusy("");
   };
-  const shown = uri[g];
-  const word = (k: PrintGround, label: string) => (
-    <Pressable accessibilityRole="button" accessibilityState={{ selected: g === k }} accessibilityLabel={label} onPress={() => setG(k)} hitSlop={8}>
-      <Text style={[mono(11, true, g === k ? C.ink : C.gray, 0.14), g === k ? { textDecorationLine: "underline" } : null]}>{label}</Text>
-    </Pressable>
+  const shown = uri[key];
+  const words = <T extends string>(on: T, set: (v: T) => void, list: [T, string][]) => (
+    <View style={{ flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 14, paddingBottom: 6 }}>
+      {list.map(([k, label], i) => (
+        <View key={k} style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+          {i ? <Text style={mono(11, false, C.gray)}>·</Text> : null}
+          <Pressable accessibilityRole="button" accessibilityState={{ selected: on === k }} accessibilityLabel={label} onPress={() => set(k)} hitSlop={8}>
+            <Text style={[mono(11, true, on === k ? C.ink : C.gray, 0.14), on === k ? { textDecorationLine: "underline" } : null]}>{label}</Text>
+          </Pressable>
+        </View>
+      ))}
+    </View>
   );
   const pill = (label: string, what: Act, fill: boolean) => (
     <Pressable accessibilityRole="button" disabled={busy !== "" || !shown} onPress={() => run(what)} style={({ pressed }) => ({ flex: 1, height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center", backgroundColor: fill ? C.accent : "transparent", borderWidth: fill ? 0 : 2, borderColor: C.ink, opacity: busy !== "" || !shown ? 0.5 : pressed ? 0.7 : 1 })}>
@@ -362,13 +371,18 @@ function PrintPane({ id }: { id: string }) {
   );
   return (
     <View style={{ flex: 1, paddingBottom: 30 }}>
-      <View style={{ flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 14, paddingBottom: 6 }}>
-        {word("cream", "Cream")}
-        <Text style={mono(11, false, C.gray)}>·</Text>
-        {word("clear", "Clear")}
-      </View>
+      {words(st, setSt, [
+        ["print", "Print"],
+        ["splits", "Splits"],
+        ["flywheel", "Flywheel"],
+      ])}
+      {words(look, setLook, [
+        ["cream", "Cream"],
+        ["clear", "Clear"],
+        ["poster", "Poster"],
+      ])}
       <View style={{ flex: 1, paddingHorizontal: 20, paddingVertical: 8 }}>
-        <View accessible accessibilityLabel="The row as a print" style={{ flex: 1, borderRadius: 16, borderCurve: "continuous", overflow: "hidden", backgroundColor: g === "clear" ? stickerGround() : C.paper, alignItems: "center", justifyContent: "center", padding: 10 }}>
+        <View accessible accessibilityLabel="The row as a print" style={{ flex: 1, borderRadius: 16, borderCurve: "continuous", overflow: "hidden", backgroundColor: look === "clear" ? stickerGround() : C.paper, alignItems: "center", justifyContent: "center", padding: 10 }}>
           {shown ? (
             <Image source={{ uri: shown }} resizeMode="contain" style={{ width: "100%", height: "100%" }} />
           ) : fail ? (

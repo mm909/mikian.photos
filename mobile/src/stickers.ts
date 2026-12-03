@@ -460,14 +460,20 @@ export const shareGif = (f: Fetched, src: ReelSource, clip: ClipId, len: number)
  * both"). Every stroke's force curve cut as a line over a plate of the
  * row's power, drawn by the site from the PM5 recording
  * (/api/row100k/app/print?id=<recording>&ground=cream|clear). */
-export type PrintGround = "cream" | "clear";
-const printName = (id: string, g: PrintGround) => `row-print-${id.slice(-6)}${g === "clear" ? "-clear" : ""}.png`;
-const printPic = (id: string, g: PrintGround) => once(`print|${id}|${g}`, () => fetchFile(`${API}/api/row100k/app/print?id=${encodeURIComponent(id)}&ground=${g}`, printName(id, g), 60_000));
-export const printUri = (id: string, g: PrintGround) => printPic(id, g).then((f) => f.uri);
-export async function sharePrint(id: string, g: PrintGround): Promise<"share" | "download" | "none"> {
-  return shareFile(await printPic(id, g), printName(id, g), "image/png", "public.png");
+export type PrintStyle = "print" | "splits" | "flywheel";
+/* CREAM and CLEAR are the shareable (no name); POSTER is cream with the
+ * rower's name (owner, 2026-12-03: "On the posters version, we can put [the
+ * name] for yourself and others. On the shareable, we can leave that out"). */
+export type PrintLook = "cream" | "clear" | "poster";
+const printName = (id: string, st: PrintStyle, l: PrintLook) => `row-${st}-${id.slice(-6)}${l === "cream" ? "" : `-${l}`}.png`;
+const printQuery = (st: PrintStyle, l: PrintLook) => `style=${st}&ground=${l === "clear" ? "clear" : "cream"}${l === "poster" ? "&poster=1" : ""}`;
+const printPic = (id: string, st: PrintStyle, l: PrintLook) =>
+  once(`print|${id}|${st}|${l}`, () => fetchFile(`${API}/api/row100k/app/print?id=${encodeURIComponent(id)}&${printQuery(st, l)}`, printName(id, st, l), 60_000));
+export const printUri = (id: string, st: PrintStyle, l: PrintLook) => printPic(id, st, l).then((f) => f.uri);
+export async function sharePrint(id: string, st: PrintStyle, l: PrintLook): Promise<"share" | "download" | "none"> {
+  return shareFile(await printPic(id, st, l), printName(id, st, l), "image/png", "public.png");
 }
-export async function copyPrint(id: string, g: PrintGround): Promise<"copy"> {
-  await copyImage(await printPic(id, g));
+export async function copyPrint(id: string, st: PrintStyle, l: PrintLook): Promise<"copy"> {
+  await copyImage(await printPic(id, st, l));
   return "copy";
 }

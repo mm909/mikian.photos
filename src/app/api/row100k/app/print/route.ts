@@ -4,13 +4,17 @@ import { pacificDay } from "@/lib/row100k";
 import { rateLimit } from "@/lib/rateLimit";
 import { validateTelemetryDoc } from "@/lib/pm5/session";
 import { ergAppDenial, ergViewer } from "@/app/erg/gate";
-import { printable, renderPrintPng } from "@/app/row100k/share/printPoster";
+import { printable, renderPrintPng, type PrintStyle } from "@/app/row100k/share/printPoster";
 
 /* THE ROW AS A PRINT, AS A PNG (owner, 2026-12-03: "We should surface this
  * in the app as a shareable for a row ... Let's try both"). GET ?id=<PM5
- * recording>&ground=cream|clear: share/printPoster.ts drawn from the
- * recording. The rower's own, or anybody's for an admin, the gate the
- * recording itself has (api/row100k/app/erg GET). Nothing is written. */
+ * recording>&ground=cream|clear&style=print|splits|flywheel (owner, same
+ * day, of the splits version and the flywheel: "We should provide both
+ * options until we find one that works best"), and &poster=1 for the poster
+ * form, which carries the rower's name ("On the posters version, we can put
+ * [the name] ... On the shareable, we can leave that out").
+ * share/printPoster.ts drawn from the recording. The rower's own, or
+ * anybody's for an admin, the gate the recording itself has (api/row100k/app/erg GET). Nothing is written. */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -25,19 +29,28 @@ export async function GET(req: Request) {
     const q = new URL(req.url).searchParams;
     const id = q.get("id") ?? "";
     const ground = q.get("ground") === "clear" ? "clear" : "cream";
+    const sq = q.get("style");
+    const style: PrintStyle = sq === "splits" || sq === "flywheel" ? sq : "print";
+    const poster = q.get("poster") === "1";
     if (!/^[a-z0-9]{1,40}$/i.test(id)) return no("No such row.", 404);
     const rl = await rateLimit({ key: `row-app-print:${viewer.userId}`, limit: 120, windowSec: 3600 });
     if (!rl.ok) return no("Too many prints at once. Try again in a bit.", 429);
-    const t = await db.rowTelemetry.findFirst({ where: { id }, select: { userId: true, startedAt: true, meters: true, tenths: true, data: true } });
+    const t = await db.rowTelemetry.findFirst({ where: { id }, select: { userId: true, startedAt: true, meters: true, tenths: true, dragFactor: true, data: true } });
     if (!t || (!viewer.isAdmin && t.userId !== viewer.userId)) return no("No such row.", 404);
     const doc = validateTelemetryDoc(t.data);
     if (typeof doc === "string") return no("That recording could not be read.", 500);
     if (!printable(doc)) return no("This row has too few force curves for a print.", 404);
-    const png = renderPrintPng({ meters: t.meters, tenths: t.tenths, day: pacificDay(t.startedAt.getTime()), doc }, ground);
+    /* The name is the recording owner's, not the viewer's: an admin drawing
+     * somebody's poster gets that rower's name on it. */
+    const owner = poster && t.userId ? await db.photographer.findUnique({ where: { id: t.userId }, select: { name: true } }) : null;
+    const png = renderPrintPng(
+      { meters: t.meters, tenths: t.tenths, day: pacificDay(t.startedAt.getTime()), doc, drag: t.dragFactor },
+      { style, ground, name: owner?.name?.trim() || undefined },
+    );
     return new NextResponse(new Uint8Array(png), {
       headers: {
         "Content-Type": "image/png",
-        "Content-Disposition": `inline; filename="row-print-${id.slice(-6)}${ground === "clear" ? "-clear" : ""}.png"`,
+        "Content-Disposition": `inline; filename="row-${style}-${id.slice(-6)}${ground === "clear" ? "-clear" : ""}${poster ? "-poster" : ""}.png"`,
         "Cache-Control": "private, max-age=300",
       },
     });
