@@ -27,13 +27,22 @@ import { loadFaces } from "./faces";
  *             I think that's what we should call it, this iris") one turn
  *             of the wheel is the whole row, clockwise from twelve; each
  *             blade is a force curve laid along a spoke, the rim is the
- *             splits.
+ *             splits. The wheel is whole (owner, later that day: "why does
+ *             the iris not close? Why is there like a gap in there? It
+ *             should take up the whole space"): no wedge at twelve.
+ *   ring      (owner: "there could be a shareable of just the iris ...
+ *             just those bands around the circle ... that can be a sticker
+ *             ... something we can copy and paste") the iris alone on a
+ *             square: blades, plate and rim, no meters, no stats, no hub
+ *             number, no logo. 1080 x 1080.
  *
  * Off his notes the same day: no registration marks, no colour swatch, no
  * peak dots, whole seconds; "somewhere on here needs to be the row logo"
  * (the lockup of lib/rowWordmark.ts, small, top left); "On the posters
  * version, we can put [the name] for yourself and others. On the shareable,
- * we can leave that out" (opts.name). No address on it. 1080 x 1920.
+ * we can leave that out" (opts.name; then "we don't need the version with
+ * the name on it": the path stays, the app no longer asks for it). No
+ * address on it. 1080 x 1920.
  * SERVER ONLY. */
 
 const CREAM = "#F4F3EE";
@@ -50,7 +59,7 @@ const MW = 64;
 const LOGO_CAP = 38;
 
 export type PrintGround = "cream" | "clear";
-export type PrintStyle = "print" | "splits" | "bands" | "iris";
+export type PrintStyle = "print" | "splits" | "bands" | "iris" | "ring";
 export type PrintOpts = { style: PrintStyle; ground: PrintGround; name?: string };
 export type PrintRow = { meters: number; tenths: number; day: string; doc: TelemetryDoc; drag?: number | null };
 
@@ -241,7 +250,7 @@ function cutLines(ctx: Ctx, G: Grouped, g: Field, clear: boolean, tex: () => num
 
 /* The blue plate. On paper it overprints; on a clear ground there is
  * nothing to multiply against, so it goes behind the cream lines. */
-function plate(ctx: Ctx, clear: boolean, alpha: number, path: () => void) {
+function plate(ctx: Ctx, clear: boolean, alpha: number, path: () => void, rule: "nonzero" | "evenodd" = "nonzero") {
   ctx.save();
   ctx.globalCompositeOperation = clear ? "destination-over" : "multiply";
   ctx.globalAlpha = alpha;
@@ -249,7 +258,7 @@ function plate(ctx: Ctx, clear: boolean, alpha: number, path: () => void) {
   ctx.fillStyle = BLUE;
   ctx.beginPath();
   path();
-  ctx.fill();
+  ctx.fill(rule);
   ctx.restore();
 }
 
@@ -287,7 +296,7 @@ function statRow(ctx: Ctx, clear: boolean, F: Facts, L: number, R: number, y: nu
 
 /* Ink that did not quite take, and tooth in the paper. On a clear ground
  * the missed ink is real holes and there is no paper to give tooth to. */
-function grain(ctx: Ctx, clear: boolean, tex: () => number, x0: number, x1: number, y0: number, y1: number, n: number) {
+function grain(ctx: Ctx, clear: boolean, tex: () => number, x0: number, x1: number, y0: number, y1: number, n: number, tooth = true) {
   ctx.save();
   ctx.globalCompositeOperation = clear ? "destination-out" : "source-over";
   ctx.fillStyle = clear ? "#000" : CREAM;
@@ -301,7 +310,7 @@ function grain(ctx: Ctx, clear: boolean, tex: () => number, x0: number, x1: numb
     ctx.fill();
   }
   ctx.globalCompositeOperation = "source-over";
-  if (!clear) {
+  if (!clear && tooth) {
     ctx.fillStyle = INK;
     ctx.globalAlpha = 0.05;
     for (let i = 0; i < 3500; i++) {
@@ -646,31 +655,27 @@ function blades(S: WStroke[], per: number): Blade[] {
   return G;
 }
 
-function drawIris(ctx: Ctx, row: PrintRow, clear: boolean, name?: string) {
+/* THE WHEEL, wherever it is wanted: the iris sheet, the ring on its own,
+ * and the sun of the rise (share/rangePoster.ts). Centre (cx, cy), `k` its
+ * size against the iris sheet's (rim radius 492 * k). One whole turn from
+ * twelve, clockwise, closed. With `hub` the middle carries the stroke
+ * count; without it the middle is open, a pupil. `tooth` is the paper's
+ * own grain, wanted once a sheet. False if the row has no wheel in it. */
+export type WheelAt = { cx: number; cy: number; k: number; hub: boolean; tooth: boolean };
+export function drawWheel(ctx: Ctx, row: PrintRow, clear: boolean, at: WheelAt): boolean {
   const tex = mulberry32(53);
-  const F = facts(row);
   const FG = inkOf(clear);
-  const L = 90;
-  const RR = 990;
-  const CX = 540;
-  const CY = 770;
-  const R0 = 128;
-  const LEN = 338;
-  const RING = 492;
-
-  paper(ctx, clear);
-  bigType(ctx, clear, F.meters, L, 1650, 900, 240, clear ? 1 : 0.93);
-  statRow(ctx, clear, F, L, RR, 1727);
-  nameLine(ctx, clear, name, L, RR, 1800);
-  logo(ctx, clear, L, 78);
+  const { cx: CX, cy: CY, k } = at;
+  const R0 = 128 * k;
+  const LEN = 338 * k;
+  const RING = 492 * k;
 
   const d = wheelPrep(row);
-  if (d.S.length < 2) return;
+  if (d.S.length < 2) return false;
   const G = blades(d.S, Math.max(1, Math.round(d.S.length / 165)));
   const R = G.length;
-  const GAP = 0.15;
-  const dth = (Math.PI * 2 - GAP) / R;
-  const A0 = -Math.PI / 2 + GAP / 2;
+  const dth = (Math.PI * 2) / R;
+  const A0 = -Math.PI / 2;
   const px = (r: number, a: number) => CX + r * Math.cos(a);
   const py = (r: number, a: number) => CY + r * Math.sin(a);
   /* A short row has fewer, wider spokes, and a blade drawn to the same
@@ -680,6 +685,8 @@ function drawIris(ctx: Ctx, row: PrintRow, clear: boolean, name?: string) {
 
   /* Pass 1: the blades. */
   ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha = 1;
   ctx.fillStyle = FG;
   const rr = new Array<number>(MW);
   const ha = new Array<number>(MW);
@@ -699,13 +706,15 @@ function drawIris(ctx: Ctx, row: PrintRow, clear: boolean, name?: string) {
     ctx.fill();
   }
 
-  /* The rim: one arc per split, thicker when the split was faster. */
+  /* The rim: one arc per split, thicker when the split was faster. The
+   * break between the last split and the first is the same hairline as
+   * between any two, and the only word on where the row starts. */
   ctx.strokeStyle = FG;
   ctx.lineCap = "butt";
   let b0 = 0;
   for (let i = 1; i <= R; i++) {
     if (i < R && G[i].band === G[b0].band) continue;
-    const lw = 3 + 15 * (d.bandWn[G[b0].band] ?? 0.5);
+    const lw = (3 + 15 * (d.bandWn[G[b0].band] ?? 0.5)) * k;
     ctx.lineWidth = lw;
     ctx.beginPath();
     ctx.arc(CX, CY, RING + lw / 2, A0 + b0 * dth + 0.007, A0 + i * dth - 0.007);
@@ -713,41 +722,84 @@ function drawIris(ctx: Ctx, row: PrintRow, clear: boolean, name?: string) {
     b0 = i;
   }
   ctx.restore();
-  grain(ctx, clear, tex, CX - 520, CX + 520, CY - 520, CY + 520, 12000);
+  const box = 520 * k;
+  grain(ctx, clear, tex, CX - box, CX + box, CY - box, CY + box, Math.round(12000 * k * k), at.tooth);
 
-  /* Pass 2: the blue plate, power around the wheel, slit at the start. */
-  const rp = (i: number) => 205 + 250 * G[i].sm;
-  plate(ctx, clear, clear ? 1 : 0.93, () => {
-    ctx.moveTo(CX, CY);
-    ctx.lineTo(px(rp(0), A0), py(rp(0), A0));
-    for (let i = 0; i < R; i++) {
-      const a = A0 + (i + 0.5) * dth;
-      ctx.lineTo(px(rp(i), a), py(rp(i), a));
-    }
-    ctx.lineTo(px(rp(R - 1), A0 + R * dth), py(rp(R - 1), A0 + R * dth));
-    ctx.closePath();
-  });
+  /* Pass 2: the blue plate, power around the whole wheel. The last strokes
+   * meet the first at twelve: the few blades either side are eased to one
+   * radius, so the plate closes without a step. */
+  const ease = Math.max(1, Math.min(10, Math.floor(R / 6)));
+  const raw = (i: number) => 205 + 250 * G[i].sm;
+  const meet = (raw(0) + raw(R - 1)) / 2;
+  const rp = (i: number) => {
+    const e = Math.min(i + 0.5, R - 0.5 - i) / ease;
+    if (e >= 1) return raw(i) * k;
+    const t = e * e * (3 - 2 * e);
+    return (meet + (raw(i) - meet) * t) * k;
+  };
+  plate(
+    ctx,
+    clear,
+    clear ? 1 : 0.93,
+    () => {
+      ctx.moveTo(px(meet * k, A0), py(meet * k, A0));
+      for (let i = 0; i < R; i++) {
+        const a = A0 + (i + 0.5) * dth;
+        ctx.lineTo(px(rp(i), a), py(rp(i), a));
+      }
+      ctx.closePath();
+      if (!at.hub) {
+        ctx.moveTo(CX + R0 * 0.8, CY);
+        ctx.arc(CX, CY, R0 * 0.8, 0, Math.PI * 2);
+        ctx.closePath();
+      }
+    },
+    "evenodd",
+  );
 
   /* The hub: how many strokes it took. */
-  ctx.save();
-  ctx.globalCompositeOperation = "source-over";
-  ctx.globalAlpha = 1;
-  ctx.fillStyle = CREAM;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "alphabetic";
-  ctx.font = `88px ${FONT_BIG}`;
-  ctx.fillText(String(d.S.length), CX + 6, CY + 22);
-  ctx.font = `bold 22px ${FONT_MONO}`;
-  ctx.fillText("STROKES", CX + 6, CY + 58);
-  ctx.restore();
+  if (at.hub) {
+    ctx.save();
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = CREAM;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "alphabetic";
+    ctx.font = `${Math.round(88 * k)}px ${FONT_BIG}`;
+    ctx.fillText(String(d.S.length), CX + 6, CY + 22 * k);
+    ctx.font = `bold ${Math.round(22 * k)}px ${FONT_MONO}`;
+    ctx.fillText("STROKES", CX + 6, CY + 58 * k);
+    ctx.restore();
+  }
+  return true;
+}
+
+function drawIris(ctx: Ctx, row: PrintRow, clear: boolean, name?: string) {
+  const F = facts(row);
+  const L = 90;
+  const RR = 990;
+  paper(ctx, clear);
+  bigType(ctx, clear, F.meters, L, 1650, 900, 240, clear ? 1 : 0.93);
+  statRow(ctx, clear, F, L, RR, 1727);
+  nameLine(ctx, clear, name, L, RR, 1800);
+  logo(ctx, clear, L, 78);
+  drawWheel(ctx, row, clear, { cx: 540, cy: 770, k: 1, hub: true, tooth: true });
+}
+
+/* ================= RING: the iris alone, a sticker ================= */
+const RING_SIDE = 1080;
+function drawRing(ctx: Ctx, row: PrintRow, clear: boolean) {
+  paper(ctx, clear);
+  drawWheel(ctx, row, clear, { cx: RING_SIDE / 2 - 4, cy: RING_SIDE / 2 + 3, k: 1, hub: false, tooth: true });
 }
 
 export function renderPrintPng(row: PrintRow, opts: PrintOpts): Buffer {
   loadFaces();
-  const canvas = createCanvas(W, H);
+  const canvas = opts.style === "ring" ? createCanvas(RING_SIDE, RING_SIDE) : createCanvas(W, H);
   const ctx = canvas.getContext("2d");
   const clear = opts.ground === "clear";
-  if (opts.style === "splits" || opts.style === "bands") drawSplits(ctx, row, clear, opts.style === "bands", opts.name);
+  if (opts.style === "ring") drawRing(ctx, row, clear);
+  else if (opts.style === "splits" || opts.style === "bands") drawSplits(ctx, row, clear, opts.style === "bands", opts.name);
   else if (opts.style === "iris") drawIris(ctx, row, clear, opts.name);
   else drawPrint(ctx, row, clear, opts.name);
   return canvas.toBuffer("image/png");

@@ -319,9 +319,9 @@ export function ShareMenu({ rowId, rower, rowReel, month, monthLabel, hidden, ca
  * as a shareable for a row ... Let's try both"): one picture, on CREAM or
  * CLEAR, with SHARE and COPY as the pager has them. */
 function PrintPane({ id }: { id: string }) {
-  const [st, setSt] = useState<PrintStyle>("print");
+  const [st, setSt] = useState<PrintStyle>("iris");
   const [look, setLook] = useState<PrintLook>("cream");
-  const [v, setV] = useState<"1" | "2" | "3">("1");
+  const [v, setV] = useState<"1" | "2" | "3" | "4">("4");
   const n = Number(v);
   const key = `${st}|${st === "range" ? v : ""}|${look}`;
   const [uri, setUri] = useState<Record<string, string>>({});
@@ -373,24 +373,34 @@ function PrintPane({ id }: { id: string }) {
   );
   return (
     <View style={{ flex: 1, paddingBottom: 30 }}>
-      {words(st, setSt, [
-        ["print", "Print"],
-        ["splits", "Splits"],
-        ["iris", "Iris"],
-        ["range", "Range"],
+      {/* THE STYLES, swiped (six do not fit one line). No POSTER look (owner,
+          2026-12-03: "we don't need the version with the name on it"). */}
+      <ScrollView horizontal {...sideways} showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 10, gap: 8 }}>
+        {(
+          [
+            ["iris", "Iris"],
+            ["ring", "Iris only"],
+            ["range", "Range"],
+            ["rise", "Iris + Range"],
+            ["print", "Print"],
+            ["splits", "Splits"],
+          ] as [PrintStyle, string][]
+        ).map(([k, label]) => (
+          <Chip key={k} label={label} on={st === k} onPress={() => setSt(k)} />
+        ))}
+      </ScrollView>
+      {words(look, setLook, [
+        ["cream", "Cream"],
+        ["clear", "Clear"],
       ])}
       {st === "range"
         ? words(v, setV, [
             ["1", "1"],
             ["2", "2"],
             ["3", "3"],
+            ["4", "4"],
           ])
         : null}
-      {words(look, setLook, [
-        ["cream", "Cream"],
-        ["clear", "Clear"],
-        ["poster", "Poster"],
-      ])}
       <View style={{ flex: 1, paddingHorizontal: 20, paddingVertical: 8 }}>
         <View accessible accessibilityLabel="The row as a print" style={{ flex: 1, borderRadius: 16, borderCurve: "continuous", overflow: "hidden", backgroundColor: look === "clear" ? stickerGround() : C.paper, alignItems: "center", justifyContent: "center", padding: 10 }}>
           {shown ? (

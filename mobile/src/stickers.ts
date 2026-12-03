@@ -462,7 +462,10 @@ export const shareGif = (f: Fetched, src: ReelSource, clip: ClipId, len: number)
  * (/api/row100k/app/print?id=<recording>&ground=cream|clear). */
 /* IRIS was the flywheel (owner, 2026-12-03: "this iris. I think that's what
  * we should call it"); RANGE comes in three versions while he picks (`v`). */
-export type PrintStyle = "print" | "splits" | "iris" | "range";
+/* RING is the iris alone, square, nothing else on it (owner, 2026-12-03:
+ * "a shareable of just the iris ... that can be a sticker"); RISE is the iris
+ * over the range ("we can have the combined option there as well"). */
+export type PrintStyle = "print" | "splits" | "iris" | "ring" | "range" | "rise";
 /* CREAM and CLEAR are the shareable (no name); POSTER is cream with the
  * rower's name (owner, 2026-12-03: "On the posters version, we can put [the
  * name] for yourself and others. On the shareable, we can leave that out"). */

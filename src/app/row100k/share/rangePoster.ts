@@ -1,7 +1,7 @@
 import { createCanvas, Path2D, type SKRSContext2D } from "@napi-rs/canvas";
 import { lockup, MARK_BOX, MARK_PATH, WORD_PATH, WORDMARK_INK, WORDMARK_PAPER } from "@/lib/rowWordmark";
 import { loadFaces } from "./faces";
-import type { PrintRow } from "./printPoster";
+import { drawWheel, type PrintRow } from "./printPoster";
 
 /* THE RANGE (owner, 2026-12-03: "overall this is looking really good"; "I
  * like the thickness"). The row as a woodcut landscape: the first stroke is
@@ -23,6 +23,18 @@ import type { PrintRow } from "./printPoster";
  *   3  the sky    power is a plate of sky behind the range, its top edge the
  *                 watts across the piece left to right; the mark is cut out
  *                 of it in cream.
+ *   4  (owner, later: "I really like the ones where the logo is
+ *                 incorporated in the force graph, like the middle line, but
+ *                 I don't think that I like the middle's coloring. Can we
+ *                 color the middle graph like we're coloring the top graph?")
+ *                 the road's colouring, and the tide's horizon: one blue
+ *                 line that swells into the mark.
+ *
+ * And THE RISE (opts.rise; owner, of the flywheel as a sun over the range:
+ * "I don't like the ones with just the little sun ... I do like the iris,
+ * and it's possible that I could like the iris and the strokes there"): the
+ * whole iris of printPoster.ts, in ink and blue, coming up behind the range,
+ * the road of 4 under it.
  *
  * Cream, blue and ink only. No dots, no crosshairs, no swatches, whole
  * seconds, no address. opts.name is the poster form. 1080 x 1920.
@@ -46,8 +58,13 @@ const CX = 540;
 const YB = 1812;
 /* How hard the ground runs away: the far ridge is 1 / (1 + K) the near one. */
 const K = 2.3;
+/* The rise: where its horizon is, how far over it the wheel's centre
+ * stands, and the wheel's size against the iris sheet's. */
+const RISE_HZ = 1010;
+const RISE_UP = 150;
+const RISE_K = 0.78;
 
-export type RangeOpts = { ground: "cream" | "clear"; name?: string; v?: number };
+export type RangeOpts = { ground: "cream" | "clear"; name?: string; v?: number; rise?: boolean };
 
 type Ctx = SKRSContext2D;
 
@@ -297,11 +314,13 @@ function traceMark(ctx: Ctx, x0: number, y0: number, wide: number, from?: number
 
 /* ---------- the picture ---------- */
 
-function draw(ctx: Ctx, row: PrintRow, clear: boolean, name: string | undefined, v: number) {
+function draw(ctx: Ctx, row: PrintRow, clear: boolean, name: string | undefined, v: number, rise: boolean) {
   const tex = mulberry32(41);
   const FG = inkOf(clear);
-  /* The sky wants room over the horizon; the other two start higher. */
-  const HZ = v === 3 ? 830 : 730;
+  /* The sky wants room over the horizon, the rise a whole wheel's; the
+   * others start higher. */
+  const HZ = rise ? RISE_HZ : v === 3 ? 830 : 730;
+  const road = rise || v === 1 || v === 4;
 
   ctx.globalCompositeOperation = "source-over";
   ctx.globalAlpha = 1;
@@ -325,7 +344,16 @@ function draw(ctx: Ctx, row: PrintRow, clear: boolean, name: string | undefined,
     ctx.save();
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-    if (v === 1) {
+    if (rise) {
+      /* The iris, up to the horizon and no lower; the range stands in
+       * front of it. */
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, W, HZ + 1);
+      ctx.clip();
+      drawWheel(ctx, row, clear, { cx: CX, cy: HZ - RISE_UP, k: RISE_K, hub: false, tooth: false });
+      ctx.restore();
+    } else if (v === 1) {
       /* The mark is the far peak: it comes up behind the range, its summit
        * over the range's own, its tail running out where the sun was. */
       const wide = 440;
@@ -334,7 +362,7 @@ function draw(ctx: Ctx, row: PrintRow, clear: boolean, name: string | undefined,
       ctx.lineWidth = 40;
       traceMark(ctx, CX - 20 - wide * 0.23, HZ - 2, wide);
       ctx.stroke();
-    } else if (v === 2) {
+    } else if (v === 2 || v === 4) {
       /* The horizon is the mark: the far shore, one blue line. */
       const wide = 430;
       ctx.globalAlpha = BLUE_A;
@@ -419,7 +447,7 @@ function draw(ctx: Ctx, row: PrintRow, clear: boolean, name: string | undefined,
     }
     grain(ctx, clear, tex, L - 10, RR + 10, HZ - 380, YB + 20, 12000);
 
-    if (v === 1) {
+    if (road) {
       /* The road of power, a little off register. On paper it overprints;
        * on a clear ground it goes behind the cream lines. */
       const hw = (i: number) => 40 + 270 * G[i].sm;
@@ -450,11 +478,11 @@ function draw(ctx: Ctx, row: PrintRow, clear: boolean, name: string | undefined,
   nameLine(ctx, clear, name, TL + lockup(LOGO_CAP).width + 40, TR, 78 + lockup(LOGO_CAP).height / 2 + 14);
 }
 
-export function renderRangePng(row: PrintRow, opts: { ground: "cream" | "clear"; name?: string; v?: number }): Buffer {
+export function renderRangePng(row: PrintRow, opts: RangeOpts): Buffer {
   loadFaces();
   const canvas = createCanvas(W, H);
   const ctx = canvas.getContext("2d");
-  const v = opts.v === 2 || opts.v === 3 ? opts.v : 1;
-  draw(ctx, row, opts.ground === "clear", opts.name, v);
+  const v = opts.v === 2 || opts.v === 3 || opts.v === 4 ? opts.v : 1;
+  draw(ctx, row, opts.ground === "clear", opts.name, opts.rise ? 0 : v, !!opts.rise);
   return canvas.toBuffer("image/png");
 }

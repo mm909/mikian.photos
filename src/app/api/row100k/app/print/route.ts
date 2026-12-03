@@ -9,11 +9,13 @@ import { renderRangePng } from "@/app/row100k/share/rangePoster";
 
 /* THE ROW AS A PRINT, AS A PNG (owner, 2026-12-03: "We should surface this
  * in the app as a shareable for a row ... Let's try both"). GET ?id=<PM5
- * recording>&ground=cream|clear&style=print|splits|bands|iris|range (owner,
+ * recording>&ground=cream|clear&style=print|splits|bands|iris|ring|range|rise (owner,
  * same day, of the splits version and the flywheel: "We should provide both
  * options until we find one that works best"; the flywheel is the IRIS now,
  * "that's what we should call it", and `flywheel` still answers to it;
- * `range` is share/rangePoster.ts, &v= its variant), and &poster=1 for the poster
+ * `ring` is the iris alone, a 1080 square sticker; `range` is
+ * share/rangePoster.ts, &v=1..4 its variant, and `rise` the iris coming up
+ * over it), and &poster=1 for the poster
  * form, which carries the rower's name ("On the posters version, we can put
  * [the name] ... On the shareable, we can leave that out").
  * share/printPoster.ts drawn from the recording. The rower's own, or
@@ -33,8 +35,8 @@ export async function GET(req: Request) {
     const id = q.get("id") ?? "";
     const ground = q.get("ground") === "clear" ? "clear" : "cream";
     const sq = q.get("style");
-    const style: PrintStyle | "range" =
-      sq === "splits" || sq === "bands" || sq === "iris" || sq === "range" ? sq : sq === "flywheel" ? "iris" : "print";
+    const style: PrintStyle | "range" | "rise" =
+      sq === "splits" || sq === "bands" || sq === "iris" || sq === "ring" || sq === "range" || sq === "rise" ? sq : sq === "flywheel" ? "iris" : "print";
     const poster = q.get("poster") === "1";
     if (!/^[a-z0-9]{1,40}$/i.test(id)) return no("No such row.", 404);
     const rl = await rateLimit({ key: `row-app-print:${viewer.userId}`, limit: 120, windowSec: 3600 });
@@ -49,7 +51,10 @@ export async function GET(req: Request) {
     const owner = poster && t.userId ? await db.photographer.findUnique({ where: { id: t.userId }, select: { name: true } }) : null;
     const row = { meters: t.meters, tenths: t.tenths, day: pacificDay(t.startedAt.getTime()), doc, drag: t.dragFactor };
     const name = owner?.name?.trim() || undefined;
-    const png = style === "range" ? renderRangePng(row, { ground, name, v: Number(q.get("v")) || 1 }) : renderPrintPng(row, { style, ground, name });
+    const png =
+      style === "range" || style === "rise"
+        ? renderRangePng(row, { ground, name, v: Number(q.get("v")) || 1, rise: style === "rise" })
+        : renderPrintPng(row, { style, ground, name });
     return new NextResponse(new Uint8Array(png), {
       headers: {
         "Content-Type": "image/png",
