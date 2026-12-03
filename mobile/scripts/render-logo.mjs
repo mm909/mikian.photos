@@ -10,6 +10,7 @@
  *   android-icon-background.png  512, cream
  *   splash-icon.png              1024, cream ground, the mark alone */
 import sharp from "sharp";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const OUT = fileURLToPath(new URL("../assets/", import.meta.url));
@@ -61,3 +62,12 @@ await png("android-icon-foreground.png", svg(centred(FG_W, BLUE)));
 await png("android-icon-monochrome.png", svg(centred(FG_W, INK)));
 await png("android-icon-background.png", svg("", CREAM), { flatten: true, size: 512 });
 await png("splash-icon.png", svg(centred(SPLASH_W, BLUE), CREAM), { flatten: true });
+
+/* THE iOS 26 ICON, DRAWN BY THE PHONE (owner, 2026-12-02: "the icon does need
+ * to be sharp"). iOS 26 softens a flat picture icon; an Icon Composer icon
+ * (assets/ROW.icon, app.json ios.icon) hands it the curve as a vector layer
+ * on a cream fill, so the phone draws it at its own resolution. Flat: no
+ * glass, no shadow, no translucency, as the owner's "A is good" splash. */
+mkdirSync(OUT + "ROW.icon/Assets", { recursive: true });
+writeFileSync(OUT + "ROW.icon/Assets/curve.svg", svg(centred(SPLASH_W, BLUE)) + "\n");
+console.log("assets/ROW.icon/Assets/curve.svg");
