@@ -2,6 +2,37 @@ import { NextResponse } from "next/server";
 import { resolveViewer } from "@/lib/row100kViewer";
 import { badgesOf, closeBadges, nextBadge, type BadgeRow } from "@/lib/rowBadges";
 import { buildProfile } from "@/app/row100k/r/[num]/profileData";
+import { db } from "@/lib/db";
+import { CHALLENGE } from "@/lib/row100k";
+
+/* HOW MANY ROWERS HAVE EACH BADGE (owner, 2026-12-02: "I would like to know how many users have
+ * each one of these achievements ... It's like Steam achievements"). Every rower's rows are put
+ * through the same reckoning, and the rowers holding each badge counted, against every rower
+ * with a row. Kept ten minutes: one read of every row, not one a visit. A count gives no rower
+ * away. */
+type Holders = { counts: Record<string, number>; rowers: number; at: number };
+let holders: Holders | null = null;
+let reading: Promise<Holders> | null = null;
+async function holdersOf(): Promise<Holders> {
+  if (holders && Date.now() - holders.at < 10 * 60_000) return holders;
+  if (reading) return reading;
+  reading = (async () => {
+    const rows = await db.rowEntry.findMany({ where: { challenge: CHALLENGE }, select: { id: true, participantId: true, day: true, meters: true, seconds: true }, orderBy: [{ day: "asc" }, { createdAt: "asc" }] });
+    const by = new Map<string, BadgeRow[]>();
+    for (const r of rows) {
+      const list = by.get(r.participantId) ?? [];
+      list.push({ id: r.id, day: r.day, meters: r.meters, seconds: r.seconds });
+      by.set(r.participantId, list);
+    }
+    const counts: Record<string, number> = {};
+    for (const list of by.values()) for (const b of badgesOf({ rows: list })) if (b.earned) counts[b.key] = (counts[b.key] ?? 0) + 1;
+    holders = { counts, rowers: by.size, at: Date.now() };
+    return holders;
+  })().finally(() => {
+    reading = null;
+  });
+  return reading;
+}
 
 /* A ROWER'S BADGES for the phone app's profile (owner, 2026-11-29: "we
  * need a badge system ... another tab on their profile"). GET ?num=7; with
@@ -41,7 +72,8 @@ export async function GET(req: Request) {
     const badges = badgesOf({ rows });
     const next = nextBadge(badges);
     const close = closeBadges(badges).map((b) => b.key);
-    return NextResponse.json({ ok: true, badges, next: next?.key ?? null, close }, { headers: NO_STORE });
+    const h = await holdersOf().catch(() => null);
+    return NextResponse.json({ ok: true, badges, next: next?.key ?? null, close, holders: h ? { counts: h.counts, rowers: h.rowers } : null }, { headers: NO_STORE });
   } catch (err) {
     console.error("row app: failed to reckon the badges", err);
     return no("The badges could not be read just now.", 500);

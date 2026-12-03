@@ -6,6 +6,7 @@ import { simulate, type DemoLink, type ErgLink, type Found, type Handlers } from
 import { EMPTY_LIVE, createLive, type Live } from "./model";
 import { pacificToday } from "../pacific";
 import { PENDING_MIN_M, dropPending, putPending } from "../store";
+import { sendHeld } from "../upload";
 import { armAuto, autoOf, logsItself, onAuto, sendPiece, sweep, type AutoState } from "../autolog";
 
 /* THE ROW IN PROGRESS, held above the screens (owner, 2026-11-20: "allow me
@@ -184,7 +185,11 @@ export function useErg(): Erg {
     const off = onAuto((id, st) => {
       if (piece.current?.id === id) setAuto(st);
     });
-    const pass = () => void sweep(dropped.current ? null : (piece.current?.id ?? null));
+    const pass = () => {
+      void sweep(dropped.current ? null : (piece.current?.id ?? null));
+      /* Rows typed with no signal (upload.ts sendHeld). */
+      void sendHeld();
+    };
     pass();
     const t = setInterval(pass, SWEEP_EVERY_MS);
     const sub = AppState.addEventListener("change", (st) => {

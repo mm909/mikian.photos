@@ -36,13 +36,63 @@ export async function loadToken(): Promise<string | null> {
   if (!loaded) {
     token = await AsyncStorage.getItem(TOKEN).catch(() => null);
     loaded = true;
+    await loadReads();
   }
   return token;
+}
+
+/* WHAT WAS READ, KEPT ON THE PHONE (owner, 2026-12-02: "We need to make sure users have the
+ * ability to log a row without internet, use the telemetry, and see their stats (if we cache
+ * them?) when they don't have internet. If I'm at the gym and I don't have service or WiFi what
+ * can I do?"). The answers `seen` keeps are written to the phone as well, the latest READS_MOST
+ * of them, each under READ_MOST characters; the next time the app opens they are back before
+ * the first screen reads, and a read that finds no connection answers what was kept. Gone when
+ * the account changes. */
+const READS = "reads/1";
+const READS_MOST = 60;
+const READ_MOST = 400_000;
+const kept = new Map<string, string>();
+let keepTimer: ReturnType<typeof setTimeout> | null = null;
+async function loadReads(): Promise<void> {
+  try {
+    const raw = await AsyncStorage.getItem(READS);
+    const list = raw ? (JSON.parse(raw) as [string, string][]) : [];
+    for (const [path, body] of list) {
+      if (seen.has(path)) continue;
+      kept.set(path, body);
+      seen.set(path, JSON.parse(body));
+    }
+  } catch {
+    /* Nothing kept, or nothing readable: the app reads as it always did. */
+  }
+}
+function keepRead(path: string, json: unknown): void {
+  if (!path.startsWith("/api/row100k/")) return;
+  let body: string;
+  try {
+    body = JSON.stringify(json);
+  } catch {
+    return;
+  }
+  if (body.length > READ_MOST) return;
+  kept.delete(path);
+  kept.set(path, body);
+  while (kept.size > READS_MOST) kept.delete(kept.keys().next().value as string);
+  if (keepTimer) return;
+  keepTimer = setTimeout(() => {
+    keepTimer = null;
+    AsyncStorage.setItem(READS, JSON.stringify([...kept.entries()])).catch(() => null);
+  }, 2000);
+}
+function dropReads(): void {
+  kept.clear();
+  AsyncStorage.removeItem(READS).catch(() => null);
 }
 
 export async function setToken(t: string | null): Promise<void> {
   /* Another account, or none: nothing the last one read is theirs. */
   seen.clear();
+  dropReads();
   token = t;
   loaded = true;
   if (t) await AsyncStorage.setItem(TOKEN, t).catch(() => null);
@@ -65,7 +115,10 @@ export class ApiError extends Error {
  * thing is ever opened and never again. Emptied when the account changes. */
 const seen = new Map<string, unknown>();
 export const peek = <T,>(path: string | null | undefined): T | null => (path ? ((seen.get(path) as T | undefined) ?? null) : null);
-export const forget = (): void => seen.clear();
+export const forget = (): void => {
+  seen.clear();
+  dropReads();
+};
 /* Counts what the rower has changed about themselves (the photo, the bio),
  * so their own profile, mounted under the settings, reads again. */
 export const edits = { n: 0 };
@@ -100,6 +153,7 @@ export const NOT_SAVED = "Viewing as a rower: nothing is saved.";
 /* What has been read, forgotten: the admin's answers are not a rower's. */
 export function forgetReads(): void {
   seen.clear();
+  dropReads();
 }
 
 /* One request. Answers the parsed body of an { ok: true, ... } reply and
@@ -118,6 +172,8 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
       credentials: SAME_ORIGIN ? "include" : "omit",
     });
   } catch {
+    /* No connection: a read already kept answers what it said last. */
+    if (method === "GET" && seen.has(path)) return seen.get(path) as T;
     throw new ApiError("No connection. Check the signal and try again.", 0);
   }
   let json: { ok?: boolean; error?: string } | null = null;
@@ -127,7 +183,10 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
     json = null;
   }
   if (!res.ok || !json || json.ok === false) throw new ApiError(json?.error || `That did not work (${res.status}).`, res.status);
-  if (init.body === undefined && (init.method ?? "GET") === "GET") seen.set(path, json);
+  if (init.body === undefined && (init.method ?? "GET") === "GET") {
+    seen.set(path, json);
+    keepRead(path, json);
+  }
   return json as T;
 }
 

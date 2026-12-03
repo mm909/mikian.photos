@@ -1,6 +1,7 @@
 import { SaveFormat, manipulateAsync } from "expo-image-manipulator";
 import * as ImagePicker from "expo-image-picker";
-import { api } from "./api";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { ApiError, api, rowsChanged } from "./api";
 import { buzz } from "./buzz";
 import type { TelemetryDoc } from "./pm5/session";
 
@@ -265,6 +266,58 @@ export async function logRow(row: NewRow, step: (p: Progress) => void): Promise<
   step({ at: 1, to: 1, word: "Logged" });
   buzz.done();
   return { id: made.id, recorded };
+}
+
+/* A ROW TYPED WITH NO SIGNAL WAITS ON THE PHONE (owner, 2026-12-02: "We need to make sure users
+ * have the ability to log a row without internet ... If I'm at the gym and I don't have service
+ * or WiFi what can I do?"). A row whose first send finds no connection is kept here, its photos
+ * as the phone's own files, and sent as the app opens, comes back to the front and every so
+ * often while it is open (erg/useErg.ts, beside the monitor's own pieces). A row the site
+ * refuses keeps the site's words and is not sent again by itself. */
+const HELD = "held-rows/1";
+export type Held = NewRow & { id: string; heldAt: number; refused?: string };
+export const offline = (err: unknown) => err instanceof ApiError && err.status === 0;
+export async function heldRows(): Promise<Held[]> {
+  try {
+    const raw = await AsyncStorage.getItem(HELD);
+    const list = raw ? (JSON.parse(raw) as Held[]) : [];
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
+async function putHeld(list: Held[]): Promise<void> {
+  await AsyncStorage.setItem(HELD, JSON.stringify(list)).catch(() => null);
+}
+export async function holdRow(row: NewRow): Promise<void> {
+  const list = await heldRows();
+  list.push({ ...row, id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, heldAt: Date.now() });
+  await putHeld(list);
+}
+let sending = false;
+export async function sendHeld(): Promise<number> {
+  if (sending) return 0;
+  sending = true;
+  let sent = 0;
+  try {
+    for (const h of await heldRows()) {
+      if (h.refused) continue;
+      try {
+        const { id: _id, heldAt: _at, refused: _r, ...row } = h;
+        await logRow(row, () => null);
+        await putHeld((await heldRows()).filter((x) => x.id !== h.id));
+        sent++;
+      } catch (err) {
+        if (offline(err)) break;
+        const said = err instanceof Error ? err.message : "The site would not take it.";
+        await putHeld((await heldRows()).map((x) => (x.id === h.id ? { ...x, refused: said } : x)));
+      }
+    }
+  } finally {
+    sending = false;
+  }
+  if (sent) rowsChanged();
+  return sent;
 }
 
 /* WHAT GOES ON A ROW THAT IS ALREADY LOGGED (a row off the monitor, which

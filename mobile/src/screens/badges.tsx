@@ -1,5 +1,5 @@
-import { useId, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { createContext, useContext, useId, useRef, useState } from "react";
+import { Animated, Pressable, ScrollView, Text, View } from "react-native";
 import Svg, { Circle, ClipPath, Defs, G, Line, LinearGradient, Path, Polygon, RadialGradient, Rect, Stop, Text as SvgText } from "react-native-svg";
 import { api, type Badge, type BadgeFamily } from "../api";
 import { LOGO_PATH } from "../logo";
@@ -391,33 +391,75 @@ function nextWord(b: Badge): string {
   return figureOf(b);
 }
 
-/* A BADGE AND ITS NAME. No tap for now (owner, 2026-11-29, fourth pass:
- * "let's remove the tapping details until I think of something better");
- * until then a tap turned it over to its date. `next` is the rung after it
- * on its ladder, said small under the name. */
+/* A BADGE AND ITS NAME; `next` is the rung after it on its ladder, said small under the name.
+ * The tap that was taken off on 2026-11-29 ("let's remove the tapping details until I think of
+ * something better") is back with what he thought of: */
+/* HOW MANY HAVE IT (owner, 2026-12-02: "I would like to know how many users have each one of
+ * these achievements, and maybe that's when we tap them. We can flip over to when we got it and
+ * how many people ... It's like Steam achievements"). The site counts the rowers holding each
+ * badge (api/row100k/app/badges `holders`); a tap turns the medal over, in its own place, to
+ * that count, its share of every rower, and the day it was earned. A tap turns it back. */
+type HolderCounts = { counts: Record<string, number>; rowers: number } | null;
+const HoldersCtx = createContext<HolderCounts>(null);
 function BadgeCell({ b, width, art, next }: { b: Badge; width: number; art: number; next?: Badge | null }) {
+  const holders = useContext(HoldersCtx);
+  const [back, setBack] = useState(false);
+  const spin = useRef(new Animated.Value(0)).current;
   /* A MONTH NOT MADE SAYS ITS METERS (owner, 2026-11-30: the 100K months
    * are read here, not under the calendar: "we rely for that to show in
    * their achievements"). Off the site's `meters`; a month still open has
    * them in its progress too, for a site from before the field. */
   const had = b.family === "months" && !b.earned ? (b.meters ?? b.progress?.have ?? 0) : 0;
+  const n = holders ? (holders.counts[b.key] ?? 0) : null;
+  const pct = holders && holders.rowers > 0 && n !== null ? (n / holders.rowers) * 100 : null;
+  const turn = () => {
+    if (n === null) return;
+    Animated.timing(spin, { toValue: 0.5, duration: 120, useNativeDriver: true }).start(() => {
+      setBack((x) => !x);
+      spin.setValue(0.5);
+      Animated.timing(spin, { toValue: 1, duration: 120, useNativeDriver: true }).start(() => spin.setValue(0));
+    });
+  };
+  const scaleX = spin.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 0, 1] });
   return (
-    <View accessible accessibilityLabel={`${nameOf(b)}. ${b.earned ? `Earned ${dateOf(b.earned)}, ${b.earned.slice(0, 4)}` : b.line}${had ? `. ${fmtInt(had)} meters` : ""}${next ? `. Next: ${nameOf(next)}` : ""}`} style={{ width, alignItems: "center", paddingHorizontal: 3 }}>
-      <BadgeArt b={b} size={art} />
+    <Pressable
+      accessibilityRole={n !== null ? "button" : undefined}
+      accessibilityLabel={`${nameOf(b)}. ${b.earned ? `Earned ${dateOf(b.earned)}, ${b.earned.slice(0, 4)}` : b.line}${had ? `. ${fmtInt(had)} meters` : ""}${n !== null ? `. ${fmtInt(n)} ${n === 1 ? "rower has" : "rowers have"} it` : ""}${next ? `. Next: ${nameOf(next)}` : ""}`}
+      disabled={n === null}
+      onPress={turn}
+      style={{ width, alignItems: "center", paddingHorizontal: 3 }}
+    >
+      <Animated.View style={{ transform: [{ scaleX }] }}>
+        {back && n !== null ? (
+          <View style={{ width: art, height: art, borderRadius: art / 2, backgroundColor: b.earned ? C.ink : C.tint, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 }}>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: art * 0.3, lineHeight: art * 0.36, color: b.earned ? "#FFFFFF" : C.ink, fontVariant: ["tabular-nums"] }}>
+              {fmtInt(n)}
+            </Text>
+            <Text numberOfLines={1} style={mono(Math.max(7.5, art * 0.095), true, b.earned ? "#FFFFFF" : C.gray, 0.08)}>{n === 1 ? "ROWER" : "ROWERS"}</Text>
+            {pct !== null ? <Text numberOfLines={1} style={[mono(Math.max(7.5, art * 0.095), false, b.earned ? "#FFFFFF" : C.gray, 0.04), { marginTop: 2, opacity: 0.8 }]}>{pct < 1 && n > 0 ? "<1%" : `${Math.round(pct)}%`}</Text> : null}
+          </View>
+        ) : (
+          <BadgeArt b={b} size={art} />
+        )}
+      </Animated.View>
       <Text numberOfLines={2} style={{ fontFamily: F.semi, fontSize: 12, lineHeight: 15, color: b.earned ? C.ink : C.gray, textAlign: "center", marginTop: 6 }}>
         {nameOf(b)}
       </Text>
-      {had ? (
+      {back && b.earned ? (
+        <Text numberOfLines={1} style={[mono(9, false, C.gray, 0.04), { marginTop: 3, textAlign: "center" }]}>
+          {`Yours ${dateOf(b.earned)}`}
+        </Text>
+      ) : had ? (
         <Text numberOfLines={1} style={[mono(9, false, C.gray, 0.04), { marginTop: 3, textAlign: "center", fontVariant: ["tabular-nums"] }]}>
           {fmtInt(had)} m
         </Text>
       ) : null}
-      {next ? (
+      {next && !back ? (
         <Text numberOfLines={1} style={[mono(9, false, C.gray, 0.04), { marginTop: 3, textAlign: "center" }]}>
           Next: {nextWord(next)}
         </Text>
       ) : null}
-    </View>
+    </Pressable>
   );
 }
 
@@ -437,7 +479,7 @@ function BadgeCell({ b, width, art, next }: { b: Badge; width: number; art: numb
  *            alone each their own */
 export function Badges({ num }: { num: number }) {
   const path = `/api/row100k/app/badges?num=${num}`;
-  const { data, error } = useLoad(() => api<{ badges: Badge[] | null; next: string | null; close?: string[] }>(path), [path], path);
+  const { data, error } = useLoad(() => api<{ badges: Badge[] | null; next: string | null; close?: string[]; holders?: HolderCounts }>(path), [path], path);
   const [w, setW] = useState(0);
   /* A site from before the ladders: the same as no answer yet. */
   const stale = !!data?.badges && data.badges.some((b) => !b.family || !b.ladder);
@@ -460,6 +502,7 @@ export function Badges({ num }: { num: number }) {
   const cell = w > 0 ? Math.floor(w / 4) : 0;
   const art = Math.min(84, cell - 6);
   return (
+    <HoldersCtx.Provider value={data.holders ?? null}>
     <View style={{ paddingTop: 18 }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
       {close.map((b, i) => (
         <View key={b.key} accessible accessibilityLabel={`${nameOf(b)}. ${toGo(b)}`} style={{ marginTop: i ? 10 : 0, borderRadius: 14, borderCurve: "continuous", backgroundColor: C.tint, padding: 12, flexDirection: "row", gap: 14, alignItems: "center" }}>
@@ -534,6 +577,7 @@ export function Badges({ num }: { num: number }) {
           })
         : null}
     </View>
+    </HoldersCtx.Provider>
   );
 }
 

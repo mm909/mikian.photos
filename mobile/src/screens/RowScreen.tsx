@@ -17,7 +17,7 @@ import * as ble from "../erg/ble";
 import { PENDING_MIN_M, dropPending, loadPending, loadPendingDoc, onPending, type Pending } from "../store";
 import { C, F, MONTHS, fmtClock, fmtInt, fmtPace, onLook } from "../theme";
 import { Btn, Eyebrow, TelemetryMark, styles, sideways, holdTouches } from "../ui";
-import { FRAME, finishRow, logRow, twinOf, pacificToday, pickPhoto, pickPhotos, shiftDay, type Picked, type Progress } from "../upload";
+import { FRAME, finishRow, holdRow, logRow, offline, twinOf, pacificToday, pickPhoto, pickPhotos, shiftDay, type Picked, type Progress } from "../upload";
 import { SignIn } from "./Account";
 import { EditRow, type Editable } from "./EditRow";
 import { GhostRace, useRace } from "./GhostRace";
@@ -1557,6 +1557,8 @@ function LogForm({
    * Progress); null when nothing is being sent. */
   const [busy, setBusy] = useState<Progress | null>(null);
   const [error, setError] = useState("");
+  /* The row is kept on the phone for want of a signal (upload.ts holdRow). */
+  const [heldNote, setHeldNote] = useState(false);
 
   const m = fixed ? fixed.meters : Math.round(Number(meters));
   const s = fixed ? fixed.seconds : (secondsOfDigits(time) ?? 0);
@@ -1647,12 +1649,19 @@ function LogForm({
       if (!go) return;
     }
     setBusy({ at: 0, to: 0.02, word: "Getting photo 1 ready" });
+    const row = { day, meters: m, seconds: s, title: "", caption, photos: [photos[0], photos[1]] as [Picked, Picked], doc, anyway: !!twin };
     try {
-      const r = await logRow({ day, meters: m, seconds: s, title: "", caption, photos: [photos[0], photos[1]], doc, anyway: !!twin }, setBusy);
+      const r = await logRow(row, setBusy);
       setBusy(null);
       onDone(r.id, day, m, s, doc);
     } catch (err) {
       setBusy(null);
+      /* No signal: the row waits on the phone and goes up by itself (upload.ts holdRow). */
+      if (offline(err) && !fake) {
+        await holdRow(row);
+        setHeldNote(true);
+        return;
+      }
       setError(err instanceof Error ? err.message : "That did not work.");
     }
   };
@@ -1740,9 +1749,9 @@ function LogForm({
 
       {error ? <Text style={[styles.body, { color: C.accent, marginBottom: 12 }]}>{error}</Text> : null}
       {/* While the row is going in, the button gives its place to the bar. */}
-      {busy ? <Sending p={busy} fake={fake} /> : <Btn label={logged ? (both ? "Add the photos" : changed ? "Save" : "Done") : m > 0 ? `Log ${fmtInt(m)} m` : "Log"} onPress={submit} disabled={!ok} />}
+      {busy ? <Sending p={busy} fake={fake} /> : <Btn label={logged ? (both ? "Add the photos" : changed ? "Save" : "Done") : m > 0 ? `Log ${fmtInt(m)} m` : "Log"} onPress={submit} disabled={!ok || heldNote} />}
       {!ok && !busy ? <Text style={[styles.body, { fontSize: 14, marginTop: 8 }]}>{m > 0 && s > 0 ? (logged ? "Two photos, or none: you, and the monitor." : "Both photos are needed: you, and the monitor.") : "Enter the meters and the time."}</Text> : null}
-      <Btn label={back ?? (fixed ? "Back to the monitor" : "Cancel")} quiet onPress={onCancel} disabled={!!busy} style={{ marginTop: 10 }} />
+      <Btn label={heldNote ? "Done" : (back ?? (fixed ? "Back to the monitor" : "Cancel"))} quiet={!heldNote} onPress={onCancel} disabled={!!busy} style={{ marginTop: 10 }} />
       {/* WHAT DISCARD WAS: the row is logged, so throwing it away is
           deleting it, and that is asked twice. */}
       {logged && onGone && !busy ? (
