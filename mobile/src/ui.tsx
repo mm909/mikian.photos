@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type ComponentRef, type ReactNode } from "react";
 import type { Photo } from "./api";
 import { peek } from "./api";
-import { ActivityIndicator, Animated, Easing, Image, Keyboard, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent, type ImageStyle, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
+import { ActivityIndicator, Animated, Dimensions, Easing, Image, Keyboard, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent, type ImageStyle, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import { buzz } from "./buzz";
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 import { CloseIcon, DotsIcon } from "./icons";
@@ -114,6 +114,30 @@ export function Pop({ children, delay = 0 }: { children: ReactNode; delay?: numb
     Animated.spring(a, { toValue: 1, delay, friction: 6, tension: 80, useNativeDriver: true }).start();
   }, [a, delay]);
   return <Animated.View style={{ opacity: a, transform: [{ scale: a.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1] }) }] }}>{children}</Animated.View>;
+}
+
+/* SHOW WHAT A PICK CHANGED (owner, 2026-12-02: "If we tap to select the average row or average
+ * pace length, we should probably scroll the page up to show the chart that is now changed. And
+ * same thing with the 5K, 10K"). The page that scrolls gives `by(dy)`; a chart's `reveal()`,
+ * called as its switch is pressed, measures the chart a moment after it is drawn and moves the
+ * page just enough that all of it is on the screen, under the head and over the tab bar. */
+export const RevealCtx = createContext<((dy: number) => void) | null>(null);
+export function useReveal() {
+  const by = useContext(RevealCtx);
+  const ref = useRef<ComponentRef<typeof View>>(null);
+  const reveal = useCallback(() => {
+    if (!by) return;
+    setTimeout(() => {
+      ref.current?.measureInWindow((_x: number, y: number, _w: number, h: number) => {
+        const H = Dimensions.get("window").height;
+        const top = 110;
+        const floor = H - 110;
+        if (y + h > floor) by(Math.min(y + h - floor, y - top));
+        else if (y < top) by(y - top);
+      });
+    }, 80);
+  }, [by]);
+  return { ref, reveal };
 }
 
 /* ONE READ OF THE SERVER, with its three states. `reload` reads again in

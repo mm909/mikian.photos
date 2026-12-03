@@ -21,7 +21,7 @@ import { M2dFaqPage, M2dScreen } from "./src/screens/M2D";
 import { ShareModal, type ShareMenuProps } from "./src/screens/ShareMenu";
 import { FeedScreen } from "./src/screens/Feed";
 import { BestsScreen, ProfileScreen } from "./src/screens/Profile";
-import { TelemetryLogScreen } from "./src/screens/profileCards";
+import { DragFactorScreen, TelemetryLogScreen } from "./src/screens/profileCards";
 import { DemoPage, ErgPage, RowPage, type Fresh } from "./src/screens/RowPage";
 import type { TelemetryDoc } from "./src/pm5/session";
 import { RowScreen, type Faked, type Logged } from "./src/screens/RowScreen";
@@ -128,6 +128,7 @@ type Over = { k: number } & (
   | { kind: "bests"; num: number; best: string }
   /* THE WHOLE TELEMETRY LOG (owner, 2026-11-29: "a button that says like
    * view log and take me to another page that shows the whole log"). */
+  | { kind: "dragfactor"; num: number }
   | { kind: "telemetrylog"; num: number; /* Only one monitor's pieces (owner, 2026-12-01: "a filtered version of the telemetry log"). */ device?: string }
   /* ROW CLUB'S LOBBY (owner, 2026-11-28): screens/RowClub.tsx. */
   | { kind: "club" }
@@ -733,7 +734,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   const statsPane = useMemo(() => <StatsScreen onRower={ev.openRower} onRow={ev.openRow} onRankings={(period, rec) => ev.push({ kind: "rankings", period, rec })} onScrollDir={setAway} onShareables={ev.monthShareables} />, [ev]);
   const profilePane = useMemo(
     () => (
-      <ProfileScreen key={stamp} onLocker={() => ev.push({ kind: "locker" })} onM2dFaq={() => ev.push({ kind: "m2dfaq" })} onPlus={ev.onPlus} onEdit={() => ev.push({ kind: "settings", page: "account" })} onRow={ev.openRow} onPeople={ev.openPeople} onErg={(id) => ev.push({ kind: "erg", id })} onBest={(num, best) => ev.push({ kind: "bests", num, best })} onTelemetryLog={(num, device) => ev.push({ kind: "telemetrylog", num, device })} onScrollDir={setAway} onWatch={ev.openWatch} onSetup={() => setSetupOpen(true)} onLog={() => ev.openLog()} onLogByHand={() => ev.openLog(true)} />
+      <ProfileScreen key={stamp} onLocker={() => ev.push({ kind: "locker" })} onM2dFaq={() => ev.push({ kind: "m2dfaq" })} onPlus={ev.onPlus} onEdit={() => ev.push({ kind: "settings", page: "account" })} onRow={ev.openRow} onPeople={ev.openPeople} onErg={(id) => ev.push({ kind: "erg", id })} onBest={(num, best) => ev.push({ kind: "bests", num, best })} onTelemetryLog={(num, device) => ev.push({ kind: "telemetrylog", num, device })} onDragFactor={(num) => ev.push({ kind: "dragfactor", num })} onScrollDir={setAway} onWatch={ev.openWatch} onSetup={() => setSetupOpen(true)} onLog={() => ev.openLog()} onLogByHand={() => ev.openLog(true)} />
     ),
     [ev, stamp],
   );
@@ -812,7 +813,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   /* Every screen's name is set in the mark's own face with one letter in
    * the blue (owner, 2026-11-22: "let's try and have that always have one
    * item blue in it ... and we should also retain that same font"). */
-  if (top && !mark) mark = (top.kind === "news" ? "Notifications" : top.kind === "settings" ? (top.page === "planner" ? "Exposure" : top.page === "return" ? "M2D return" : top.page === "m2d" ? "M2D" : top.page === "usage" ? "App usage" : top.page === "analytics" ? "Analytics" : top.page === "costs" ? "Costs" : top.page === "churn" ? "Churn" : top.page === "igfollow" ? "Instagram" : top.page === "concept2" ? "Concept2" : top.page === "plan" ? "Planner" : top.page === "tuning" ? "Game tuning" : top.page === "telemetry" ? "Telemetry" : (top.page ?? "Settings")) : top.kind === "stories" || top.kind === "story" || top.kind === "metric" ? "FAQs" : top.kind === "people" ? PEOPLE[top.list] : top.kind === "rankings" ? "Rankings" : top.kind === "erg" || top.kind === "demo" || top.kind === "telemetrylog" ? "Telemetry" : top.kind === "bests" ? "Bests" : top.kind === "club" ? "Row Club" : top.kind === "watch" ? "Live" : top.kind === "wiki" ? "Wiki" : top.kind === "locker" ? "Locker" : top.kind === "m2dfaq" ? "M2D" : "Row").toUpperCase();
+  if (top && !mark) mark = (top.kind === "news" ? "Notifications" : top.kind === "settings" ? (top.page === "planner" ? "Exposure" : top.page === "return" ? "M2D return" : top.page === "m2d" ? "M2D" : top.page === "usage" ? "App usage" : top.page === "analytics" ? "Analytics" : top.page === "costs" ? "Costs" : top.page === "churn" ? "Churn" : top.page === "igfollow" ? "Instagram" : top.page === "concept2" ? "Concept2" : top.page === "plan" ? "Planner" : top.page === "tuning" ? "Game tuning" : top.page === "telemetry" ? "Telemetry" : (top.page ?? "Settings")) : top.kind === "stories" || top.kind === "story" || top.kind === "metric" ? "FAQs" : top.kind === "people" ? PEOPLE[top.list] : top.kind === "rankings" ? "Rankings" : top.kind === "erg" || top.kind === "demo" || top.kind === "telemetrylog" || top.kind === "dragfactor" ? "Telemetry" : top.kind === "bests" ? "Bests" : top.kind === "club" ? "Row Club" : top.kind === "watch" ? "Live" : top.kind === "wiki" ? "Wiki" : top.kind === "locker" ? "Locker" : top.kind === "m2dfaq" ? "M2D" : "Row").toUpperCase();
   /* The shared bar is up over an opened page, and while its mark rolls home;
    * otherwise the tabs' own heads are (above, `returning`). The search tab's
    * head is its field, which no mark rolls into. */
@@ -938,13 +939,15 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
 
   const screen = (o: Over): ReactNode =>
     o.kind === "rower" ? (
-      <ProfileScreen num={o.num} startSub={o.sub} onM2dFaq={() => push({ kind: "m2dfaq" })} onPlus={onPlus} onRow={openRow} onPeople={openPeople} onSettings={(page) => push({ kind: "settings", page })} menu={menu && top === o} onMenu={setMenu} onGone={drop} onErg={(id) => push({ kind: "erg", id })} onBest={(num, best) => push({ kind: "bests", num, best })} onTelemetryLog={(num, device) => push({ kind: "telemetrylog", num, device })} onScrollDir={setAway} onWatch={openWatch} />
+      <ProfileScreen num={o.num} startSub={o.sub} onM2dFaq={() => push({ kind: "m2dfaq" })} onPlus={onPlus} onRow={openRow} onPeople={openPeople} onSettings={(page) => push({ kind: "settings", page })} menu={menu && top === o} onMenu={setMenu} onGone={drop} onErg={(id) => push({ kind: "erg", id })} onBest={(num, best) => push({ kind: "bests", num, best })} onTelemetryLog={(num, device) => push({ kind: "telemetrylog", num, device })} onDragFactor={(num) => push({ kind: "dragfactor", num })} onScrollDir={setAway} onWatch={openWatch} />
     ) : o.kind === "watch" ? (
       <WatchScreen num={o.num} onRower={openRower} />
     ) : o.kind === "people" ? (
       <PeopleScreen list={o.list} num={o.num} onRower={openRower} />
     ) : o.kind === "bests" ? (
       <BestsScreen num={o.num} best={o.best} onRow={openRow} onRower={openRower} onRankings={(period, rec) => push({ kind: "rankings", period, rec })} />
+    ) : o.kind === "dragfactor" ? (
+      <DragFactorScreen num={o.num} />
     ) : o.kind === "telemetrylog" ? (
       <TelemetryLogScreen num={o.num} device={o.device} onRow={openRow} onErg={(id) => push({ kind: "erg", id })} />
     ) : o.kind === "erg" ? (

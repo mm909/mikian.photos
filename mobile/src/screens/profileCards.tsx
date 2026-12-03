@@ -5,7 +5,7 @@ import { api, type Best, type ErgRow, type Profile, type TelemetryPiece } from "
 import { Eye, mono } from "../site";
 import { C, F, MONTHS, fmtClock, fmtInt } from "../theme";
 import { Waiting, useLoad } from "../ui";
-import { pacificOffsetH } from "../pacific";
+import { pacificOffsetH, pacificToday } from "../pacific";
 
 /* THREE PIECES OF THE PROFILE (owner, 2026-11-29), drawn here so
  * Profile.tsx only places them:
@@ -36,16 +36,32 @@ import { pacificOffsetH } from "../pacific";
  * section should have the decimal here. This is one place where I want the
  * decimal"; "Should our meters here in all time be colored blue? ... We can
  * color that blue"). */
-export function StatsHead({ menu, reading, meters, sessions, seconds }: { menu: ReactNode; reading?: boolean; meters: number; sessions: number; seconds: number }) {
+/* THE HEAD IS THE SWITCH FOR THE CHART UNDER IT (owner, 2026-12-02: "Can we turn this beginning
+ * section on the stats page into a selector for the graph below it ... default selected on your
+ * all-time meters and it just shows you counting up throughout the calendar year ... There was
+ * that beautiful GitHub-like graph ... and the hours graph for the week. I like both of those at
+ * the individual level as well"). Each of the four is a press: METERS draws the meters climbing
+ * through the time frame, SESSIONS every day as a square, TIME ROWED the hours of the week the
+ * rower rows in, AVG SPLIT the pace. The one picked wears the ink rule. */
+export type HeadPick = "meters" | "sessions" | "time" | "split";
+export function StatsHead({ menu, reading, meters, sessions, seconds, pick, onPick, can }: { menu: ReactNode; reading?: boolean; meters: number; sessions: number; seconds: number; pick?: HeadPick; onPick?: (k: HeadPick) => void; /* Which have a chart to show. */ can?: Partial<Record<HeadPick, boolean>> }) {
   const split = meters > 0 && seconds > 0 ? fmtClock((seconds / meters) * 500, true) : "-:--.-";
-  const tiles: [string, string, string][] = [
-    ["Sessions", fmtInt(sessions), ""],
-    ["Time rowed", (seconds / 3600).toFixed(1), "h"],
-    ["Avg split", split, "/500"],
+  const tiles: [HeadPick, string, string, string][] = [
+    ["sessions", "Sessions", fmtInt(sessions), ""],
+    ["time", "Time rowed", (seconds / 3600).toFixed(1), "h"],
+    ["split", "Avg split", split, "/500"],
   ];
+  const on = (k: HeadPick) => !!onPick && can?.[k] !== false;
+  const ring = (k: HeadPick) => (pick === k && onPick ? C.ink : "transparent");
   return (
     <View style={{ gap: 10, marginTop: 16 }}>
-      <View style={{ borderRadius: 14, borderCurve: "continuous", backgroundColor: C.tint, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 14 }}>
+      <Pressable
+        accessibilityRole={onPick ? "tab" : undefined}
+        accessibilityState={onPick ? { selected: pick === "meters" } : undefined}
+        disabled={!on("meters") || pick === "meters"}
+        onPress={() => onPick?.("meters")}
+        style={{ borderRadius: 14, borderCurve: "continuous", backgroundColor: C.tint, borderWidth: 1.5, borderColor: ring("meters"), paddingHorizontal: 16, paddingTop: 12, paddingBottom: 14 }}
+      >
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
           {menu}
           {reading ? <Text style={mono(10, false, C.gray)}>Reading</Text> : <Text style={mono(10, true, C.gray, 0.14)}>Meters</Text>}
@@ -54,18 +70,73 @@ export function StatsHead({ menu, reading, meters, sessions, seconds }: { menu: 
           {fmtInt(meters)}
           <Text style={{ fontFamily: F.bold, fontSize: 15 }}> m</Text>
         </Text>
-      </View>
+      </Pressable>
       <View style={{ flexDirection: "row", gap: 10, opacity: reading ? 0.3 : 1 }}>
-        {tiles.map(([k, v, u]) => (
-          <View key={k} accessible accessibilityLabel={`${k}: ${v} ${u}`} style={{ flex: 1, borderRadius: 14, borderCurve: "continuous", backgroundColor: C.tint, paddingHorizontal: 12, paddingVertical: 12 }}>
+        {tiles.map(([key, k, v, u]) => (
+          <Pressable
+            key={k}
+            accessibilityRole={onPick ? "tab" : undefined}
+            accessibilityState={onPick ? { selected: pick === key } : undefined}
+            accessibilityLabel={`${k}: ${v} ${u}`}
+            disabled={!on(key) || pick === key}
+            onPress={() => onPick?.(key)}
+            style={{ flex: 1, borderRadius: 14, borderCurve: "continuous", backgroundColor: C.tint, borderWidth: 1.5, borderColor: ring(key), paddingHorizontal: 12, paddingVertical: 12 }}
+          >
             <Text numberOfLines={1} style={mono(9.5, true, C.gray, 0.12)}>{k}</Text>
             <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 20, lineHeight: 26, color: C.ink, fontVariant: ["tabular-nums"], marginTop: 6 }}>
               {v}
               {u ? <Text style={{ fontFamily: F.bold, fontSize: 10.5 }}> {u}</Text> : null}
             </Text>
-          </View>
+          </Pressable>
         ))}
       </View>
+    </View>
+  );
+}
+
+/* THE METERS, CLIMBING: the time frame's meters added up day by day, from its first day (a
+ * month's 1st; all time, the first day rowed) to today or the month's last day. The line is the
+ * running total, the area under it pale, the total at its end. */
+export function MetersClimb({ byDay, month, w }: { byDay: Record<string, number>; month: { key: string; days: number } | null; w: number }) {
+  const DAY = 86_400_000;
+  const at = (d: string) => Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10)));
+  const rowed = Object.keys(byDay).filter((d) => (byDay[d] ?? 0) > 0).sort();
+  if (!rowed.length || w <= 0) return null;
+  const today = at(pacificToday());
+  const first = month ? at(`${month.key}-01`) : at(rowed[0]);
+  const end = month ? Math.min(today, first + (month.days - 1) * DAY) : today;
+  const span = Math.max(1, Math.round((end - first) / DAY));
+  const h = 170;
+  const pad = { l: 4, r: 4, t: 26, b: 20 };
+  const pw = w - pad.l - pad.r;
+  const ph = h - pad.t - pad.b;
+  let run = 0;
+  const pts: [number, number][] = [[0, 0]];
+  for (let i = 0; i <= span; i++) {
+    const iso = new Date(first + i * DAY).toISOString().slice(0, 10);
+    run += byDay[iso] ?? 0;
+    pts.push([i + 1, run]);
+  }
+  const total = run;
+  const X = (i: number) => pad.l + (i / (span + 1)) * pw;
+  const Y = (v: number) => pad.t + ph - (v / Math.max(1, total)) * ph;
+  const line = pts.map(([i, v], k) => `${k ? "L" : "M"}${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join("");
+  const area = `${line}L${X(span + 1).toFixed(1)},${Y(0).toFixed(1)}L${X(0).toFixed(1)},${Y(0).toFixed(1)}Z`;
+  const word = (t: number) => {
+    const d = new Date(t);
+    return `${MONTHS[d.getUTCMonth()].slice(0, 3)} ${d.getUTCDate()}`.toUpperCase();
+  };
+  const [lx, ly] = [X(span + 1), Y(total)];
+  return (
+    <View accessible accessibilityLabel={`${fmtInt(total)} meters, ${word(first)} to ${word(end)}`}>
+      <Svg width={w} height={h}>
+        <Path d={area} fill={C.accent} opacity={0.12} />
+        <Path d={line} stroke={C.accent} strokeWidth={3} fill="none" strokeLinejoin="round" strokeLinecap="round" />
+        <Circle cx={lx} cy={ly} r={5} fill={C.accent} />
+      </Svg>
+      <Text style={[mono(11, true, C.accent, 0.04), { position: "absolute", right: 4, top: Math.max(0, ly - 24) }]}>{`${fmtInt(total)} m`}</Text>
+      <Text style={[mono(9, false, C.gray, 0.08), { position: "absolute", left: 4, bottom: 0 }]}>{word(first)}</Text>
+      <Text style={[mono(9, false, C.gray, 0.08), { position: "absolute", right: 4, bottom: 0 }]}>{month && end < today ? word(end) : "TODAY"}</Text>
     </View>
   );
 }
@@ -353,16 +424,49 @@ export function dragOf(pieces: TelemetryPiece[]): { usual: number; rows: number;
   }
   return { usual: Math.round(mid(real.map((r) => r.drag as number))), rows: real.length, fastest };
 }
-/* TAP THE DRAG, SEE WHY (owner, 2026-12-02: "When you recommend me a drag factor of 110 to 130,
- * I want to be able to click on it and see more details, more explanation. Why for me it should
- * be this versus that"). The line opens in place: what the drag is, why the range, what to do
- * with the rower's own, their rows at their most rowed distance by the drag they were rowed at
- * (only when there are rows in more than one band), and how to set it on the monitor. */
+/* THE DRAG LINE IS A DOOR (owner, 2026-12-02: "I don't like how the drag factor like opens up a
+ * larger box. I think it should instead take you to a page, kind of like an FAQ or a term ...
+ * this is a telemetry analysis page ... when you click on the drag factor, it'll pull you to the
+ * telemetry page for drag factor"). The line on the stats says the drag and the range; a press
+ * opens DragFactorScreen. */
+export function DragLine({ num, onOpen }: { num: number; onOpen?: () => void }) {
+  const path = `/api/row100k/app/telemetry-log?num=${num}`;
+  const { data } = useLoad(() => readLog(path), [path], path);
+  const d = dragOf(data?.pieces ?? []);
+  if (!d) return null;
+  const say = d.usual > DRAG_HI ? "Lower it: a higher drag is a heavier stroke, not more work." : d.usual < DRAG_LO ? "A little higher gives the legs more to push on." : "You are in it. Higher is only a heavier stroke.";
+  return (
+    <Pressable
+      accessibilityRole={onOpen ? "link" : undefined}
+      accessibilityLabel={`Drag factor: usually ${d.usual}. Recommended ${DRAG_LO} to ${DRAG_HI}. ${say}${onOpen ? " Open the drag factor page" : ""}`}
+      disabled={!onOpen}
+      onPress={onOpen}
+      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 14, marginTop: 10, borderRadius: 14, borderCurve: "continuous", backgroundColor: C.tint, paddingHorizontal: 14, paddingVertical: 11, opacity: pressed ? 0.6 : 1 })}
+    >
+      <View>
+        <Text numberOfLines={1} style={mono(9.5, true, C.gray, 0.12)}>Drag factor</Text>
+        <Text style={{ fontFamily: F.black, fontSize: 20, lineHeight: 26, color: C.ink, fontVariant: ["tabular-nums"], marginTop: 4 }}>{d.usual}</Text>
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontFamily: F.bold, fontSize: 14, color: C.ink }}>
+          {`Aim for ${DRAG_LO} to ${DRAG_HI}`}
+          {d.fastest ? <Text style={{ fontFamily: F.sans, color: C.soft }}>{` · fastest ${d.fastest.name} at ${d.fastest.drag}`}</Text> : null}
+        </Text>
+        <Text numberOfLines={2} style={{ fontFamily: F.sans, fontSize: 13, lineHeight: 17, color: C.soft, marginTop: 2 }}>
+          {say}
+        </Text>
+      </View>
+      {onOpen ? <Text style={{ fontFamily: F.bold, fontSize: 22, color: C.gray }}>›</Text> : null}
+    </Pressable>
+  );
+}
+
+/* Their most rowed distance, its rows in bands of drag: how many, the average split, the best. */
 const BANDS: { label: string; lo: number; hi: number }[] = [
   { label: "Under 110", lo: 0, hi: 110 },
-  { label: "110 to 119", lo: 110, hi: 120 },
-  { label: "120 to 130", lo: 120, hi: 131 },
-  { label: "131 to 140", lo: 131, hi: 141 },
+  { label: "110–119", lo: 110, hi: 120 },
+  { label: "120–130", lo: 120, hi: 131 },
+  { label: "131–140", lo: 131, hi: 141 },
   { label: "Over 140", lo: 141, hi: 999 },
 ];
 function dragRows(pieces: TelemetryPiece[]) {
@@ -384,80 +488,138 @@ function dragRows(pieces: TelemetryPiece[]) {
   if (lines.length < 2) return null;
   return { name: m % 1000 === 0 ? `${m / 1000}K` : `${fmtInt(m)} m`, lines };
 }
-export function DragLine({ num }: { num: number }) {
+
+/* THE SCALE: drag from 80 to 180, the three zones under it (too light, the range, too heavy)
+ * and two marks over it, where they usually row and where their quickest rows were. */
+function DragScale({ usual, fastest, w }: { usual: number; fastest: number | null; w: number }) {
+  const lo = 80;
+  const hi = 180;
+  const x = (v: number) => ((Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo)) * w;
+  const zones: [number, number, string, string][] = [
+    [lo, DRAG_LO, "TOO LIGHT", C.pale],
+    [DRAG_LO, DRAG_HI, "THE RANGE", C.accent],
+    [DRAG_HI, hi, "TOO HEAVY", C.pale],
+  ];
+  const mark = (v: number, label: string, top: boolean, color: string) => (
+    <View key={label} style={{ position: "absolute", left: Math.max(0, Math.min(w - 60, x(v) - 30)), top: top ? 0 : 74, width: 60, alignItems: "center" }}>
+      {top ? <Text style={mono(9, true, color, 0.08)}>{label}</Text> : null}
+      {top ? <Text style={{ fontFamily: F.black, fontSize: 18, color, fontVariant: ["tabular-nums"] }}>{v}</Text> : null}
+      {!top ? <Text style={{ fontFamily: F.bold, fontSize: 13, color, fontVariant: ["tabular-nums"] }}>{v}</Text> : null}
+      {!top ? <Text style={mono(9, true, color, 0.08)}>{label}</Text> : null}
+    </View>
+  );
+  if (w <= 0) return null;
+  return (
+    <View accessible accessibilityLabel={`You usually row at ${usual}. The range is ${DRAG_LO} to ${DRAG_HI}.${fastest ? ` Your quickest rows were at ${fastest}.` : ""}`} style={{ height: 112, marginTop: 6 }}>
+      {mark(usual, "YOU", true, C.ink)}
+      <View style={{ position: "absolute", top: 44, left: 0, width: w, height: 22, flexDirection: "row", borderRadius: 6, overflow: "hidden" }}>
+        {zones.map(([a, b, label, color]) => (
+          <View key={label} style={{ width: x(b) - x(a), height: 22, backgroundColor: color, alignItems: "center", justifyContent: "center" }}>
+            <Text numberOfLines={1} style={mono(8.5, true, color === C.accent ? "#FFFFFF" : C.gray, 0.08)}>{label}</Text>
+          </View>
+        ))}
+      </View>
+      <View style={{ position: "absolute", top: 38, left: x(usual) - 1.5, width: 3, height: 34, backgroundColor: C.ink, borderRadius: 2 }} />
+      {fastest ? <View style={{ position: "absolute", top: 66, left: x(fastest) - 4, width: 8, height: 8, borderRadius: 4, backgroundColor: C.accent }} /> : null}
+      {fastest ? mark(fastest, "QUICKEST", false, C.accent) : null}
+      <Text style={[mono(9, false, C.gray, 0.06), { position: "absolute", left: 0, top: 74 }]}>{lo}</Text>
+      <Text style={[mono(9, false, C.gray, 0.06), { position: "absolute", right: 0, top: 74 }]}>{hi}</Text>
+    </View>
+  );
+}
+
+/* TELEMETRY · DRAG FACTOR, a page of its own (owner, 2026-12-02: "an opening paragraph section
+ * for like what happens when your damper is too high, or what happens when your damper is too
+ * small, and why you want to pick a drag factor that's right for you ... when possible, show with
+ * graphs and highlighted numbers over text"). The scale with their drag on it first; too light
+ * and too heavy side by side; what it means for them; their most rowed distance by drag as bars;
+ * then what the drag is and how to set it. Read from the rower's own recordings. */
+export function DragFactorScreen({ num }: { num: number }) {
   const path = `/api/row100k/app/telemetry-log?num=${num}`;
-  const { data } = useLoad(() => readLog(path), [path], path);
-  const [open, setOpen] = useState(false);
-  const d = dragOf(data?.pieces ?? []);
-  if (!d) return null;
-  const say = d.usual > DRAG_HI ? "Lower it: a higher drag is a heavier stroke, not more work." : d.usual < DRAG_LO ? "A little higher gives the legs more to push on." : "You are in it. Higher is only a heavier stroke.";
-  const yours =
-    d.usual > DRAG_HI
-      ? `You usually row at ${d.usual}, above the range. Each stroke is heavier than it needs to be: the same pace costs your back and legs more, and your rate drops. Close the damper a notch or two and hold the same split at a slightly quicker rate.`
+  const { data, error, reload } = useLoad(() => readLog(path), [path], path);
+  const [w, setW] = useState(0);
+  if (!data) return <Waiting error={error} onRetry={reload} />;
+  const d = dragOf(data.pieces ?? []);
+  const own = dragRows(data.pieces ?? []);
+  const para = { fontFamily: F.sans, fontSize: 15, lineHeight: 22, color: C.soft, marginTop: 6 };
+  const yours = !d
+    ? "Row a piece with the monitor connected and your drag shows here."
+    : d.usual > DRAG_HI
+      ? `You usually row at ${d.usual}, above the range. Each stroke is heavier than it needs to be: the same split costs your back and legs more, and your rate drops. Close the damper a notch or two and hold the same split at a slightly quicker rate.`
       : d.usual < DRAG_LO
         ? `You usually row at ${d.usual}, below the range. The wheel is light, so the drive is over before your legs have pushed. Open the damper a notch and feel the legs catch the wheel.`
         : `You usually row at ${d.usual}, inside the range. Keep it there, and change your split by how hard you push, not by the damper.`;
-  const own = open ? dragRows(data?.pieces ?? []) : null;
-  const para = { fontFamily: F.sans, fontSize: 14, lineHeight: 20, color: C.soft, marginTop: 6 };
-  const head = { fontFamily: F.bold, fontSize: 14, color: C.ink, marginTop: 14 };
-  const th = mono(9, true, C.gray, 0.1);
+  const side = (title: string, lines: string[]) => (
+    <View style={{ flex: 1, minWidth: 0, borderRadius: 14, borderCurve: "continuous", backgroundColor: C.tint, padding: 13 }}>
+      <Text style={mono(9.5, true, C.gray, 0.12)}>{title}</Text>
+      {lines.map((l) => (
+        <Text key={l} style={{ fontFamily: F.sans, fontSize: 14, lineHeight: 19, color: C.ink, marginTop: 7 }}>{l}</Text>
+      ))}
+    </View>
+  );
+  const slowest = own ? Math.max(...own.lines.map((l) => l.avg)) : 0;
+  const quickest = own ? Math.min(...own.lines.map((l) => l.best)) : 0;
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ expanded: open }}
-      accessibilityLabel={`Drag factor: usually ${d.usual}. Recommended ${DRAG_LO} to ${DRAG_HI}. ${say} ${open ? "Hide" : "Show"} why`}
-      onPress={() => setOpen(!open)}
-      style={({ pressed }) => ({ marginTop: 10, borderRadius: 14, borderCurve: "continuous", backgroundColor: C.tint, borderWidth: 1.5, borderColor: open ? C.accent : "transparent", paddingHorizontal: 14, paddingVertical: 11, opacity: pressed ? 0.7 : 1 })}
-    >
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-        <View>
-          <Text numberOfLines={1} style={mono(9.5, true, open ? C.accent : C.gray, 0.12)}>Drag factor</Text>
-          <Text style={{ fontFamily: F.black, fontSize: 20, lineHeight: 26, color: C.ink, fontVariant: ["tabular-nums"], marginTop: 4 }}>{d.usual}</Text>
-        </View>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontFamily: F.bold, fontSize: 14, color: C.ink }}>
-            {`Aim for ${DRAG_LO} to ${DRAG_HI}`}
-            {d.fastest ? <Text style={{ fontFamily: F.sans, color: C.soft }}>{` · fastest ${d.fastest.name} at ${d.fastest.drag}`}</Text> : null}
-          </Text>
-          <Text numberOfLines={2} style={{ fontFamily: F.sans, fontSize: 13, lineHeight: 17, color: C.soft, marginTop: 2 }}>
-            {say}
-          </Text>
-        </View>
-        <Text style={{ fontFamily: F.bold, fontSize: 18, color: open ? C.accent : C.gray }}>{open ? "−" : "+"}</Text>
+    <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: 140 }}>
+      <Eye left="Drag factor" right={d ? `${fmtInt(d.rows)} recorded ${d.rows === 1 ? "row" : "rows"}` : "Telemetry"} />
+      <View onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))}>
+        {d ? (
+          <>
+            <Text style={{ fontFamily: F.black, fontSize: 40, lineHeight: 46, color: C.accent, fontVariant: ["tabular-nums"] }}>
+              {`${DRAG_LO}–${DRAG_HI}`}
+              <Text style={{ fontFamily: F.bold, fontSize: 14, color: C.gray }}> your range</Text>
+            </Text>
+            <DragScale usual={d.usual} fastest={d.fastest?.drag ?? null} w={w} />
+          </>
+        ) : null}
       </View>
-      {open ? (
-        <View>
-          <Text style={head}>For you</Text>
-          <Text style={para}>{yours}</Text>
-          {d.fastest ? <Text style={para}>{`Your quickest ${d.fastest.name} were rowed at about ${d.fastest.drag}.${d.fastest.drag > DRAG_HI ? " Strong rowers can go a little higher for a short sprint, but for anything long, try the same pace inside the range." : ""}`}</Text> : null}
-          {own ? (
-            <View style={{ marginTop: 12 }}>
-              <Text style={th}>{`Your ${own.name} rows by drag`}</Text>
-              <View style={{ flexDirection: "row", paddingVertical: 6, borderBottomWidth: 1, borderColor: C.line, marginTop: 4 }}>
-                <Text style={[th, { flex: 1 }]}>Drag</Text>
-                <Text style={[th, { width: 44, textAlign: "right" }]}>Rows</Text>
-                <Text style={[th, { width: 60, textAlign: "right" }]}>Avg</Text>
-                <Text style={[th, { width: 60, textAlign: "right" }]}>Best</Text>
-              </View>
-              {own.lines.map((l) => (
-                <View key={l.label} style={{ flexDirection: "row", paddingVertical: 7, borderBottomWidth: 1, borderColor: C.line }}>
-                  <Text style={{ flex: 1, fontFamily: l.inRange ? F.bold : F.sans, fontSize: 13, color: C.ink }}>{l.label}</Text>
-                  <Text style={{ width: 44, textAlign: "right", fontFamily: F.mono, fontSize: 13, color: C.soft }}>{l.n}</Text>
-                  <Text style={{ width: 60, textAlign: "right", fontFamily: F.mono, fontSize: 13, color: C.soft }}>{fmtClock(l.avg, false)}</Text>
-                  <Text style={{ width: 60, textAlign: "right", fontFamily: F.monoBold, fontSize: 13, color: C.ink }}>{fmtClock(l.best, false)}</Text>
+
+      <Eye left="Why not damper 1, or 10?" style={{ marginTop: 18 }} />
+      <View style={{ flexDirection: "row", gap: 10 }}>
+        {side("TOO LIGHT · UNDER 110", ["Quick hands, nothing to push on.", "The drive is over before your legs have done their part.", "You row a high rate to hold a split."])}
+        {side("TOO HEAVY · OVER 140", ["Every stroke is a deadlift.", "Your back takes it, your rate falls, you tire sooner.", "No more meters for the same work."])}
+      </View>
+      <Text style={para}>The monitor already counts the extra effort of a heavier wheel, so the damper changes how a stroke feels, not how far it goes. The right drag lets your legs load the wheel at a rate you can hold. For most rowers that is 110 to 130, Concept2's own advice.</Text>
+
+      <Eye left="For you" style={{ marginTop: 18 }} />
+      <Text style={[para, { marginTop: 0, color: C.ink }]}>{yours}</Text>
+      {d?.fastest ? <Text style={para}>{`Your quickest ${d.fastest.name} were rowed at about ${d.fastest.drag}.${d.fastest.drag > DRAG_HI ? " Strong rowers can go a little higher for a short sprint, but for anything long, try the same pace inside the range." : ""}`}</Text> : null}
+
+      {own ? (
+        <>
+          <Eye left={`Your ${own.name} rows by drag`} right="Average split" style={{ marginTop: 18 }} />
+          {own.lines.map((l) => {
+            const span = Math.max(1, slowest - quickest + 4);
+            const frac = 0.25 + 0.75 * ((slowest - l.avg + 2) / span);
+            return (
+              <View key={l.label} accessible accessibilityLabel={`${l.label}: ${l.n} ${l.n === 1 ? "row" : "rows"}, average ${fmtClock(l.avg, false)}, best ${fmtClock(l.best, false)}`} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 7 }}>
+                <Text numberOfLines={1} style={{ width: 70, fontFamily: l.inRange ? F.bold : F.sans, fontSize: 13, color: l.inRange ? C.accent : C.ink }}>{l.label}</Text>
+                <View style={{ flex: 1, height: 22, justifyContent: "center" }}>
+                  <View style={{ width: `${Math.round(Math.min(1, frac) * 100)}%`, height: 22, borderRadius: 5, backgroundColor: l.inRange ? C.accent : C.ink, opacity: l.inRange ? 1 : 0.75, justifyContent: "center", paddingLeft: 8 }}>
+                    <Text style={{ fontFamily: F.monoBold, fontSize: 12, color: "#FFFFFF" }}>{fmtClock(l.avg, false)}</Text>
+                  </View>
                 </View>
-              ))}
-            </View>
-          ) : null}
-          <Text style={head}>{`Why ${DRAG_LO} to ${DRAG_HI}`}</Text>
-          <Text style={para}>It is Concept2's own advice, about damper 3 to 5 on a clean machine. The monitor already counts the extra effort of a heavier wheel, so a higher drag gives you no more meters for the same work. It only makes each stroke slower and heavier, like a bike in a high gear: more load on your back, a lower rate, and you tire sooner. Too light, and the drive is over before your legs have done their part.</Text>
-          <Text style={head}>What it is</Text>
-          <Text style={para}>How quickly the flywheel slows between strokes: how heavy the wheel feels. The damper sets it, and so does how dusty the fan is, so damper 5 on one machine is not damper 5 on the next. The drag factor is the true number.</Text>
-          <Text style={head}>Setting it</Text>
-          <Text style={para}>On the PM5: More Options, then Display Drag Factor. Take a few easy strokes and move the damper until the number sits where you want it. Check it each time you change machines.</Text>
-        </View>
+                <Text style={{ width: 54, textAlign: "right", fontFamily: F.mono, fontSize: 11, color: C.gray }}>{`${l.n} ${l.n === 1 ? "row" : "rows"}`}</Text>
+              </View>
+            );
+          })}
+          <Text style={[mono(9.5, false, C.gray, 0.06), { marginTop: 4 }]}>Longer bar is faster. Blue is the range.</Text>
+        </>
       ) : null}
-    </Pressable>
+
+      <Eye left="What it is" style={{ marginTop: 18 }} />
+      <Text style={[para, { marginTop: 0 }]}>How quickly the flywheel slows between strokes: how heavy the wheel feels. The damper sets it, and so does how dusty the fan is, so damper 5 on one machine is not damper 5 on the next. The drag factor is the true number.</Text>
+
+      <Eye left="Setting it" style={{ marginTop: 18 }} />
+      <View style={{ gap: 8 }}>
+        {["On the PM5: More Options, then Display Drag Factor.", "Take a few easy strokes.", "Move the damper until the number sits in your range.", "Check it each time you change machines."].map((t, i) => (
+          <View key={t} style={{ flexDirection: "row", gap: 12, alignItems: "flex-start" }}>
+            <Text style={{ fontFamily: F.black, fontSize: 18, color: C.accent, width: 18 }}>{i + 1}</Text>
+            <Text style={{ flex: 1, fontFamily: F.sans, fontSize: 15, lineHeight: 22, color: C.ink }}>{t}</Text>
+          </View>
+        ))}
+      </View>
+    </ScrollView>
   );
 }
 const pressOf = (r: TelemetryPiece, onRow?: (id: string) => void, onErg?: (id: string) => void) => (r.entryId ? (onRow ? () => onRow(r.entryId as string) : undefined) : onErg ? () => onErg(r.id) : undefined);

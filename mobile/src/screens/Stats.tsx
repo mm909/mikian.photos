@@ -7,7 +7,7 @@ import { Columns, Density, HourGrid, MonthGrid, kdeAtShare, kdePeak, kdeShareUnd
 import { useSession } from "../session";
 import { Cols, Dash, Dot, Eye, Fig, Lead, TableHead, Tr, WordMenu, mono, Ctl, Chip } from "../site";
 import { C, F, MONTHS, fmtClock, fmtInt } from "../theme";
-import { Blocks, HeldScroll, LinkChip, Waiting, scrub, useLoad, useScrollDir } from "../ui";
+import { Blocks, HeldScroll, LinkChip, Waiting, scrub, useLoad, useReveal, useScrollDir } from "../ui";
 import { pacificToday } from "../pacific";
 import { Flip } from "./Field";
 import { Box } from "./reviewBits";
@@ -343,7 +343,7 @@ function Lifetime({ meId, onRower, onAll }: { meId: string | null; onRower: (n: 
  * three letters over the column it starts in. Empty days are the pale
  * square; a rowed day is the blue in four steps of its meters against the
  * biggest day. */
-function YearHeat({ byDay }: { byDay: Record<string, number> }) {
+export function YearHeat({ byDay }: { byDay: Record<string, number> }) {
   const [w, setW] = useState(0);
   const days = Object.keys(byDay)
     .filter((d) => (byDay[d] ?? 0) > 0)
@@ -433,9 +433,13 @@ export function FieldCards({ w, field, you, distances, youFirst = false, lengthC
   if (pace) tiles.push({ ...pace, key: "pace", on: !!field.paceKde });
   const di = Math.max(0, Math.min(dist, distances.length - 1));
   const d = distances.length ? distances[di] : null;
+  /* A pick brings its changed chart on screen (ui.tsx useReveal). */
+  const one = useReveal();
+  const two = useReveal();
   return (
     <>
-      {tiles.length ? <PickTiles cells={tiles} at={which} onPick={(k) => setPick(k === "pace" ? "pace" : "length")} /> : null}
+      {tiles.length ? <PickTiles cells={tiles} at={which} onPick={(k) => { setPick(k === "pace" ? "pace" : "length"); one.reveal(); }} /> : null}
+      <View ref={one.ref} collapsable={false}>
       {which === "length" && field.lengthKde ? (
         <FieldCard
           key="length"
@@ -469,6 +473,7 @@ export function FieldCards({ w, field, you, distances, youFirst = false, lengthC
           sayYou={you?.paceYou ? paceYouSay(you.paceYou, you.pacePct) : null}
         />
       ) : null}
+      </View>
       {d ? (
         <>
           <PickTiles
@@ -478,8 +483,12 @@ export function FieldCards({ w, field, you, distances, youFirst = false, lengthC
               return { key: String(i), k: x.label, v: m2(own ? own.median : x.field.median), on: true, line: own && x.youN !== null ? `${fmtInt(x.youN)} of yours` : `${fmtInt(x.fieldN)} rows` };
             })}
             at={String(di)}
-            onPick={(k) => setDist(Number(k))}
+            onPick={(k) => {
+              setDist(Number(k));
+              two.reveal();
+            }}
           />
+          <View ref={two.ref} collapsable={false}>
           <FieldCard
             key={d.meters}
             w={w}
@@ -495,6 +504,7 @@ export function FieldCards({ w, field, you, distances, youFirst = false, lengthC
             youNote={d.youN !== null ? `${fmtInt(d.youN)} of yours` : undefined}
             sayYou={d.you && d.youN !== null ? distanceYouSay(d.label, d.field, d.you, d.youN) : null}
           />
+          </View>
         </>
       ) : null}
     </>

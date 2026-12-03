@@ -229,77 +229,57 @@ export function ForceSection({ num, period }: { num: number; period?: string }) 
  * HOW STEADY (screens/Review.tsx), averaged over the same recorded rows the force curve is read
  * from.
  *
- * TWO SECTIONS, TWO FIGURES EACH (owner, 2026-12-02: "maybe we can combine steady and split
- * spread ... stroke rates and rate held could be combined ... two sections, one for steady and
- * split spread and the other for stroke"). Steady is the split spread made a score against
- * the rower's own pace, so the two sit together under HOLDING THE PACE; Same stroke and the
- * rate held are the stroke, under THE STROKE. A section is one card, its score big at the left
- * and its spread at the right; a tap opens what they mean, and the stroke's force curve. */
-type Pair = { key: "pace" | "stroke"; title: string; score: Avg; scoreLabel: string; spread: Avg; spreadLabel: string; unit: string };
-function SteadySection({ s, force }: { s: RowerSteady; force: RowerForce | null }) {
-  const [w, setW] = useState(0);
-  const [open, setOpen] = useState<Pair["key"] | null>(null);
-  const pairs: Pair[] = [
-    { key: "pace" as const, title: "Holding the pace", score: s.steady, scoreLabel: "STEADY", spread: s.spread, spreadLabel: "SPLIT SPREAD", unit: "s" },
-    { key: "stroke" as const, title: "The stroke", score: s.same, scoreLabel: "SAME STROKE", spread: s.rateSd, spreadLabel: "RATE HELD", unit: "spm" },
-  ].filter((p) => p.score || p.spread);
-  if (!pairs.length) return null;
-  const rows = `${fmtInt(s.rows)} ${s.rows === 1 ? "row" : "rows"}`;
+ * THE SPREAD FIRST, THE GRADE UNDER IT, NOTHING THAT OPENS (owner, 2026-12-02: "the primary stat
+ * is the plus or minus 6.8 seconds, and then your grade is the steady, like the 74 out of 100
+ * ... the grade for how steady or how consistent your stroke is can be secondary ... we can't
+ * have these two buttons controlling the graph ... the screen jumps vertically"). Two cards side
+ * by side: the split spread with the Steady grade under it, and the rate held with the Same
+ * stroke grade under it. The grade is a figure and a bar out of 100. The force curve is its own
+ * section below, so nothing here opens. */
+function SteadySection({ s }: { s: RowerSteady; force: RowerForce | null }) {
+  const cards = [
+    s.spread || s.steady ? { key: "pace", label: "SPLIT SPREAD", spread: s.spread, unit: "s", foot: "a 500, stroke to stroke", grade: s.steady, gradeLabel: "STEADY" } : null,
+    s.rateSd || s.same ? { key: "stroke", label: "RATE HELD", spread: s.rateSd, unit: "spm", foot: "strokes a minute", grade: s.same, gradeLabel: "SAME STROKE" } : null,
+  ].filter((c): c is NonNullable<typeof c> => c !== null);
+  if (!cards.length) return null;
   return (
-    <View onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))}>
-      {pairs.map((p) => {
-        const on = open === p.key;
-        const fig = (label: string, v: string, u: string, foot: string, right?: boolean) => (
-          <View style={{ flex: 1, minWidth: 0, alignItems: right ? "flex-end" : "flex-start" }}>
-            <Text numberOfLines={1} style={mono(10, true, on ? C.accent : C.gray, 0.14)}>{label}</Text>
-            <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: right ? 22 : 30, lineHeight: 36, color: C.ink, fontVariant: ["tabular-nums"], marginTop: 4 }}>
-              {v}
-              <Text style={{ fontFamily: F.bold, fontSize: 12 }}> {u}</Text>
-            </Text>
-            <Text numberOfLines={1} style={[mono(10, false, C.gray, 0.06), { marginTop: 4 }]}>{foot}</Text>
-          </View>
-        );
-        return (
-          <View key={p.key}>
-            <Eye left={p.title} right={rows} />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ expanded: on }}
-              accessibilityLabel={`${p.title}. ${p.score ? `${p.scoreLabel} ${Math.round(p.score.v)} out of 100.` : ""} ${p.spread ? `${p.spreadLabel} plus or minus ${p.spread.v.toFixed(1)} ${p.unit}.` : ""} ${on ? "Hide" : "Show"} what it means`}
-              onPress={() => setOpen(on ? null : p.key)}
-              style={({ pressed }) => ({ flexDirection: "row", alignItems: "flex-end", gap: 14, borderRadius: 14, borderCurve: "continuous", backgroundColor: C.tint, borderWidth: 1.5, borderColor: on ? C.accent : "transparent", padding: 14, marginBottom: 14, opacity: pressed ? 0.6 : 1 })}
+    <>
+      <Eye left="How steady" right={`${fmtInt(s.rows)} ${s.rows === 1 ? "row" : "rows"} · lower is steadier`} />
+      <View style={{ flexDirection: "row", gap: 10, marginBottom: 14 }}>
+        {cards.map((c) => {
+          const g = c.grade ? Math.round(c.grade.v) : null;
+          return (
+            <View
+              key={c.key}
+              accessible
+              accessibilityLabel={`${c.label}${c.spread ? `: plus or minus ${c.spread.v.toFixed(1)} ${c.unit}` : ""}.${g !== null ? ` ${c.gradeLabel} ${g} out of 100.` : ""}`}
+              style={{ flex: 1, minWidth: 0, borderRadius: 14, borderCurve: "continuous", backgroundColor: C.tint, padding: 13 }}
             >
-              {p.score ? fig(p.scoreLabel, String(Math.round(p.score.v)), "/100", p.key === "pace" ? "the split held" : "each stroke's shape") : null}
-              {p.spread ? fig(p.spreadLabel, `± ${p.spread.v.toFixed(1)}`, p.unit, p.key === "pace" ? "a 500, stroke to stroke" : "strokes a minute", true) : null}
-            </Pressable>
-            {on && w > 0 ? <PairDetail k={p.key} force={force} w={w} /> : null}
-          </View>
-        );
-      })}
-    </View>
-  );
-}
-
-const SAY: Record<Pair["key"], string> = {
-  pace: "Split spread is how far your split wandered from its average, seconds a 500: about two strokes in three fall inside it. Steady is the same spread as a score against your own pace, 100 less ten for every 1%. A 2:00 held within 1.2 s scores 90.",
-  stroke: "Same stroke is how alike your strokes are in shape: your average stroke, the band your strokes fall in, each row its own line. Rate held is how far your stroke rate wandered, strokes a minute. Lower is steadier.",
-};
-
-/* The open section: what its two figures mean, and for the stroke the force curve and its band. */
-function PairDetail({ k, force, w }: { k: Pair["key"]; force: RowerForce | null; w: number }) {
-  return (
-    <View style={{ marginBottom: 18 }}>
-      <Text style={{ fontFamily: F.sans, fontSize: 15, lineHeight: 21, color: C.soft, marginBottom: 8 }}>{SAY[k]}</Text>
-      {k === "stroke" && force && force.mean.length >= 2 ? (
-        <View style={{ marginBottom: 12 }}>
-          <ShapeChart mean={force.mean} band={force.sd} threads={force.rows.length > 1 ? force.rows : null} w={w} h={150} />
-          <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: 12, rowGap: 2, marginTop: 4 }}>
-            <Key color={C.accent} label="You" />
-            <Text style={mono(9, false, C.gray, 0.1)}>{`Band: strokes ${pct1(force.rms)}`}</Text>
-          </View>
-        </View>
-      ) : null}
-    </View>
+              <Text numberOfLines={1} style={mono(9.5, true, C.gray, 0.12)}>{c.label}</Text>
+              <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 30, lineHeight: 36, color: C.accent, fontVariant: ["tabular-nums"], marginTop: 6 }}>
+                {c.spread ? `± ${c.spread.v.toFixed(1)}` : "-"}
+                <Text style={{ fontFamily: F.bold, fontSize: 12 }}> {c.unit}</Text>
+              </Text>
+              <Text numberOfLines={1} style={[mono(9.5, false, C.gray, 0.06), { marginTop: 2 }]}>{c.foot}</Text>
+              {g !== null ? (
+                <View style={{ marginTop: 12 }}>
+                  <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" }}>
+                    <Text numberOfLines={1} style={mono(9, true, C.gray, 0.1)}>{c.gradeLabel}</Text>
+                    <Text style={{ fontFamily: F.bold, fontSize: 14, color: C.ink, fontVariant: ["tabular-nums"] }}>
+                      {g}
+                      <Text style={{ fontFamily: F.sans, fontSize: 10, color: C.gray }}>/100</Text>
+                    </Text>
+                  </View>
+                  <View style={{ height: 6, borderRadius: 3, backgroundColor: C.pale, marginTop: 5, overflow: "hidden" }}>
+                    <View style={{ width: `${Math.max(2, Math.min(100, g))}%`, height: 6, borderRadius: 3, backgroundColor: C.ink }} />
+                  </View>
+                </View>
+              ) : null}
+            </View>
+          );
+        })}
+      </View>
+    </>
   );
 }
 

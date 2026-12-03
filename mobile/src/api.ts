@@ -306,6 +306,8 @@ export type Profile = {
   field: { field: FieldModel; you: { sessions: number; avgLen: number; avgPace: number; lenPct: number; pacePct: number; lengthYou: KdeYou; paceYou: KdeYou }; distances: DistanceKde[] } | null;
   ergRows: ErgRow[];
   ownTag: { until?: string } | null;
+  /* Every row they have logged, all time, weekday by hour (Pacific); absent from a site before 2026-12-02. */
+  weekHours?: number[][] | null;
   /* The rower's 5Ks over all months, for the RATINGS tab (2026-11-24): how
    * many, the average pace (s a 500 m), the standard deviation of the paces
    * (null under two), and each pace, oldest first. Null on a masked or

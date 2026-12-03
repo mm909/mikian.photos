@@ -4,7 +4,7 @@ import { pulled } from "../buzz";
 import { ROWER_URL } from "../files";
 import Svg, { Line, Path, Rect } from "react-native-svg";
 import { api, edits, onRowsChanged, type Best, type Blocked, type Counts, type FiveK, type LogRow, type Person, type Profile, type Rel } from "../api";
-import { MonthGrid, PaceLine } from "../charts";
+import { HourGrid, MonthGrid, PaceLine } from "../charts";
 import { ChevronIcon, M2dIcon, GridIcon, RingIcon, StatsIcon } from "../icons";
 import { arcadeFor } from "../arcade/gate";
 import { M2dPanel } from "./M2D";
@@ -13,12 +13,12 @@ import { LiveTag } from "./Watch";
 import { useSession } from "../session";
 import { Chip, Ctl, Dash, Eye, WordMenu, mono } from "../site";
 import { C, F, MONTHS, fmtClock, fmtInt, isDark } from "../theme";
-import { Avatar, Blocks, Btn, FigTiles, LinkChip, PhotoViewer, Waiting, modals, scrub, setSideDrag, Thumb, useLoad, useScrollDir } from "../ui";
+import { Avatar, Blocks, Btn, FigTiles, LinkChip, PhotoViewer, RevealCtx, Waiting, modals, scrub, setSideDrag, Thumb, useLoad, useScrollDir } from "../ui";
 import { colW } from "../layout";
 import { RowGrid } from "./Feed";
 import { Join, SignIn } from "./Account";
 import { ShareModal } from "./ShareMenu";
-import { FieldCards } from "./Stats";
+import { FieldCards, YearHeat } from "./Stats";
 import { Lab } from "./reviewBits";
 import { useWallClock } from "../arcade/BoatArt";
 import { grant } from "../arcade/locker";
@@ -32,7 +32,7 @@ import { StoryRing } from "./Recap";
 import { pacificToday } from "../pacific";
 import type { SettingsPage } from "./Settings";
 import { FollowButton, RowerDetailsView, RowerMenu, Sheet, type PeopleList } from "./Social";
-import { BestsBlock, DragLine, MedalIcon, Milestones, StatsHead, TelemetryLog } from "./profileCards";
+import { BestsBlock, DragLine, MedalIcon, MetersClimb, Milestones, StatsHead, TelemetryLog, type HeadPick } from "./profileCards";
 import { ForceSection } from "./forceShapes";
 /* No FINISH SETTING UP on the profile (owner, 2026-12-01: "We no longer need the finish setting
  * up ... we've already finished setting up"): the first touch's About you sets the board; a rower
@@ -196,6 +196,7 @@ export function ProfileScreen({
   startSub,
   onWatch,
   onTelemetryLog,
+  onDragFactor,
   onSetup,
   onLogByHand,
 }: {
@@ -203,6 +204,8 @@ export function ProfileScreen({
   onSetup?: () => void;
   /* VIEW LOG under the telemetry log's three: the whole log, its own page. */
   onTelemetryLog?: (num: number, device?: string) => void;
+  /* TELEMETRY · DRAG FACTOR, its own page (owner, 2026-12-02; profileCards.tsx DragFactorScreen). */
+  onDragFactor?: (num: number) => void;
   /* The column to open on (PICK MY CHARITY opens the M2D one). */
   startSub?: "rows" | "stats" | "badges" | "m2d" | "ratings";
   num?: number;
@@ -263,6 +266,7 @@ export function ProfileScreen({
   const [sharing, setSharing] = useState(false);
   /* How wide the field's cards are, to page across. */
   const [fieldW, setFieldW] = useState(0);
+  const [headPick, setHeadPick] = useState<HeadPick>("meters");
   const [tab, setTab] = useState<Sub>("rows");
   /* Counts up while the end of the page is near, for the gallery. */
   const [near, setNear] = useState(0);
@@ -307,6 +311,11 @@ export function ProfileScreen({
   liftRef.current = lift;
   const [floor, setFloor] = useState(0);
   const sv = useRef<{ scrollTo?: (o: { y: number; animated?: boolean }) => void } | null>(null);
+  /* A chart a pick changed, brought on screen (ui.tsx useReveal). */
+  const revealBy = useCallback((dy: number) => {
+    if (Math.abs(dy) < 4) return;
+    sv.current?.scrollTo?.({ y: Math.max(0, scrollY.current + dy), animated: true });
+  }, []);
   const landTo = useRef<number | null>(null);
   const hold = useCallback(() => {
     const l = Math.max(0, Math.round(scrollY.current - selY.current));
@@ -513,18 +522,13 @@ export function ProfileScreen({
             meters={t?.meters ?? 0}
             sessions={t?.sessions ?? 0}
             seconds={t?.seconds ?? 0}
+            pick={headPick}
+            onPick={setHeadPick}
+            can={{ split: p.paceCurve.length >= 2, time: !!p.weekHours, sessions: Object.keys(p.byDay ?? {}).length > 0, meters: Object.keys(p.byDay ?? {}).length > 0 }}
           />
           {/* The month before, faint, until the one picked is read. */}
           <View pointerEvents={turning ? "none" : "auto"} style={{ opacity: turning ? 0.3 : 1 }}>
-          {p.paceCurve.length >= 2 ? (
-            <>
-              {/* How many rows, not what the marks are (owner, 2026-11-23:
-                  "we can remove each row in the running average ... we can
-                  instead put how many rows you have"). */}
-              <Eye left="The pace" right={`${fmtInt(Math.max(p.paceCurve.length, p.paceDots.length))} rows`} />
-              <PaceLine curve={p.paceCurve} dots={p.paceDots} fmt={(s) => fmtClock(s, false)} />
-            </>
-          ) : null}
+          <HeadChart p={p} pick={headPick} />
 
           {/* THE BESTS, above the field, and only the ones there are (owner,
               2026-11-21: "if I haven't rowed a 10K yet or a 5K, then on the
@@ -588,7 +592,7 @@ export function ProfileScreen({
               top the same day ("drag factor can get removed from the
               top"): it sits over the recordings it is read from. */}
           {/* Room under the calendar (owner, 2026-11-30: "it needs a little more space below the cal"). */}
-          {p.isMe && p.ergRows.length ? <View style={{ marginTop: 22 }}><DragLine num={p.rower.rowerNumber} /></View> : null}
+          {p.isMe && p.ergRows.length ? <View style={{ marginTop: 22 }}><DragLine num={p.rower.rowerNumber} onOpen={onDragFactor ? () => onDragFactor(p.rower.rowerNumber) : undefined} /></View> : null}
           {p.ergRows.length ? <TelemetryLog p={p} onRow={onRow} onErg={onErg} onAll={onTelemetryLog ? () => onTelemetryLog(p.rower.rowerNumber) : undefined} /> : null}
           {p.isMe ? <MonitorsRowed onOpen={onTelemetryLog ? (device) => onTelemetryLog(p.rower.rowerNumber, device) : undefined} /> : null}
           </View>
@@ -703,7 +707,7 @@ export function ProfileScreen({
                   { paddingHorizontal: t === "rows" ? 0 : 16, transform: [{ translateX: pos.interpolate({ inputRange: [0, subsRef.current.length - 1], outputRange: [i * paneW, (i - (subsRef.current.length - 1)) * paneW] }) }] },
                 ]}
               >
-                <Frozen live={t === tab || t === peek}>{panel(t)}</Frozen>
+                <Frozen live={t === tab || t === peek}><RevealCtx.Provider value={revealBy}>{panel(t)}</RevealCtx.Provider></Frozen>
               </Animated.View>
             ) : null,
           )}
@@ -896,6 +900,40 @@ function Tabs({ value, onPick, pos, width, subs }: { value: Sub; onPick: (t: Sub
  * badge on the badges tab (badges.tsx, the 100K months), with its meters
  * under it. The months are reckoned from the rower's whole log, read once
  * and kept, so a step does not read again or move the page. */
+/* THE CHART UNDER THE HEAD, the one its pick asks for (profileCards.tsx StatsHead). METERS: the
+ * time frame's meters climbing. SESSIONS: every day as a square, all time. TIME ROWED: the hours
+ * of the week, all time. AVG SPLIT: the pace. A rower with nothing for the pick sees nothing. */
+function HeadChart({ p, pick }: { p: Profile; pick: HeadPick }) {
+  const [w, setW] = useState(0);
+  const path = `/api/row100k/app/profile?num=${p.rower.rowerNumber}&m=all`;
+  const { data } = useLoad(() => api<{ profile?: Profile }>(path), [path], path);
+  const allDays: Record<string, number> = {};
+  for (const r of data?.profile?.logRows ?? []) if (!r.masked && r.meters) allDays[r.day] = (allDays[r.day] ?? 0) + r.meters;
+  const body =
+    pick === "meters" ? (
+      <>
+        <Eye left="The meters" right={p.period.key === "all" ? "All time" : "This month"} />
+        <MetersClimb byDay={p.byDay ?? {}} month={p.period.key === "all" ? null : p.month} w={w} />
+      </>
+    ) : pick === "sessions" ? (
+      <>
+        <Eye left="Every day" right="Meters rowed" />
+        <YearHeat byDay={Object.keys(allDays).length ? allDays : (p.byDay ?? {})} />
+      </>
+    ) : pick === "time" && p.weekHours ? (
+      <>
+        <Eye left="The hours" right="All time" />
+        <HourGrid grid={p.weekHours} rowLabels={["S", "M", "T", "W", "T", "F", "S"]} />
+      </>
+    ) : pick === "split" && p.paceCurve.length >= 2 ? (
+      <>
+        <Eye left="The pace" right={`${fmtInt(Math.max(p.paceCurve.length, p.paceDots.length))} rows`} />
+        <PaceLine curve={p.paceCurve} dots={p.paceDots} fmt={(s) => fmtClock(s, false)} />
+      </>
+    ) : null;
+  return <View onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))}>{body}</View>;
+}
+
 function Hundred({ p }: { p: Profile }) {
   const path = `/api/row100k/app/profile?num=${p.rower.rowerNumber}&m=all`;
   const { data } = useLoad(() => api<{ profile?: Profile }>(path), [path], path);

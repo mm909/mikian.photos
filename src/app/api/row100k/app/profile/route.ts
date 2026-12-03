@@ -4,6 +4,7 @@ import { plusUsers } from "@/lib/rowPlus";
 import { resolveViewer } from "@/lib/row100kViewer";
 import { buildProfile } from "@/app/row100k/r/[num]/profileData";
 import { avatarsFor, followCounts } from "@/lib/rowSocial";
+import { pacificShiftMs } from "@/lib/blackoutRules";
 
 /* ONE ROWER'S PROFILE for the phone app (2026-11-20): the view the /r/[num]
  * page lays out (profileData.ts), so who is hidden from whom is decided in
@@ -82,6 +83,20 @@ export async function GET(req: Request) {
       thisMonthKey: v.thisMonthKey,
       days: v.days,
     };
+    /* THE ROWER'S HOURS (owner, 2026-12-02: "the everyday and hours chart ... I like both of
+     * those at the individual level as well"): every row they have logged, all time, on a
+     * weekday-by-hour grid in Pacific time, as the stats' all time grid counts everyone's. */
+    let weekHours: number[][] | null = null;
+    if (!v.masked && rel.access !== "private") {
+      const logged = await db.rowEntry.findMany({ where: { participantId: v.rower.id }, select: { createdAt: true } }).catch(() => []);
+      if (logged.length) {
+        weekHours = Array.from({ length: 7 }, () => Array(24).fill(0) as number[]);
+        for (const e of logged) {
+          const west = new Date(e.createdAt.getTime() - pacificShiftMs(e.createdAt.getTime()));
+          weekHours[west.getUTCDay()][west.getUTCHours()] += 1;
+        }
+      }
+    }
     const profile = v.masked
       ? { ...base, totals: null, lifetime: null, rank: null, byDay: {}, paceCurve: [], paceDots: [], field: null, ergRows: [], ownTag: null, fiveK: null }
       : {
@@ -98,6 +113,7 @@ export async function GET(req: Request) {
           field: v.field,
           ergRows: v.ergRows.map((r) => ({ ...r, entryId: ergEntry.get(r.id) ?? null })),
           ownTag: v.ownTag,
+          weekHours,
         };
     return NextResponse.json({ ok: true, profile }, { headers: NO_STORE });
   } catch (err) {
