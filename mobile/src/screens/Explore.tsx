@@ -491,10 +491,14 @@ export function ExploreView({ onRower, onRow, onScrollDir, onM2d }: { onRower: (
           windowSize={7}
           refreshControl={<RefreshControl refreshing={loading} onRefresh={pulled(reload)} tintColor={C.ink} />}
           /* The recent rowers are not here (owner, 2026-12-01): they are the
-             list under the field once it is pressed (Social.tsx SearchScreen). */
+             list under the field once it is pressed (Social.tsx SearchScreen).
+             NO DIM ON A TOUCH (owner, 2026-12-02: "when we are scrolling down and touch a row preview it
+             highlights even if we don't intend on clicking on it ... only do that if we are hard
+             pressing/opening"): a tile does not fade under a finger; the hold lifts its card, a
+             tap opens it. */
           ListHeaderComponent={<Hero data={data} width={width} onRow={onRow} onRower={onRower} onM2d={onM2d} />}
           renderItem={({ item, index }) => (
-            <Pressable accessibilityRole="button" accessibilityLabel={item.kind === "row" ? `A row by ${item.name}` : item.name} onPress={() => press(item, index)} delayLongPress={HOLD_MS} onLongPress={item.kind === "row" && item.entryId ? () => lift(item) : undefined} style={({ pressed }) => ({ width: side, height: tall, backgroundColor: C.pale, opacity: pressed ? 0.7 : 1 })}>
+            <Pressable accessibilityRole="button" accessibilityLabel={item.kind === "row" ? `A row by ${item.name}` : item.name} onPress={() => press(item, index)} delayLongPress={HOLD_MS} onLongPress={item.kind === "row" && item.entryId ? () => lift(item) : undefined} style={{ width: side, height: tall, backgroundColor: C.pale }}>
               <View
                 ref={(v) => {
                   squares.current.set(item.key, v);

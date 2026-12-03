@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentRef } from "react";
-import { AccessibilityInfo, Animated, Easing, Image, Modal, PanResponder, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, Animated, Easing, Image, Modal, PanResponder, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import type { Photo } from "./api";
 import { buzz } from "./buzz";
 import { C, F } from "./theme";
@@ -81,6 +81,20 @@ export function LiftMenu({ head, photo, photos, figures, from, items, onClose, o
   const [turn, setTurn] = useState(0);
   const many = (photos?.length ?? 0) > 1;
   const showing = many && photos ? photos[turn % photos.length] : photo;
+  /* A TAP ON THE PHOTO NEVER CLOSES THE CARD (owner, 2026-12-02: "if we hard press to open and
+   * tap on the photo right now it closes if it's not fully loaded, it should instead go to the
+   * next photo with a loading indication"). Before the row's photos have come, the tap is kept
+   * and a spinner shows; when they come, the card turns to the next one. The spinner stays
+   * while the photo it turned to is still on its way. */
+  const [want, setWant] = useState(false);
+  const [loaded, setLoaded] = useState<string | null>(null);
+  useEffect(() => {
+    if (want && many) {
+      setWant(false);
+      setTurn((t) => t + 1);
+    }
+  }, [want, many]);
+  const waiting = want || (turn > 0 && loaded !== showing.full);
   useModalHold();
   const win = useWindowDimensions();
   const p = useRef(new Animated.Value(0)).current;
@@ -199,10 +213,15 @@ export function LiftMenu({ head, photo, photos, figures, from, items, onClose, o
             ) : null}
             {/* The small copy the square shows under the whole one, so the
                 photo is there from the first frame of the lift. */}
-            <Pressable accessibilityRole={many ? "button" : undefined} accessibilityLabel={many ? "The other photo" : undefined} disabled={!many} onPress={() => setTurn((t) => t + 1)}>
+            <Pressable accessibilityRole="button" accessibilityLabel="The other photo" onPress={() => (many ? setTurn((t) => t + 1) : setWant(true))}>
               <Animated.View style={{ width: cardW, height: photoH, backgroundColor: C.pale, opacity: fly ? 1 : shown }}>
                 {showing.thumb ? <Image source={{ uri: showing.thumb }} resizeMode="cover" style={StyleSheet.absoluteFill} /> : null}
-                <Image source={{ uri: showing.full }} resizeMode="cover" style={StyleSheet.absoluteFill} />
+                <Image source={{ uri: showing.full }} resizeMode="cover" style={StyleSheet.absoluteFill} onLoad={() => setLoaded(showing.full)} />
+                {waiting ? (
+                  <View pointerEvents="none" style={{ position: "absolute", right: 12, top: 12, width: 34, height: 34, borderRadius: 17, backgroundColor: "rgba(0,0,0,0.45)", alignItems: "center", justifyContent: "center" }}>
+                    <ActivityIndicator color="#FFFFFF" size="small" />
+                  </View>
+                ) : null}
               </Animated.View>
             </Pressable>
             {figures ? (
