@@ -451,3 +451,23 @@ const gifName = (src: ReelSource, clip: ClipId, len: number) => `row-${clip}-cle
 export const gifReel = (src: ReelSource, clip: ClipId, len: number): Promise<Fetched> =>
   once(`gif|${src.key}|${clip}|${len}${fresh(src)}`, () => fetchFile(`${src.url(clip, "green", len, false)}&gif=1`, gifName(src, clip, len), 90_000));
 export const shareGif = (f: Fetched, src: ReelSource, clip: ClipId, len: number): Promise<"share" | "download" | "none"> => shareFile(f, gifName(src, clip, len), "image/gif", "com.compuserve.gif");
+
+/* ---- the print ---------------------------------------------------------- */
+
+/* THE ROW AS A PRINT (owner, 2026-12-03, of the printmaker poster: "We
+ * should surface this in the app as a shareable for a row. I don't think it
+ * works very well as a transparent background, but maybe it does. Let's try
+ * both"). Every stroke's force curve cut as a line over a plate of the
+ * row's power, drawn by the site from the PM5 recording
+ * (/api/row100k/app/print?id=<recording>&ground=cream|clear). */
+export type PrintGround = "cream" | "clear";
+const printName = (id: string, g: PrintGround) => `row-print-${id.slice(-6)}${g === "clear" ? "-clear" : ""}.png`;
+const printPic = (id: string, g: PrintGround) => once(`print|${id}|${g}`, () => fetchFile(`${API}/api/row100k/app/print?id=${encodeURIComponent(id)}&ground=${g}`, printName(id, g), 60_000));
+export const printUri = (id: string, g: PrintGround) => printPic(id, g).then((f) => f.uri);
+export async function sharePrint(id: string, g: PrintGround): Promise<"share" | "download" | "none"> {
+  return shareFile(await printPic(id, g), printName(id, g), "image/png", "public.png");
+}
+export async function copyPrint(id: string, g: PrintGround): Promise<"copy"> {
+  await copyImage(await printPic(id, g));
+  return "copy";
+}

@@ -6,7 +6,7 @@ import { pacificToday } from "../pacific";
 import { useSession } from "../session";
 import { Chip, Dash, Eye, mono } from "../site";
 import { Mark } from "../mark";
-import { M2D_REELS, OWNER_PICS, SKI_DEFAULT, keepSki, savedSki, shareSki, skiUri, TESTERS_DEFAULT, keepTesters, ownerPicUrl, savedTesters, shareOwnerPic, shareTesters, testersUri, copySticker, deck, monthDeck, monthReels, rankStickers, sawStickers, shareSticker, type ReelSource, type Sticker, rowerDeck } from "../stickers";
+import { M2D_REELS, OWNER_PICS, SKI_DEFAULT, keepSki, savedSki, shareSki, skiUri, TESTERS_DEFAULT, keepTesters, ownerPicUrl, savedTesters, shareOwnerPic, shareTesters, testersUri, copySticker, copyPrint, printUri, sharePrint, type PrintGround, deck, monthDeck, monthReels, rankStickers, sawStickers, shareSticker, type ReelSource, type Sticker, rowerDeck } from "../stickers";
 import { C, F } from "../theme";
 import { Btn, sideways, useLoad, useModalHold, holdTouches } from "../ui";
 import { MAX_W, colW } from "../layout";
@@ -51,7 +51,7 @@ import { Reels, StickerImage, stickerGround } from "./RowPage";
  * posters tab on the profile ... is now condensed into the shareables
  * menu"). */
 
-export type ShareCat = "row" | "month" | "m2d" | "reels" | "posters" | "mine";
+export type ShareCat = "row" | "print" | "month" | "m2d" | "reels" | "posters" | "mine";
 export type ShareMenuProps = {
   /* The row it was opened from; none is the viewer's own deck. */
   rowId?: string;
@@ -71,6 +71,9 @@ export type ShareMenuProps = {
   /* The address of what it was opened on, a row's (files.ts ROW_URL) or a
    * rower's page (ROWER_URL): the copy-link button at the top right. */
   link?: string;
+  /* The row's PM5 recording, when the viewer may draw its print (the
+   * rower's own, or an admin's): the PRINT chip. */
+  print?: string;
   onClose?: () => void;
 };
 
@@ -193,11 +196,12 @@ export function ShareModal(props: ShareMenuProps & { onClose: () => void }) {
   );
 }
 
-export function ShareMenu({ rowId, rower, rowReel, month, monthLabel, hidden, cat: first, start, link, onClose }: ShareMenuProps) {
+export function ShareMenu({ rowId, rower, rowReel, month, monthLabel, hidden, cat: first, start, link, print, onClose }: ShareMenuProps) {
   const { me } = useSession();
   const m = month || pacificToday().slice(0, 7);
   const cats: [ShareCat, string][] = [
     ["row", rower ? rower.name : rowId ? "Row" : "You"],
+    ...(print ? ([["print", "Print"]] as [ShareCat, string][]) : []),
     ["month", "Month"],
     ["m2d", "M2D"],
     ["reels", "Reels"],
@@ -286,6 +290,8 @@ export function ShareMenu({ rowId, rower, rowReel, month, monthLabel, hidden, ca
       ) : null}
       {cat === "row" ? (
         <Pager key="row" deckKey={deckOf} keep={notM2d} tag="row" start={opened === "row" ? start : undefined} empty={rower ? `Nothing of ${rower.name}'s to share yet.` : rowId ? "No shareables for this row." : "Log a row for your shareables."} />
+      ) : cat === "print" && print ? (
+        <PrintPane id={print} />
       ) : cat === "month" && mineMonth && who.month === "me" ? (
         <Pager key={`month-me${m}`} deckKey={deckOf} keep={isMyMonth} tag="month-me" start={opened === "month" ? start : undefined} empty={`Nothing of yours to share for ${monthLabel ?? "this month"} yet.`} />
       ) : cat === "month" ? (
@@ -305,6 +311,78 @@ export function ShareMenu({ rowId, rower, rowReel, month, monthLabel, hidden, ca
           <PostersScreen start={posterStart} />
         </View>
       )}
+    </View>
+  );
+}
+
+/* THE ROW AS A PRINT (owner, 2026-12-03: "We should surface this in the app
+ * as a shareable for a row ... Let's try both"): one picture, on CREAM or
+ * CLEAR, with SHARE and COPY as the pager has them. */
+function PrintPane({ id }: { id: string }) {
+  const [g, setG] = useState<PrintGround>("cream");
+  const [uri, setUri] = useState<Partial<Record<PrintGround, string>>>({});
+  const [fail, setFail] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState<"" | Act>("");
+  useEffect(() => {
+    let live = true;
+    setFail("");
+    if (!uri[g])
+      printUri(id, g)
+        .then((u) => live && setUri((o) => ({ ...o, [g]: u })))
+        .catch((e) => live && setFail(e instanceof Error ? e.message : "The print did not load."));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, g]);
+  const run = async (what: Act) => {
+    setBusy(what);
+    setNote("");
+    try {
+      if (what === "copy") {
+        await copyPrint(id, g);
+        setNote("Copied");
+      } else if ((await sharePrint(id, g)) === "download") setNote("Saved to your downloads.");
+    } catch (err) {
+      setNote(err instanceof Error ? err.message : "That did not work.");
+    }
+    setBusy("");
+  };
+  const shown = uri[g];
+  const word = (k: PrintGround, label: string) => (
+    <Pressable accessibilityRole="button" accessibilityState={{ selected: g === k }} accessibilityLabel={label} onPress={() => setG(k)} hitSlop={8}>
+      <Text style={[mono(11, true, g === k ? C.ink : C.gray, 0.14), g === k ? { textDecorationLine: "underline" } : null]}>{label}</Text>
+    </Pressable>
+  );
+  const pill = (label: string, what: Act, fill: boolean) => (
+    <Pressable accessibilityRole="button" disabled={busy !== "" || !shown} onPress={() => run(what)} style={({ pressed }) => ({ flex: 1, height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center", backgroundColor: fill ? C.accent : "transparent", borderWidth: fill ? 0 : 2, borderColor: C.ink, opacity: busy !== "" || !shown ? 0.5 : pressed ? 0.7 : 1 })}>
+      <Text style={mono(12, true, fill ? "#fff" : C.ink, 0.14)}>{busy === what ? "Working" : label}</Text>
+    </Pressable>
+  );
+  return (
+    <View style={{ flex: 1, paddingBottom: 30 }}>
+      <View style={{ flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 14, paddingBottom: 6 }}>
+        {word("cream", "Cream")}
+        <Text style={mono(11, false, C.gray)}>·</Text>
+        {word("clear", "Clear")}
+      </View>
+      <View style={{ flex: 1, paddingHorizontal: 20, paddingVertical: 8 }}>
+        <View accessible accessibilityLabel="The row as a print" style={{ flex: 1, borderRadius: 16, borderCurve: "continuous", overflow: "hidden", backgroundColor: g === "clear" ? stickerGround() : C.paper, alignItems: "center", justifyContent: "center", padding: 10 }}>
+          {shown ? (
+            <Image source={{ uri: shown }} resizeMode="contain" style={{ width: "100%", height: "100%" }} />
+          ) : fail ? (
+            <Text style={[mono(11, false, C.gray, 0.12), { textAlign: "center", lineHeight: 18 }]}>{fail}</Text>
+          ) : (
+            <ActivityIndicator color={C.ink} />
+          )}
+        </View>
+      </View>
+      <Text style={[mono(11, false, C.gray, 0.12), { textAlign: "center", marginTop: 8, minHeight: 16 }]}>{note}</Text>
+      <View style={{ flexDirection: "row", gap: 10, paddingHorizontal: 20, marginTop: 8 }}>
+        {pill("Share", "share", false)}
+        {pill("Copy", "copy", true)}
+      </View>
     </View>
   );
 }

@@ -368,7 +368,7 @@ export function RowPage({
           onChange={(what) => (what === "row-gone" || what === "blocked" ? onDone() : reload())}
         />
       ) : null}
-      {sharing ? <ShareModal rowId={r.id} rowReel={fake ? null : rowSrc} month={r.day.slice(0, 7)} cat={sharing === true ? "row" : sharing.cat} start={sharing === true ? undefined : sharing.start} link={fake || r.masked ? undefined : ROW_URL(r.rowerNumber, r.id)} onClose={() => setSharing(false)} /> : null}
+      {sharing ? <ShareModal rowId={r.id} rowReel={fake ? null : rowSrc} month={r.day.slice(0, 7)} cat={sharing === true ? "row" : sharing.cat} start={sharing === true ? undefined : sharing.start} link={fake || r.masked ? undefined : ROW_URL(r.rowerNumber, r.id)} print={!fake && r.erg && !r.erg.simulated && (r.mine || me.isAdmin) ? r.erg.id : undefined} onClose={() => setSharing(false)} /> : null}
       {writing && r.mine && r.meters && r.seconds ? (
         <EditRow
           row={{ id: r.id, day: r.day, meters: r.meters, seconds: r.seconds, title: r.title, caption: r.caption ?? "", photos: r.photos, photoKeys: r.photoKeys ?? [], telemetry: !!r.erg, spm: r.erg?.spm ?? null }}
