@@ -148,12 +148,22 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
   /* BACK, from any screen (owner, 2026-12-01: "I get to the sign in page
      and I can't go back"): past a sign-in or a join already done, which
      would only step on again by itself. */
-  const back = () =>
+  const back = () => {
+    /* BACK OFF THE NUMBER IN A REPLAY UNDOES THE OPT IN (owner, 2026-12-03: "if I see the
+       animation and then go back to the login and then click next, it doesn't replay the
+       animation"). A replay's OPT IN saves nothing, so leaving the number screen forgets it and
+       the name typed into the bar; NEXT back onto it runs the board from the top again. A real
+       opt in was saved, and the board lands where it ended. */
+    if (preview && steps[at] === "number") {
+      setOpted(false);
+      setNameDraft("");
+    }
     setAt((i) => {
       let k = i - 1;
       while (k > 0 && !preview && steps[k] === "signin" && me.signedIn) k--;
       return Math.max(0, k);
     });
+  };
   const lifetime = useLifetime();
   /* A TAP ON THE RIGHT GOES ON, ON THE LEFT GOES BACK (owner, 2026-11-30:
      "if I tap anywhere on the right, let's just go to the next one. If I
@@ -581,8 +591,9 @@ function RowerNumber({ n, rows, naming, name, setName, onSubmit }: { n: number; 
      click the opt-in button before the animation finishes, then the animation kind of breaks, and
      the numbers on here don't quite make sense"). OPT IN part way down lands the board, the number
      and the place at once where the run would have put them; once the name is being typed the run
-     never starts again (their number coming back from the opt in, or coming back to this screen
-     after BACK, lands it, it does not replay it); leaving the screen stops it. */
+     never starts again (their number coming back from the opt in lands it, it does not replay it);
+     leaving the screen stops it. A replay's BACK forgets the opt in (Intro's back), so NEXT onto
+     this screen again runs it from the top. */
   useEffect(() => {
     if (!h) return;
     const from = boardTop;
@@ -615,6 +626,9 @@ function RowerNumber({ n, rows, naming, name, setName, onSubmit }: { n: number; 
     };
   }, [rows.length, h, n, y, boardTop, barY, dur, naming]);
   const need = naming && h > 0 && hNow > 0 ? Math.max(0, barY + ROW_H + 44 - hNow) : 0;
+  /* where the board starts: lower while the number is over it; lifted, it reaches as far up as
+     the lift has made room for, and its faded edge goes with it */
+  const boardEdge = naming ? Math.max(0, boardTop - need) : boardTop;
   useEffect(() => {
     Animated.timing(lift, { toValue: need, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
   }, [need, lift]);
@@ -635,15 +649,21 @@ function RowerNumber({ n, rows, naming, name, setName, onSubmit }: { n: number; 
       }}
     >
       {h > 0 ? (
-        <Animated.View style={{ flex: 1, transform: [{ translateY: Animated.multiply(lift, -1) }] }}>
+        /* THE BOARD SITS ON THE BAR, KEYBOARD UP OR DOWN (owner, 2026-12-03, of the board ending
+           at 94 over his bar at 98 with the keyboard up). This layer keeps the first height, h,
+           the one barY and the board's end were laid out on. As flex: 1 it shrank with the
+           keyboard to hNow, so the board's clip ended at hNow while the bar, lifted from barY,
+           sat below it: the rows just over the bar were cut off, a gap. Now only the screen's
+           own edge clips, after the lift. */
+        <Animated.View style={{ position: "absolute", left: 0, right: 0, top: 0, height: h, transform: [{ translateY: Animated.multiply(lift, -1) }] }}>
           {/* the board, behind, clipped to the lower part of the screen */}
-          <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: naming ? Math.max(0, boardTop - need) : boardTop, bottom: 0, overflow: "hidden" }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            <Animated.View style={{ transform: [{ translateY: Animated.subtract(y, naming ? Math.max(0, boardTop - need) : boardTop) }], paddingHorizontal: 28, opacity: 0.32 }}>
+          <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: boardEdge, bottom: 0, overflow: "hidden" }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <Animated.View style={{ transform: [{ translateY: Animated.subtract(y, boardEdge) }], paddingHorizontal: 28, opacity: 0.32 }}>
               {rows.map((r, i) => rowView(i + 1, r.num, r.m, false, `${r.num}-${i}`))}
             </Animated.View>
           </View>
           {/* the board fades in at its top edge */}
-          <Svg pointerEvents="none" width="100%" height={ROW_H * 2} style={{ position: "absolute", left: 0, top: boardTop }}>
+          <Svg pointerEvents="none" width="100%" height={ROW_H * 2} style={{ position: "absolute", left: 0, top: boardEdge }}>
             <Defs>
               <LinearGradient id="edge" x1="0" y1="0" x2="0" y2="1">
                 <Stop offset="0" stopColor={C.paper} stopOpacity="1" />
@@ -675,9 +695,12 @@ function RowerNumber({ n, rows, naming, name, setName, onSubmit }: { n: number; 
                   selectionColor={C.onAccent}
                   style={[{ flex: 1, fontFamily: F.black, fontSize: 18, color: C.onAccent, paddingVertical: 0 }, Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]}
                 />
-                <Text style={{ fontFamily: F.black, fontSize: 18, color: C.onAccent, fontVariant: ["tabular-nums"] }}>{String(n).padStart(3, "0")}</Text>
+                {/* THE METERS STAY IN THE METERS COLUMN (owner, 2026-12-03: "it doesn't make sense
+                    to have the 147 where the meters was"; "we definitely have to keep the 0 meters
+                    for sure"): the place, the name, 0 m; their number under the bar. */}
+                <Text style={{ fontFamily: F.black, fontSize: 18, color: C.onAccent, fontVariant: ["tabular-nums"] }}>0 m</Text>
               </View>
-              <Text style={{ fontFamily: F.monoBold, fontSize: 11, letterSpacing: 1.6, color: C.gray, textAlign: "center", marginTop: 10 }}>YOUR NAME ON THE BOARD</Text>
+              <Text style={{ fontFamily: F.monoBold, fontSize: 11, letterSpacing: 1.6, color: C.gray, textAlign: "center", marginTop: 10 }}>{`ROWER ${String(n).padStart(3, "0")}`}</Text>
             </View>
           ) : (
             <View pointerEvents="none" style={{ position: "absolute", left: 28, right: 28, top: barY }}>{rowView(place, shown, place <= rows.length ? (rows[place - 1]?.m ?? 0) : 0, true, "me")}</View>
@@ -739,12 +762,13 @@ function Details({ preview, onDone }: { preview?: boolean; onDone: () => void })
       <Text style={{ fontFamily: F.black, fontSize: 19, color: div === v ? C.onAccent : C.ink }}>{t}</Text>
     </Pressable>
   );
-  const head = (t: string) => <Text style={{ fontFamily: F.monoBold, fontSize: 12, letterSpacing: 1.6, color: C.gray, marginTop: 22, marginBottom: 8 }}>{t}</Text>;
+  const head = (t: string, top = 22) => <Text style={{ fontFamily: F.monoBold, fontSize: 12, letterSpacing: 1.6, color: C.gray, marginTop: top, marginBottom: 8 }}>{t}</Text>;
+  /* NO TITLE, THE OPTIONS ALONE (owner, 2026-12-03: "we don't need to have about you ... we just
+     provide the options here"): the board first, the one they must pick, then the rest. */
   return (
     <View style={{ flex: 1 }}>
       <ScrollView ref={scroller} style={{ flex: 1 }} contentContainerStyle={{ padding: 24, paddingTop: 8, width: "100%", maxWidth: 440, alignSelf: "center" }} keyboardShouldPersistTaps="handled">
-        <Text style={{ fontFamily: F.black, fontSize: 28, color: C.ink }}>About you</Text>
-        {head("YOUR BOARD")}
+        {head("YOUR BOARD", 0)}
         <View style={{ flexDirection: "row", gap: 10 }}>
           {board("M", "Men")}
           {board("F", "Women")}
