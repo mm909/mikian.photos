@@ -69,5 +69,39 @@ await png("splash-icon.png", svg(centred(SPLASH_W, BLUE), CREAM), { flatten: tru
  * on a cream fill, so the phone draws it at its own resolution. Flat: no
  * glass, no shadow, no translucency, as the owner's "A is good" splash. */
 mkdirSync(OUT + "ROW.icon/Assets", { recursive: true });
-writeFileSync(OUT + "ROW.icon/Assets/curve.svg", svg(centred(SPLASH_W, BLUE)) + "\n");
+/* FILLED, NOT STROKED (owner, 2026-12-03, of build 9 on the home screen:
+ * "The icon is getting cutoff"): the phone's icon renderer dropped the round
+ * caps of a stroked path, so both ends came out square. The layer is the
+ * stroke's outline instead, drawn as a fill in the frame's own coordinates:
+ * the two sides of the curve 5 apart joined by the half-round caps, and a
+ * disc along the way to cover the peak, which bends tighter (4.68) than
+ * the stroke's half-width. It matches the stroked drawing to the pixel. */
+function outline(w) {
+  const k = (w * 100) / EXTENT.w, tx = 50 - MID.x * k, ty = 50 - MID.y * k;
+  const segs = [[[12, 70], [13.28, 44.31], [20.07, 28.57], [29.94, 28.57]], [[29.94, 28.57], [41.31, 28.57], [59.69, 70], [90, 70]]];
+  const R = SW / 2, f = (n) => +n.toFixed(3);
+  const pts = [];
+  segs.forEach(([p0, p1, p2, p3], si) => {
+    for (let i = si ? 1 : 0; i <= 200; i++) {
+      const t = i / 200, u = 1 - t;
+      const p = [0, 1].map((j) => u * u * u * p0[j] + 3 * u * u * t * p1[j] + 3 * u * t * t * p2[j] + t * t * t * p3[j]);
+      const d = [0, 1].map((j) => 3 * u * u * (p1[j] - p0[j]) + 6 * u * t * (p2[j] - p1[j]) + 3 * t * t * (p3[j] - p2[j]));
+      const l = Math.hypot(d[0], d[1]);
+      pts.push({ p, n: [-d[1] / l, d[0] / l] });
+    }
+  });
+  const at = ([x, y]) => [tx + k * x, ty + k * y];
+  const L = pts.map(({ p, n }) => at([p[0] + R * n[0], p[1] + R * n[1]]));
+  const B = pts.map(({ p, n }) => at([p[0] - R * n[0], p[1] - R * n[1]])).reverse();
+  const r = f(R * k);
+  let d = `M${f(L[0][0])} ${f(L[0][1])}` + L.slice(1).map((q) => `L${f(q[0])} ${f(q[1])}`).join("");
+  d += `A${r} ${r} 0 0 1 ${f(B[0][0])} ${f(B[0][1])}` + B.slice(1).map((q) => `L${f(q[0])} ${f(q[1])}`).join("");
+  d += `A${r} ${r} 0 0 1 ${f(L[0][0])} ${f(L[0][1])}Z`;
+  for (let i = 0; i < pts.length; i += 2) {
+    const [x, y] = at(pts[i].p);
+    d += `M${f(x - r)} ${f(y)}a${r} ${r} 0 1 0 ${f(2 * r)} 0a${r} ${r} 0 1 0 ${f(-2 * r)} 0Z`;
+  }
+  return `<path d="${d}" fill="${BLUE}"/>`;
+}
+writeFileSync(OUT + "ROW.icon/Assets/curve.svg", svg(outline(SPLASH_W)) + "\n");
 console.log("assets/ROW.icon/Assets/curve.svg");
