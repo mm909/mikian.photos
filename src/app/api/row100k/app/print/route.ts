@@ -4,7 +4,7 @@ import { pacificDay } from "@/lib/row100k";
 import { rateLimit } from "@/lib/rateLimit";
 import { validateTelemetryDoc } from "@/lib/pm5/session";
 import { ergAppDenial, ergViewer } from "@/app/erg/gate";
-import { printable, renderPrintPng, type PrintStyle } from "@/app/row100k/share/printPoster";
+import { printable, renderPrintPng, type PrintBrand, type PrintHub, type PrintShow, type PrintStyle } from "@/app/row100k/share/printPoster";
 import { renderRangePng } from "@/app/row100k/share/rangePoster";
 
 /* THE ROW AS A PRINT, AS A PNG (owner, 2026-12-03: "We should surface this
@@ -15,9 +15,7 @@ import { renderRangePng } from "@/app/row100k/share/rangePoster";
  * "that's what we should call it", and `flywheel` still answers to it;
  * `ring` is the iris alone, a 1080 square sticker; `range` is
  * share/rangePoster.ts, &v=1..4 its variant, and `rise` the iris coming up
- * over it), and &poster=1 for the poster
- * form, which carries the rower's name ("On the posters version, we can put
- * [the name] ... On the shareable, we can leave that out").
+ * over it).
  * share/printPoster.ts drawn from the recording. The rower's own, or
  * anybody's for an admin, the gate the recording itself has (api/row100k/app/erg GET). Nothing is written. */
 export const runtime = "nodejs";
@@ -37,7 +35,20 @@ export async function GET(req: Request) {
     const sq = q.get("style");
     const style: PrintStyle | "range" | "rise" =
       sq === "splits" || sq === "bands" || sq === "iris" || sq === "ring" || sq === "range" || sq === "rise" ? sq : sq === "flywheel" ? "iris" : "print";
-    const poster = q.get("poster") === "1";
+    /* THE BUILDER (owner, 2026-12-03: "How can we swap in and out certain
+     * things here?"): &hub=meters|strokes|none, the iris's middle;
+     * &show= any of m t p d (meters, time, pace, date), the numbers under
+     * the picture, left out for the style's own; &brand=mark|poster|none,
+     * the mark alone (a sticker) or ROW and FOR YOURSELF AND OTHERS at
+     * the foot (a poster). No name: "we don't need the version with the
+     * name on it". */
+    const hq = q.get("hub");
+    const hub: PrintHub | undefined = hq === "meters" || hq === "strokes" || hq === "none" ? hq : undefined;
+    const sq2 = q.get("show");
+    const show: PrintShow | undefined =
+      sq2 === null ? undefined : { meters: sq2.includes("m"), time: sq2.includes("t"), pace: sq2.includes("p"), date: sq2.includes("d") };
+    const bq = q.get("brand");
+    const brand: PrintBrand | undefined = bq === "mark" || bq === "poster" || bq === "none" ? bq : undefined;
     if (!/^[a-z0-9]{1,40}$/i.test(id)) return no("No such row.", 404);
     const rl = await rateLimit({ key: `row-app-print:${viewer.userId}`, limit: 120, windowSec: 3600 });
     if (!rl.ok) return no("Too many prints at once. Try again in a bit.", 429);
@@ -46,19 +57,15 @@ export async function GET(req: Request) {
     const doc = validateTelemetryDoc(t.data);
     if (typeof doc === "string") return no("That recording could not be read.", 500);
     if (!printable(doc)) return no("This row has too few force curves for a print.", 404);
-    /* The name is the recording owner's, not the viewer's: an admin drawing
-     * somebody's poster gets that rower's name on it. */
-    const owner = poster && t.userId ? await db.photographer.findUnique({ where: { id: t.userId }, select: { name: true } }) : null;
     const row = { meters: t.meters, tenths: t.tenths, day: pacificDay(t.startedAt.getTime()), doc, drag: t.dragFactor };
-    const name = owner?.name?.trim() || undefined;
     const png =
       style === "range" || style === "rise"
-        ? renderRangePng(row, { ground, name, v: Number(q.get("v")) || 1, rise: style === "rise" })
-        : renderPrintPng(row, { style, ground, name });
+        ? renderRangePng(row, { ground, v: Number(q.get("v")) || 1, rise: style === "rise", show, brand })
+        : renderPrintPng(row, { style, ground, hub, show, brand });
     return new NextResponse(new Uint8Array(png), {
       headers: {
         "Content-Type": "image/png",
-        "Content-Disposition": `inline; filename="row-${style}-${id.slice(-6)}${ground === "clear" ? "-clear" : ""}${poster ? "-poster" : ""}.png"`,
+        "Content-Disposition": `inline; filename="row-${style}-${id.slice(-6)}${ground === "clear" ? "-clear" : ""}${brand === "poster" ? "-poster" : ""}.png"`,
         "Cache-Control": "private, max-age=300",
       },
     });

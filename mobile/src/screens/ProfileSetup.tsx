@@ -160,10 +160,10 @@ export function SetupSheet({ onClose }: { onClose: () => void }) {
         </View>
 
         <Text style={{ fontFamily: F.bold, fontSize: 17, color: C.ink, marginTop: 24 }}>
-          Optional <Text style={{ fontFamily: F.sans, fontSize: 14, color: C.gray }}>· only you see these</Text>
+          About you <Text style={{ fontFamily: F.sans, fontSize: 14, color: C.gray }}>· only you see these</Text>
         </Text>
         {label("Instagram")}
-        <TextInput accessibilityLabel="Instagram handle, optional" value={ig} onChangeText={setIg} autoCapitalize="none" autoCorrect={false} maxLength={31} placeholder="@yourhandle" placeholderTextColor={C.gray} style={[field, WEB_NO_RING]} />
+        <TextInput accessibilityLabel="Instagram handle" value={ig} onChangeText={setIg} autoCapitalize="none" autoCorrect={false} maxLength={31} placeholder="@yourhandle" placeholderTextColor={C.gray} style={[field, WEB_NO_RING]} />
         <BirthdayPicker value={born} onChange={setBorn} titleStyle={head} />
         <HeightPicker value={cm} onChange={setCm} titleStyle={head} />
         <WeightPicker value={kg} onChange={setKg} titleStyle={head} />

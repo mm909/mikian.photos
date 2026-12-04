@@ -6,7 +6,7 @@ import { pacificToday } from "../pacific";
 import { useSession } from "../session";
 import { Chip, Dash, Eye, mono } from "../site";
 import { Mark } from "../mark";
-import { M2D_REELS, OWNER_PICS, SKI_DEFAULT, keepSki, savedSki, shareSki, skiUri, TESTERS_DEFAULT, keepTesters, ownerPicUrl, savedTesters, shareOwnerPic, shareTesters, testersUri, copySticker, copyPrint, printUri, sharePrint, type PrintLook, type PrintStyle, deck, monthDeck, monthReels, rankStickers, sawStickers, shareSticker, type ReelSource, type Sticker, rowerDeck } from "../stickers";
+import { M2D_REELS, OWNER_PICS, SKI_DEFAULT, keepSki, savedSki, shareSki, skiUri, TESTERS_DEFAULT, keepTesters, ownerPicUrl, savedTesters, shareOwnerPic, shareTesters, testersUri, copySticker, copyPrint, printUri, sharePrint, type PrintBuild, type PrintLook, type PrintStyle, deck, monthDeck, monthReels, rankStickers, sawStickers, shareSticker, type ReelSource, type Sticker, rowerDeck } from "../stickers";
 import { C, F } from "../theme";
 import { Btn, sideways, useLoad, useModalHold, holdTouches } from "../ui";
 import { MAX_W, colW } from "../layout";
@@ -323,7 +323,23 @@ function PrintPane({ id }: { id: string }) {
   const [look, setLook] = useState<PrintLook>("cream");
   const [v, setV] = useState<"1" | "2" | "3" | "4">("4");
   const n = Number(v);
-  const key = `${st}|${st === "range" ? v : ""}|${look}`;
+  /* THE BUILDER (owner, 2026-12-03: "How can we swap in and out certain
+   * things here?"), one set of choices per style, each starting where he
+   * asked: the iris with the meters in its middle, time and pace under it
+   * and the mark below; the iris alone with the meters and nothing else;
+   * the range with its numbers at the head and no logo. */
+  const [builds, setBuilds] = useState<Record<PrintStyle, PrintBuild>>({
+    iris: { hub: "meters", show: "tp", brand: "mark" },
+    ring: { hub: "meters", show: "", brand: "none" },
+    range: { hub: "none", show: "mtp", brand: "none" },
+    rise: { hub: "none", show: "mtp", brand: "mark" },
+    print: { hub: "none", show: "mtpd", brand: "mark" },
+    splits: { hub: "none", show: "mtpd", brand: "mark" },
+  });
+  const b = builds[st];
+  const setB = (p: Partial<PrintBuild>) => setBuilds((o) => ({ ...o, [st]: { ...o[st], ...p } }));
+  const built = st !== "print" && st !== "splits";
+  const key = `${st}|${st === "range" ? v : ""}|${look}|${b.hub}|${b.show}|${b.brand}`;
   const [uri, setUri] = useState<Record<string, string>>({});
   const [fail, setFail] = useState("");
   const [note, setNote] = useState("");
@@ -332,7 +348,7 @@ function PrintPane({ id }: { id: string }) {
     let live = true;
     setFail("");
     if (!uri[key])
-      printUri(id, st, look, n)
+      printUri(id, st, look, n, b)
         .then((u) => live && setUri((o) => ({ ...o, [key]: u })))
         .catch((e) => live && setFail(e instanceof Error ? e.message : "The print did not load."));
     return () => {
@@ -345,9 +361,9 @@ function PrintPane({ id }: { id: string }) {
     setNote("");
     try {
       if (what === "copy") {
-        await copyPrint(id, st, look, n);
+        await copyPrint(id, st, look, n, b);
         setNote("Copied");
-      } else if ((await sharePrint(id, st, look, n)) === "download") setNote("Saved to your downloads.");
+      } else if ((await sharePrint(id, st, look, n, b)) === "download") setNote("Saved to your downloads.");
     } catch (err) {
       setNote(err instanceof Error ? err.message : "That did not work.");
     }
@@ -399,6 +415,39 @@ function PrintPane({ id }: { id: string }) {
             ["2", "2"],
             ["3", "3"],
             ["4", "4"],
+          ])
+        : null}
+      {st === "iris" || st === "ring"
+        ? words(b.hub, (hub) => setB({ hub }), [
+            ["meters", "Meters"],
+            ["strokes", "Strokes"],
+            ["none", "Open"],
+          ])
+        : null}
+      {built ? (
+        <View style={{ flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 14, paddingBottom: 6 }}>
+          {(
+            [
+              ["m", "Meters"],
+              ["t", "Time"],
+              ["p", "Pace"],
+              ["d", "Date"],
+            ] as [string, string][]
+          ).map(([k, label]) => {
+            const on = b.show.includes(k);
+            return (
+              <Pressable key={k} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={label} hitSlop={8} onPress={() => setB({ show: "mtpd".split("").filter((c) => (c === k ? !on : b.show.includes(c))).join("") })}>
+                <Text style={[mono(11, true, on ? C.ink : C.gray, 0.14), on ? { textDecorationLine: "underline" } : null]}>{label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
+      {built
+        ? words(b.brand, (brand) => setB({ brand }), [
+            ["mark", "Mark"],
+            ["poster", "Poster"],
+            ["none", "No logo"],
           ])
         : null}
       <View style={{ flex: 1, paddingHorizontal: 20, paddingVertical: 8 }}>

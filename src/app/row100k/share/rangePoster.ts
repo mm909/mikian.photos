@@ -1,7 +1,6 @@
-import { createCanvas, Path2D, type SKRSContext2D } from "@napi-rs/canvas";
-import { lockup, MARK_BOX, MARK_PATH, WORD_PATH, WORDMARK_INK, WORDMARK_PAPER } from "@/lib/rowWordmark";
+import { createCanvas, type SKRSContext2D } from "@napi-rs/canvas";
 import { loadFaces } from "./faces";
-import { drawWheel, type PrintRow } from "./printPoster";
+import { brandAt, drawWheel, markAt, markH, statBlock, type PrintBrand, type PrintRow, type PrintShow } from "./printPoster";
 
 /* THE RANGE (owner, 2026-12-03: "overall this is looking really good"; "I
  * like the thickness"). The row as a woodcut landscape: the first stroke is
@@ -45,11 +44,7 @@ const BLUE = "#0077B6";
 const INK = "#15171a";
 const W = 1080;
 const H = 1920;
-const FONT_BIG = '"Archivo Black"';
-const FONT_MONO = '"Space Mono"';
-const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 const M = 96;
-const LOGO_CAP = 38;
 const L = 80;
 const RR = 1000;
 const TL = 90;
@@ -64,7 +59,13 @@ const RISE_HZ = 1010;
 const RISE_UP = 150;
 const RISE_K = 0.78;
 
-export type RangeOpts = { ground: "cream" | "clear"; name?: string; v?: number; rise?: boolean };
+/* The builder's choices, as the iris has them (share/printPoster.ts): which
+ * numbers head the sheet, and the brand. No lockup at the head (owner,
+ * 2026-12-03: "I think we remove the row logo on these range ones for now
+ * ... The actual row logo should probably still be here somewhere"): the
+ * mark is in the picture on 1 to 4, so none is added by default; the rise
+ * has none in it and wears the mark over its numbers. */
+export type RangeOpts = { ground: "cream" | "clear"; name?: string; v?: number; rise?: boolean; show?: PrintShow; brand?: PrintBrand };
 
 type Ctx = SKRSContext2D;
 
@@ -85,19 +86,6 @@ function quantile(values: number[], q: number): number {
   const i = Math.floor(x);
   const f = x - i;
   return i + 1 < s.length ? s[i] * (1 - f) + s[i + 1] * f : s[i];
-}
-/* Whole seconds. */
-function clock(sec: number): string {
-  const t = Math.floor(sec + 1e-6);
-  const h = Math.floor(t / 3600);
-  const m = Math.floor((t % 3600) / 60);
-  const s = t % 60;
-  const ss = `${s < 10 ? "0" : ""}${s}`;
-  return h > 0 ? `${h}:${m < 10 ? "0" : ""}${m}:${ss}` : `${m}:${ss}`;
-}
-function dayWord(day: string): string {
-  const [y, m, d] = day.split("-").map(Number);
-  return `${String(d).padStart(2, "0")} ${MONTHS[(m || 1) - 1]} ${y}`;
 }
 const inkOf = (clear: boolean) => (clear ? CREAM : INK);
 
@@ -197,78 +185,6 @@ function ridges(row: PrintRow): Ridge[] {
 
 /* ---------- type, logo, grain ---------- */
 
-function bigType(ctx: Ctx, clear: boolean, text: string, x: number, y: number, maxW: number, cap: number) {
-  let size = 200;
-  ctx.font = `${size}px ${FONT_BIG}`;
-  const mw = ctx.measureText(text).width;
-  if (mw > 0) size = Math.min(cap, Math.floor((size * maxW) / mw));
-  ctx.font = `${size}px ${FONT_BIG}`;
-  ctx.textBaseline = "alphabetic";
-  ctx.textAlign = "left";
-  ctx.save();
-  ctx.globalCompositeOperation = clear ? "source-over" : "multiply";
-  ctx.globalAlpha = 0.93;
-  ctx.fillStyle = BLUE;
-  ctx.fillText(text, x + 9, y - 7);
-  ctx.restore();
-  ctx.fillStyle = inkOf(clear);
-  ctx.fillText(text, x, y);
-}
-function statRow(ctx: Ctx, clear: boolean, row: PrintRow, y: number) {
-  const sec = row.tenths / 10;
-  ctx.font = `bold 30px ${FONT_MONO}`;
-  ctx.fillStyle = inkOf(clear);
-  ctx.textBaseline = "alphabetic";
-  ctx.textAlign = "left";
-  ctx.fillText(clock(sec), TL, y);
-  ctx.textAlign = "center";
-  if (row.meters > 0) ctx.fillText(`${clock((sec / row.meters) * 500)} /500M`, (TL + TR) / 2, y);
-  ctx.textAlign = "right";
-  ctx.fillText(dayWord(row.day), TR, y);
-  ctx.textAlign = "left";
-}
-/* The small lockup, top left; drawn last so no grain is cut out of it. */
-function logo(ctx: Ctx, clear: boolean, x: number, top: number) {
-  const l = lockup(LOGO_CAP);
-  const col = clear ? WORDMARK_INK : WORDMARK_PAPER;
-  ctx.save();
-  ctx.globalCompositeOperation = "source-over";
-  ctx.globalAlpha = 1;
-  ctx.save();
-  const s = l.mark.w / MARK_BOX.w;
-  ctx.translate(x + l.mark.x, top + l.mark.y);
-  ctx.scale(s, s);
-  ctx.translate(-MARK_BOX.x, -MARK_BOX.y);
-  ctx.strokeStyle = col.mark;
-  ctx.lineWidth = l.mark.stroke;
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-  ctx.stroke(new Path2D(MARK_PATH));
-  ctx.restore();
-  ctx.translate(x + l.word.x, top + l.word.y);
-  ctx.scale(l.word.s, l.word.s);
-  ctx.fillStyle = col.word;
-  ctx.fill(new Path2D(WORD_PATH));
-  ctx.restore();
-}
-/* The name, on the poster form only: the head's right, across from the lockup. */
-function nameLine(ctx: Ctx, clear: boolean, name: string | undefined, xLeft: number, xRight: number, y: number) {
-  const text = (name ?? "").replace(/\s+/g, " ").trim().toUpperCase().slice(0, 40);
-  if (!text) return;
-  ctx.save();
-  ctx.globalCompositeOperation = "source-over";
-  ctx.globalAlpha = 1;
-  let size = 38;
-  ctx.font = `${size}px ${FONT_BIG}`;
-  const mw = ctx.measureText(text).width;
-  if (mw > xRight - xLeft) size = Math.floor((size * (xRight - xLeft)) / mw);
-  ctx.font = `${size}px ${FONT_BIG}`;
-  ctx.textBaseline = "alphabetic";
-  ctx.textAlign = "right";
-  ctx.fillStyle = inkOf(clear);
-  ctx.fillText(text, xRight, y);
-  ctx.restore();
-}
 function grain(ctx: Ctx, clear: boolean, tex: () => number, x0: number, x1: number, y0: number, y1: number, n: number) {
   ctx.save();
   ctx.globalCompositeOperation = clear ? "destination-out" : "source-over";
@@ -314,7 +230,7 @@ function traceMark(ctx: Ctx, x0: number, y0: number, wide: number, from?: number
 
 /* ---------- the picture ---------- */
 
-function draw(ctx: Ctx, row: PrintRow, clear: boolean, name: string | undefined, v: number, rise: boolean) {
+function draw(ctx: Ctx, row: PrintRow, clear: boolean, v: number, rise: boolean, show: PrintShow, brand: PrintBrand) {
   const tex = mulberry32(41);
   const FG = inkOf(clear);
   /* The sky wants room over the horizon, the rise a whole wheel's; the
@@ -329,8 +245,13 @@ function draw(ctx: Ctx, row: PrintRow, clear: boolean, name: string | undefined,
     ctx.fillStyle = CREAM;
     ctx.fillRect(0, 0, W, H);
   }
-  bigType(ctx, clear, `${Math.round(row.meters).toLocaleString("en-US")} M`, TL, 345, 900, 236);
-  statRow(ctx, clear, row, 418);
+  /* The head: the mark centred over the numbers, flat (no blue offset). */
+  let head = 110;
+  if (brand === "mark") {
+    markAt(ctx, clear, CX, 90, 120);
+    head = 90 + markH(120) + 30;
+  }
+  statBlock(ctx, clear, row, show, TL, TR, head + 76);
 
   const G = ridges(row);
   const R = G.length;
@@ -474,8 +395,7 @@ function draw(ctx: Ctx, row: PrintRow, clear: boolean, name: string | undefined,
     }
   }
 
-  logo(ctx, clear, TL, 78);
-  nameLine(ctx, clear, name, TL + lockup(LOGO_CAP).width + 40, TR, 78 + lockup(LOGO_CAP).height / 2 + 14);
+  if (brand === "poster") brandAt(ctx, clear, "poster", TL, TR, 0, 1866);
 }
 
 export function renderRangePng(row: PrintRow, opts: RangeOpts): Buffer {
@@ -483,6 +403,7 @@ export function renderRangePng(row: PrintRow, opts: RangeOpts): Buffer {
   const canvas = createCanvas(W, H);
   const ctx = canvas.getContext("2d");
   const v = opts.v === 2 || opts.v === 3 || opts.v === 4 ? opts.v : 1;
-  draw(ctx, row, opts.ground === "clear", opts.name, opts.rise ? 0 : v, !!opts.rise);
+  const show = opts.show ?? { meters: true, time: true, pace: true, date: false };
+  draw(ctx, row, opts.ground === "clear", opts.rise ? 0 : v, !!opts.rise, show, opts.brand ?? (opts.rise ? "mark" : "none"));
   return canvas.toBuffer("image/png");
 }

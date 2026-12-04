@@ -466,19 +466,28 @@ export const shareGif = (f: Fetched, src: ReelSource, clip: ClipId, len: number)
  * "a shareable of just the iris ... that can be a sticker"); RISE is the iris
  * over the range ("we can have the combined option there as well"). */
 export type PrintStyle = "print" | "splits" | "iris" | "ring" | "range" | "rise";
-/* CREAM and CLEAR are the shareable (no name); POSTER is cream with the
- * rower's name (owner, 2026-12-03: "On the posters version, we can put [the
- * name] for yourself and others. On the shareable, we can leave that out"). */
-export type PrintLook = "cream" | "clear" | "poster";
-const printName = (id: string, st: PrintStyle, l: PrintLook, v = 1) => `row-${st}${st === "range" ? v : ""}-${id.slice(-6)}${l === "cream" ? "" : `-${l}`}.png`;
-const printQuery = (st: PrintStyle, l: PrintLook, v: number) => `style=${st}${st === "range" ? `&v=${v}` : ""}&ground=${l === "clear" ? "clear" : "cream"}${l === "poster" ? "&poster=1" : ""}`;
-const printPic = (id: string, st: PrintStyle, l: PrintLook, v: number) =>
-  once(`print|${id}|${st}|${v}|${l}`, () => fetchFile(`${API}/api/row100k/app/print?id=${encodeURIComponent(id)}&${printQuery(st, l, v)}`, printName(id, st, l, v), 60_000));
-export const printUri = (id: string, st: PrintStyle, l: PrintLook, v = 1) => printPic(id, st, l, v).then((f) => f.uri);
-export async function sharePrint(id: string, st: PrintStyle, l: PrintLook, v = 1): Promise<"share" | "download" | "none"> {
-  return shareFile(await printPic(id, st, l, v), printName(id, st, l, v), "image/png", "public.png");
+/* CREAM or CLEAR; the name is gone (owner, 2026-12-03: "we don't need the
+ * version with the name on it"). */
+export type PrintLook = "cream" | "clear";
+/* THE BUILDER (owner, 2026-12-03: "How can we have a builder for this ...
+ * how can we swap in and out certain things here?"): the iris's middle, the
+ * numbers under the picture (any of m t p d: meters, time, pace, date), and
+ * the brand, the mark alone on a sticker or ROW and FOR YOURSELF AND OTHERS
+ * on a poster. The site reads them as &hub= &show= &brand=. */
+export type PrintHub = "meters" | "strokes" | "none";
+export type PrintBrand = "mark" | "poster" | "none";
+export type PrintBuild = { hub: PrintHub; show: string; brand: PrintBrand };
+const buildQuery = (b: PrintBuild) => `&hub=${b.hub}&show=${b.show || "-"}&brand=${b.brand}`;
+const buildTag = (b: PrintBuild) => `${b.hub[0]}${b.show || "x"}${b.brand[0]}`;
+const printName = (id: string, st: PrintStyle, l: PrintLook, v: number, b: PrintBuild) => `row-${st}${st === "range" ? v : ""}-${id.slice(-6)}-${buildTag(b)}${l === "clear" ? "-clear" : ""}.png`;
+const printQuery = (st: PrintStyle, l: PrintLook, v: number, b: PrintBuild) => `style=${st}${st === "range" ? `&v=${v}` : ""}&ground=${l}${buildQuery(b)}`;
+const printPic = (id: string, st: PrintStyle, l: PrintLook, v: number, b: PrintBuild) =>
+  once(`print|${id}|${st}|${v}|${l}|${buildTag(b)}`, () => fetchFile(`${API}/api/row100k/app/print?id=${encodeURIComponent(id)}&${printQuery(st, l, v, b)}`, printName(id, st, l, v, b), 60_000));
+export const printUri = (id: string, st: PrintStyle, l: PrintLook, v: number, b: PrintBuild) => printPic(id, st, l, v, b).then((f) => f.uri);
+export async function sharePrint(id: string, st: PrintStyle, l: PrintLook, v: number, b: PrintBuild): Promise<"share" | "download" | "none"> {
+  return shareFile(await printPic(id, st, l, v, b), printName(id, st, l, v, b), "image/png", "public.png");
 }
-export async function copyPrint(id: string, st: PrintStyle, l: PrintLook, v = 1): Promise<"copy"> {
-  await copyImage(await printPic(id, st, l, v));
+export async function copyPrint(id: string, st: PrintStyle, l: PrintLook, v: number, b: PrintBuild): Promise<"copy"> {
+  await copyImage(await printPic(id, st, l, v, b));
   return "copy";
 }

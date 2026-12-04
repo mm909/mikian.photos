@@ -1,6 +1,6 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Alert, Animated, Easing, Image, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, ScrollView, Text, TextInput, View, useWindowDimensions, type GestureResponderEvent, type ImageSourcePropType } from "react-native";
+import { Alert, Animated, Easing, Image, Platform, Pressable, SafeAreaView, ScrollView, Text, TextInput, View, useWindowDimensions, type GestureResponderEvent, type ImageSourcePropType } from "react-native";
 import { api } from "../api";
 import { ErgStepArt } from "../ergSteps";
 import { PlusIcon } from "../icons";
@@ -8,7 +8,7 @@ import { Wordmark } from "../wordmark";
 import { pacificToday } from "../pacific";
 import { useSession } from "../session";
 import { C, F, daysLeftIn, fmtInt } from "../theme";
-import { BigBtn } from "../ui";
+import { BigBtn, useKeyboardHeight } from "../ui";
 import Svg, { Path, Circle, Defs, LinearGradient, Line as SvgLine, Rect, Stop, Text as SvgText } from "react-native-svg";
 import type { BoardData } from "../api";
 import { SignIn } from "./Account";
@@ -173,6 +173,10 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
   const [nameBusy, setNameBusy] = useState(false);
   const [nameErr, setNameErr] = useState("");
   const [opted, setOpted] = useState(false);
+  /* ONE OPT IN AT A TIME (owner, 2026-12-03: "If I go back or if I click the opt-in button before
+     the animation finishes, then the animation kind of breaks"): a second tap before the first
+     has landed does nothing. */
+  const optBusy = useRef(false);
   useEffect(() => {
     if (!opted) return;
     const had = (me.me?.displayName ?? me.name ?? "").trim().split(/\s+/)[0] ?? "";
@@ -200,6 +204,8 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
      use the word join. This is opt in"): the join, under the name the sign-in gave (theirs to
      change on the next screen), then this month's 100K. Already a rower: the 100K alone. */
   const optIn = async () => {
+    if (optBusy.current || opted) return;
+    optBusy.current = true;
     if (!preview) {
       setOpting(true);
       try {
@@ -211,12 +217,14 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
         await api("/api/row100k/month-optin", { body: {} }).catch(() => null);
       } catch (err) {
         setOpting(false);
+        optBusy.current = false;
         Alert.alert("That did not work", err instanceof Error ? err.message : "Try again.");
         return;
       }
       setOpting(false);
     }
     /* stays on the board: the bar takes the name now */
+    optBusy.current = false;
     setOpted(true);
   };
 
@@ -239,6 +247,13 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
   const monthKey = me.month?.key ?? pacificToday().slice(0, 7);
   const left = daysLeftIn(monthKey);
   const n = me.me?.rowerNumber;
+
+  /* THE KEYBOARD NEVER COVERS THE NAME (owner, 2026-12-03: "When I am entering in my name on the
+     app for my rower number, it's covering what I'm typing in. I can't even tell if I'm typing
+     something"). The screen stands on top of the keyboard on both phones: an Android phone draws
+     edge to edge and no longer shrinks the app for its keyboard, so the KeyboardAvoidingView that
+     was here moved nothing there. The screen growing shorter is what lifts the name bar. */
+  const kb = useKeyboardHeight();
 
   let body: ReactNode = null;
   if (step === "row")
@@ -301,12 +316,11 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
   else body = <RowerNumber n={n != null && !preview ? n : (board.next ?? 142)} rows={board.rows} naming={opted} name={nameDraft} setName={setNameDraft} onSubmit={() => void saveName()} />;
 
   return (
-    <View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: C.paper }}>
+    <View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: C.paper, paddingBottom: kb }}>
       {/* Its own safe area: laid over the app from the very top, the head
           sat under an iPhone's clock (owner, 2026-11-30: "There's like text
           behind stuff"). */}
       <SafeAreaView style={{ flex: 1 }}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       {/* The head: SKIP while explaining, a REPLAY tag when replayed. */}
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingTop: 12, minHeight: 44 }}>
         <View style={{ flexDirection: "row", alignItems: "center", columnGap: 12 }}>
@@ -350,7 +364,6 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
         {step === "number" && !opted ? <BigBtn label="Opt in" busy={opting} onPress={optIn} /> : null}
         {step === "number" && opted ? <BigBtn label="Let's row" busy={nameBusy} disabled={nameDraft.trim().length < 2} onPress={() => void saveName()} /> : null}
       </View>
-      </KeyboardAvoidingView>
       </SafeAreaView>
     </View>
   );
@@ -564,14 +577,31 @@ function RowerNumber({ n, rows, naming, name, setName, onSubmit }: { n: number; 
   const boardTop = h * 0.42;
   const barY = h * 0.78;
   const dur = Math.min(5200, 1600 + rows.length * 28);
+  /* THE RUN ENDS WHERE IT ENDS, WHATEVER IS PRESSED (owner, 2026-12-03: "If I go back or if I
+     click the opt-in button before the animation finishes, then the animation kind of breaks, and
+     the numbers on here don't quite make sense"). OPT IN part way down lands the board, the number
+     and the place at once where the run would have put them; once the name is being typed the run
+     never starts again (their number coming back from the opt in, or coming back to this screen
+     after BACK, lands it, it does not replay it); leaving the screen stops it. */
   useEffect(() => {
     if (!h) return;
     const from = boardTop;
     const to = Math.min(from, barY - rows.length * ROW_H);
+    if (naming) {
+      y.stopAnimation();
+      y.setValue(to);
+      setShown(n);
+      setPlace(rows.length + 1);
+      return;
+    }
     y.setValue(from);
+    setShown(0);
     setPlace(1);
     const id0 = y.addListener(({ value }) => setPlace(Math.max(1, Math.min(rows.length + 1, Math.round((barY - value) / ROW_H) + 1))));
-    Animated.timing(y, { toValue: to, duration: dur, delay: 250, easing: Easing.inOut(Easing.cubic), useNativeDriver: true }).start(() => setPlace(rows.length + 1));
+    const run = Animated.timing(y, { toValue: to, duration: dur, delay: 250, easing: Easing.inOut(Easing.cubic), useNativeDriver: true });
+    run.start(({ finished }) => {
+      if (finished) setPlace(rows.length + 1);
+    });
     const t0 = Date.now() + 250;
     const id = setInterval(() => {
       const k = Math.max(0, Math.min(1, (Date.now() - t0) / dur));
@@ -581,8 +611,9 @@ function RowerNumber({ n, rows, naming, name, setName, onSubmit }: { n: number; 
     return () => {
       clearInterval(id);
       y.removeListener(id0);
+      run.stop();
     };
-  }, [rows.length, h, n, y, boardTop, barY, dur]);
+  }, [rows.length, h, n, y, boardTop, barY, dur, naming]);
   const need = naming && h > 0 && hNow > 0 ? Math.max(0, barY + ROW_H + 44 - hNow) : 0;
   useEffect(() => {
     Animated.timing(lift, { toValue: need, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
@@ -665,10 +696,12 @@ function RowerNumber({ n, rows, naming, name, setName, onSubmit }: { n: number; 
 }
 
 /* THE REST, ON ONE SCREEN, AFTER THE NAME (owner, 2026-12-01: "after I put in my name is where
- * we'll ask for ... gender, age, height, weight, all on that page"; Instagram "optional"). The
+ * we'll ask for ... gender, age, height, weight, all on that page"). The
  * board (Men or Women) is what is needed; birthday, height, weight and Instagram are asked here
  * and may be left. DONE saves them (the join for the board and the handle, the app's settings
- * for the rest) and goes into the app. A replay sends nothing. */
+ * for the rest) and goes into the app. A replay sends nothing. No field says it is optional
+ * (owner, 2026-12-03: "Don't say that it's optional for the Instagram handle ... everything is
+ * optional there, so I don't think we need to say optional"). */
 function Details({ preview, onDone }: { preview?: boolean; onDone: () => void }) {
   const { me, refresh } = useSession();
   const [div, setDiv] = useState<"M" | "F" | null>(me.me?.division === "M" || me.me?.division === "F" ? (me.me.division as "M" | "F") : null);
@@ -678,6 +711,7 @@ function Details({ preview, onDone }: { preview?: boolean; onDone: () => void })
   const [ig, setIg] = useState("");
   const [busy, setBusy] = useState(false);
   const [bad, setBad] = useState("");
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const done = async () => {
     if (!div) return;
     if (preview || !me.me) return onDone();
@@ -708,7 +742,7 @@ function Details({ preview, onDone }: { preview?: boolean; onDone: () => void })
   const head = (t: string) => <Text style={{ fontFamily: F.monoBold, fontSize: 12, letterSpacing: 1.6, color: C.gray, marginTop: 22, marginBottom: 8 }}>{t}</Text>;
   return (
     <View style={{ flex: 1 }}>
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 24, paddingTop: 8, width: "100%", maxWidth: 440, alignSelf: "center" }} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={scroller} style={{ flex: 1 }} contentContainerStyle={{ padding: 24, paddingTop: 8, width: "100%", maxWidth: 440, alignSelf: "center" }} keyboardShouldPersistTaps="handled">
         <Text style={{ fontFamily: F.black, fontSize: 28, color: C.ink }}>About you</Text>
         {head("YOUR BOARD")}
         <View style={{ flexDirection: "row", gap: 10 }}>
@@ -719,9 +753,11 @@ function Details({ preview, onDone }: { preview?: boolean; onDone: () => void })
         <BirthdayPicker value={born} onChange={setBorn} />
         <HeightPicker value={cm} onChange={setCm} />
         <WeightPicker value={kg} onChange={setKg} />
-        {head("INSTAGRAM · OPTIONAL")}
+        {head("INSTAGRAM")}
         <TextInput
           value={ig}
+          /* the handle is the last thing on the screen: in sight over the keyboard while typed */
+          onFocus={() => setTimeout(() => scroller.current?.scrollToEnd({ animated: true }), 350)}
           onChangeText={setIg}
           placeholder="@handle"
           placeholderTextColor={C.gray}

@@ -485,9 +485,9 @@ function AccountPage({ s, name, instagram, division, num, save, onPhoto, onDelet
         autoCorrect={false}
         style={[field, WEB_NO_RING]}
       />
-      {label("Instagram · optional")}
+      {label("Instagram")}
       <TextInput
-        accessibilityLabel="Instagram handle, optional"
+        accessibilityLabel="Instagram handle"
         value={ig}
         onChangeText={(t) => {
           setIg(t);

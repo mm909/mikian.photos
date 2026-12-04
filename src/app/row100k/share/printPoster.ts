@@ -60,7 +60,18 @@ const LOGO_CAP = 38;
 
 export type PrintGround = "cream" | "clear";
 export type PrintStyle = "print" | "splits" | "bands" | "iris" | "ring";
-export type PrintOpts = { style: PrintStyle; ground: PrintGround; name?: string };
+/* THE BUILDER (owner, 2026-12-03: "How can we have a builder for this ...
+ * how can we swap in and out certain things here?"). What sits in the iris's
+ * middle; which numbers stand under the picture; and the brand: a STICKER
+ * (laid over a story) carries the mark alone, a POSTER (the whole picture,
+ * kept or printed) carries ROW at the foot's left and FOR YOURSELF AND
+ * OTHERS at its right ("for these shareables that we intend for people to
+ * copy and put over stories ... just keeping the row icon ... But on
+ * posters, including row and for yourself and others is not a bad idea"). */
+export type PrintHub = "meters" | "strokes" | "none";
+export type PrintShow = { meters: boolean; time: boolean; pace: boolean; date: boolean };
+export type PrintBrand = "mark" | "poster" | "none";
+export type PrintOpts = { style: PrintStyle; ground: PrintGround; name?: string; hub?: PrintHub; show?: PrintShow; brand?: PrintBrand };
 export type PrintRow = { meters: number; tenths: number; day: string; doc: TelemetryDoc; drag?: number | null };
 
 type Ctx = SKRSContext2D;
@@ -250,11 +261,11 @@ function cutLines(ctx: Ctx, G: Grouped, g: Field, clear: boolean, tex: () => num
 
 /* The blue plate. On paper it overprints; on a clear ground there is
  * nothing to multiply against, so it goes behind the cream lines. */
-function plate(ctx: Ctx, clear: boolean, alpha: number, path: () => void, rule: "nonzero" | "evenodd" = "nonzero") {
+function plate(ctx: Ctx, clear: boolean, alpha: number, path: () => void, rule: "nonzero" | "evenodd" = "nonzero", off = true) {
   ctx.save();
   ctx.globalCompositeOperation = clear ? "destination-over" : "multiply";
   ctx.globalAlpha = alpha;
-  ctx.translate(8, -6);
+  if (off) ctx.translate(8, -6);
   ctx.fillStyle = BLUE;
   ctx.beginPath();
   path();
@@ -369,6 +380,84 @@ function nameLine(ctx: Ctx, clear: boolean, name: string | undefined, L: number,
   ctx.fillStyle = inkOf(clear);
   ctx.fillText(text, L, y);
   ctx.restore();
+}
+
+/* THE NUMBERS UNDER THE PICTURE: one column each, the figure flat in ink
+ * over a small label (owner, 2026-12-03, of the iris's 5,000 M on its blue
+ * offset: "I don't think I like the double text"). Only the ones asked for;
+ * none, and nothing is drawn. */
+export function statBlock(ctx: Ctx, clear: boolean, row: PrintRow, show: PrintShow, L: number, R: number, y: number) {
+  const sec = row.tenths / 10;
+  const [yy, mm, dd] = row.day.split("-").map(Number);
+  const cols: [string, string][] = [];
+  if (show.meters) cols.push([Math.round(row.meters).toLocaleString("en-US"), "METERS"]);
+  if (show.time) cols.push([clock(sec), "TIME"]);
+  if (show.pace && row.meters > 0) cols.push([clock((sec / row.meters) * 500), "PACE /500M"]);
+  if (show.date) cols.push([`${MONTHS[(mm || 1) - 1]} ${dd}`, String(yy)]);
+  if (!cols.length) return;
+  const cw = (R - L) / cols.length;
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = inkOf(clear);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "alphabetic";
+  cols.forEach(([v, label], i) => {
+    const x = L + cw * (i + 0.5);
+    let size = 76;
+    ctx.font = `${size}px ${FONT_BIG}`;
+    const mw = ctx.measureText(v).width;
+    if (mw > cw - 24) size = Math.floor((size * (cw - 24)) / mw);
+    ctx.font = `${size}px ${FONT_BIG}`;
+    ctx.fillText(v, x, y);
+    ctx.font = `bold 24px ${FONT_MONO}`;
+    ctx.fillText(label, x, y + 46);
+  });
+  ctx.restore();
+}
+/* The height statBlock takes, figure top to label foot. */
+export const STAT_H = 130;
+
+/* THE MARK ALONE, the curve without the word, `w` wide, its middle on cx
+ * and its top on `top`: a sticker's only brand. */
+export function markAt(ctx: Ctx, clear: boolean, cx: number, top: number, w: number) {
+  const col = clear ? WORDMARK_INK : WORDMARK_PAPER;
+  const s = w / MARK_BOX.w;
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha = 1;
+  ctx.translate(cx - w / 2, top);
+  ctx.scale(s, s);
+  ctx.translate(-MARK_BOX.x, -MARK_BOX.y);
+  ctx.strokeStyle = col.mark;
+  ctx.lineWidth = 10;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.stroke(new Path2D(MARK_PATH));
+  ctx.restore();
+}
+export const markH = (w: number) => (w * MARK_BOX.h) / MARK_BOX.w;
+
+/* THE POSTER'S FOOT: ROW at the left, FOR YOURSELF AND OTHERS at the right,
+ * on one line whose middle is `mid`. */
+export function posterFoot(ctx: Ctx, clear: boolean, L: number, R: number, mid: number) {
+  const l = lockup(LOGO_CAP);
+  logo(ctx, clear, L, mid - l.height / 2);
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = inkOf(clear);
+  ctx.font = `bold 26px ${FONT_MONO}`;
+  ctx.textAlign = "right";
+  ctx.textBaseline = "middle";
+  ctx.fillText("FOR YOURSELF AND OTHERS", R, mid + 2);
+  ctx.restore();
+}
+/* The brand at the foot of a picture whose content ends at `y`: the mark
+ * centred under it, or the poster's foot on the sheet's last line. */
+export function brandAt(ctx: Ctx, clear: boolean, brand: PrintBrand, L: number, R: number, y: number, footMid: number) {
+  if (brand === "mark") markAt(ctx, clear, (L + R) / 2, y, 120);
+  else if (brand === "poster") posterFoot(ctx, clear, L, R, footMid);
 }
 
 /* ================= PRINT: the original ================= */
@@ -661,10 +750,11 @@ function blades(S: WStroke[], per: number): Blade[] {
  * twelve, clockwise, closed. With `hub` the middle carries the stroke
  * count; without it the middle is open, a pupil. `tooth` is the paper's
  * own grain, wanted once a sheet. False if the row has no wheel in it. */
-export type WheelAt = { cx: number; cy: number; k: number; hub: boolean; tooth: boolean };
+export type WheelAt = { cx: number; cy: number; k: number; hub: boolean | PrintHub; tooth: boolean };
 export function drawWheel(ctx: Ctx, row: PrintRow, clear: boolean, at: WheelAt): boolean {
   const tex = mulberry32(53);
   const FG = inkOf(clear);
+  const hub: PrintHub = at.hub === true ? "strokes" : at.hub === false ? "none" : at.hub;
   const { cx: CX, cy: CY, k } = at;
   const R0 = 128 * k;
   const LEN = 338 * k;
@@ -748,59 +838,97 @@ export function drawWheel(ctx: Ctx, row: PrintRow, clear: boolean, at: WheelAt):
         ctx.lineTo(px(rp(i), a), py(rp(i), a));
       }
       ctx.closePath();
-      if (!at.hub) {
+      if (hub === "none") {
         ctx.moveTo(CX + R0 * 0.8, CY);
         ctx.arc(CX, CY, R0 * 0.8, 0, Math.PI * 2);
         ctx.closePath();
       }
     },
     "evenodd",
+    /* On register: the plate's middle is the wheel's middle (owner,
+     * 2026-12-03: "the center of the iris also looks a little off center
+     * ... more space on the left than there is on the right"). */
+    false,
   );
 
-  /* The hub: how many strokes it took. */
-  if (at.hub) {
+  /* The hub: the meters (owner, same day: "this iris needs to have the
+   * number of meters in the middle"), or how many strokes it took. */
+  if (hub !== "none") {
+    const fig = hub === "meters" ? Math.round(row.meters).toLocaleString("en-US") : String(d.S.length);
     ctx.save();
     ctx.globalCompositeOperation = "source-over";
     ctx.globalAlpha = 1;
     ctx.fillStyle = CREAM;
     ctx.textAlign = "center";
     ctx.textBaseline = "alphabetic";
-    ctx.font = `${Math.round(88 * k)}px ${FONT_BIG}`;
-    ctx.fillText(String(d.S.length), CX + 6, CY + 22 * k);
+    let size = 88 * k;
+    ctx.font = `${size}px ${FONT_BIG}`;
+    const room = 2 * R0 * 0.86;
+    const mw = ctx.measureText(fig).width;
+    if (mw > room) size = (size * room) / mw;
+    ctx.font = `${Math.round(size)}px ${FONT_BIG}`;
+    ctx.fillText(fig, CX, CY + 22 * k);
     ctx.font = `bold ${Math.round(22 * k)}px ${FONT_MONO}`;
-    ctx.fillText("STROKES", CX + 6, CY + 58 * k);
+    ctx.fillText(hub === "meters" ? "METERS" : "STROKES", CX, CY + 58 * k);
     ctx.restore();
   }
   return true;
 }
 
-function drawIris(ctx: Ctx, row: PrintRow, clear: boolean, name?: string) {
-  const F = facts(row);
-  const L = 90;
-  const RR = 990;
+const SHOW_ALL: PrintShow = { meters: false, time: true, pace: true, date: true };
+/* The iris on a story-sized sheet: the wheel high, the numbers under it,
+ * the brand at the foot. No lockup at the head (owner, 2026-12-03: "I don't
+ * like that it's in the top left ... If we put it anywhere, we're
+ * definitely putting it center below the iris"). */
+function drawIris(ctx: Ctx, row: PrintRow, clear: boolean, o: PrintOpts) {
+  const show = o.show ?? SHOW_ALL;
+  const brand = o.brand ?? "mark";
   paper(ctx, clear);
-  bigType(ctx, clear, F.meters, L, 1650, 900, 240, clear ? 1 : 0.93);
-  statRow(ctx, clear, F, L, RR, 1727);
-  nameLine(ctx, clear, name, L, RR, 1800);
-  logo(ctx, clear, L, 78);
-  drawWheel(ctx, row, clear, { cx: 540, cy: 770, k: 1, hub: true, tooth: true });
+  drawWheel(ctx, row, clear, { cx: 540, cy: 760, k: 1, hub: o.hub ?? "meters", tooth: true });
+  const any = show.meters || show.time || show.pace || show.date;
+  statBlock(ctx, clear, row, show, 90, 990, 1440);
+  brandAt(ctx, clear, brand, 90, 990, any ? 1640 : 1400, 1800);
 }
 
 /* ================= RING: the iris alone, a sticker ================= */
+/* The square of the wheel, and under it only what was asked for: the
+ * sheet grows to hold it. Meters in the middle by default (owner,
+ * 2026-12-03: "Let's see if we can just get the shareable to look good
+ * with just meters there in the middle"). */
 const RING_SIDE = 1080;
-function drawRing(ctx: Ctx, row: PrintRow, clear: boolean) {
-  paper(ctx, clear);
-  drawWheel(ctx, row, clear, { cx: RING_SIDE / 2 - 4, cy: RING_SIDE / 2 + 3, k: 1, hub: false, tooth: true });
+function ringH(o: PrintOpts): number {
+  const show = o.show ?? { meters: false, time: false, pace: false, date: false };
+  const any = show.meters || show.time || show.pace || show.date;
+  const brand = o.brand ?? "none";
+  return RING_SIDE + (any ? STAT_H + 60 : 0) + (brand === "mark" ? Math.round(markH(120)) + 60 : brand === "poster" ? 130 : 0);
+}
+function drawRing(ctx: Ctx, row: PrintRow, clear: boolean, o: PrintOpts) {
+  const show = o.show ?? { meters: false, time: false, pace: false, date: false };
+  const any = show.meters || show.time || show.pace || show.date;
+  const brand = o.brand ?? "none";
+  const h = ringH(o);
+  ctx.clearRect(0, 0, RING_SIDE, h);
+  if (!clear) {
+    ctx.fillStyle = CREAM;
+    ctx.fillRect(0, 0, RING_SIDE, h);
+  }
+  drawWheel(ctx, row, clear, { cx: RING_SIDE / 2, cy: RING_SIDE / 2, k: 1, hub: o.hub ?? "meters", tooth: !clear });
+  let y = RING_SIDE + 20;
+  if (any) {
+    statBlock(ctx, clear, row, show, 60, RING_SIDE - 60, y + 76);
+    y += STAT_H + 60;
+  }
+  brandAt(ctx, clear, brand, 60, RING_SIDE - 60, y, h - 70);
 }
 
 export function renderPrintPng(row: PrintRow, opts: PrintOpts): Buffer {
   loadFaces();
-  const canvas = opts.style === "ring" ? createCanvas(RING_SIDE, RING_SIDE) : createCanvas(W, H);
+  const canvas = opts.style === "ring" ? createCanvas(RING_SIDE, ringH(opts)) : createCanvas(W, H);
   const ctx = canvas.getContext("2d");
   const clear = opts.ground === "clear";
-  if (opts.style === "ring") drawRing(ctx, row, clear);
+  if (opts.style === "ring") drawRing(ctx, row, clear, opts);
   else if (opts.style === "splits" || opts.style === "bands") drawSplits(ctx, row, clear, opts.style === "bands", opts.name);
-  else if (opts.style === "iris") drawIris(ctx, row, clear, opts.name);
+  else if (opts.style === "iris") drawIris(ctx, row, clear, opts);
   else drawPrint(ctx, row, clear, opts.name);
   return canvas.toBuffer("image/png");
 }
