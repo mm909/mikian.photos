@@ -1610,3 +1610,17 @@ Owner, 2026-12-09, from a tester's notes and screen recording on an Android phon
 - **The details sit low**, where the thumb is: the board, birthday, height, weight and Instagram stand on DONE.
 - **The sign-in counts once**: the second total under the water is gone.
 - Not done: choosing a different Google account than the phone's own on Android.
+
+## Round 106 · The stats pass (2026-12-09)
+
+Owner, 2026-12-09, going through the stats tab of a profile.
+
+- **Sessions first**: the head opens on SESSIONS, not METERS.
+- **All time is marked by the month**: the meters-climbing chart, all time, has a faint line at each month's 1st and the month's name at its foot.
+- **SPLIT SPREAD and RATE HELD open a sheet**: each row's spread as a bar by its day with the average dashed, its grade the same way under it. A sheet from the foot, so the page does not move (the reason nothing opened since 12-02).
+- **The force curve names its peaks** (YOUR PEAK 42%, IDEAL 40%) on the picture; the sentence under it is gone, and what to aim for is the FAQ's.
+- **The 5K and 10K tiles are always there**: with no row of the distance (within 50 m) a dash, and a press opens the bests page as the others do. Nothing is worked out from a longer row.
+- **The calendar goes from September 2026 to this month** on anybody's page, rowed or not.
+- **A first finger down lets go of a stuck scroll hold** (a page swiped away under the finger took its lift with it). Not reproduced; a guard.
+- **App usage**: an account with no use in 28 days is off Most active rowers.
+- Still open from the same notes: badges as milestones that climb (one per stat); rows filed on the Las Vegas day for a rower abroad.

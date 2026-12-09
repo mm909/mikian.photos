@@ -255,9 +255,11 @@ export function AppUsage({ onRower }: { onRower?: (num: number) => void }) {
           comment, follow, row logged on the app or recording). A power user
           (the rank in blue) has `powerUses` or more. A rower's line opens
           their profile. Last on the page: the list is as long as the app
-          has accounts. */}
+          has accounts.
+          ONLY WHO USED IT (owner, 2026-12-09: "Why do I have a bunch of these rowers with 0 uses on
+          the most active rowers"): an account with no day and no use in the 28 days is left off. */}
       {head("Most active rowers", "last 28 days")}
-      {d.people.map((p, i) => {
+      {d.people.filter((p) => (p.days28 ?? 0) + (p.opens28 ?? 0) + (p.acts28 ?? 0) > 0).map((p, i) => {
         const num = p.rowerNumber;
         const line = (
           <>

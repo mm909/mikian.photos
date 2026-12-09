@@ -127,16 +127,56 @@ export function MetersClimb({ byDay, month, w }: { byDay: Record<string, number>
     return `${MONTHS[d.getUTCMonth()].slice(0, 3)} ${d.getUTCDate()}`.toUpperCase();
   };
   const [lx, ly] = [X(span + 1), Y(total)];
+  /* ALL TIME IS MARKED BY THE MONTH (owner, 2026-12-09: "the all-time meters rowed graph ... should
+     probably have some more x-axis marks, probably just at the months ... give me some vertical
+     lines or ... some indicator for this is September, this is October"). A faint line at each
+     month's 1st, the month's name at its foot; a month too narrow for its name keeps the line. */
+  const ticks: { x: number; label: string; room: number }[] = [];
+  if (!month) {
+    const d0 = new Date(first);
+    let [y, m] = [d0.getUTCFullYear(), d0.getUTCMonth()];
+    const starts: number[] = [first];
+    for (let k = 0; k < 240; k++) {
+      m++;
+      if (m > 11) {
+        m = 0;
+        y++;
+      }
+      const t = Date.UTC(y, m, 1);
+      if (t > end) break;
+      starts.push(t);
+    }
+    starts.forEach((t, k) => {
+      const x = X(Math.round((t - first) / DAY));
+      const next = k + 1 < starts.length ? X(Math.round((starts[k + 1] - first) / DAY)) : X(span + 1);
+      ticks.push({ x, label: MONTHS[new Date(t).getUTCMonth()].slice(0, 3).toUpperCase(), room: next - x });
+    });
+  }
   return (
     <View accessible accessibilityLabel={`${fmtInt(total)} meters, ${word(first)} to ${word(end)}`}>
       <Svg width={w} height={h}>
+        {ticks.slice(1).map((t) => (
+          <Line key={t.x} x1={t.x} y1={pad.t - 6} x2={t.x} y2={h - pad.b} stroke={C.line} strokeWidth={1} />
+        ))}
         <Path d={area} fill={C.accent} opacity={0.12} />
         <Path d={line} stroke={C.accent} strokeWidth={3} fill="none" strokeLinejoin="round" strokeLinecap="round" />
         <Circle cx={lx} cy={ly} r={5} fill={C.accent} />
       </Svg>
       <Text style={[mono(11, true, C.accent, 0.04), { position: "absolute", right: 4, top: Math.max(0, ly - 24) }]}>{`${fmtInt(total)} m`}</Text>
-      <Text style={[mono(9, false, C.gray, 0.08), { position: "absolute", left: 4, bottom: 0 }]}>{word(first)}</Text>
-      <Text style={[mono(9, false, C.gray, 0.08), { position: "absolute", right: 4, bottom: 0 }]}>{month && end < today ? word(end) : "TODAY"}</Text>
+      {month ? (
+        <>
+          <Text style={[mono(9, false, C.gray, 0.08), { position: "absolute", left: 4, bottom: 0 }]}>{word(first)}</Text>
+          <Text style={[mono(9, false, C.gray, 0.08), { position: "absolute", right: 4, bottom: 0 }]}>{end < today ? word(end) : "TODAY"}</Text>
+        </>
+      ) : (
+        ticks.map((t) =>
+          t.room >= 26 ? (
+            <Text key={t.x} numberOfLines={1} style={[mono(9, false, C.gray, 0.08), { position: "absolute", left: t.x + 4, bottom: 0 }]}>
+              {t.label}
+            </Text>
+          ) : null,
+        )
+      )}
     </View>
   );
 }
@@ -175,7 +215,18 @@ export function BestsBlock({ p, bests, onBest }: { p: Profile; bests: Best[]; on
   const [w, setW] = useState(0);
   if (!bests.length) return null;
   const race = bests.find((b) => b.key === "raceday");
+  /* THE 5K AND THE 10K ARE ALWAYS THERE (owner, 2026-12-09, of a rower with a 10K and no 5K: "if
+     we don't have any 5Ks or 10Ks, we still show those boxes there, and we can show like dash
+     numbers ... we should still be able to click on them"). One with no row of its distance
+     (within 50 m, as ever; nothing worked out from a longer row) is a dash, and opens the bests
+     page as the others do, everybody's board a press away there. */
   const rest = bests.filter((b) => b.key !== "raceday");
+  for (const [key, label] of [
+    ["fastest5000", "Fastest 5K"],
+    ["fastest10000", "Fastest 10K"],
+  ] as const) {
+    if (!rest.some((b) => b.key === key)) rest.splice(key === "fastest5000" ? 0 : Math.min(1, rest.length), 0, { key, label, value: "-", sub: "No row this long yet", place: null });
+  }
   /* The period's rows, oldest first, for the pictures. */
   const rows = p.logRows.filter((r) => !r.masked && (r.meters ?? 0) > 0).slice().reverse();
   const tileW = w > 0 ? (w - 10) / 2 : 0;
@@ -240,7 +291,7 @@ function BestTile({ b, rows, w, onPress }: { b: Best; rows: PicRow[]; w: number;
     if (s !== null) {
       figure = fmtClock(s, !prorated(b) && hasTenth(s));
       foot = `${fmtClock(s / (at / 500), false)} /500 · ${foot}`;
-    }
+    } else figure = "-:--";
     const paces = rows.filter((r) => Math.abs((r.meters ?? 0) - at) <= 50 && (r.seconds ?? 0) > 0).map((r) => (r.seconds ?? 0) / ((r.meters ?? 1) / 500));
     pic = <PaceSpark values={paces} w={chartW} h={38} />;
   } else if (b.key === "longest") {

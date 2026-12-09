@@ -1024,9 +1024,17 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
            over the tabs, a rower's profile from the feed among them, is not
            inside the tabs' view: the mark a chart left there was never taken
            off, and the profile's own tabs would not swipe again. */
-        onTouchStartCapture={() => {
+        onTouchStartCapture={(e) => {
           scrub.on = false;
           scrub.chart = false;
+          /* A FIRST FINGER DOWN ENDS ANY DRAG ACROSS (owner, 2026-12-09: "I was opening up the
+             bests and kind of swiping left and right to close it again. And I couldn't scroll up
+             or scroll down on the profile page ... I could still click ... the bottom navigation
+             bar, and that got me out of it"). A page swiped away under the finger can take the
+             finger's lift with it, and the hold on scrolling (ui.tsx setSideDrag) outlived the
+             drag. A new touch with no other finger down cannot be part of one, so it lets go;
+             a real drag across takes the hold again as it starts. */
+          if ((e.nativeEvent.touches?.length ?? 1) <= 1) setSideDrag(false);
         }}
       >
         {/* WHICH ONE YOU ARE (owner, 2026-11-26: "I don't want to get

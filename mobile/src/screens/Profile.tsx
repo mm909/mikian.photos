@@ -266,7 +266,9 @@ export function ProfileScreen({
   const [sharing, setSharing] = useState(false);
   /* How wide the field's cards are, to page across. */
   const [fieldW, setFieldW] = useState(0);
-  const [headPick, setHeadPick] = useState<HeadPick>("meters");
+  /* SESSIONS FIRST (owner, 2026-12-09: "it should probably default to maybe should it be sessions?
+     I don't think it should default to meters rowed"). */
+  const [headPick, setHeadPick] = useState<HeadPick>("sessions");
   const [tab, setTab] = useState<Sub>("rows");
   /* Counts up while the end of the page is near, for the gallery. */
   const [near, setNear] = useState(0);
@@ -934,6 +936,8 @@ function HeadChart({ p, pick }: { p: Profile; pick: HeadPick }) {
   return <View onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))}>{body}</View>;
 }
 
+/* The first month of the challenge, September 2026: where the calendar's arrows can go back to. */
+const FIRST_MONTH = "2026-09";
 function Hundred({ p }: { p: Profile }) {
   const path = `/api/row100k/app/profile?num=${p.rower.rowerNumber}&m=all`;
   const { data } = useLoad(() => api<{ profile?: Profile }>(path), [path], path);
@@ -946,7 +950,11 @@ function Hundred({ p }: { p: Profile }) {
   }
   const [pick, setPick] = useState<string | null>(null);
   /* Oldest first, so the right arrow is the later month. */
-  const had = [...new Set([...by.keys(), ...(p.month?.key ? [p.month.key] : []), ...(pick ? [pick] : [])])].sort();
+  /* AND FROM THE FIRST MONTH TO THIS ONE, whoever's page it is (owner, 2026-12-09, on a rower with
+     rows in one month alone: "even if they have not rowed that month, let me still go back and
+     forth on the calendar ... and see the months where there's zeros"): September 2026, the
+     first month there was, to the month it is now, as well as any month with rows. */
+  const had = [...new Set([...by.keys(), FIRST_MONTH, pacificToday().slice(0, 7), ...(p.month?.key ? [p.month.key] : []), ...(pick ? [pick] : [])])].sort();
   /* EVERY MONTH FROM THE FIRST, ROWED OR NOT (owner, 2026-11-30: "If we
    * miss a month rowing we should still show it even if there are no
    * enteries"): the arrows step through each calendar month between the
