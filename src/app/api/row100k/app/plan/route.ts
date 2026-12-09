@@ -10,7 +10,7 @@ import { asRower, no, yes } from "../social";
  * GET ?from=YYYY-MM-DD&to=YYYY-MM-DD: the signed-in rower's own meters,
  * summed by day, with the seconds and meters of the timed rows among them,
  * for the days in that range (at most 400 of them), and the day it is in
- * Pacific time, so the phone knows which days have passed. Read only; the plan itself is kept on the phone.
+ * Pacific time, so the phone knows which days have passed. Read only.
  *
  * IN DEVELOPMENT (CLAUDE.md: new pages start in development): the Planner
  * is an admin's only, so in production this answers an admin and nobody
@@ -26,9 +26,14 @@ const MAX_DAYS = 400;
  * site?" There was none: the site's planner kept its plan in the browser,
  * so the phone did the same). One plan a rower, a RowSetting row under its
  * own space, the JSON as the phone sends it. ?saved=1 reads it; POST
- * {plan} writes it. */
+ * {plan} writes it.
+ *
+ * A BOOK OF PLANS (owner, 2026-12-09: "What if I have a couple of different
+ * plans?"): the same one row holds them, up to eight, under `book` beside
+ * the plan at work (mobile/src/planner.ts keepBook); no new table. Room for
+ * eight plans with every day of a long range marked. */
 const PLAN_SPACE = "row-plan";
-const MAX_PLAN = 20_000;
+const MAX_PLAN = 64_000;
 
 export async function POST(req: Request) {
   const who = await asRower();
