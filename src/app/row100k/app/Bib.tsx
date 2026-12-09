@@ -44,8 +44,8 @@ export function Bib({ next }: { next: number }) {
     <div ref={box} className="al-bib">
       <span className="al-bib-label mono">Next rower number</span>
       <b className="al-bib-n">#{fmtRowerNumber(n)}</b>
-      {/* No join on the app's page (owner, 2026-12-01: nothing to opt in to here, just download). */}
-      <span className="al-bib-line">Download the app and it is yours.</span>
+      {/* NO LINE UNDER IT (owner, 2026-12-09: "I don't like the phrase 'download the app and it's
+          yours'"); the ask beside it says what the number is. */}
     </div>
   );
 }

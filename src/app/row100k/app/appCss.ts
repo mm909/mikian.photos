@@ -37,7 +37,12 @@ export const appCss = `
  * they need and the deck takes the rest, the phones sized to its height
  * (.al-deck-fit). A wide screen: the words and the stores on the left, the
  * phones on the right. */
-.row100k section.al-fold{padding:12px 0 14px;height:max(540px,calc(100svh - var(--al-bar)))}
+/* ROOM AROUND THE PHONES ON A PHONE (owner, 2026-12-09, on his phone: the screenshot should be a
+ * little bit smaller because I want the App Store in place ... no real margin or buffer between
+ * the screenshots and the download buttons ... not a bunch of room between the meters rowed and
+ * the top): more air over the words, between the count and the phones, and between the phones
+ * and the stores. The phones take what is left, so they come out a little smaller. */
+.row100k section.al-fold{padding:20px 0 16px;height:max(540px,calc(100svh - var(--al-bar)))}
 .row100k .al-fold-in{height:100%;display:flex;flex-direction:column}
 .row100k .al-fold-words{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px}
 .row100k .al-brand{display:flex;align-items:center;gap:10px}
@@ -47,12 +52,17 @@ export const appCss = `
 .row100k .al-h{font-family:var(--row-archivo-black),sans-serif;font-weight:400;font-size:clamp(30px,8.6vw,56px);line-height:.95;letter-spacing:-.025em;text-transform:uppercase;text-wrap:balance;color:var(--ink);max-width:12em}
 /* ROW TOGETHER, BIG; THE HALF BEFORE IT SMALL, ABOVE (owner, 2026-12-01). */
 .row100k .al-h-pre{display:block;margin-bottom:6px;font-family:var(--row-archivo),sans-serif;font-weight:700;font-size:clamp(16px,4.6vw,22px);line-height:1.2;letter-spacing:0;text-transform:none;color:var(--gray)}
-.row100k .al-fold .al-deck-fit{flex:1 1 0;min-height:200px;margin-top:10px}
+.row100k .al-fold .al-deck-fit{flex:1 1 0;min-height:200px;margin-top:16px}
 /* TO THE EDGE OF A PHONE (owner, 2026-12-01: let it go all the way to the
  * edge, just like our tables do): the fold s phones run out past the
  * page gutter to the screen s edge. */
 @media(max-width:899px){.row100k .al-fold .al-deck-fit{margin-left:-20px;margin-right:-20px;width:auto}}
-.row100k .al-fold-cta{display:flex;flex-direction:column;align-items:center;gap:10px;padding-top:4px}
+.row100k .al-fold-cta{display:flex;flex-direction:column;align-items:center;gap:10px;padding-top:10px}
+/* THE LINE UNDER THE HEAD (owner, 2026-12-09: sell the app on that first glance), and on a phone
+ * the half line over ROW TOGETHER steps aside so the head is one strong line (owner, the same day:
+ * it looks really good on the desktop, it looks less good here). */
+.row100k .al-lede{max-width:24em;font-size:clamp(15px,4.2vw,19px);line-height:1.35;color:var(--ink-soft);text-wrap:balance}
+@media(max-width:899px){.row100k .al-h-pre{display:none}}
 .row100k .al-fold-cta .al-brand{gap:8px}
 .row100k .al-fold-cta .al-icon{width:30px;height:30px;box-shadow:0 2px 6px rgba(0,0,0,.14)}
 .row100k .al-fold-cta .al-name{height:12px}
@@ -62,7 +72,7 @@ export const appCss = `
   .row100k .al-fold-cta .al-icon{width:26px;height:26px}
 }
 @media(min-width:900px){
-  .row100k section.al-fold{padding:28px 0;height:clamp(580px,calc(100svh - var(--al-bar)),660px)}
+  .row100k section.al-fold{padding:28px 0;height:clamp(600px,calc(100svh - var(--al-bar)),720px)}
   .row100k .al-fold-in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);grid-template-rows:1fr auto auto 1fr;column-gap:40px}
   /* DESKTOP, ONE PASS (owner, 2026-12-01: on desktop looks pretty bad ... the format here is
      just really, it just does not work): the words stand in the middle of their column beside the
@@ -88,7 +98,11 @@ export const appCss = `
 .row100k .al-od .od .g{display:block;height:1em;line-height:1;text-align:center}
 .row100k .al-od .od .sep{flex:none;width:var(--od-sw);height:1em;line-height:1;text-align:center}
 .row100k .al-od .od .lead{opacity:.25}
-.row100k .al-unit{font-size:10.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--gray)}
+.row100k .al-unit{display:inline-flex;align-items:center;gap:7px;font-size:10.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--gray)}
+/* LIVE (owner, 2026-12-09: a better live counter): the label over the wheels wears the pulsing
+ * dot of the live charts once the wheels are moving. */
+.row100k .al-live-dot{width:7px;height:7px;border-radius:50%;background:var(--water);animation:al-pulse 1.6s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.row100k .al-live-dot{animation:none}}
 @media(min-width:900px){.row100k .al-count{align-items:flex-start}}
 
 /* THE STORES: two dark slabs in the site type. Without an address each is
@@ -121,7 +135,12 @@ export const appCss = `
  * off the app s plus and bell at the top): the frame s round corner sat on
  * the app s top bar. The screen now starts under a strip of white, as under
  * a phone s status bar, and its foot runs off the bottom of the glass. */
-.row100k .al-scr{position:relative;width:100%;aspect-ratio:390/844;padding-top:9%;border-radius:33px;overflow:hidden;background:#fff}
+/* THE WHOLE SCREEN SHOWS (owner, 2026-12-09: some of the numbers down at the bottom are getting a
+ * little cut off by the phone that we place it in): the glass was the shot s own shape with the
+ * status strip on top, so the strip pushed the shot s foot (an axis, a row of figures) out of the
+ * frame. The glass is now the shot plus the strip plus a little under it, 390 by 844 plus 9 and 5
+ * percent of the width, so every shot shows whole, clear of the round corners. */
+.row100k .al-scr{position:relative;width:100%;aspect-ratio:390/899;padding-top:9%;padding-bottom:5%;border-radius:33px;overflow:hidden;background:#fff}
 .row100k .al-scr-img{display:block;width:100%;height:auto;-webkit-user-drag:none}
 .row100k .al-clip{position:relative;width:100%;aspect-ratio:390/844;overflow:hidden;background:#fff}
 .row100k .al-clip img,.row100k .al-clip video{position:absolute;inset:0;width:100%;height:100%;border-radius:0;transition:opacity 200ms ease}
@@ -146,11 +165,11 @@ export const appCss = `
  * the height it is given (cqh) and never wider than most of its width
  * (cqw). A phone is its screen (390 by 844) in a 7px frame. */
 .row100k .al-deck-fit{container-type:size}
-.row100k .al-deck-fit .al-deck-row{height:100cqh;padding-top:4px;padding-bottom:18px;--slide-w:min(320px,72cqw,calc((100cqh - 36px) * .52 + 14px));gap:12px}
+.row100k .al-deck-fit .al-deck-row{height:100cqh;padding-top:4px;padding-bottom:18px;--slide-w:min(320px,72cqw,calc((100cqh - 36px) * .4338 + 14px));gap:12px}
 .row100k .al-deck-fit .al-deck-item{align-items:flex-start}
 .row100k .al-deck-fit .al-phone{width:var(--slide-w);box-shadow:0 8px 14px rgba(0,0,0,.12)}
 @media(min-width:900px){
-  .row100k .al-deck-fit .al-deck-row{--slide-w:min(320px,46cqw,calc((100cqh - 36px) * .4621 + 14px))}
+  .row100k .al-deck-fit .al-deck-row{--slide-w:min(320px,46cqw,calc((100cqh - 36px) * .4338 + 14px))}
   .row100k .al-deck-fit{-webkit-mask-image:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent);mask-image:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent)}
 }
 
@@ -232,7 +251,10 @@ export const appCss = `
 .row100k .al-ask .al-stores{justify-content:flex-start}
 .row100k section.al-ask-end{margin:56px 0 0;border-bottom:0;padding-bottom:40px}
 .row100k .al-ask-end .al-ask-h{font-size:clamp(40px,12vw,80px)}
-@media(min-width:900px){.row100k .al-ask-in{grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:40px}}
+/* CENTRED IN ITS PANEL (owner, 2026-12-09, of Get your rower number: off centered ... it s just at
+ * the bottom of this little container ... it should at least be vertically justified in the
+ * center). */
+@media(min-width:900px){.row100k .al-ask-in{grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:40px}}
 
 /* ------------------------------------------------------- SHAREABLES
  * A sticker as posted: a story frame. The posters, two side by side. */
@@ -261,4 +283,17 @@ export const appCss = `
 /* The phones of a deck outside the fold: the screen s width on a phone,
  * so the ones beside it peek in from the edges, as the cards do. */
 .row100k .al-deck-phone .al-phone{width:var(--slide-w)}
+
+
+/* ------------------------------------------------------- THE 100K
+ * page.tsx HundredK (owner, 2026-12-09: we really want to hammer this like 100K every single
+ * month): the goal, three figures of what it takes, who has done it, and the board beside it. */
+.row100k .al-100k-figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:4px 0 18px;max-width:560px}
+.row100k .al-100k-figs div{padding:14px 12px 12px;border:1px solid #DBDBDB;border-radius:14px;background:#fff}
+.row100k .al-100k-figs b{display:block;font-family:var(--row-archivo-black),sans-serif;font-weight:400;font-size:clamp(19px,5.4vw,25px);line-height:1.05;letter-spacing:-.01em;color:var(--water);white-space:nowrap}
+.row100k .al-100k-figs span{display:block;margin-top:6px;font-size:9.5px;font-weight:700;letter-spacing:.12em;line-height:1.35;text-transform:uppercase;color:var(--gray)}
+.row100k .al-100k-now{max-width:34em;margin-top:8px;font-size:17px;line-height:1.45;color:var(--ink-soft)}
+.row100k .al-100k-now b{font-family:var(--row-archivo-black),sans-serif;font-weight:400;color:var(--ink)}
+.row100k section.al-100k .al-show-media{margin-top:22px}
+@media(min-width:900px){.row100k section.al-100k .al-show-media{margin-top:0;justify-content:center}}
 `;

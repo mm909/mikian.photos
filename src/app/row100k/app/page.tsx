@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
-import { CHALLENGE } from "@/lib/row100k";
+import { CHALLENGE, GOAL_METERS, nowMs } from "@/lib/row100k";
+import { monthName, monthOf } from "@/lib/rowPeriod";
 import { MARK_BOX, MARK_PATH } from "@/lib/rowWordmark";
 import { resolveViewer } from "@/lib/row100kViewer";
 import { meterSnapshot } from "@/lib/homeStats";
@@ -172,6 +173,75 @@ async function strokesOnRecord(): Promise<{ total: number; perSec: number } | nu
   }
 }
 
+/* THE 100K THIS MONTH (owner, 2026-12-09: "we really want to hammer this like 100K every single
+ * month"): how many rowers have rowed this month and how many are already past 100,000 m. A read
+ * only, off the rows of rowers still on the list, as the board counts them; a count, never a name.
+ * Null when the database does not answer; the section then shows the goal without the month. */
+async function hundredKMonth(): Promise<{ month: string; rowers: number; over: number } | null> {
+  try {
+    const m = monthOf(nowMs());
+    const [participants, sums] = await Promise.all([
+      db.rowParticipant.findMany({ where: { challenge: CHALLENGE }, select: { id: true } }),
+      db.rowEntry.groupBy({
+        by: ["participantId"],
+        where: { challenge: CHALLENGE, day: { gte: m.firstDay, lte: m.lastDay } },
+        _sum: { meters: true },
+      }),
+    ]);
+    const known = new Set(participants.map((p) => p.id));
+    const mine = sums.filter((r) => known.has(r.participantId) && (r._sum.meters ?? 0) > 0);
+    return { month: monthName(m), rowers: mine.length, over: mine.filter((r) => (r._sum.meters ?? 0) >= GOAL_METERS).length };
+  } catch (err) {
+    console.error("app landing: no 100K count", err);
+    return null;
+  }
+}
+
+/* THE 100K, EVERY MONTH (owner, 2026-12-09: "there should be a section here around this community
+ * 100K ... this is the goal ... every single month you try to row 100,000. What does that mean? It
+ * means rowing this many a day ... instead of just saying climb the board ... we really want to
+ * hammer this like 100K every single month"). The goal, then what it takes in plain figures (a
+ * 30-day month: 3,333 m a day, said as about 3,300; that at a 2:15 split is 15 minutes; twenty
+ * 5Ks), then who has done it, then the board it is kept on. */
+function HundredK({ month, finished }: { month: { month: string; rowers: number; over: number } | null; finished: number }) {
+  return (
+    <section className="al-100k">
+      <div className="al-wrap al-split">
+        <div>
+          <Head eyebrow="The 100K" h="100,000 meters. Every month." line="One goal for every rower, every month. Row 100K by the last day and you are in the 100K club." />
+          <div className="al-100k-figs">
+            <div>
+              <b>3,300 m</b>
+              <span className="mono">a day</span>
+            </div>
+            <div>
+              <b>15 min</b>
+              <span className="mono">a day at a 2:15 split</span>
+            </div>
+            <div>
+              <b>20 &times; 5K</b>
+              <span className="mono">in a month</span>
+            </div>
+          </div>
+          {month && month.rowers > 0 ? (
+            <p className="al-100k-now">
+              <b>{month.over.toLocaleString("en-US")}</b> of {month.rowers.toLocaleString("en-US")} rowers past 100K in {month.month} so far.
+            </p>
+          ) : null}
+          {finished > 0 ? (
+            <p className="al-100k-now">
+              <b>{finished.toLocaleString("en-US")}</b> times a rower has made 100K in a month.
+            </p>
+          ) : null}
+        </div>
+        <div className="al-show-media">
+          <Phone src={`${IMG}/board.webp`} alt="The board: meters rowed this month and the 100K club" />
+        </div>
+      </div>
+    </section>
+  );
+}
+
 /* THE APP'S ICON, as it sits on a phone (owner, 2026-11-29: "the icon of
  * our app should be on this page here, like, and look like the icon"):
  * mobile/assets/icon.png, rounded as a home screen rounds it. */
@@ -326,7 +396,7 @@ function TeleMark() {
 export default async function AppLandingPage() {
   const viewer = await resolveViewer();
   if (process.env.NODE_ENV === "production" && !viewer.isAdmin) notFound();
-  const [snapshot, next, strokes] = await Promise.all([meterSnapshot(), nextRowerNumber(), strokesOnRecord()]);
+  const [snapshot, next, strokes, month] = await Promise.all([meterSnapshot(), nextRowerNumber(), strokesOnRecord(), hundredKMonth()]);
 
   return (
     <div className={`row100k al-page ${archivo.variable} ${archivoBlack.variable} ${spaceMono.variable}`}>
@@ -347,23 +417,33 @@ export default async function AppLandingPage() {
                 the big bold thing, and then if you want to row far, it can kind of be like the
                 subtext ... maybe above it"). No "For the Concept2 PM5" ("it's not just for the
                 Concept2 PM5 ... we don't need to say that it's just for that"). */}
+            {/* THE FOLD'S WORDS, ON A PHONE (owner, 2026-12-09, on his phone: "'If you want to row
+                far, row together' ... looks really good on the desktop. It looks less good here";
+                "we really want to sell the app on that first glance"): ROW TOGETHER stays the big
+                word, the line before it stays on a wide screen and steps aside on a phone, and one
+                short line says what the app does (other wordings are in the report of that day). */}
             <h1 className="al-h">
               <span className="al-h-pre">If you want to row far,</span> row together.
             </h1>
+            <p className="al-lede">Every stroke recorded. A coach after every row.</p>
             <LiveMeters snapshot={snapshot} />
           </div>
-          {/* THE SHOW RETIRED, THE RACE LEFT OF THE PACE (owner, 2026-12-01: "we retire the show off
-              to the left for sure. So put the racing off to the left of the pace chart. And I think
-              we still show the pace chart as our primary thing"). The race clip is the one on hand;
-              the new kart race takes its place when it lands. */}
-          <Deck kind="phone" fit dots={false} start={1} label={`${APP_NAME}, screen by screen: during a row, after it, your bests and everyone else`}>
+          {/* THE STATS FIRST (owner, 2026-12-09: "the first page that we should drop them onto is maybe
+              the profile page with the stats tab on"; "the one that shows like the best and it's got
+              their PRs. That should be up there at the top. And ... this first screen on how steady";
+              "more of these analytic screenshots should be up at the top"). It opens on the stats tab
+              (p-stats.webp; the shot with TIME ROWED picked in its head is still to be taken), the
+              bests and How steady beside it, then the row's read, then the live screens. The pace
+              stays at its left so a phone opens with a screen peeking on each side. */}
+          <Deck kind="phone" fit dots={false} start={1} label={`${APP_NAME}, screen by screen: your stats, your bests, how steady, the row and the live screens`}>
+            <Phone src={`${IMG}/live-pace.webp`} clip={`${IMG}/live-pace.mp4`} alt="Pace, live: average pace, the finish it is on pace for, current pace, meters and time, counting as the row goes" />
+            <Phone src={`${IMG}/p-stats.webp`} alt="A rower's stats: lifetime meters, sessions, time rowed, average split and the pace of every row" eager />
+            <Phone src={`${IMG}/p-bests.webp`} alt="The bests: race day, 5K, 10K, longest row and biggest day, and the rower against the field" />
+            <Phone src={`${IMG}/a-steady.webp`} alt="How steady: pace steadiness and stroke consistency graded, every stroke's split in a histogram, and the pace along the piece" />
+            <Phone src={`${IMG}/a-analytics.webp`} alt="A row's analytics: the time, the distance, the average split, this 5K against the ones before and the meters in a week" />
+            <Phone src={`${IMG}/a-splits.webp`} alt="The splits: every 500 m with its time, pace and rate" />
             <Phone src={`${IMG}/live-race.webp`} clip={`${IMG}/live-race.mp4`} alt="The race, live: your boat in the middle lane against other rowers' recorded rows, the gap to each in seconds" />
-            <Phone src={`${IMG}/live-pace.webp`} clip={`${IMG}/live-pace.mp4`} alt="Pace, live: average pace, the finish it is on pace for, current pace, meters and time, counting as the row goes" eager />
-            <Phone src={`${IMG}/board.webp`} alt="The September board on the 15th: meters rowed this month and the 100K club" />
             <Phone src={`${IMG}/feed.webp`} alt="The feed: rows with their distance, pace, time and photo" />
-            <Phone src={`${IMG}/bests.webp`} alt="Your bests: your fastest 5Ks, ranked, each with its date, split and time" />
-            <Phone src={`${IMG}/row.webp`} alt="A row page: 5,000 m, the two photos, and the row against your usual" />
-            <Phone src={`${IMG}/profile.webp`} alt="A rower page: the number, the photo, lifetime meters and a photo from every row" />
           </Deck>
           <div className="al-fold-cta">
             <Stores />
@@ -382,9 +462,30 @@ export default async function AppLandingPage() {
         </div>
       </section>
 
+      {/* THE ANALYTICS, AS THE APP SHOWS THEM (owner, 2026-12-01: "we need more on the analytics
+          after a row ... more of our stat pages ... show them in a carousel ... horizontally ...
+          vertical screens"). UP THE PAGE, STRAIGHT AFTER TELEMETRY (owner, 2026-12-09: "more of these
+          analytic screenshots should be up at the top ... We're going to show this analytic stuff"):
+          How steady and the bests open it. */}
       <section>
         <div className="al-wrap">
-          <Head eyebrow="Your data" h="Every stroke, on the record." line="Are you getting better? Now you will know." />
+          <Head eyebrow="Analytics" h="See all the work you have done." line="Splits, pace, rate, force and how steady your stroke is. After every row, and against every row before it." />
+        </div>
+        <Deck kind="phone" label="A row's analytics and a rower's stats, screen by screen">
+          <Phone src={`${IMG}/a-steady.webp`} alt="How steady: pace steadiness and stroke consistency graded, every stroke's split in a histogram, and the pace along the piece" />
+          <Phone src={`${IMG}/p-bests.webp`} alt="The bests: race day, 5K, 10K, longest row and biggest day, and the rower against the field" />
+          <Phone src={`${IMG}/p-stats.webp`} alt="A rower's stats: lifetime meters, sessions, time rowed, average split and the pace of every row" />
+          <Phone src={`${IMG}/a-numbers.webp`} alt="The numbers of a row: split, rate, meters a stroke, watts, work a stroke, drive to recovery, drag and strokes, then the coaching" />
+          <Phone src={`${IMG}/a-rate.webp`} alt="Rate and length along the piece, and the force curve of every stroke averaged" />
+          <Phone src={`${IMG}/a-splits.webp`} alt="The splits: every 500 m with its time, pace and rate" />
+          <Phone src={`${IMG}/p-steady.webp`} alt="How steady across the last ten rows, the rower's force curve against the ideal, and the telemetry log" />
+          <Phone src={`${IMG}/a-analytics.webp`} alt="A row's analytics: the time, the distance, the average split, this 5K against the ones before and the meters in a week" />
+        </Deck>
+      </section>
+
+      <section>
+        <div className="al-wrap">
+          <Head eyebrow="Your data" h="See every stroke you take." line="Are you getting better? Now you will know." />
         </div>
         <Deck kind="card" label="Every stroke of one row, charted: live, then after">
           {/* HIS ORDER (owner, 2026-12-01): force curve, how steady, rate and length, pace, work a
@@ -395,25 +496,6 @@ export default async function AppLandingPage() {
           <PaceLive />
           <WorkCard />
           <SplitsCard />
-        </Deck>
-      </section>
-
-      {/* THE ANALYTICS, AS THE APP SHOWS THEM (owner, 2026-12-01: "we need more on the analytics
-          after a row ... more of our stat pages ... show them in a carousel ... horizontally ...
-          vertical screens"): a row's read, then the rower's page. */}
-      <section>
-        <div className="al-wrap">
-          <Head eyebrow="Analytics" h="See all the work you have done." line="Splits, pace, rate, force and how steady your stroke is. After every row, and against every row before it." />
-        </div>
-        <Deck kind="phone" label="A row's analytics and a rower's stats, screen by screen">
-          <Phone src={`${IMG}/a-analytics.webp`} alt="A row's analytics: the time, the distance, the average split, this 5K against the ones before and the meters in a week" />
-          <Phone src={`${IMG}/a-numbers.webp`} alt="The numbers of a row: split, rate, meters a stroke, watts, work a stroke, drive to recovery, drag and strokes, then the coaching" />
-          <Phone src={`${IMG}/a-steady.webp`} alt="How steady: pace steadiness and stroke consistency graded, every stroke's split in a histogram, and the pace along the piece" />
-          <Phone src={`${IMG}/a-rate.webp`} alt="Rate and length along the piece, and the force curve of every stroke averaged" />
-          <Phone src={`${IMG}/a-splits.webp`} alt="The splits: every 500 m with its time, pace and rate" />
-          <Phone src={`${IMG}/p-stats.webp`} alt="A rower's stats: lifetime meters, sessions, time rowed, average split and the pace of every row" />
-          <Phone src={`${IMG}/p-bests.webp`} alt="The bests: race day, 5K, 10K, longest row and biggest day, and the rower against the field" />
-          <Phone src={`${IMG}/p-steady.webp`} alt="How steady across the last ten rows, the rower's force curve against the ideal, and the telemetry log" />
         </Deck>
       </section>
 
@@ -432,7 +514,11 @@ export default async function AppLandingPage() {
 
       {/* No "download the app ... yours for good" (owner, 2026-12-01: "I think we just need to say,
           get your rower number"). */}
-      <Ask bib next={next} h="Get your rower number." />
+      {/* No "Download the app and it is yours" under the number either (owner, 2026-12-09: "I don't
+          like the phrase"). The line says what is true of the number: they go out in order. */}
+      <Ask bib next={next} h="Get your rower number." line="Numbers go out in order. The sooner you start, the lower yours." />
+
+      <HundredK month={month} finished={snapshot.finished} />
 
       <section>
         <div className="al-wrap">
@@ -447,16 +533,8 @@ export default async function AppLandingPage() {
         </Deck>
       </section>
 
-      <Pair>
-        <Show eyebrow="Progress" h="Your bests, kept." line="No more digging for your best 5K. Every best and the day you set it.">
-          <Phone src={`${IMG}/bests.webp`} alt="Your bests: your fastest 5Ks, ranked, each with its date, split and time" />
-        </Show>
-        {/* No "It only climbs" (owner, 2026-12-01). */}
-        <Show eyebrow="Progress" h="Tracked forever. Always going up." line="Every meter you have ever rowed, added up.">
-          <LifetimeCard />
-        </Show>
-      </Pair>
-
+      {/* YOUR ANALYSIS ABOVE YOUR BESTS (owner, 2026-12-09: "move 'your analysis the moment you
+          finish' above 'your best kept'"). */}
       <Pair>
         {/* A BENEFIT, NOT A PAGE (owner, 2026-12-01: "your analysis right after the row"). */}
         <Show eyebrow="Your rows" h="Your analysis, the moment you finish." line="The photos, the numbers, and how it went against your usual.">
@@ -464,6 +542,19 @@ export default async function AppLandingPage() {
         </Show>
         <Show eyebrow="Your rows" h="Your number, your page." line="Your photo, your rows and every meter, under your rower number.">
           <Phone src={`${IMG}/profile.webp`} alt="A rower's page: the number, the photo, rows, followers, and a photo from every row" />
+        </Show>
+      </Pair>
+
+      <Pair>
+        {/* NO "YOUR BESTS, KEPT" (owner, 2026-12-09: "this like 'your best, kept' is not very good
+            verbiage. It sounds very AI-y ... I don't know what this trailing comma sentence is"): the
+            line he likes is the head now. */}
+        <Show eyebrow="Progress" h="No more digging for your best 5K." line="Every best you set, with the day you set it.">
+          <Phone src={`${IMG}/bests.webp`} alt="Your bests: your fastest 5Ks, ranked, each with its date, split and time" />
+        </Show>
+        {/* No "It only climbs" (owner, 2026-12-01). */}
+        <Show eyebrow="Progress" h="Tracked forever. Always going up." line="Every meter you have ever rowed, added up.">
+          <LifetimeCard />
         </Show>
       </Pair>
 
@@ -499,10 +590,9 @@ export default async function AppLandingPage() {
         </div>
       </section>
 
+      {/* "Climb the month" is gone: the board went up the page into the 100K (owner, 2026-12-09:
+          "instead of just saying climb the board"). */}
       <Pair>
-        <Show eyebrow="Community" h="Climb the month." line="Every meter counts toward 100,000.">
-          <Phone src={`${IMG}/board.webp`} alt="The September board on the 15th: meters rowed this month and the 100K club" />
-        </Show>
         <Show eyebrow="Community" h="Row with your friends." line="Follow rowers. See their rows and their photos.">
           <Phone src={`${IMG}/feed.webp`} alt="The feed: rows with their distance, pace, time and photo" />
         </Show>
