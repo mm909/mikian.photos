@@ -27,10 +27,21 @@
 
 export const DEFAULT_GOAL = 100_000;
 export const DEFAULT_STEP = 5_000;
-export const PLAN_V = 1;
+export const PLAN_V = 2;
+
+/* WHERE THE DATES CAME FROM (owner, 2026-12-09: "if I select the holiday
+ * challenge, then these dates are already set, right?"; "I want to set a
+ * goal for number of meters in like a week or something, like in my own
+ * time frame"). A chip sets the dates once, as it is chosen, and they stay
+ * put after: a plan for November does not slide into December. Stepping a
+ * date makes the range the rower's own. */
+export type RangeKind = "month" | "holiday" | "week" | "own";
 
 export type MPlan = {
   v: number;
+  /* Which plan in the book (several plans, one at work; see Book). */
+  id: string;
+  range: RangeKind;
   goal: number;
   /* The first and last day of the range, both rowed. */
   from: string;
@@ -100,6 +111,13 @@ export function holidayOf(today: string): [string, string] {
   const nov1 = `${y}-11-01`;
   const firstThu = addDays(nov1, (4 - dow(nov1) + 7) % 7);
   return [addDays(firstThu, 21), `${y}-12-24`];
+}
+
+/* SEVEN DAYS from today, today the first of them. */
+export const weekOf = (today: string): [string, string] => [today, addDays(today, 6)];
+
+export function rangeOf(kind: Exclude<RangeKind, "own">, today: string): [string, string] {
+  return kind === "holiday" ? holidayOf(today) : kind === "week" ? weekOf(today) : monthOf(today);
 }
 
 /* ------------------------------------------------------------ the spread */
@@ -300,27 +318,44 @@ export const digitsOfSplit = (v: string) => v.split(".")[0].replace(/\D/g, "").r
 
 /* --------------------------------------------------------- kept */
 
+export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
 export function freshPlan(today: string): MPlan {
   const [from, to] = monthOf(today);
-  return { v: PLAN_V, goal: DEFAULT_GOAL, from, to, pace: "", step: 0, set: {}, off: [] };
+  return { v: PLAN_V, id: newId(), range: "month", goal: DEFAULT_GOAL, from, to, pace: "", step: 0, set: {}, off: [] };
+}
+
+/* A plan kept before the range was kept (v1): what its dates match. */
+function guessRange(from: string, to: string, today: string): RangeKind {
+  const [hf, ht] = holidayOf(today);
+  if (from === hf && to === ht) return "holiday";
+  if (from.slice(8) === "01" && to === monthOf(from)[1]) return "month";
+  return "own";
 }
 
 /* A saved plan, read back: anything unreadable is a fresh one, and a
  * number or an off day outside the range is dropped. */
 export function revive(raw: string | null, today: string): MPlan {
-  const fresh = freshPlan(today);
-  if (!raw) return fresh;
-  let p: Partial<MPlan>;
+  if (!raw) return freshPlan(today);
   try {
-    p = JSON.parse(raw) as Partial<MPlan>;
+    return reviveOne(JSON.parse(raw), today);
   } catch {
-    return fresh;
+    return freshPlan(today);
   }
-  if (!p || typeof p !== "object") return fresh;
+}
+
+const KINDS: RangeKind[] = ["month", "holiday", "week", "own"];
+
+function reviveOne(raw: unknown, today: string): MPlan {
+  const fresh = freshPlan(today);
+  if (!raw || typeof raw !== "object") return fresh;
+  const p = raw as Partial<MPlan>;
   const from = isDay(p.from) ? p.from : fresh.from;
   const to = isDay(p.to) && p.to >= from ? p.to : from > fresh.to ? from : fresh.to;
   return inRange({
     v: PLAN_V,
+    id: typeof p.id === "string" && p.id ? p.id.slice(0, 24) : fresh.id,
+    range: KINDS.includes(p.range as RangeKind) ? (p.range as RangeKind) : guessRange(from, to, today),
     goal: typeof p.goal === "number" && p.goal > 0 ? Math.round(p.goal) : DEFAULT_GOAL,
     from,
     to,
@@ -329,6 +364,48 @@ export function revive(raw: string | null, today: string): MPlan {
     set: p.set && typeof p.set === "object" ? Object.fromEntries(Object.entries(p.set).filter(([d, m]) => isDay(d) && typeof m === "number" && m >= 0).map(([d, m]) => [d, Math.round(m as number)])) : {},
     off: Array.isArray(p.off) ? p.off.filter(isDay) : [],
   });
+}
+
+/* MORE THAN ONE PLAN (owner, 2026-12-09: "What if I have a couple of
+ * different plans?"): a book of them, one at work. Kept in the same one
+ * RowSetting row the single plan was (api/row100k/app/plan), so no new
+ * table: the plan at work sits at the top of what is kept, as a v1 plan
+ * did, and the book beside it under `book`. A build from before, and the
+ * review (screens/Review.tsx), read the plan at work and nothing else; a v1
+ * plan read here is a book of one. */
+export const MAX_PLANS = 8;
+export type Book = { active: string; plans: MPlan[] };
+
+export function reviveBook(raw: unknown, today: string): Book {
+  const b = raw && typeof raw === "object" ? (raw as { book?: { active?: unknown; plans?: unknown } }).book : undefined;
+  if (b && Array.isArray(b.plans) && b.plans.length) {
+    const seen = new Set<string>();
+    const plans: MPlan[] = [];
+    for (const r of b.plans.slice(0, MAX_PLANS)) {
+      const p = reviveOne(r, today);
+      if (seen.has(p.id)) p.id = newId();
+      seen.add(p.id);
+      plans.push(p);
+    }
+    const active = typeof b.active === "string" && seen.has(b.active) ? b.active : plans[0].id;
+    return { active, plans };
+  }
+  const one = raw ? reviveOne(raw, today) : freshPlan(today);
+  return { active: one.id, plans: [one] };
+}
+
+export const activeOf = (book: Book): MPlan => book.plans.find((p) => p.id === book.active) ?? book.plans[0];
+
+/* What is sent to be kept: the plan at work on top, the book beside it. */
+export const keepBook = (book: Book) => ({ ...activeOf(book), book });
+
+const MONTH = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/* A plan's name, never typed: its goal and its range. "100K · December",
+ * "200K · Holiday Challenge", "35K · Dec 9 – Dec 15". */
+export function planName(p: MPlan): string {
+  const span = p.range === "holiday" ? "Holiday Challenge" : p.range === "month" ? MONTH[Number(p.from.slice(5, 7)) - 1] : `${shortDate(p.from)} – ${shortDate(p.to)}`;
+  return `${fmtK(p.goal)} · ${span}`;
 }
 
 /* A new range keeps the rower's own days that are still in it. */
