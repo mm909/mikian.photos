@@ -1665,3 +1665,12 @@ Owner, 2026-12-09, on desktop and then his phone: "We really want to sell the ap
 - Every screenshot shows whole in its frame; analytics straight after telemetry; the rower-number ask centred, without "download the app and it is yours"; your analysis above your bests; "No more digging for your best 5K" for "Your bests, kept".
 - A 100K section: 3,300 m a day, 15 minutes at 2:15, twenty 5Ks, this month's count, the board.
 - Missing: a shot of the stats tab with TIME ROWED picked for the first slot.
+
+## Round 112 · Race day 2: the sign-up and the owner's race day (2026-12-09)
+
+Owner, 2026-12-09: "It's going to be at the Strip Barbell ... January 30th ... 6 to 9 p.m. ... waves start 40 minutes apart ... single, double, single, double. There's 10 slots on each wave"; "a special race day section" in the options menu, with the sign-up to preview, the waves, the erg order, the pairings, waivers, each rower's best 5K and "the ability to send out".
+
+- **The night:** doors 6:00–9:00 PM; wave 1 singles 6:10, wave 2 doubles 6:50, wave 3 singles 7:30, wave 4 doubles 8:10; ten ergs a wave, 5,000 m. A double is two rowers on one erg, so a doubles wave is ten pairs (`ERGS_PER_PAIR` in the site's `raceday2.ts`). Who is where is `RowRaceEntry`; what was sent, `RowRaceMessage`.
+- **The sign-up** is the site's new page (`/raceday2`) brought over: the four waves as cards with their time, SINGLES or DOUBLES and ten marks filled as places go; the form asks only what the wave needs; once in, the time big, CHANGE and WITHDRAW. In development: the console links it, nothing else does.
+- **Settings → Developer → Race day** (`screens/RaceDay.tsx`): places, rowers and waivers owed; each wave as its ten ergs, a pair stacked, arrows for the order, a tick for the waiver, the best 5K on the right; MORE moves or takes out a line.
+- **The message** to every wave or one fills in per rower; PREVIEW shows it and the head count, and only then SEND TO N (a push to each phone with the app, the email to every address). Every sign-up, change and withdrawal pushes the owner, by email only when the push cannot go.
