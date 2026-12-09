@@ -327,6 +327,9 @@ export type Badge = {
   open?: boolean;
   /* A month's badge: the meters logged in it (a site from 2026-11-30 on). */
   meters?: number;
+  /* A distance milestone's rungs: the rower's fastest at it, in seconds (a
+   * site from 2026-12-09 on). */
+  best?: number;
 };
 export type LogRow = { id: string; day: string; dayStr: string; title: string; meters?: number; seconds?: number; metersStr: string; durationStr: string; splitStr: string; photos: Photo[]; masked: boolean; digits?: number; timeShape?: string };
 export type ErgRow = { id: string; when: string; device: string; simulated: boolean; meters: string; time: string; split: string; title: string; entryId?: string | null };

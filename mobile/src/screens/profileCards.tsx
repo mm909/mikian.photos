@@ -14,7 +14,8 @@ import { latestToday, pacificOffsetH } from "../pacific";
  *                  deserves some love")
  *   TelemetryLog   the recorded rows, the newest three, a line each
  *                  since 2026-11-30 ("skinnier")
- *   Milestones     the badges tab ("we need a badge system ... another tab
+ *   Milestones     the milestones tab, one medal a stat since 2026-12-09
+ *                  (badges.tsx; "we need a badge system ... another tab
  *                  on their profile ... but we don't call it an XP system")
  *
  * Colours are read off C while drawing (theme.ts: the dark look changes C

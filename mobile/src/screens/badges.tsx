@@ -4,14 +4,23 @@ import Svg, { Circle, ClipPath, Defs, G, Line, LinearGradient, Path, Polygon, Ra
 import { api, type Badge, type BadgeFamily } from "../api";
 import { LOGO_PATH } from "../logo";
 import { Eye, mono } from "../site";
-import { C, F, MONTHS, fmtInt } from "../theme";
+import { C, F, MONTHS, fmtClock, fmtInt } from "../theme";
 import { sideways, useLoad } from "../ui";
 
 /* BADGES (owner, 2026-11-29), the profile's badges tab and the drawing of
  * a badge. Until that day "Milestones", the tab of profileCards.tsx; the
  * reckoning is the site's (lib/rowBadges.ts, GET /api/row100k/app/badges).
  * Colours of the page are read off C while drawing (theme.ts); a badge's
- * own colours are its art and stay in the dark look. */
+ * own colours are its art and stay in the dark look.
+ *
+ * MILESTONES AGAIN, ONE PER STAT (owner, 2026-12-09: "I have 9 out of 18.
+ * I feel like what we should do here is have a single medal per stat ...
+ * I just have a single medal that's got my latest milestone ... maybe
+ * instead of medals, we call these milestones ... They can still look like
+ * they do"). The site still answers every rung as a badge; a ladder is
+ * drawn here as one medal, its highest rung earned, the day it was reached
+ * and the rung after it under it. The rower reads "Milestones"; the code
+ * keeps the word badge. */
 
 /* THE FAMILIES, in the poster's order: each its own plate shape and its
  * own enamel, so a badge says which family it is before it is read ("like
@@ -54,7 +63,7 @@ function figureOf(b: Badge): string {
   if (k.startsWith("life-")) return k === "life-1000k" ? "1M" : `${k.slice(5, -1)}K`;
   if (k.startsWith("streak-")) return `${k.slice(7)}D`;
   if (k.startsWith("weeks-")) return `${k.slice(6)}W`;
-  if (k === "attendance") return "ALL";
+  if (k.startsWith("attendance")) return "ALL";
   if (k === "day-10k") return "10K";
   if (k === "hour") return "60";
   /* A pace rung: its pace a 500 m, in seconds ("time-5k-130" -> "2:10"). */
@@ -223,7 +232,11 @@ export function BadgeArt({ b, size, lit }: { b: Badge; size: number; lit?: boole
 function BadgeGlyph({ family, k, cy }: { family: BadgeFamily; k: string; cy: number }) {
   const g = { stroke: "#FFFFFF", strokeWidth: 1.6, fill: "none", strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
   const y = cy - 8;
-  switch (family) {
+  /* A FIRST KEEPS ITS PICTURE ON ANY PLATE (2026-12-09): the first row is
+   * the rows milestone's first tier, the first 5K the 5K's, so a first is
+   * drawn in that family's shape and metal with the first's own picture. */
+  const fam: BadgeFamily = k.startsWith("first-") ? "firsts" : family;
+  switch (fam) {
     case "firsts":
       /* THE FIRST ROW wears the ROW force curve (logo.tsx), not the flag. */
       if (k === "first-row") return <Path d={LOGO_PATH} transform={`translate(${32 - 51 * 0.22} ${y + 1 - 49.3 * 0.22}) scale(0.22)`} stroke="#FFFFFF" strokeWidth={9.5} fill="none" strokeLinecap="round" strokeLinejoin="round" />;
@@ -245,7 +258,7 @@ function BadgeGlyph({ family, k, cy }: { family: BadgeFamily; k: string; cy: num
       return <Path d={`M24 ${y} C26.7 ${y - 2.7} 29.3 ${y + 2.7} 32 ${y} C34.7 ${y - 2.7} 37.3 ${y + 2.7} 40 ${y}`} {...g} />;
     case "streaks":
       /* PERFECT ATTENDANCE (owner, 2026-11-30): the month's page, ticked. */
-      if (k === "attendance")
+      if (k.startsWith("attendance"))
         return (
           <>
             <Rect x={26.5} y={y - 4.5} width={11} height={9.5} rx={1.5} {...g} />
@@ -401,7 +414,7 @@ function nextWord(b: Badge): string {
  * that count, its share of every rower, and the day it was earned. A tap turns it back. */
 type HolderCounts = { counts: Record<string, number>; rowers: number } | null;
 const HoldersCtx = createContext<HolderCounts>(null);
-function BadgeCell({ b, width, art, next }: { b: Badge; width: number; art: number; next?: Badge | null }) {
+function BadgeCell({ b, width, art, next, dated }: { b: Badge; width: number; art: number; next?: Badge | null; dated?: boolean }) {
   const holders = useContext(HoldersCtx);
   const [back, setBack] = useState(false);
   const spin = useRef(new Animated.Value(0)).current;
@@ -449,6 +462,20 @@ function BadgeCell({ b, width, art, next }: { b: Badge; width: number; art: numb
         <Text numberOfLines={1} style={[mono(9, false, C.gray, 0.04), { marginTop: 3, textAlign: "center" }]}>
           {`Yours ${dateOf(b.earned)}`}
         </Text>
+      ) : dated && b.earned ? (
+        /* WHEN IT WAS REACHED (2026-12-09): a milestone's rung says its day
+         * under its name; a distance adds the rower's fastest at it ("it can
+         * just be your fastest version"). */
+        <>
+          <Text numberOfLines={1} style={[mono(9, false, C.gray, 0.04), { marginTop: 3, textAlign: "center" }]}>
+            {dateOf(b.earned)}
+          </Text>
+          {typeof b.best === "number" ? (
+            <Text numberOfLines={1} style={[mono(9, true, C.ink, 0.04), { marginTop: 3, textAlign: "center", fontVariant: ["tabular-nums"] }]}>
+              Best {fmtClock(b.best, b.best < 3600)}
+            </Text>
+          ) : null}
+        </>
       ) : had ? (
         <Text numberOfLines={1} style={[mono(9, false, C.gray, 0.04), { marginTop: 3, textAlign: "center", fontVariant: ["tabular-nums"] }]}>
           {fmtInt(had)} m
@@ -473,17 +500,29 @@ function BadgeCell({ b, width, art, next }: { b: Badge; width: number; art: numb
  *            a line that scrolls across ("when I have 100 rows, we
  *            shouldn't show the 50 rows")
  *   X OF Y   the count, not first
- *   POSTER   family by family, every rung of a ladder earned, smallest
- *            to largest, then the next rung faint (11-29, a later pass;
- *            until then one badge a ladder); a first, a month and a badge
- *            alone each their own */
+ *   POSTER   ONE MEDAL A STAT (2026-12-09): under MILESTONES, every ladder
+ *            as one medal, its highest rung earned (the first rung faint
+ *            while none is), the day it was reached and "Next: …" under it;
+ *            then the 100K months and the perfect months, a medal a month,
+ *            as before ("there's not really like a way to condense those
+ *            month badges"). Until that day the poster was family by
+ *            family, every rung earned and the next faint. */
+type Stat = { show: Badge; next: Badge | null; reached: boolean };
+/* A ladder's medal: its highest rung earned, or its first while none is,
+ * and the rung after the one shown. */
+function statOf(rungs: Badge[]): Stat {
+  const sorted = [...rungs].sort((a, b) => a.tier - b.tier);
+  const hi = sorted.reduce<number>((at, b, i) => (b.earned ? i : at), -1);
+  return { show: sorted[Math.max(0, hi)], next: hi >= 0 ? (sorted[hi + 1] ?? null) : null, reached: hi >= 0 };
+}
+const isAttendance = (b: Badge) => b.key.startsWith("attendance");
 export function Badges({ num }: { num: number }) {
   const path = `/api/row100k/app/badges?num=${num}`;
   const { data, error } = useLoad(() => api<{ badges: Badge[] | null; next: string | null; close?: string[]; holders?: HolderCounts }>(path), [path], path);
   const [w, setW] = useState(0);
   /* A site from before the ladders: the same as no answer yet. */
   const stale = !!data?.badges && data.badges.some((b) => !b.family || !b.ladder);
-  if (!data || stale) return <Text style={[mono(11, false, C.gray), { paddingVertical: 24 }]}>{error || stale ? "The badges arrive with the next update of the site." : "Reading"}</Text>;
+  if (!data || stale) return <Text style={[mono(11, false, C.gray), { paddingVertical: 24 }]}>{error || stale ? "The milestones arrive with the next update of the site." : "Reading"}</Text>;
   const badges = data.badges;
   if (!badges) return <Text style={[mono(11, false, C.gray), { paddingVertical: 24 }]}>Nothing to show here.</Text>;
   const got = badges.filter((b) => b.earned);
@@ -495,6 +534,24 @@ export function Badges({ num }: { num: number }) {
     if (!t || b.tier > t.tier) top.set(b.ladder, b);
   }
   const recent = [...top.values()].sort((a, b) => (a.earned! < b.earned! ? 1 : a.earned! > b.earned! ? -1 : 0));
+  /* THE STATS, a medal each, in the families' order (rows, meters, the
+   * streak, the distances, the 10K day, the hour); the months and the
+   * perfect months each a shelf of their own. A site from before
+   * 2026-12-09 answers the firsts and the week streaks as ladders of their
+   * own, and they are drawn as medals of their own. */
+  const ladders = new Map<string, Badge[]>();
+  for (const f of FAMILIES) for (const b of badges) if (b.family === f.family) ladders.set(b.ladder, [...(ladders.get(b.ladder) ?? []), b]);
+  const all = [...ladders.values()];
+  const stats = all.filter((l) => l[0].family !== "months" && !isAttendance(l[0])).map(statOf);
+  const shelves: { label: string; items: Stat[]; dated: boolean }[] = [
+    { label: "Milestones", items: stats, dated: true },
+    { label: "100K months", items: all.filter((l) => l[0].family === "months").map(statOf), dated: false },
+    { label: "Perfect attendance", items: all.filter((l) => isAttendance(l[0])).map(statOf), dated: false },
+  ];
+  /* X OF Y, recounted on the milestones (2026-12-09): a stat counts once
+   * its first rung is reached, a month once it is made. */
+  const units = shelves.flatMap((s) => s.items);
+  const reached = units.filter((s) => s.reached).length;
   /* BIGGER (owner, 2026-11-30: "the badges need to be bigger ... They can
    * be a little bigger"): still four across, the art about 80 on a phone
    * (it was 66 at most), the cell's own 3 a side left around it; the earned
@@ -539,42 +596,25 @@ export function Badges({ num }: { num: number }) {
       ) : null}
       <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", marginTop: 34 }}>
         <Text style={{ fontFamily: F.black, fontSize: 28, color: C.ink, fontVariant: ["tabular-nums"] }}>
-          {got.length}
-          <Text style={{ fontFamily: F.bold, fontSize: 14, color: C.gray }}> of {badges.length}</Text>
+          {reached}
+          <Text style={{ fontFamily: F.bold, fontSize: 14, color: C.gray }}> of {units.length}</Text>
         </Text>
-        <Text style={mono(10, true, C.gray, 0.14)}>Badges</Text>
+        <Text style={mono(10, true, C.gray, 0.14)}>Milestones</Text>
       </View>
-      <Meter f={badges.length ? got.length / badges.length : 0} />
+      <Meter f={units.length ? reached / units.length : 0} />
       {cell > 0
-        ? FAMILIES.map((f) => {
-            const on = badges.filter((b) => b.family === f.family);
-            if (!on.length) return null;
-            /* EVERY RUNG EARNED, smallest to largest, left to right, and
-             * the rung after it faint (owner, 2026-11-29: "we still want
-             * to show the badges for the ones that they've already gotten,
-             * even if it's not the latest one ... in the individual
-             * categories, we should have multiple there ... it just goes
-             * left to right, smallest to largest"). A ladder with nothing
-             * earned shows its first rung, faint. Only EARNED, at the top,
-             * keeps one a ladder, the highest. */
-            const ladders = new Map<string, Badge[]>();
-            for (const b of on) ladders.set(b.ladder, [...(ladders.get(b.ladder) ?? []), b]);
-            const slots = [...ladders.values()].flatMap((l) => {
-              const rungs = [...l].sort((a, b) => a.tier - b.tier);
-              const hi = rungs.reduce<number>((at, b, i) => (b.earned ? i : at), -1);
-              return rungs.slice(0, hi + 2).map((b) => ({ show: b, next: null as Badge | null }));
-            });
-            return (
-              <View key={f.family}>
-                <Eye left={f.label} right={`${on.filter((b) => b.earned).length} of ${on.length}`} style={{ marginTop: 30 }} />
+        ? shelves.map((s) =>
+            s.items.length ? (
+              <View key={s.label}>
+                <Eye left={s.label} right={`${s.items.filter((x) => x.reached).length} of ${s.items.length}`} style={{ marginTop: 30 }} />
                 <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: 16 }}>
-                  {slots.map((s) => (
-                    <BadgeCell key={s.show.key} b={s.show} next={s.next} width={cell} art={art} />
+                  {s.items.map((x) => (
+                    <BadgeCell key={x.show.key} b={x.show} next={x.next} dated={s.dated} width={cell} art={art} />
                   ))}
                 </View>
               </View>
-            );
-          })
+            ) : null,
+          )
         : null}
     </View>
     </HoldersCtx.Provider>
