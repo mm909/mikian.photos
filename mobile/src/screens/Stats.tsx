@@ -8,7 +8,7 @@ import { useSession } from "../session";
 import { Cols, Dash, Dot, Eye, Fig, Lead, TableHead, Tr, WordMenu, mono, Ctl, Chip } from "../site";
 import { C, F, MONTHS, fmtClock, fmtInt } from "../theme";
 import { Blocks, HeldScroll, LinkChip, Waiting, scrub, useLoad, useReveal, useScrollDir } from "../ui";
-import { pacificToday } from "../pacific";
+import { latestToday } from "../pacific";
 import { Flip } from "./Field";
 import { Box } from "./reviewBits";
 import { M2dStatsView } from "./M2D";
@@ -352,7 +352,7 @@ export function YearHeat({ byDay }: { byDay: Record<string, number> }) {
   const DAY = 86_400_000;
   const at = (d: string) => Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10)));
   const first = at(`${days[0].slice(0, 7)}-01`);
-  const last = at(pacificToday());
+  const last = at(latestToday());
   const lead = new Date(first).getUTCDay();
   const n = Math.round((last - first) / DAY) + 1;
   const weeks = Math.ceil((lead + n) / 7);

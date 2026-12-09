@@ -11,6 +11,7 @@ import {
   validateEntry,
 } from "@/lib/row100k";
 import { monthFromKey } from "@/lib/rowPeriod";
+import { readZone } from "@/lib/rowZone";
 
 export const runtime = "nodejs";
 
@@ -22,7 +23,7 @@ export const runtime = "nodejs";
  * 2026-09-28: the old gate never shut on a September row once October
  * was the month). Both verbs share the guard rail below. */
 type Guarded =
-  | { ok: true; entryId: string; participantId: string; day: string; note: string; isOwner: boolean }
+  | { ok: true; entryId: string; participantId: string; day: string; note: string; isOwner: boolean; timeZone: string | null }
   | { ok: false; res: NextResponse };
 
 async function guard(id: string, verb: "edit" | "del"): Promise<Guarded> {
@@ -53,7 +54,7 @@ async function guard(id: string, verb: "edit" | "del"): Promise<Guarded> {
 
   const entry = await db.rowEntry.findUnique({
     where: { id },
-    include: { participant: { select: { userId: true } } },
+    include: { participant: { select: { userId: true, timeZone: true } } },
   });
   if (!entry || entry.challenge !== CHALLENGE) {
     return {
@@ -88,6 +89,7 @@ async function guard(id: string, verb: "edit" | "del"): Promise<Guarded> {
     day: entry.day,
     note: entry.note,
     isOwner,
+    timeZone: entry.participant.timeZone,
   };
 }
 
@@ -138,7 +140,8 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   // The guard already decided who may edit after a month's close (the
   // owner, for moderation); validateEntry's admin reach takes any day back
   // to the first month, so the clock goes in as it is — no clamp.
-  const check = validateEntry(body, nowMs(), { admin: guarded.isOwner });
+  /* The rower's own day is the latest an edit may move a row to (lib/rowDay.ts, 2026-12-09). */
+  const check = validateEntry(body, nowMs(), { admin: guarded.isOwner, zone: readZone(req, { timeZone: guarded.timeZone }, body) });
   if (!check.ok) {
     return NextResponse.json({ ok: false, error: check.error }, { status: 400 });
   }

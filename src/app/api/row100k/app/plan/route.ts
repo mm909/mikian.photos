@@ -1,6 +1,8 @@
 import { db } from "@/lib/db";
-import { CHALLENGE, nowMs, pacificDay } from "@/lib/row100k";
+import { CHALLENGE, nowMs } from "@/lib/row100k";
 import { asRower, no, yes } from "../social";
+import { dayIn } from "@/lib/rowDay";
+import { sentZone } from "@/lib/rowZone";
 
 /* THE PLANNER'S ROWS, for the phone app's Planner (Settings → Utilities;
  * mobile/src/screens/Planner.tsx). Owner, 2026-11-28: "I want to do
@@ -9,8 +11,8 @@ import { asRower, no, yes } from "../social";
  *
  * GET ?from=YYYY-MM-DD&to=YYYY-MM-DD: the signed-in rower's own meters,
  * summed by day, with the seconds and meters of the timed rows among them,
- * for the days in that range (at most 400 of them), and the day it is in
- * Pacific time, so the phone knows which days have passed. Read only.
+ * for the days in that range (at most 400 of them), and the day it is where
+ * the phone is (Pacific when it names no zone), so the phone knows which days have passed. Read only.
  *
  * IN DEVELOPMENT (CLAUDE.md: new pages start in development): the Planner
  * is an admin's only, so in production this answers an admin and nobody
@@ -96,7 +98,8 @@ export async function GET(req: Request) {
       d.s = r._sum.seconds ?? 0;
       d.tm = r._sum.meters ?? 0;
     }
-    return yes({ today: pacificDay(nowMs()), days });
+    /* The rower's own today, where the phone is (owner, 2026-12-09; lib/rowDay.ts). */
+    return yes({ today: dayIn(nowMs(), sentZone(req)), days });
   } catch (err) {
     console.error("row app: the planner's rows could not be read", err);
     return no("Your rows could not be read just now.", 500);

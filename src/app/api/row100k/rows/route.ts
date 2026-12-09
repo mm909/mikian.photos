@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { getEffectiveActor } from "@/lib/permissions";
 import { CHALLENGE, isRow100kAdmin, nowMs, validateEntry } from "@/lib/row100k";
 import { findTwin, saveRow } from "@/app/row100k/logEntry";
+import { rowerZone, sentZone } from "@/lib/rowZone";
 
 export const runtime = "nodejs";
 
@@ -53,9 +54,14 @@ export async function POST(req: Request) {
   }
 
   // Challenge admins may log early (pre-Sep test rows on their own account);
-  // everyone else gets the real window.
+  // everyone else gets the real window. THE ROWER'S OWN DAY (owner,
+  // 2026-12-09: "whenever someone submits a row, it's from their time
+  // zone"): the zone their phone or browser names, kept on them, is the
+  // clock "today" is read on (lib/rowDay.ts, lib/rowZone.ts).
+  const zone = await rowerZone(participant, sentZone(req, body));
   const check = validateEntry(body, nowMs(), {
     admin: isRow100kAdmin(actor.email, actor.roles),
+    zone,
   });
   if (!check.ok) {
     return NextResponse.json({ ok: false, error: check.error }, { status: 400 });

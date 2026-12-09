@@ -29,7 +29,7 @@ import { rollChest, wear, type Chest, type Equipped } from "../arcade/skins";
 import { TokenArt } from "../arcade/Token";
 import { CrawlerCard, GameTabIcon } from "../crawler/Card";
 import { StoryRing } from "./Recap";
-import { pacificToday } from "../pacific";
+import { localToday } from "../pacific";
 import type { SettingsPage } from "./Settings";
 import { FollowButton, RowerDetailsView, RowerMenu, Sheet, type PeopleList } from "./Social";
 import { BestsBlock, DragLine, MedalIcon, MetersClimb, Milestones, StatsHead, TelemetryLog, type HeadPick } from "./profileCards";
@@ -954,7 +954,7 @@ function Hundred({ p }: { p: Profile }) {
      rows in one month alone: "even if they have not rowed that month, let me still go back and
      forth on the calendar ... and see the months where there's zeros"): September 2026, the
      first month there was, to the month it is now, as well as any month with rows. */
-  const had = [...new Set([...by.keys(), FIRST_MONTH, pacificToday().slice(0, 7), ...(p.month?.key ? [p.month.key] : []), ...(pick ? [pick] : [])])].sort();
+  const had = [...new Set([...by.keys(), FIRST_MONTH, localToday().slice(0, 7), ...(p.month?.key ? [p.month.key] : []), ...(pick ? [pick] : [])])].sort();
   /* EVERY MONTH FROM THE FIRST, ROWED OR NOT (owner, 2026-11-30: "If we
    * miss a month rowing we should still show it even if there are no
    * enteries"): the arrows step through each calendar month between the
@@ -1334,11 +1334,11 @@ function MonitorsRowed({ onOpen }: { onOpen?: (device: string) => void }) {
     };
   }, [news]);
   if (!list.length) return null;
-  const today = pacificToday();
-  const yesterday = pacificToday(Date.now() - 86_400_000);
+  const today = localToday();
+  const yesterday = localToday(Date.now() - 86_400_000);
   const when = (at: string | null) => {
     if (!at) return "";
-    const day = pacificToday(Date.parse(at));
+    const day = localToday(Date.parse(at));
     if (day === today) return "Today";
     if (day === yesterday) return "Yesterday";
     const [y, m, d] = day.split("-").map(Number);

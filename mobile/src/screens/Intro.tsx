@@ -5,7 +5,7 @@ import { api } from "../api";
 import { ErgStepArt } from "../ergSteps";
 import { PlusIcon } from "../icons";
 import { Wordmark } from "../wordmark";
-import { pacificToday } from "../pacific";
+import { localToday } from "../pacific";
 import { useSession } from "../session";
 import { C, F, daysLeftIn, fmtInt } from "../theme";
 import { BigBtn, useKeyboardHeight } from "../ui";
@@ -260,7 +260,7 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
     else close();
   };
 
-  const monthKey = me.month?.key ?? pacificToday().slice(0, 7);
+  const monthKey = me.month?.key ?? localToday().slice(0, 7);
   const left = daysLeftIn(monthKey);
   const n = me.me?.rowerNumber;
 

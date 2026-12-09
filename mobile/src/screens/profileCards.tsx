@@ -5,7 +5,7 @@ import { api, type Best, type ErgRow, type Profile, type TelemetryPiece } from "
 import { Eye, mono } from "../site";
 import { C, F, MONTHS, fmtClock, fmtInt } from "../theme";
 import { Waiting, useLoad } from "../ui";
-import { pacificOffsetH, pacificToday } from "../pacific";
+import { latestToday, pacificOffsetH } from "../pacific";
 
 /* THREE PIECES OF THE PROFILE (owner, 2026-11-29), drawn here so
  * Profile.tsx only places them:
@@ -102,7 +102,7 @@ export function MetersClimb({ byDay, month, w }: { byDay: Record<string, number>
   const at = (d: string) => Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10)));
   const rowed = Object.keys(byDay).filter((d) => (byDay[d] ?? 0) > 0).sort();
   if (!rowed.length || w <= 0) return null;
-  const today = at(pacificToday());
+  const today = at(latestToday());
   const first = month ? at(`${month.key}-01`) : at(rowed[0]);
   const end = month ? Math.min(today, first + (month.days - 1) * DAY) : today;
   const span = Math.max(1, Math.round((end - first) / DAY));

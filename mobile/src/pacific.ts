@@ -22,3 +22,38 @@ export function pacificOffsetH(now: number): number {
 export function pacificToday(now = Date.now()): string {
   return new Date(now - pacificOffsetH(now) * 3600_000).toISOString().slice(0, 10);
 }
+
+/* THE ROWER'S OWN DAY (owner, 2026-12-09, of a rower in the UK whose early
+ * rows were filed under the day before: "it should be their time zone
+ * that's in effect. So if she does it before 8 a.m. in the UK, it should
+ * land on their day, not the previous day"; "make sure their month is their
+ * month"). The phone's time zone, as the runtime names it ("Europe/London"),
+ * goes to the site on every request (api.ts, `x-row-tz`), and the site files
+ * a row under the day it is there (src/lib/rowDay.ts). Null where the
+ * runtime cannot say; then the phone keeps to the Pacific day, the one the
+ * site will fall back to, so the two never disagree. */
+export function phoneZone(): string | null {
+  try {
+    const z = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return typeof z === "string" && /^[A-Za-z][A-Za-z0-9_+\-/]*$/.test(z) && z.length <= 64 ? z : null;
+  } catch {
+    return null;
+  }
+}
+
+/* The day it is on this phone, "2026-12-09": the day the rower's own rows
+ * are logged under, and "today" on their own log, stats and streaks. The
+ * Pacific day when the phone cannot name its zone. */
+export function localToday(now = Date.now()): string {
+  if (!phoneZone()) return pacificToday(now);
+  const n = new Date(now);
+  return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
+}
+
+/* The later of the phone's day and the Pacific day: where a chart of rows
+ * filed in many zones ends, so a row already on tomorrow somewhere is drawn. */
+export function latestToday(now = Date.now()): string {
+  const a = localToday(now);
+  const b = pacificToday(now);
+  return a > b ? a : b;
+}

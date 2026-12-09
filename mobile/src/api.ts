@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
+import { phoneZone } from "./pacific";
 
 /* THE SITE, FROM THE APP. Every screen reads the same routes the website
  * reads (api/row100k/app/* and the routes the site's own pages post to),
@@ -163,11 +164,15 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   if (viewAs.rower && method !== "GET" && !SAVES_ALLOWED.some((p) => path.startsWith(p))) throw new ApiError(NOT_SAVED, 403);
   const t = await loadToken();
   let res: Response;
+  /* `x-row-tz`: the phone's time zone, read afresh each time so a rower who travels is where they
+   * are; the site files their rows under the day it is there (owner, 2026-12-09: "it should be
+   * their time zone that's in effect"; src/lib/rowZone.ts). */
+  const zone = phoneZone();
   try {
     res = await fetch(`${API}${path}`, {
       method,
       /* `x-row-client`: where a row was logged (the site's RowEntry.via). */
-      headers: { "x-row-client": "app", ...(viewAs.rower ? { "x-row-view": "rower" } : {}), ...(init.body === undefined ? {} : { "content-type": "application/json" }), ...(t ? { authorization: `Bearer ${t}` } : {}) },
+      headers: { "x-row-client": "app", ...(zone ? { "x-row-tz": zone } : {}), ...(viewAs.rower ? { "x-row-view": "rower" } : {}), ...(init.body === undefined ? {} : { "content-type": "application/json" }), ...(t ? { authorization: `Bearer ${t}` } : {}) },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
       credentials: SAME_ORIGIN ? "include" : "omit",
     });

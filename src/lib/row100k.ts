@@ -1,4 +1,5 @@
-import { monthName, monthOf, prevMonth, weeksOf, FIRST_MONTH_KEY, type Month, type Week as PeriodWeek } from "./rowPeriod";
+import { monthFromKey, monthName, monthOf, prevMonth, weeksOf, FIRST_MONTH_KEY, type Month, type Week as PeriodWeek } from "./rowPeriod";
+import { dayIn } from "./rowDay";
 /* Row 100k — September 2026 challenge (/row100k).
  *
  * All the challenge's rules live here as pure functions so the API routes,
@@ -489,8 +490,10 @@ export function clampDay(day: string): string {
  * from the 30th can be filed on the 1st; this month's 1st otherwise. Read
  * off the clock given, not the process month, so a tab left open across
  * the boundary re-derives it. The server's rule is validateEntry below. */
-export function earliestLoggableDay(atMs = nowMs()): string {
-  const m = monthOf(atMs);
+/* `zone`: the rower's time zone (lib/rowDay.ts, owner 2026-12-09); their
+ * month is the one whose 1st the floor is read from. */
+export function earliestLoggableDay(atMs = nowMs(), zone?: string | null): string {
+  const m = zone ? (monthFromKey(dayIn(atMs, zone).slice(0, 7)) as Month) : monthOf(atMs);
   const prev = prevMonth(m);
   return prev.key >= FIRST_MONTH_KEY && atMs < prev.logCloseMs ? prev.firstDay : m.firstDay;
 }
@@ -507,14 +510,28 @@ const FIRST_LOGGABLE_DAY = `${FIRST_MONTH_KEY}-01`;
  *
  * THE MONTH IS THE REQUEST'S, not the process's (rollover review,
  * 2026-09-28): a warm instance born in September must take an Oct 1 row,
- * so the write path reads the month off `atMs` rather than MONTH. */
+ * so the write path reads the month off `atMs` rather than MONTH.
+ *
+ * THE ROWER'S DAY AND MONTH (owner, 2026-12-09: "make sure their month is
+ * their month ... it should be their time zone that's in effect"; the whole
+ * of it is lib/rowDay.ts). `zone` is the rower's IANA zone: today, the
+ * latest day they may log, is the day it is THERE, and their month is the
+ * month that day is in. The Pacific day and month are still taken too, so a
+ * phone or a tab that has not been updated (and still offers the Pacific
+ * day) is never refused what it was taken before. No zone: Pacific alone,
+ * as it always was. */
 export function validateEntry(
   body: Record<string, unknown>,
   atMs: number,
-  opts?: { admin?: boolean },
+  opts?: { admin?: boolean; zone?: string | null },
 ): EntryCheck {
   const admin = opts?.admin === true;
-  const M = monthOf(atMs);
+  const west = pacificDay(atMs);
+  const local = opts?.zone ? dayIn(atMs, opts.zone) : west;
+  /* The later of the two days: the latest a row may be, and the month named when one is refused. */
+  const latest = local > west ? local : west;
+  const M = monthFromKey(latest.slice(0, 7)) as Month;
+  const months = [...new Set([local.slice(0, 7), west.slice(0, 7)])].map((k) => monthFromKey(k) as Month);
 
   const day = typeof body.day === "string" ? body.day.trim() : "";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
@@ -523,17 +540,21 @@ export function validateEntry(
   /* This month, or LAST month inside its grace days (owner, 2026-09-24:
    * the months run on; a row from the 30th logged on the 1st is still
    * last month's row). An admin reaches back to the first month. */
-  const prev = prevMonth(M);
-  const inThis = day >= M.firstDay && day <= M.lastDay;
-  const inPrev = prev.key >= FIRST_MONTH_KEY && day >= prev.firstDay && day <= prev.lastDay && atMs < prev.logCloseMs;
+  const fits = (m: Month) => {
+    const prev = prevMonth(m);
+    const inThis = day >= m.firstDay && day <= m.lastDay;
+    const inPrev = prev.key >= FIRST_MONTH_KEY && day >= prev.firstDay && day <= prev.lastDay && atMs < prev.logCloseMs;
+    return inThis || inPrev;
+  };
   const adminReach = admin && day >= FIRST_LOGGABLE_DAY && day <= M.lastDay;
-  if (!inThis && !inPrev && !adminReach) {
+  if (!months.some(fits) && !adminReach) {
     return { ok: false, error: `That day is outside ${M.label} — log a row from this month.` };
   }
   // Past days are fine, the future is not (owner call, 2026-09-05): today
-  // means the Pacific day, which is what the form offers as its latest
-  // pick. The old UTC+1 slack let a Californian evening log tomorrow.
-  if (!admin && day > pacificDay(atMs)) {
+  // means the rower's own day (2026-12-09; the Pacific day before that, and
+  // still when no zone is known), which is what the form offers as its
+  // latest pick. The old UTC+1 slack let a Californian evening log tomorrow.
+  if (!admin && day > latest) {
     return { ok: false, error: "You can't log a row you haven't rowed yet." };
   }
 

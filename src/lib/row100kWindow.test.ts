@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { earliestLoggableDay, validateEntry } from "./row100k";
 import { monthFromKey } from "./rowPeriod";
+import { cleanZone, dayIn } from "./rowDay";
 
 /* Instants on the challenge's fixed UTC-7 clock. */
 const pacific = (y: number, m: number, d: number, h = 12) => Date.UTC(y, m - 1, d, h + 7);
@@ -68,5 +69,31 @@ assert.equal(ok("2027-01-01", DEC_10, true), false, "not into next month");
 // Still a row.
 assert.equal(ok("2026-10-1", OCT_1), false, "not a day");
 assert.equal(validateEntry({ day: "2026-10-01", meters: 5000, seconds: 200 }, OCT_1).ok, false, "faster than the record");
+
+// THE ROWER'S OWN DAY (owner, 2026-12-09: "if she does it before 8 a.m. in the UK, it should land
+// on their day, not the previous day"). 7 am in London on Dec 9 is 11 pm on Dec 8 in Las Vegas.
+const zoned = (day: string, atMs: number, zone: string | null) => validateEntry(row(day), atMs, { zone });
+const LONDON_7AM_DEC_9 = Date.UTC(2026, 11, 9, 7);
+assert.equal(dayIn(LONDON_7AM_DEC_9, "Europe/London"), "2026-12-09");
+assert.equal(dayIn(LONDON_7AM_DEC_9, null), "2026-12-08", "no zone: Pacific");
+assert.equal(dayIn(LONDON_7AM_DEC_9, "Not/AZone"), "2026-12-08", "an unknown zone: Pacific");
+assert.equal(zoned("2026-12-09", LONDON_7AM_DEC_9, "Europe/London").ok, true, "London files Dec 9 at 7 am");
+assert.equal(zoned("2026-12-09", LONDON_7AM_DEC_9, null).ok, false, "with no zone, Dec 9 is still tomorrow");
+assert.equal(zoned("2026-12-08", LONDON_7AM_DEC_9, "Europe/London").ok, true, "an older phone's Pacific day is still taken");
+assert.equal(zoned("2026-12-10", LONDON_7AM_DEC_9, "Europe/London").ok, false, "never past the rower's own today");
+// The month turns where the rower is: 7 am London on Dec 1 is Nov 30 in Las Vegas.
+const LONDON_7AM_DEC_1 = Date.UTC(2026, 11, 1, 7);
+assert.equal(zoned("2026-12-01", LONDON_7AM_DEC_1, "Europe/London").ok, true, "December's first row, in London");
+assert.equal(zoned("2026-11-30", LONDON_7AM_DEC_1, "Europe/London").ok, true, "and November's last, still");
+assert.equal(zoned("2026-12-01", LONDON_7AM_DEC_1, null).ok, false, "Pacific: not December yet");
+// West of Las Vegas: 11 pm on Nov 30 in Honolulu is 1 am Dec 1 in Las Vegas.
+const HONOLULU_11PM_NOV_30 = Date.UTC(2026, 11, 1, 9);
+assert.equal(dayIn(HONOLULU_11PM_NOV_30, "Pacific/Honolulu"), "2026-11-30");
+assert.equal(zoned("2026-11-30", HONOLULU_11PM_NOV_30, "Pacific/Honolulu").ok, true, "Honolulu files Nov 30");
+assert.equal(zoned("2026-12-01", HONOLULU_11PM_NOV_30, "Pacific/Honolulu").ok, true, "the Pacific day is never refused");
+assert.equal(earliestLoggableDay(LONDON_7AM_DEC_1, "Europe/London"), "2026-11-01", "the floor, in London's December");
+assert.equal(cleanZone("Europe/London"), "Europe/London");
+assert.equal(cleanZone("../etc"), null);
+assert.equal(cleanZone(42), null);
 
 console.log("row100kWindow: all checks passed");

@@ -595,6 +595,12 @@ model RowParticipant {
   /// should be there, not as important") and editable in settings. Not a
   /// reservation — the pre-orders are RowShirtPreorder. Nothing prints it.
   shirtSize   String?
+  /// The rower's IANA time zone ("Europe/London"), as their phone or browser
+  /// last said it when they sent a row (owner, 2026-12-09: "it should be
+  /// their time zone that's in effect"). A new row is filed under the day it
+  /// is there (lib/rowDay.ts, lib/rowZone.ts); null means none was ever sent,
+  /// and Pacific stands in. Nullable, additive.
+  timeZone    String?
   createdAt   DateTime @default(now())
 
   entries RowEntry[]

@@ -14,7 +14,7 @@ import type { Row } from "../store";
 import type { HistRow } from "../erg/highlights";
 import { C, F, LADDER, fmtClock, fmtInt, fmtPace, isDark, lifetimeTag } from "../theme";
 import type { Faked } from "./RowScreen";
-import { pacificToday } from "../pacific";
+import { localToday } from "../pacific";
 import { Avatar, Blocks, Btn, PhotoPair, Pop, TelemetryMark, Waiting, useCount, useLoad, useModalHold, sideways, holdTouches, HeldScroll } from "../ui";
 import { colW } from "../layout";
 import { CommentsSheet, PostActions } from "./Comments";
@@ -393,10 +393,10 @@ function fakeRow(fake: Faked, fresh: Fresh, doc: TelemetryDoc | null, me: Me): R
   const h = now.getHours();
   const num = me.me?.rowerNumber ?? 0;
   /* The day the form had; the recording's start was read as a UTC date,
-   * a day ahead in a Las Vegas evening (2026-11-29). */
-  const today = pacificToday();
+   * a day ahead in a Las Vegas evening (2026-11-29). The phone's own day since 2026-12-09. */
+  const today = localToday();
   const started = doc ? Date.parse(doc.startedAt) : NaN;
-  const day = fake.day ?? (Number.isFinite(started) ? pacificToday(started) : today);
+  const day = fake.day ?? (Number.isFinite(started) ? localToday(started) : today);
   const [, mo, d] = day.split("-").map(Number);
   const dayWord = day === today ? "Today" : `${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][mo - 1]} ${d}`;
   const seconds = fake.seconds;
@@ -466,7 +466,7 @@ export function DemoPage({ doc, meters, rows, onMetric }: { doc: TelemetryDoc; m
     <HeldScroll contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 14, paddingBottom: 140 }}>
       <Text style={[mono(10, true, C.ink, 0.12), { lineHeight: 16 }]}>Demo row · simulated · not logged</Text>
       <DemoGame />
-      <Review row={{ id: "demo", day: Number.isFinite(Date.parse(doc.startedAt)) ? pacificToday(Date.parse(doc.startedAt)) : pacificToday(), meters }} rows={rows} doc={doc} onMetric={onMetric} />
+      <Review row={{ id: "demo", day: Number.isFinite(Date.parse(doc.startedAt)) ? localToday(Date.parse(doc.startedAt)) : localToday(), meters }} rows={rows} doc={doc} onMetric={onMetric} />
     </HeldScroll>
   );
 }
