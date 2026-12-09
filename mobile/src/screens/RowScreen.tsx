@@ -17,7 +17,7 @@ import * as ble from "../erg/ble";
 import { PENDING_MIN_M, dropPending, loadPending, loadPendingDoc, onPending, type Pending } from "../store";
 import { C, F, MONTHS, fmtClock, fmtInt, fmtPace, onLook } from "../theme";
 import { Btn, Eyebrow, TelemetryMark, styles, sideways, holdTouches } from "../ui";
-import { FRAME, finishRow, holdRow, logRow, offline, twinOf, pacificToday, pickPhoto, pickPhotos, shiftDay, type Picked, type Progress } from "../upload";
+import { FRAME, finishRow, holdRow, logRow, offline, twinOf, localToday, pickPhoto, pickPhotos, shiftDay, type Picked, type Progress } from "../upload";
 import { SignIn } from "./Account";
 import { EditRow, type Editable } from "./EditRow";
 import { GhostRace, useRace } from "./GhostRace";
@@ -384,7 +384,7 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
       <LogForm
         fixed={{ meters: p.meters, seconds: p.seconds }}
         doc={doc}
-        day0={pacificToday(p.at)}
+        day0={localToday(p.at)}
         logged={old.logged}
         back="Back"
         onCancel={() => setForm("none")}
@@ -620,9 +620,9 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
  * recording is gone from the phone. */
 function Unlogged({ rows, sending, onLog }: { rows: Pending[]; /* The one LOG was pressed on, on its way in. */ sending: string; onLog: (p: Pending) => void }) {
   const [sure, setSure] = useState("");
-  const today = pacificToday();
+  const today = localToday();
   const when = (p: Pending) => {
-    const day = pacificToday(p.at);
+    const day = localToday(p.at);
     const word = day === today ? "Today" : day === shiftDay(today, -1) ? "Yesterday" : day;
     const d = new Date(p.at);
     const h = d.getHours();
@@ -1513,7 +1513,7 @@ function LogForm({
   onGone?: () => void;
   onDone: (id: string, day: string, meters: number, seconds: number, doc?: TelemetryDoc, fake?: Faked) => void;
 }) {
-  const today = pacificToday();
+  const today = localToday();
   const [meters, setMeters] = useState(fixed ? String(fixed.meters) : "");
   /* The time as ONE entry, as the website takes it (owner, 2026-11-21:
    * "let's keep it meters, and then the time is one enter. Don't split up

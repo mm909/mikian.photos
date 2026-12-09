@@ -16,12 +16,12 @@ import {
   fmtMeters,
   fmtSplit,
   nowMs,
-  pacificDay,
   parseDurationText,
   splitSeconds,
   type SanityBand,
 } from "@/lib/row100k";
 import { PHOTO_CAP, usePhotoPair } from "./PhotoPair";
+import { dayIn, hereZone } from "@/lib/rowDay";
 
 /* Log-a-row form. Two tiers (owner call, 2026-09-05): METERS and TIME are
  * the numbers — big Archivo Black digits over an underline, the live /500m
@@ -133,10 +133,16 @@ export function LogRow({
   // clock after mount (SSR and first client render still match) — unless
   // the rower has already picked a day themselves.
   const dayTouched = useRef(false);
+  /* THE ROWER'S OWN DAY (owner, 2026-12-09: "whenever someone submits a
+   * row, it's from their time zone"): the browser's zone sets today, and
+   * goes with the row so the site files it under that day (lib/rowDay.ts). */
   useEffect(() => {
     const now = nowMs();
-    const today = clampDay(pacificDay(now));
-    setMinDay(earliestLoggableDay(now));
+    const zone = hereZone();
+    const floor = earliestLoggableDay(now, zone);
+    const local = dayIn(now, zone);
+    const today = local >= floor ? local : clampDay(local);
+    setMinDay(floor);
     setMaxDay(earlyAdmin ? LAST_DAY : today);
     if (!dayTouched.current) setDay(today);
   }, [earlyAdmin]);
@@ -222,6 +228,8 @@ export function LogRow({
     try {
       const trimmedTitle = title.trim();
       const body: Record<string, unknown> = { day, meters, seconds };
+      const zone = hereZone();
+      if (zone) body.tz = zone;
       if (trimmedTitle) body.title = trimmedTitle;
       if (!simulate) {
         body.photos = photos.readyKeys;

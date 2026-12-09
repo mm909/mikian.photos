@@ -23,6 +23,7 @@ import { LogPics, flattenReel, whichPhoto, type LogMedia } from "./LogPics";
 import { logTableCss } from "./logTableCss";
 import type { LogSortKey, LogView } from "./logSort";
 import { PHOTO_CAP, usePhotoPair } from "./PhotoPair";
+import { dayIn, hereZone } from "@/lib/rowDay";
 
 export type MyRow = {
   id: string;
@@ -208,6 +209,9 @@ export function MyRows({
     setBusy(id);
     try {
       const body: Record<string, unknown> = { day: draft.day, meters, seconds };
+      /* The browser's zone, so the rower's own today is the line (lib/rowDay.ts, 2026-12-09). */
+      const zone = hereZone();
+      if (zone) body.tz = zone;
       const trimmedTitle = draft.title.trim();
       if (trimmedTitle) body.title = trimmedTitle;
       if (replacement.readyKeys.length === PHOTO_CAP) body.photos = replacement.readyKeys;
@@ -321,10 +325,11 @@ export function MyRows({
                           value={draft.day}
                           /* Last month's 1st inside its grace days, this
                              month's 1st after (rollover review, 2026-09-28). */
-                          min={earliestLoggableDay()}
-                          /* The server refuses a future day (Pacific today is
-                             the line), so the picker stops there too. */
-                          max={clampDay(pacificDay(nowMs()))}
+                          min={earliestLoggableDay(nowMs(), hereZone())}
+                          /* The server refuses a future day (the rower's own
+                             today is the line since 2026-12-09, Pacific's
+                             before), so the picker stops there too. */
+                          max={[clampDay(pacificDay(nowMs())), dayIn(nowMs(), hereZone())].sort()[1]}
                           onChange={(e) => setDraft((d) => ({ ...d, day: e.target.value }))}
                         />
                       </label>

@@ -350,8 +350,8 @@ export async function finishRow(row: RowFinish, step: (p: Progress) => void): Pr
   step({ at: 1, to: 1, word: "Saved" });
 }
 
-/* The day in Las Vegas on the real Pacific clock (pacific.ts, which has why). */
-export { pacificToday } from "./pacific";
+/* The day in Las Vegas on the real Pacific clock, and the day on this phone, the one a row is logged under (pacific.ts, which has why; owner, 2026-12-09). */
+export { localToday, pacificToday } from "./pacific";
 
 export function shiftDay(day: string, by: number): string {
   return new Date(Date.parse(`${day}T12:00:00Z`) + by * 86_400_000).toISOString().slice(0, 10);

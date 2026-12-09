@@ -5,6 +5,9 @@ import { CHALLENGE, GOAL_METERS, MONTH, nowMs, pacificDay } from "@/lib/row100k"
 import { resolveViewer } from "@/lib/row100kViewer";
 import { monthOptIns } from "@/app/row100k/monthOptIn";
 import { avatarsFor } from "@/lib/rowSocial";
+import { dayIn } from "@/lib/rowDay";
+import { monthFromKey, type Month } from "@/lib/rowPeriod";
+import { sentZone } from "@/lib/rowZone";
 
 /* WHO THE APP IS SIGNED IN AS (2026-11-20): the account, the rower it
  * rows as (null until they join), and the rower's own two running totals,
@@ -44,6 +47,12 @@ export async function GET(req: Request) {
   if (!viewer.actor) return NextResponse.json({ ok: true, signedIn: false }, { headers: NO_STORE });
   await oldBuildOpened(req, viewer.actor.photographerId);
   const me = viewer.me;
+  /* THE ROWER'S OWN MONTH (owner, 2026-12-09: "make sure their month is their month"): the month
+   * it is where the phone is (`x-row-tz`, lib/rowDay.ts), the month their next row is filed in, so
+   * the month's meters and the title the log form fills in ("December #1") are theirs. Pacific's
+   * when the phone names no zone. */
+  const zone = sentZone(req);
+  const mine: Month = (zone && monthFromKey(dayIn(nowMs(), zone).slice(0, 7))) || MONTH;
   let totals = { meters: 0, seconds: 0, sessions: 0, monthMeters: 0, monthSessions: 0 };
   let optedIn = false;
   /* The dot on the bell: lines not yet read, and requests not yet answered. */
@@ -68,7 +77,7 @@ export async function GET(req: Request) {
     try {
       const [all, month, ins] = await Promise.all([
         db.rowEntry.aggregate({ where: { challenge: CHALLENGE, participantId: me.id }, _sum: { meters: true, seconds: true }, _count: true }),
-        db.rowEntry.aggregate({ where: { challenge: CHALLENGE, participantId: me.id, day: { gte: MONTH.firstDay, lte: MONTH.lastDay } }, _sum: { meters: true }, _count: true }),
+        db.rowEntry.aggregate({ where: { challenge: CHALLENGE, participantId: me.id, day: { gte: mine.firstDay, lte: mine.lastDay } }, _sum: { meters: true }, _count: true }),
         monthOptIns(),
       ]);
       /* `monthSessions`: how many rows this month, for the title the app's
@@ -94,7 +103,7 @@ export async function GET(req: Request) {
       optedIn,
       social,
       avatar,
-      month: { key: MONTH.key, label: MONTH.label, goal: GOAL_METERS },
+      month: { key: mine.key, label: mine.label, goal: GOAL_METERS },
     },
     { headers: NO_STORE },
   );

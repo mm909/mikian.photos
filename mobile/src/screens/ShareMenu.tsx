@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { ActivityIndicator, Image, Modal, Platform, Pressable, SafeAreaView, ScrollView, StatusBar, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { copyLink } from "../files";
 import { CloseIcon, LinkIcon } from "../icons";
-import { pacificToday } from "../pacific";
+import { localToday } from "../pacific";
 import { useSession } from "../session";
 import { Chip, Dash, Eye, mono } from "../site";
 import { Mark } from "../mark";
@@ -198,7 +198,7 @@ export function ShareModal(props: ShareMenuProps & { onClose: () => void }) {
 
 export function ShareMenu({ rowId, rower, rowReel, month, monthLabel, hidden, cat: first, start, link, print, onClose }: ShareMenuProps) {
   const { me } = useSession();
-  const m = month || pacificToday().slice(0, 7);
+  const m = month || localToday().slice(0, 7);
   const cats: [ShareCat, string][] = [
     ["row", rower ? rower.name : rowId ? "Row" : "You"],
     ...(print ? ([["print", "Print"]] as [ShareCat, string][]) : []),
@@ -222,7 +222,7 @@ export function ShareMenu({ rowId, rower, rowReel, month, monthLabel, hidden, ca
    * month), M2D on the rower's own; a sticker opened on picks its side. My
    * month is the rower's own deck, which is the row's month or this one, so
    * a past month seen off the board has everyone's only. */
-  const mineMonth = me.signedIn && (!!rowId || !!rower || m === pacificToday().slice(0, 7));
+  const mineMonth = me.signedIn && (!!rowId || !!rower || m === localToday().slice(0, 7));
   const [who, setWho] = useState<{ month: Who; m2d: Who }>({
     month: start && isMyMonth(start) ? "me" : "all",
     m2d: start && isM2dAll(start) ? "all" : "me",

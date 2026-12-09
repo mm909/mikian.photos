@@ -6,6 +6,8 @@ import { columnsFrom, validateTelemetryDoc, type TelemetryDoc } from "@/lib/pm5/
 import { ErgStoreError, insertErgSession } from "@/lib/pm5/store";
 import { ergAppDenial, ergViewer, type ErgViewer } from "@/app/erg/gate";
 import { findTwin, saveRow } from "@/app/row100k/logEntry";
+import { dayIn } from "@/lib/rowDay";
+import { rowerZone, sentZone } from "@/lib/rowZone";
 
 /* THE PIECE BEHIND A LOGGED ROW (2026-11-20). The phone app logs a row
  * through /api/row100k/rows like everybody else, then, when the row came
@@ -26,7 +28,8 @@ import { findTwin, saveRow } from "@/app/row100k/logEntry";
  * still needs its two (api/row100k/rows).
  *
  *   WHAT THE ROW IS comes off the recording and nothing else: its meters,
- *     its time, and the Pacific day it finished on. The phone names none of
+ *     its time, and the day it finished on where the rower is (their
+ *     phone's time zone, owner 2026-12-09; Pacific when none is known). The phone names none of
  *     them, so a row cannot come in here saying more than its recording.
  *   THE SAME RULES as any row: validateEntry, then app/row100k/logEntry.ts
  *     (the caps, the title, the note to the owner, the word to followers).
@@ -63,7 +66,7 @@ export async function POST(req: Request) {
   try {
     const doc = validateTelemetryDoc(body.doc);
     if (typeof doc === "string") return no(doc, 400);
-    if (!entryId && body.log && typeof body.log === "object") return await logOffTheMonitor(viewer, userId, doc);
+    if (!entryId && body.log && typeof body.log === "object") return await logOffTheMonitor(viewer, userId, doc, sentZone(req, body));
     const entry = entryId
       ? await db.rowEntry.findFirst({
           where: { id: entryId, challenge: CHALLENGE, participant: { userId } },
@@ -90,7 +93,7 @@ export async function POST(req: Request) {
  * itself (the phone makes no document under it either). */
 const LOG_MIN_STROKES = 8;
 
-async function logOffTheMonitor(viewer: ErgViewer, userId: string, doc: TelemetryDoc): Promise<NextResponse> {
+async function logOffTheMonitor(viewer: ErgViewer, userId: string, doc: TelemetryDoc, sent: string | null): Promise<NextResponse> {
   if (doc.device.simulated) return no("A demo row is not logged.", 400);
   const cols = columnsFrom(doc);
   if (cols.strokes < LOG_MIN_STROKES) return no("That recording is too short to log by itself.", 400);
@@ -130,13 +133,17 @@ async function logOffTheMonitor(viewer: ErgViewer, userId: string, doc: Telemetr
     if (e) return NextResponse.json({ ok: true, id: same.id, entryId: e.id, day: e.day, meters: e.meters, seconds: e.seconds, title: e.title, recorded: true, again: true });
   }
 
-  /* The day it finished, Pacific, as the boards count days. A phone whose
-   * clock runs ahead cannot date a row into tomorrow; and the clock the
-   * rest of the site is on (lib/row100k nowMs: shifted in the demo copy,
-   * not at all on the live site) is the one the day is read against. */
+  /* The day it finished WHERE THE ROWER IS (owner, 2026-12-09: "if she
+   * does it before 8 a.m. in the UK, it should land on their day, not the
+   * previous day"): the zone the phone names, else the one kept on the
+   * rower, else Pacific (lib/rowDay.ts). A phone whose clock runs ahead
+   * cannot date a row into tomorrow; and the clock the rest of the site is
+   * on (lib/row100k nowMs: shifted in the demo copy, not at all on the live
+   * site) is the one the day is read against. */
+  const zone = await rowerZone(participant, sent);
   const end = Math.min(cols.startedAt.getTime() + cols.tenths * 100, Date.now());
-  const day = pacificDay(end + (nowMs() - Date.now()));
-  const check = validateEntry({ day, meters: Math.floor(cols.meters), seconds: Math.max(1, Math.round(cols.tenths / 10)), title: "" }, nowMs(), { admin: viewer.isAdmin });
+  const day = dayIn(end + (nowMs() - Date.now()), zone);
+  const check = validateEntry({ day, meters: Math.floor(cols.meters), seconds: Math.max(1, Math.round(cols.tenths / 10)), title: "" }, nowMs(), { admin: viewer.isAdmin, zone });
   if (!check.ok) return no(check.error, 400);
 
   /* TYPED IN ALREADY: a row of the same day, meters and time logged by hand, with no recording
