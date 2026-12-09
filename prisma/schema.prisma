@@ -936,6 +936,65 @@ model RowRaceSignup {
   @@index([challenge, race])
 }
 
+/// RACE DAY 2 (owner, 2026-12-09: "We need a way for people to sign up in
+/// pairs and by themselves and to take up those slots"). One row per place
+/// taken in a wave: a SINGLE is one rower, a DOUBLE is two who signed up
+/// together and share one erg (src/app/row100k/raceday2.ts ERGS_PER_PAIR).
+/// The race itself, its waves and their times live in code; this row is
+/// who, which wave, which erg, and the waivers. Keyed to the ACCOUNT that
+/// signed up (Photographer.id), so somebody not on the board can race;
+/// `participantId` is their rower when they have one, read for their best
+/// 5K. The partner is a name and, when given, an address: the partner's
+/// account is found by it for their best 5K and their copy of the message.
+/// A withdrawal stamps `withdrewAt`, never deletes. No FK, like the other
+/// Row* tables.
+model RowRaceEntry {
+  id              String    @id @default(cuid())
+  race            String
+  userId          String
+  participantId   String?
+  /// "single" | "double" — the wave's, copied at sign-up.
+  format          String    @default("single")
+  /// 1-based wave of the race's code list.
+  wave            Int
+  /// The erg in the wave, 1..10, the owner's order; null until he sets it.
+  slot            Int?
+  name            String
+  email           String    @default("")
+  partnerName     String    @default("")
+  partnerEmail    String    @default("")
+  /// The gym's waiver is signed on the gym's own system, so these are the
+  /// OWNER'S ticks (and the rower's own say-so at sign-up), not proof.
+  waiverAt        DateTime?
+  partnerWaiverAt DateTime?
+  note            String    @default("")
+  withdrewAt      DateTime?
+  /// When the owner's last message went to this entry.
+  toldAt          DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([race, userId])
+  @@index([race, wave])
+}
+
+/// A message the owner sent to the field of a race (RowRaceEntry), kept so
+/// the console can say what went and to how many. No FK.
+model RowRaceMessage {
+  id        String   @id @default(cuid())
+  race      String
+  /// Null for every wave; a number for one.
+  wave      Int?
+  subject   String   @default("")
+  body      String
+  pushed    Int      @default(0)
+  emailed   Int      @default(0)
+  sentBy    String   @default("")
+  createdAt DateTime @default(now())
+
+  @@index([race, createdAt])
+}
+
 /// What the owner can change about a race without a deploy (owner,
 /// 2026-09-11: "let us make the start time and end time and first wave time
 /// all changeable in the settings menu"). The race itself still lives in

@@ -1,5 +1,6 @@
 import Constants from "expo-constants";
 import { IgFollowPage } from "./IgFollow";
+import { RaceDayAdmin, RaceDaySignup } from "./RaceDay";
 import { M2dPlanner, M2dReturn } from "./M2D";
 import { AppUsage } from "./Usage";
 import { GameTuning } from "../crawler/GameTuning";
@@ -61,7 +62,7 @@ import { useNameCheck } from "../nameCheck";
  * account's reset, and the way to PASSWORD. */
 /* An admin's ten-minute pass, then the page in the browser sheet; the phone
  * turns freely until the sheet is closed. */
-export type SettingsPage = "account" | "privacy" | "notifications" | "appearance" | "concept2" | "developer" | "password" | "planner" | "return" | "m2d" | "usage" | "analytics" | "costs" | "churn" | "utilities" | "plan" | "about" | "arcade" | "glossary" | "tuning" | "telemetry" | "igfollow";
+export type SettingsPage = "account" | "privacy" | "notifications" | "appearance" | "concept2" | "developer" | "password" | "planner" | "return" | "m2d" | "usage" | "analytics" | "costs" | "churn" | "utilities" | "plan" | "about" | "arcade" | "glossary" | "tuning" | "telemetry" | "igfollow" | "raceday" | "racedaysignup";
 
 const KIND: Record<string, [string, string]> = {
   passed: ["A rower I follow passes me", "At most one a day, however many passed."],
@@ -145,6 +146,12 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
                 out here. */}
             <Eye style={{ marginTop: 0, marginBottom: 0 }} left="Developer" />
             {me.isAdmin ? <Go label="App usage" onPress={() => onPage("usage")} /> : null}
+            {/* RACE DAY (owner, 2026-12-09: "inside of the options menu ...
+                a special race day section"): January 30, who is in which
+                wave and on which erg, the waivers, the best 5Ks, the
+                message to the field, and the sign-up page to preview
+                (screens/RaceDay.tsx). */}
+            {me.isAdmin ? <Go label="Race day" sub="January 30 · waves, ergs, waivers, send" onPress={() => onPage("raceday")} /> : null}
             {me.isAdmin ? <Go label="Concept2 Logbook" sub="Send your rows there by themselves" onPress={() => onPage("concept2")} /> : null}
             {me.isAdmin ? <Go label="Utilities" sub="The meters planner" onPress={() => onPage("utilities")} /> : null}
             {me.isAdmin ? <Go label="All telemetry" sub="With the recordings no row is tied to" onPress={() => onPage("telemetry")} /> : null}
@@ -199,6 +206,12 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
       ) : null,
     );
   if (page === "usage") return wrap(me.isAdmin ? <AppUsage onRower={onRower} /> : null);
+  /* RACE DAY, the owner's console and the sign-up it previews. The sign-up
+   * is not gated here: the route answers whoever it is open to (an admin
+   * alone in production until race day 2 goes live), and nothing links it
+   * but the console. */
+  if (page === "raceday") return wrap(me.isAdmin ? <RaceDayAdmin onSignup={() => onPage("racedaysignup")} /> : null);
+  if (page === "racedaysignup") return wrap(<RaceDaySignup />);
   /* GAME TUNING, the owner's alone (crawler/GameTuning.tsx). */
   if (page === "tuning") return wrap(me.isAdmin ? <GameTuning /> : null);
   /* ALL TELEMETRY (owner, 2026-11-30: "there's probably a utility for us to
