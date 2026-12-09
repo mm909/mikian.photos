@@ -1624,3 +1624,44 @@ Owner, 2026-12-09, going through the stats tab of a profile.
 - **A first finger down lets go of a stuck scroll hold** (a page swiped away under the finger took its lift with it). Not reproduced; a guard.
 - **App usage**: an account with no use in 28 days is off Most active rowers.
 - Still open from the same notes: badges as milestones that climb (one per stat); rows filed on the Las Vegas day for a rower abroad.
+
+## Round 107 · A row lands on the rower's own day (2026-12-09)
+
+Owner, 2026-12-09, of a rower in the UK whose early rows landed on the day before: "make sure their month is their month ... it should be their time zone that's in effect. So if she does it before 8 a.m. in the UK, it should land on their day, not the previous day." And: "We should let the month boundaries change. That's totally fine."
+
+- The app sends the phone's time zone on every request (`x-row-tz`, `src/api.ts`); the site keeps the last one on the rower (`RowParticipant.timeZone`, nullable). A row typed in or saved off the monitor is filed under the day it is where the rower is, in that day's month (`src/lib/rowDay.ts`, `src/lib/rowZone.ts`).
+- The app's own today (the log form, recorded rows, the month's meters and the "December #1" title, the planner) is the phone's day (`localToday` in `src/pacific.ts`). Pacific stands in when the phone names no zone, and the Pacific day is still accepted, so an older build is never refused. Rows already saved keep their day.
+- Still on Pacific until the owner says otherwise: the boards' turn of the month, the late-logging grace, blackouts, the crons and their mails, the feed's clocks and grouping, race day.
+
+## Round 108 · Milestones, one per stat (2026-12-09)
+
+Owner, 2026-12-09: "have a single medal per stat ... the streak stat, we have one for 14-day and another for 2-week. That's the same. Why?"; "these sort of like first 5Ks, first whatever, that can just be the first tier in this milestone"; "let's call these instead of badges ... milestones ... They can still look like they do."
+
+- Under MILESTONES: Rows (first row, then 10 to 500), Meters, Streak (days; the week streak is gone), the 5K, 10K, half and marathon (the first one rowed, then sub-2:30 to sub-2:00 a 500 m, each showing the rower's best), 10K day and The hour. Each shows its highest tier, the day reached and the next.
+- The months stay one a month: the 100K months, and perfect attendance, now per month ("Perfect November").
+- The tab and the count say Milestones ("X of Y Milestones"). The code keeps the word badge, and every tier is still answered as a badge, so an older app still draws the list.
+- Open: one-minute steps (his "sub 22, then sub 21, then sub 20") instead of even pace steps; a streak past 30 days; whether the Earned strip stays.
+
+## Round 109 · The planner: a tap turns a day off; dates side by side; a book of plans (2026-12-09)
+
+Owner, 2026-12-09, using it: "tapping it turns it on and off"; "the to and the from date is like on 2 different lines. This probably could be side by side"; "What if I have a couple of different plans?"
+
+- A tap on a day to come turns it OFF or back on, and the meters spread again over the days left on; a hold opens its number. The calendar's heading says "Tap: off or on · Hold: meters".
+- One "The goal" heading: meters and pace side by side, the date chips (Month, Holiday Challenge, 7 days, Own dates), FROM and TO side by side, the spacing on one line. A chip sets the dates; Own dates brings the arrows.
+- Up to eight plans, one at work, a chip each named by goal and range ("200K · Holiday Challenge"), + New and a two-tap delete; kept in the same RowSetting row, the active plan on top as before.
+
+## Round 110 · Heart rate, ready for a strap (2026-12-09)
+
+Owner, 2026-12-09: "let's start grabbing heart rate data from the monitor, even though it'll read zeros all the time ... I just want to be ready for whenever we actually do that."
+
+- Nothing on screen. The beats were already kept on every tick and stroke (null where the monitor says no belt), with the monitor's summary and split beats. Since today the app also listens to 0x3B and a row keeps `belt`, which strap was paired.
+- The PM5 needs a Bluetooth or ANT+ chest strap, or a watch broadcasting heart rate (Garmin yes, Apple Watch no), paired on the monitor itself. Time in zone wants a max HR or zone edges per rower; the stored ticks will count once it exists.
+
+## Round 111 · The app's landing page on the site (2026-12-09)
+
+Owner, 2026-12-09, on desktop and then his phone: "We really want to sell the app on that first glance." The site is frozen except where he names a page; he named this one.
+
+- The fold opens on the profile's stats tab with the bests and How steady beside it; room above and below the phones so the store buttons fit on a phone's first screen; ROW TOGETHER alone on a phone with "Every stroke recorded. A coach after every row." under it; a live dot on the meters.
+- Every screenshot shows whole in its frame; analytics straight after telemetry; the rower-number ask centred, without "download the app and it is yours"; your analysis above your bests; "No more digging for your best 5K" for "Your bests, kept".
+- A 100K section: 3,300 m a day, 15 minutes at 2:15, twenty 5Ks, this month's count, the board.
+- Missing: a shot of the stats tab with TIME ROWED picked for the first slot.
