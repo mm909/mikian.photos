@@ -95,6 +95,15 @@ export function ChevronIcon({ color = C.ink, size = 24, right }: P & { right?: b
   );
 }
 
+/* A tick: done, save it (the account page's, src/headCheck.ts). */
+export function CheckIcon({ color = C.ink, size = 24 }: P) {
+  return (
+    <Svg {...box(size)}>
+      <Path d="M4.5 12.5 L9.5 17.5 L19.5 6.5" {...line(color, 2.2)} />
+    </Svg>
+  );
+}
+
 export function CloseIcon({ color = C.ink, size = 24 }: P) {
   return (
     <Svg {...box(size)}>

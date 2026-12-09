@@ -5,7 +5,7 @@ import { SpaceMono_400Regular, SpaceMono_700Bold } from "@expo-google-fonts/spac
 import { useFonts } from "expo-font";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ComponentType, type ReactNode } from "react";
-import { Animated, Easing, PanResponder, Platform, Pressable, SafeAreaView, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Animated, Easing, PanResponder, Platform, Pressable, SafeAreaView, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { api, warm } from "./src/api";
 import { useLiveRaceFeed } from "./src/erg/liveRace";
 import { useLiveBeat } from "./src/live/watch";
@@ -13,7 +13,8 @@ import { WatchScreen } from "./src/screens/Watch";
 import { useClub, useClubFeed, useClubWarmFeed } from "./src/club";
 import { ClubCountdown, RowClubScreen } from "./src/screens/RowClub";
 import { useErg } from "./src/erg/useErg";
-import { BackIcon, BellIcon, DotsIcon, FeedIcon, MenuIcon, PlusIcon, ProfileIcon, QuestionIcon, RowTabIcon, SearchIcon, StatsIcon, VerifiedIcon } from "./src/icons";
+import { BackIcon, BellIcon, CheckIcon, DotsIcon, FeedIcon, MenuIcon, PlusIcon, ProfileIcon, QuestionIcon, RowTabIcon, SearchIcon, StatsIcon, VerifiedIcon } from "./src/icons";
+import { useHeadCheck } from "./src/headCheck";
 import { BadgeSlot, MARKS_STILL, Mark, RowLockupIn, type MarkKind } from "./src/mark";
 import { LookCtx, loadLook, saveLook } from "./src/look";
 import { BoardScreen, MonthSheet, loadBoardMonths, monthMark, pickBoardMonth, useBoardMonth } from "./src/screens/Board";
@@ -45,7 +46,7 @@ import { buzz } from "./src/buzz";
 import { monitorShown } from "./src/orient";
 import { colW } from "./src/layout";
 import { setInsets, useBleed, useInsets } from "./src/bleed";
-import { Splash } from "./src/splash";
+import { Splash, holdSplash } from "./src/splash";
 import { TelemetryHost } from "./src/arcade/TelemetryScreen";
 import { Playtest } from "./src/crawler/Playtest";
 import { loadTuning } from "./src/crawler/tuning";
@@ -250,14 +251,23 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
    * Settings, Developer, with nothing sent. */
   const [intro, setIntro] = useState<"off" | "live" | "replay">("off");
   const introAsked = useRef(false);
+  /* The splash stays up until this is decided (splash.tsx holdSplash), so a first touch opens
+     under it and is not laid over the app after it (owner, 2026-12-09). */
+  const [letSplashGo] = useState(holdSplash);
+  useEffect(() => letSplashGo, [letSplashGo]);
   useEffect(() => {
     if (!ready || introAsked.current) return;
     introAsked.current = true;
-    if ((me.signedIn && me.me) || shotName) return;
-    introDone().then((done) => {
-      if (!done) setIntro("live");
-    });
-  }, [ready, me.signedIn, me.me]);
+    if ((me.signedIn && me.me) || shotName) return letSplashGo();
+    introDone().then(
+      (done) => {
+        if (!done) setIntro("live");
+        /* a frame for the first touch to be drawn under the splash before it fades */
+        setTimeout(letSplashGo, 60);
+      },
+      () => letSplashGo(),
+    );
+  }, [ready, me.signedIn, me.me, letSplashGo]);
   const [tab, setTab] = useState<Tab>(init.tab);
   const [stack, setStack] = useState<Over[]>(init.stack);
   /* The screens that were already open when this shell was mounted (a
@@ -826,6 +836,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   const insets = useInsets();
   const side = { width: 64, height: 54, justifyContent: "center" as const };
   const press = ({ pressed }: { pressed: boolean }) => ({ width: 44, height: 44, alignItems: "center" as const, justifyContent: "center" as const, opacity: pressed ? 0.5 : 1 });
+  const headCheck = useHeadCheck();
   const dots = !logOn && me.me && ((top?.kind === "rower" && top.num !== mine) || (top?.kind === "row" && !top.fake));
 
   /* WHILE A ROW CLUB IS OPEN THE PLUS SAYS SO (owner, 2026-11-28: "When row
@@ -1093,7 +1104,23 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
                 ) : null}
               </View>
               <View style={[side, { alignItems: "flex-end" }]}>
-                {dots ? (
+                {headCheck && over && !logOn && top?.kind === "settings" ? (
+                  /* the edit page's tick, once something has changed: save, then back (src/headCheck.ts) */
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Save"
+                    disabled={headCheck.busy}
+                    onPress={() => {
+                      void headCheck.press().then((ok) => {
+                        if (ok) back();
+                      });
+                    }}
+                    hitSlop={8}
+                    style={press}
+                  >
+                    {headCheck.busy ? <ActivityIndicator color={C.accent} /> : <CheckIcon color={C.accent} size={26} />}
+                  </Pressable>
+                ) : dots ? (
                   <Pressable accessibilityRole="button" accessibilityLabel="More" onPress={() => setMenu(true)} hitSlop={8} style={press}>
                     <DotsIcon />
                   </Pressable>
@@ -1217,7 +1244,16 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
       {/* A real first touch lands on the rower's own profile, where the
           card to finish setting it up is (owner, 2026-12-01); a replay
           leaves the app where it was. */}
+      {/* CLEAR OF ANDROID'S OWN BARS (a tester on Android, 2026-12-09: "the option buttons are a
+          little close to the bottom functions for Android's navigation bar"; "the top option to go
+          'back', the arrow is really close to the top time/notifications bar"). The first touch is
+          laid over the app outside its padding, so on an Android phone, drawn edge to edge, its
+          back arrow sat under the clock and OPT IN under the back and home bar. It wears the
+          app's padding now (src/insets.tsx); an iPhone keeps the first touch's own safe area. */}
       {intro !== "off" ? (
+        <View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }}>
+        <Padded>
+        <View style={{ flex: 1 }}>
         <Intro
           preview={intro === "replay"}
           onClose={() => {
@@ -1236,6 +1272,9 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
           }}
           onFirstRow={() => openLog()}
         />
+        </View>
+        </Padded>
+        </View>
       ) : null}
       {setupOpen ? <SetupSheet onClose={() => setSetupOpen(false)} /> : null}    </SafeAreaView>
     {monitor ? <BleedProbe /> : null}

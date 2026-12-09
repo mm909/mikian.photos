@@ -28,6 +28,8 @@ import { Avatar, Waiting, useLoad } from "../ui";
 import { Act, Sheet, Small, type PeopleList } from "./Social";
 import { Concept2Card } from "../concept2";
 import { BirthdayPicker, HeightPicker, WeightPicker } from "../pickers";
+import { setHeadCheck } from "../headCheck";
+import { useNameCheck } from "../nameCheck";
 
 /* SETTINGS, behind the three lines on the rower's own profile (owner,
  * 2026-11-21: "the settings should probably just be like ... how do they
@@ -408,8 +410,20 @@ function AccountPage({ s, name, instagram, division, num, save, onPhoto, onDelet
       let went = false;
       if (alive.current) setState("busy");
       /* The name and the handle go by the join route, only when one changed. */
-      const sendName = v.nameOk ? v.cleanName : k.name;
+      let sendName = v.nameOk ? v.cleanName : k.name;
       const sendIg = v.igOk ? v.cleanIg : k.ig;
+      /* A NAME ANOTHER ROWER WEARS IS NOT SENT (owner, 2026-12-09, of a tester whose "Sharry"
+         kept coming back as Sharry_149: "we need to give some indication as to whether or not the
+         username that they're putting in is taken"). Asked again here, just before it would go,
+         so a save never races the check under the field; it stays here, said in the accent. */
+      if (sendName !== k.name) {
+        const asked = await api<{ handle: string; taken: boolean }>(`/api/row100k/app/name?name=${encodeURIComponent(sendName)}`).catch(() => null);
+        if (asked?.taken) {
+          why.push(`${asked.handle} is taken. Try another name.`);
+          sendName = k.name;
+          failed = true;
+        }
+      }
       if (sendName !== k.name || sendIg !== k.ig) {
         try {
           await api("/api/row100k/join", { body: { displayName: sendName, instagram: sendIg, division } });
@@ -431,18 +445,41 @@ function AccountPage({ s, name, instagram, division, num, save, onPhoto, onDelet
       }
       /* A failed send is tried again on the next edit or the way out. */
       if (failed) dirty.current = true;
+      allWent.current = !failed && v.nameOk && v.igOk;
       if (!alive.current) return;
       setBad(why.join(" "));
       setState(failed ? "failed" : went ? "saved" : "");
     });
     return chain.current;
   };
+  /* Whether the last save sent everything that was typed. */
+  const allWent = useRef(true);
+  const [changed, setChanged] = useState(false);
   const edited = () => {
     dirty.current = true;
+    setChanged(true);
     setState("");
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => void flush(), 1200);
   };
+  /* THE TICK AT THE TOP RIGHT once anything has changed (owner, 2026-12-09; src/headCheck.ts):
+     a press saves what is there now and, if all of it went, goes back. Leaving any other way
+     still saves, as above. */
+  const flushRef = useRef(flush);
+  flushRef.current = flush;
+  useEffect(() => {
+    if (!changed) return;
+    setHeadCheck({
+      busy: state === "busy",
+      press: async () => {
+        await flushRef.current();
+        return allWent.current;
+      },
+    });
+  }, [changed, state]);
+  useEffect(() => () => setHeadCheck(null), []);
+  /* the name another rower wears, said under the field as it is typed */
+  const nameCheck = useNameCheck(nm, kept.current?.name ?? name);
   useEffect(() => {
     const sub = AppState.addEventListener("change", (st) => {
       if (st !== "active") void flush();
@@ -485,6 +522,9 @@ function AccountPage({ s, name, instagram, division, num, save, onPhoto, onDelet
         autoCorrect={false}
         style={[field, WEB_NO_RING]}
       />
+      {nameCheck.state === "taken" ? (
+        <Text accessibilityLiveRegion="polite" style={[mono(11, false, C.accent, 0.1), { marginTop: 8 }]}>{`${nameCheck.handle} is taken. Try another name.`}</Text>
+      ) : null}
       {label("Instagram")}
       <TextInput
         accessibilityLabel="Instagram handle"

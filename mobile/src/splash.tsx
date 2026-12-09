@@ -135,13 +135,20 @@ export function MetersUp({ size = 34 }: { size?: number }) {
  * login page, let's draw the logo"). The mark draws itself in over DRAW_MS and, with `count`, every
  * meter rolls up on the same 0 → 1, zeros first, its M in the blue: the opening as Splash has it,
  * without the fade. It starts on the kept total, or after WAIT_MS with none. */
+/* NOT TWICE IN A ROW (owner, 2026-12-09, of a first open on an Android phone: "we see the splash
+ * screen twice. So the numbers count up and the little animation plays, and then ... it plays
+ * again, and it has the next button ... it doesn't look good that it runs twice and it goes from
+ * like no button to a button"). The first touch's first screen is the splash's picture; opened
+ * under the splash as it goes, it is there already drawn, the count already at the total, and the
+ * splash fades onto it. Opened any other time (a replay, the sign-in's mark), it draws itself. */
 export function DrawnMark({ count = true }: { count?: boolean }) {
   const total = useAllTimeMeters();
-  const draw = useRef(new Animated.Value(0)).current;
-  const target = useRef(0);
-  const [meters, setMeters] = useState(0);
-  const started = useRef(false);
-  const p = useRef(0);
+  const [settled] = useState(() => count && splashJustPlayed());
+  const draw = useRef(new Animated.Value(settled ? 1 : 0)).current;
+  const target = useRef(settled ? splashTotal : 0);
+  const [meters, setMeters] = useState(settled ? splashTotal : 0);
+  const started = useRef(settled);
+  const p = useRef(settled ? 1 : 0);
   target.current = Math.max(target.current, total);
   useEffect(() => {
     const sub = draw.addListener(({ value }) => {
@@ -216,6 +223,32 @@ export function useAllTimeMeters(): number {
 /* Once per launch: a change of look mounts the app afresh, not the opening. */
 let shown = false;
 
+/* Whether the splash is up, or went a moment ago, and the total it counted to (DrawnMark). */
+let splashOn = false;
+let splashEndAt = 0;
+let splashTotal = 0;
+function splashJustPlayed(): boolean {
+  return splashOn || (splashEndAt > 0 && Date.now() - splashEndAt < 1500);
+}
+
+/* THE SPLASH WAITS FOR THE FIRST TOUCH TO BE DECIDED (owner, 2026-12-09: the splash, then the
+ * first touch's own opening over again). The shell holds it while it reads whether this phone
+ * still owes the first touch, so the first touch is under the splash when it fades, not laid over
+ * the app after it. However long the reading takes, the splash goes by HOLD_CAP_MS. */
+const HOLD_CAP_MS = 6000;
+const holds = new Set<object>();
+let whenClear: (() => void) | null = null;
+export function holdSplash(): () => void {
+  const k = {};
+  holds.add(k);
+  return () => {
+    if (!holds.delete(k) || holds.size || !whenClear) return;
+    const f = whenClear;
+    whenClear = null;
+    f();
+  };
+}
+
 /* WHAT PLAYS AS THE APP OPENS waits for the opening to go (mark.tsx
  * RowLockupIn, the feed's ROW drawn in): run `f` once the splash has faded,
  * or at once if it is gone or never came. Returns a way to call it off. */
@@ -259,15 +292,25 @@ export function Splash() {
   const target = useRef(0);
   const gone = useRef(false);
 
-  const leave = () => {
+  const leave = (force = false) => {
     if (gone.current) return;
+    if (holds.size && !force) {
+      whenClear = () => leave();
+      return;
+    }
     gone.current = true;
-    Animated.timing(fade, { toValue: 0, duration: FADE_MS, easing: Easing.in(Easing.quad), useNativeDriver: Platform.OS !== "web" }).start(() => setOn(false));
+    Animated.timing(fade, { toValue: 0, duration: FADE_MS, easing: Easing.in(Easing.quad), useNativeDriver: Platform.OS !== "web" }).start(() => {
+      splashOn = false;
+      splashEndAt = Date.now();
+      setOn(false);
+    });
   };
 
   useEffect(() => {
     if (!on) return;
     shown = true;
+    splashOn = true;
+    const hardCap = setTimeout(() => leave(true), HOLD_CAP_MS);
     let timer: ReturnType<typeof setTimeout> | undefined;
     let wait: ReturnType<typeof setTimeout> | undefined;
     let started = false;
@@ -277,6 +320,7 @@ export function Splash() {
        only moves where it ends. */
     const sub = draw.addListener(({ value }) => {
       p = value;
+      splashTotal = target.current;
       setMeters(Math.round(target.current * value));
     });
 
@@ -332,6 +376,7 @@ export function Splash() {
       if (timer) clearTimeout(timer);
       if (wait) clearTimeout(wait);
       clearTimeout(cap);
+      clearTimeout(hardCap);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -349,7 +394,9 @@ export function Splash() {
         <View style={{ height: 64, alignItems: "center", justifyContent: "flex-start", marginTop: 14 }}>
           {ready && known ? (
             <Text style={{ fontFamily: F.black, fontSize: 30, lineHeight: 36, color: C.ink, fontVariant: ["tabular-nums"] }}>
-              {zeroed(meters, target.current)}
+              {/* the leading zeros faded, as the first touch's opening has them, so the one hands
+                  over to the other without a change (owner, 2026-12-09) */}
+              <Zeroed n={meters} total={Math.max(target.current, 1_000_000)} color={C.ink} />
               <Text style={{ color: C.accent }}> M</Text>
             </Text>
           ) : null}

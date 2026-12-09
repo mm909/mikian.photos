@@ -14,6 +14,7 @@ import type { BoardData } from "../api";
 import { SignIn } from "./Account";
 import { BirthdayPicker, HeightPicker, WeightPicker } from "../pickers";
 import { DrawnMark } from "../splash";
+import { useNameCheck } from "../nameCheck";
 import { M2D_PATH } from "./M2D";
 
 /* THE FIRST TOUCH (owner, 2026-11-30: "lets make a whole intro first touch
@@ -193,9 +194,14 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
     setNameDraft((d) => d || (had === "Rower" ? "" : had));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [opted]);
+  /* A NAME ANOTHER ROWER HAS STOPS HERE (owner, 2026-12-09: "if it's taken and they click opt in,
+     then we shouldn't let them continue"): said under the bar, LET'S ROW held back. A replay
+     asks too, and saves nothing. */
+  const nameCheck = useNameCheck(nameDraft, me.me?.displayName, !opted);
+  const nameHeld = nameCheck.state === "taken" || nameCheck.state === "checking";
   const saveName = async () => {
     const v = nameDraft.trim();
-    if (v.length < 2) return;
+    if (v.length < 2 || nameHeld) return;
     if (preview || v === (me.me?.displayName ?? "").trim()) return next();
     setNameBusy(true);
     setNameErr("");
@@ -323,7 +329,7 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
        Google?"): a press is a real sign-in, as whoever presses it. */
     body = <SignIn why="" bare />;
   else if (step === "details") body = <Details preview={preview} onDone={close} />;
-  else body = <RowerNumber n={n != null && !preview ? n : (board.next ?? 142)} rows={board.rows} naming={opted} name={nameDraft} setName={setNameDraft} onSubmit={() => void saveName()} />;
+  else body = <RowerNumber n={n != null && !preview ? n : (board.next ?? 142)} rows={board.rows} landed={opting || opted} naming={opted} taken={nameCheck.state === "taken" ? nameCheck.handle : ""} name={nameDraft} setName={setNameDraft} onSubmit={() => void saveName()} />;
 
   return (
     <View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: C.paper, paddingBottom: kb }}>
@@ -372,7 +378,7 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
             opt-in ... The button is opt-in. And it's big"): this month's
             100K, as the board's own OPT IN; then into the app. */}
         {step === "number" && !opted ? <BigBtn label="Opt in" busy={opting} onPress={optIn} /> : null}
-        {step === "number" && opted ? <BigBtn label="Let's row" busy={nameBusy} disabled={nameDraft.trim().length < 2} onPress={() => void saveName()} /> : null}
+        {step === "number" && opted ? <BigBtn label="Let's row" busy={nameBusy} disabled={nameDraft.trim().length < 2 || nameHeld} onPress={() => void saveName()} /> : null}
       </View>
       </SafeAreaView>
     </View>
@@ -559,7 +565,7 @@ const ROW_H = 46;
  * opened, so it is there at once) runs up behind it from the leader down to the last rower, and
  * stops with their place, the slot after the last, under the bar. The number counts up over the
  * same time, so the two land together. */
-function RowerNumber({ n, rows, naming, name, setName, onSubmit }: { n: number; rows: { num: number; m: number }[]; naming: boolean; name: string; setName: (v: string) => void; onSubmit: () => void }) {
+function RowerNumber({ n, rows, landed, naming, taken, name, setName, onSubmit }: { n: number; rows: { num: number; m: number }[]; landed: boolean; naming: boolean; taken: string; name: string; setName: (v: string) => void; onSubmit: () => void }) {
   /* NO JUMP ON OPT IN (owner, 2026-12-01: "when I click opt-in, the whole page kind of jumps ...
      really high. And ... also did the animation again. We don't need to do the animation again.
      We just need to be able to input our name and have it not jump up to the top"). The board is
@@ -594,14 +600,25 @@ function RowerNumber({ n, rows, naming, name, setName, onSubmit }: { n: number; 
      never starts again (their number coming back from the opt in lands it, it does not replay it);
      leaving the screen stops it. A replay's BACK forgets the opt in (Intro's back), so NEXT onto
      this screen again runs it from the top. */
+  /* THEIR NUMBER COMING BACK DOES NOT RUN IT AGAIN (owner, 2026-12-09, of a tester's first OPT
+     IN: "it like resets or something. It like goes back to the beginning"). Before the opt in the
+     screen shows the number the next rower will be given; the opt in answers with theirs, and that
+     answer started the run over from the top while OPT IN was still busy. Now the run reads the
+     number as it goes, OPT IN lands the board the moment it is pressed, and the number that comes
+     back is simply put in its place. */
+  const nNow = useRef(n);
+  nNow.current = n;
+  useEffect(() => {
+    if (landed) setShown(n);
+  }, [n, landed]);
   useEffect(() => {
     if (!h) return;
     const from = boardTop;
     const to = Math.min(from, barY - rows.length * ROW_H);
-    if (naming) {
+    if (landed) {
       y.stopAnimation();
       y.setValue(to);
-      setShown(n);
+      setShown(nNow.current);
       setPlace(rows.length + 1);
       return;
     }
@@ -616,7 +633,7 @@ function RowerNumber({ n, rows, naming, name, setName, onSubmit }: { n: number; 
     const t0 = Date.now() + 250;
     const id = setInterval(() => {
       const k = Math.max(0, Math.min(1, (Date.now() - t0) / dur));
-      setShown(Math.round(n * (1 - Math.pow(1 - k, 3))));
+      setShown(Math.round(nNow.current * (1 - Math.pow(1 - k, 3))));
       if (k >= 1) clearInterval(id);
     }, 33);
     return () => {
@@ -624,7 +641,7 @@ function RowerNumber({ n, rows, naming, name, setName, onSubmit }: { n: number; 
       y.removeListener(id0);
       run.stop();
     };
-  }, [rows.length, h, n, y, boardTop, barY, dur, naming]);
+  }, [rows.length, h, y, boardTop, barY, dur, landed]);
   const need = naming && h > 0 && hNow > 0 ? Math.max(0, barY + ROW_H + 44 - hNow) : 0;
   /* where the board starts: lower while the number is over it; lifted, it reaches as far up as
      the lift has made room for, and its faded edge goes with it */
@@ -700,7 +717,12 @@ function RowerNumber({ n, rows, naming, name, setName, onSubmit }: { n: number; 
                     for sure"): the place, the name, 0 m; their number under the bar. */}
                 <Text style={{ fontFamily: F.black, fontSize: 18, color: C.onAccent, fontVariant: ["tabular-nums"] }}>0 m</Text>
               </View>
-              <Text style={{ fontFamily: F.monoBold, fontSize: 11, letterSpacing: 1.6, color: C.gray, textAlign: "center", marginTop: 10 }}>{`ROWER ${String(n).padStart(3, "0")}`}</Text>
+              {/* a name another rower wears, said where their number is (owner, 2026-12-09) */}
+              {taken ? (
+                <Text accessibilityLiveRegion="polite" style={{ fontFamily: F.monoBold, fontSize: 11, letterSpacing: 1.6, color: C.accent, textAlign: "center", marginTop: 10 }}>{`${taken.toUpperCase()} IS TAKEN · TRY ANOTHER`}</Text>
+              ) : (
+                <Text style={{ fontFamily: F.monoBold, fontSize: 11, letterSpacing: 1.6, color: C.gray, textAlign: "center", marginTop: 10 }}>{`ROWER ${String(n).padStart(3, "0")}`}</Text>
+              )}
             </View>
           ) : (
             <View pointerEvents="none" style={{ position: "absolute", left: 28, right: 28, top: barY }}>{rowView(place, shown, place <= rows.length ? (rows[place - 1]?.m ?? 0) : 0, true, "me")}</View>
@@ -767,7 +789,7 @@ function Details({ preview, onDone }: { preview?: boolean; onDone: () => void })
      provide the options here"): the board first, the one they must pick, then the rest. */
   return (
     <View style={{ flex: 1 }}>
-      <ScrollView ref={scroller} style={{ flex: 1 }} contentContainerStyle={{ padding: 24, paddingTop: 8, width: "100%", maxWidth: 440, alignSelf: "center" }} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={scroller} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: "flex-end", padding: 24, paddingTop: 8, width: "100%", maxWidth: 440, alignSelf: "center" }} keyboardShouldPersistTaps="handled">
         {head("YOUR BOARD", 0)}
         <View style={{ flexDirection: "row", gap: 10 }}>
           {board("M", "Men")}

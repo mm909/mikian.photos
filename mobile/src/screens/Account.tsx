@@ -7,7 +7,7 @@ import { useSession } from "../session";
 import { useAllTimeMeters, zeroed } from "../splash";
 import { C, F, onLook } from "../theme";
 import { BigBtn, Btn, Eyebrow, LinkChip, styles } from "../ui";
-import { DrawnMark, MetersUp } from "../splash";
+import { DrawnMark } from "../splash";
 import { Wordmark } from "../wordmark";
 
 /* SIGNING IN AND JOINING, the two doors in front of a rower's own screens.
@@ -167,10 +167,10 @@ export function SignIn({ bare }: { why: string; bare?: boolean }) {
         </View>
       ) : (
         <View style={{ flex: 1, justifyContent: "flex-end", paddingTop: 24, paddingBottom: 34 }}>
+          {/* ONE COUNT (owner, 2026-12-09: "it lists our total numbers twice ... we have total
+              meters rowed and then waves and then meters rowed and the same number ... We can
+              remove the second one below it and just keep the top"). */}
           <Masthead />
-          <View style={{ marginTop: 18 }}>
-            <MetersUp size={30} />
-          </View>
         </View>
       )}
       <View style={{ flex: 1, width: "100%", maxWidth: 400, alignSelf: "center", rowGap: 12 }}>

@@ -1597,3 +1597,16 @@ Owner, 2026-11-30: "maybe let's just experiment with my skill changing in every 
 - **Said, and shown**: every hallway to a room announces it (HEAVY, the skill's mark and name in its colour); the fight's slot is named under it ("HEAVY · FROST"); the slot, the pool at her feet and the cast's screen-wide wash take the skill's colour (shield blue, frost teal, mend pink, bomb purple, chain gold); the walk's legend draws the room's mark and colour on its heavy line, still with no words.
 - **The check** (`scripts/crawler-check.ts`, a new "heavy" column): a rower who never pulls heavy is unchanged (the last boss ends on 12 to 14 HP at 2:00, 6 to 7 at 2:30); one who pulls heavy before every slam ends the last boss on 72 to 74 as before, but floor 2's boss (its heavy is the chain spark) now costs him about 25 more health (floor 2 ends on ~45 at 2:00, ~20 at 30 spm). Heavy blind every fourth pull now clears the 5K at 2:00 and 1:45 (the bomb and the chain do damage the shield did not); at 2:30 it is still short at the last boss.
 - To end the experiment: HEAVY_ROTATION = ["ward"]. Behind the crawler's admin gate as before. Not seen on a phone.
+
+## Round 105 · A tester's first touch on Android (2026-12-09)
+
+Owner, 2026-12-09, from a tester's notes and screen recording on an Android phone.
+
+- **The splash plays once.** The first touch's first screen is the splash's picture, so it opened as a second splash. The splash now waits (up to 6 s) while the shell reads whether the phone still owes the first touch (`holdSplash`), the first touch opens under it already drawn and counted (`DrawnMark` settled), and the splash fades onto it. The splash's count wears the faded leading zeros the first touch does, so nothing changes in the hand-over.
+- **OPT IN lands the board at once, and the number coming back does not run it again.** The opt in answered with the rower's number while OPT IN was busy, and that started the run from the top; it looked like a reset, and she pressed again.
+- **Clear of Android's bars.** The first touch was laid over the app outside its padding, so on Android its back arrow sat under the clock and OPT IN under the back and home bar, and LET'S ROW was cut off with the keyboard up. It wears the app's padding (`src/insets.tsx`) now.
+- **A taken name says so.** `api/row100k/app/name` answers what a name becomes on the board and whether another rower wears it (`src/nameCheck.ts`). On the first touch the line under the bar reads `SHARRY IS TAKEN · TRY ANOTHER` and LET'S ROW is held; on Account the name is checked again just before it would go and is not sent if taken (it used to come back as Sharry_149 without a word).
+- **The tick on Account.** Once anything changes, a ✓ in the bar's right-hand place saves and goes back, as Instagram's edit profile (`src/headCheck.ts`). The page still saves itself on the way out (round of 2026-11-29).
+- **The details sit low**, where the thumb is: the board, birthday, height, weight and Instagram stand on DONE.
+- **The sign-in counts once**: the second total under the water is gone.
+- Not done: choosing a different Google account than the phone's own on Android.
