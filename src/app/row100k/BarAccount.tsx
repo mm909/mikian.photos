@@ -274,6 +274,14 @@ export function BarAccount({
                 <Link className="acct-item" href="/shareables" onClick={close}>
                   Share stats →
                 </Link>
+                {/* RACE DAY 2 (owner, 2026-12-09: "Build a landing page for
+                 * people to sign up for race day 2"), January 30 at The Strip
+                 * Barbell. In development (CLAUDE.md): admin-only in
+                 * production, this is its one door until he says it goes
+                 * live (raceday2.ts RACE2_LIVE). */}
+                <Link className="acct-item" href="/raceday2" onClick={close}>
+                  Race day 2 sign-up →
+                </Link>
                 {/* THE SHIRTS, as pre-orders (shirts/page.tsx) — in development,
                  * not live (owner, 2026-10-01: "The shirts page should not be
                  * live. Put it in development still"). It sat in the rower
