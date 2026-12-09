@@ -133,8 +133,10 @@ export function achievementsOf(rows: BadgeRow[], id: string, ctx: { telemetryEnt
     if (!b.earned || then.has(b.key) || b.earned !== row.day) continue;
     /* The race day badge is the race's, not this row's. */
     if (b.key === "race-day") continue;
-    /* A time badge is the row's "under" collection already (above). */
-    if (b.ladder.startsWith("time-")) continue;
+    /* A time badge is the row's "under" collection already (above). By
+     * its key: since 2026-12-09 the first 5K and its like sit on the time
+     * ladders as their first tier, and they are still this row's. */
+    if (b.key.startsWith("time-")) continue;
     out.push({ key: `milestone-${b.key}`, kind: "milestone", name: b.name, line: b.line });
   }
   return out;

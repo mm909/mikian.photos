@@ -29,7 +29,32 @@
  * day the rows first made it true, and that day is its date. A row edited
  * or deleted later can take a badge back, as it would take back a best.
  *
- * Pure: the route (api/row100k/app/badges) reads, this reckons. */
+ * Pure: the route (api/row100k/app/badges) reads, this reckons.
+ *
+ * ONE MILESTONE PER STAT (owner, 2026-12-09: "I feel like what we should
+ * do here is have a single medal per stat ... the streak stat, we have one
+ * for 14-day and another for 2-week. That's the same. Why? ... we should
+ * just have a streak stat that continuously builds up"; "these sort of like
+ * first 5Ks, first whatever, that can just be the first tier in this
+ * milestone"; "let's call these instead of badges ... milestones"). Every
+ * rung is still answered as a badge of its own, so an app from before
+ * keeps working; what changed is the ladders they hang on:
+ *
+ *   rows         first row, then 10, 25, 50, 100, 250, 500 rows
+ *   meters       50K to a million, as before
+ *   streaks      ONE streak, days in a row (3, 7, 14, 30); the weeks in a
+ *                row are gone ("That's the same")
+ *   performance  the 5K, the 10K, the half and the marathon: the first one
+ *                rowed is tier one, then the pace rungs (2:30 to 2:00 a
+ *                500 m), each rung carrying the rower's fastest (`best`);
+ *                the 10K day and the hour stand alone
+ *   months       a month's 100K, one a month, as before
+ *   attendance   perfect attendance PER MONTH ("perfect attendance, for
+ *                example, is like per month"), in the streaks family, one
+ *                a month since September 2026 as the 100K is
+ *
+ * The app draws one medal a ladder, its highest rung earned. The code
+ * keeps the word badge; a rower reads milestone. */
 
 import { FIRST_MONTH_KEY, monthFromKey, monthsThrough, pacificDayKey } from "./rowPeriod";
 
@@ -66,6 +91,10 @@ export type Badge = {
   month?: string;
   open?: boolean;
   meters?: number;
+  /* A distance milestone's rungs (2026-12-09): the rower's fastest at the
+   * distance, seconds scaled to the exact distance; absent until one is
+   * rowed ("it can just be your fastest version"). */
+  best?: number;
 };
 
 /* THE LADDERS (owner, 2026-11-29: "100th row, 250 rows. I think that
@@ -74,7 +103,6 @@ export type Badge = {
 export const ROW_LADDER = [10, 25, 50, 100, 250, 500];
 export const METER_LADDER = [50_000, 100_000, 250_000, 500_000, 1_000_000];
 export const STREAK_LADDER = [3, 7, 14, 30];
-export const WEEK_LADDER = [2, 4, 8, 12, 26, 52];
 /* PACE LADDERS (owner, 2026-11-29, fourth pass: "Is there a strategic way
  * to determine what points we need to make? ... 5K under 20 as like a 2
  * minutes per 500 meter ... you've won ... even intervals"): at every
@@ -98,13 +126,9 @@ const LONG = ["January", "February", "March", "April", "May", "June", "July", "A
 /* The distances a "first" counts at. A row within this much short of the
  * distance counts, the slack the app's 5K chip and the bests use. */
 const SLACK = 50;
-const HALF = 21_097;
-const FULL = 42_195;
 const MONTH_GOAL = 100_000;
 
 const dayNum = (d: string) => Math.round(Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10))) / 86_400_000);
-/* A Monday-to-Sunday week's number (day 0, 1970-01-01, was a Thursday). */
-const weekNum = (d: string) => Math.floor((dayNum(d) + 3) / 7);
 const kOf = (m: number) => `${(m / 1000).toLocaleString("en-US")}K`;
 /* 1500 -> "25:00", 6329.1 -> "1:45:29"; whole seconds. */
 export const clockSec = (t: number) => {
@@ -141,56 +165,25 @@ export function badgesOf(args: { rows: BadgeRow[]; telemetryEntryIds?: Set<strin
   const ladder = <T,>(family: BadgeFamily, name: string, steps: T[], make: (s: T, i: number) => Omit<Badge, "family" | "ladder" | "tier" | "tiers">) =>
     steps.forEach((s, i) => out.push({ ...make(s, i), family, ladder: name, tier: i + 1, tiers: steps.length }));
 
-  /* ---- firsts: one row of the distance, each its own ---- */
   const longest = rows.reduce((m, r) => Math.max(m, r.meters), 0);
-  /* THE FIRST ROW (owner, 2026-11-30: "on this first, we also need first
-   * row"): earned the day of the rower's first logged row, ahead of the
-   * distances. */
-  out.push({
-    key: "first-row",
-    name: "First row",
-    line: "Log a row",
-    family: "firsts",
-    ladder: "first-row",
-    tier: 1,
-    tiers: 1,
-    group: "firsts",
-    earned: rows[0]?.day ?? null,
-    progress: { have: Math.min(rows.length, 1), need: 1, unit: "rows" },
-  });
-  const FIRSTS: [string, string, number][] = [
-    ["first-5k", "First 5K", 5000],
-    ["first-10k", "First 10K", 10_000],
-    ["first-half", "First half", HALF],
-    ["first-marathon", "First marathon", FULL],
-  ];
-  FIRSTS.forEach(([key, name, meters]) =>
-    out.push({
-      key,
-      name,
-      line: `One row of ${meters.toLocaleString("en-US")} m`,
-      family: "firsts",
-      ladder: key,
-      /* Each first is its own thing, not a rung over another (owner,
-       * 2026-11-29: "Why does first half have 1 star and first marathon
-       * have 3 stars?"). */
-      tier: 1,
-      tiers: 1,
-      group: "distance",
-      earned: firstAt((r) => r.meters >= meters - SLACK),
-      progress: { have: Math.min(longest, meters), need: meters, unit: "m" },
-    }),
-  );
 
-  /* ---- rows logged ---- */
-  ladder("rows", "rows", ROW_LADDER, (n) => ({
-    key: `rows-${n}`,
-    name: n === 100 ? "100th row" : `${n} rows`,
-    line: `Log ${n} rows`,
-    group: "count",
-    earned: rows.length >= n ? rows[n - 1].day : null,
-    progress: { have: Math.min(rows.length, n), need: n, unit: "rows" },
-  }));
+  /* ---- rows logged ----
+   * THE FIRST ROW (owner, 2026-11-30: "on this first, we also need first
+   * row") is the rows milestone's first tier since 2026-12-09 ("first
+   * whatever, that can just be the first tier in this milestone"); its key
+   * stays "first-row". */
+  ladder("rows", "rows", [1, ...ROW_LADDER], (n) =>
+    n === 1
+      ? { key: "first-row", name: "First row", line: "Log a row", group: "firsts", earned: rows[0]?.day ?? null, progress: { have: Math.min(rows.length, 1), need: 1, unit: "rows" } }
+      : {
+          key: `rows-${n}`,
+          name: n === 100 ? "100th row" : `${n} rows`,
+          line: `Log ${n} rows`,
+          group: "count",
+          earned: rows.length >= n ? rows[n - 1].day : null,
+          progress: { have: Math.min(rows.length, n), need: n, unit: "rows" },
+        },
+  );
 
   /* ---- lifetime meters ---- */
   let total = 0;
@@ -246,7 +239,11 @@ export function badgesOf(args: { rows: BadgeRow[]; telemetryEntryIds?: Set<strin
     });
   }
 
-  /* ---- streaks: days in a row, weeks in a row ---- */
+  /* ---- the streak: days in a row ----
+   * ONE STREAK (owner, 2026-12-09: "we have one for 14-day and another for
+   * 2-week. That's the same. Why? ... we should just have a streak stat
+   * that continuously builds up"): the days-in-a-row ladder is the streak;
+   * the weeks-in-a-row ladder (2 to 52 weeks) is gone. */
   const days = [...byDay.keys()].sort();
   const d = runs(days.map((day) => ({ n: dayNum(day), day })), STREAK_LADDER, dayNum(today));
   ladder("streaks", "days", STREAK_LADDER, (t) => ({
@@ -258,63 +255,86 @@ export function badgesOf(args: { rows: BadgeRow[]; telemetryEntryIds?: Set<strin
     /* A broken streak is not progress toward anything. */
     progress: { have: Math.min(d.alive, t), need: t, unit: "days" },
   }));
-  const w = runs(days.map((day) => ({ n: weekNum(day), day })), WEEK_LADDER, weekNum(today));
-  ladder("streaks", "weeks", WEEK_LADDER, (t) => ({
-    key: `weeks-${t}`,
-    name: `${t}-week streak`,
-    line: `A row every week for ${t} weeks`,
-    group: "habit",
-    earned: w.reached.get(t) ?? null,
-    progress: { have: Math.min(w.alive, t), need: t, unit: "weeks" },
-  }));
 
   /* PERFECT ATTENDANCE (owner, 2026-11-30: "One achievement we should have
-   * is definitely perfect attendance"): a row on every day of one calendar
-   * month, Pacific days. One badge, earned the first time, on the month's
-   * last day (so never in a month still short of its end). Locked, it
-   * counts this month's days while none has been missed. */
+   * is definitely perfect attendance"): a row on every day of a calendar
+   * month, Pacific days, dated the month's last day (so never in a month
+   * still short of its end). ONE A MONTH since 2026-12-09 ("perfect
+   * attendance, for example, is like per month"), as the 100K is, every
+   * month since September 2026, "Perfect November". The month under way
+   * counts its days while none has been missed; a month still taking late
+   * logs counts what it has. */
   const perMonth = new Map<string, number>();
   for (const day of days) perMonth.set(day.slice(0, 7), (perMonth.get(day.slice(0, 7)) ?? 0) + 1);
   const daysIn = (mk: string) => new Date(Date.UTC(Number(mk.slice(0, 4)), Number(mk.slice(5, 7)), 0)).getUTCDate();
-  const fullMonth = [...perMonth.keys()].sort().find((mk) => perMonth.get(mk) === daysIn(mk));
   const thisMonth = today.slice(0, 7);
-  const rowedNow = perMonth.get(thisMonth) ?? 0;
   /* Today may still be rowed: every day before it has to have been. */
   const unbroken = days.filter((day) => day.startsWith(thisMonth) && day < today).length === Number(today.slice(8, 10)) - 1;
-  out.push({
-    key: "attendance",
-    name: "Perfect attendance",
-    line: "A row every day of a month",
-    family: "streaks",
-    ladder: "attendance",
-    tier: 1,
-    tiers: 1,
-    group: "habit",
-    earned: fullMonth ? `${fullMonth}-${String(daysIn(fullMonth)).padStart(2, "0")}` : null,
-    progress: { have: unbroken ? rowedNow : 0, need: daysIn(thisMonth), unit: "days" },
-  });
+  for (const mo of monthsThrough(nowMs)) {
+    const n = perMonth.get(mo.key) ?? 0;
+    const need = daysIn(mo.key);
+    const open = nowMs < (monthFromKey(mo.key)?.logCloseMs ?? 0);
+    const earned = n >= need ? `${mo.key}-${String(need).padStart(2, "0")}` : null;
+    const word = `${LONG[mo.month - 1]}${mo.year === firstYear ? "" : ` ${mo.year}`}`;
+    const have = mo.key === thisMonth ? (unbroken ? n : 0) : n;
+    out.push({
+      key: `attendance-${mo.key}`,
+      name: `Perfect ${word}`,
+      line: `A row every day of ${word}`,
+      family: "streaks",
+      ladder: `attendance-${mo.key}`,
+      tier: 1,
+      tiers: 1,
+      group: "habit",
+      earned,
+      ...(earned || open ? { progress: { have: Math.min(have, need), need, unit: "days" as const } } : {}),
+      month: mo.key,
+      open,
+    });
+  }
 
   /* ---- performance ---- */
   const paceOf = (r: BadgeRow) => (r.seconds > 0 ? r.seconds / (r.meters / 500) : Infinity);
   const near = (r: BadgeRow, m: number) => Math.abs(r.meters - m) <= SLACK;
   const bestDay = Math.max(0, ...byDay.values());
+  /* THE DISTANCES, A MILESTONE EACH (owner, 2026-12-09: "one of them can be
+   * 10K. Like, congratulations, you did a 10K. Then it can be a 10K sub 22,
+   * then sub 21, then sub 20. And it can just be your fastest version"):
+   * the first row of the distance is tier one (its key still "first-5k"
+   * and so on), the pace rungs above it. A first counts any row of the
+   * distance or longer; a pace rung, a row within the slack of it, its
+   * pace its time scaled to the exact distance (a 5,030 m row is read as a
+   * 5K), as the row achievements read it. Every rung carries the rower's
+   * fastest at the distance, read the same way. */
+  for (const L of TIME_LADDERS) {
+    const timed = rows.filter((r) => near(r, L.m) && r.seconds > 0);
+    const best = timed.length ? Math.min(...timed.map((r) => (r.seconds * L.m) / r.meters)) : undefined;
+    const firstName = L.key === "half" ? "First half" : L.key === "marathon" ? "First marathon" : `First ${L.label}`;
+    ladder("performance", `time-${L.key}`, [0, ...PACE_LADDER], (pace) => ({
+      ...(pace === 0
+        ? {
+            key: `first-${L.key}`,
+            name: firstName,
+            line: `One row of ${L.m.toLocaleString("en-US")} m`,
+            group: "distance" as const,
+            earned: firstAt((r) => r.meters >= L.m - SLACK),
+            progress: { have: Math.min(longest, L.m), need: L.m, unit: "m" as const },
+          }
+        : {
+            key: `time-${L.key}-${pace}`,
+            name: `${L.label} under ${clockSec((pace * L.m) / 500)}`,
+            line: `A ${L.word} at ${clockSec(pace)} a 500 m`,
+            group: "speed" as const,
+            earned: firstAt((r) => near(r, L.m) && paceOf(r) < pace),
+          }),
+      ...(best !== undefined ? { best: Math.round(best * 10) / 10 } : {}),
+    }));
+  }
   const ONE: Omit<Badge, "family" | "ladder" | "tier" | "tiers">[] = [
     { key: "day-10k", group: "habit", name: "10K day", line: "10,000 m in one day", earned: tenKDay, progress: { have: Math.min(bestDay, 10_000), need: 10_000, unit: "m" } },
     { key: "hour", group: "speed", name: "The hour", line: "One row of 60 minutes", earned: firstAt((r) => r.seconds >= 3600) },
   ];
   for (const b of ONE) out.push({ ...b, family: "performance", ladder: b.key, tier: 1, tiers: 1 });
-  /* A row within the slack of the distance; its pace is its time scaled to
-   * the exact distance (a 5,030 m row is read as a 5K), as the row
-   * achievements read it. The sub-2:00 10K is the 10K's top rung now. */
-  for (const L of TIME_LADDERS) {
-    ladder("performance", `time-${L.key}`, PACE_LADDER, (pace) => ({
-      key: `time-${L.key}-${pace}`,
-      name: `${L.label} under ${clockSec((pace * L.m) / 500)}`,
-      line: `A ${L.word} at ${clockSec(pace)} a 500 m`,
-      group: "speed",
-      earned: firstAt((r) => near(r, L.m) && paceOf(r) < pace),
-    }));
-  }
   /* No race day badge (owner, 2026-11-29: "take race day off as a first on
    * the achievements"). `raceDay` and `telemetryEntryIds` are still taken,
    * for the callers. */

@@ -41,6 +41,12 @@ async function holdersOf(): Promise<Holders> {
  * one furthest along, for an app that has not taken the update). Read only: every badge is reckoned from the
  * rows already kept (lib/rowBadges.ts), nothing is written.
  *
+ * ONE MILESTONE PER STAT (owner, 2026-12-09: "have a single medal per
+ * stat"): the rungs hang on one ladder a stat now (lib/rowBadges.ts), the
+ * first 5K under the 5K's pace rungs and the first row under the rows. The
+ * answer's shape is the same, every rung a badge, so an app from before
+ * still draws it; a distance's rungs add `best`.
+ *
  * WHO SEES WHAT is the profile's own rule (profileData.ts buildProfile,
  * over all months): a masked rower (one of the hidden elite in a window),
  * a private page the viewer has not been let into, and a block either way
@@ -76,6 +82,6 @@ export async function GET(req: Request) {
     return NextResponse.json({ ok: true, badges, next: next?.key ?? null, close, holders: h ? { counts: h.counts, rowers: h.rowers } : null }, { headers: NO_STORE });
   } catch (err) {
     console.error("row app: failed to reckon the badges", err);
-    return no("The badges could not be read just now.", 500);
+    return no("The milestones could not be read just now.", 500);
   }
 }
