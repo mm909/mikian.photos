@@ -13,6 +13,7 @@ import {
   parseAdditionalSummary1,
   parseForceCurve,
   parseGeneralStatus,
+  parseHeartRateBelt,
   parseMultiplexed,
   parseSplitData,
   parseStrokeData,
@@ -24,6 +25,7 @@ import {
   type AdditionalSummary1,
   type AdditionalSummary2,
   type GeneralStatus,
+  type HeartRateBelt,
   type SplitData,
   type StrokeData,
   type WorkoutSummary,
@@ -124,6 +126,9 @@ export function createLive(onNewPiece?: (was: Live, doc: TelemetryDoc | undefine
   let sum: WorkoutSummary | null = null;
   let sum1: AdditionalSummary1 | null = null;
   let sum2: AdditionalSummary2 | null = null;
+  /* The paired strap (0x003B). Kept across pieces: the belt stays paired
+   * when the monitor re-arms; reset() forgets it with the monitor. */
+  let belt: HeartRateBelt | null = null;
   let strokes: TelemetryModel["strokes"] = [];
   let samples: TelemetryModel["samples"] = [];
   let splits: TelemetrySplit[] = [];
@@ -253,6 +258,7 @@ export function createLive(onNewPiece?: (was: Live, doc: TelemetryDoc | undefine
       summary: sum,
       summary1: sum1,
       summary2: sum2,
+      belt,
       strokes,
       samples,
       splits,
@@ -268,6 +274,7 @@ export function createLive(onNewPiece?: (was: Live, doc: TelemetryDoc | undefine
     hasSummary: (): boolean => sum !== null,
     reset() {
       wipe();
+      belt = null;
       prevState = null;
       curves.reset();
     },
@@ -308,6 +315,8 @@ export function createLive(onNewPiece?: (was: Live, doc: TelemetryDoc | undefine
         if (s) summary(s);
       } else if (u === PM5_UUID.additionalWorkoutSummary1) {
         sum1 = parseAdditionalSummary1(dv) ?? sum1;
+      } else if (u === PM5_UUID.heartRateBelt) {
+        belt = parseHeartRateBelt(dv) ?? belt;
       } else if (u === PM5_UUID.forceCurve) {
         const chunk = parseForceCurve(dv);
         const whole = chunk ? curves.push(chunk) : null;
@@ -329,6 +338,7 @@ export function createLive(onNewPiece?: (was: Live, doc: TelemetryDoc | undefine
         else if (m.kind === "summary") summary(m.data);
         else if (m.kind === "additionalSummary1") sum1 = m.data;
         else if (m.kind === "additionalSummary2") sum2 = m.data;
+        else if (m.kind === "heartRateBelt") belt = m.data;
       }
     },
   };

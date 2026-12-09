@@ -1,4 +1,4 @@
-import type { AdditionalSplitData, AdditionalSummary1, AdditionalSummary2, SplitData, WorkoutSummary } from "./pm5";
+import type { AdditionalSplitData, AdditionalSummary1, AdditionalSummary2, HeartRateBelt, SplitData, WorkoutSummary } from "./pm5";
 
 /* THE SAVED SESSION (owner, 2026-09-17: the option to save the live
  * telemetry of a row). Moved here from the Rowtember console the same day,
@@ -8,6 +8,18 @@ import type { AdditionalSplitData, AdditionalSummary1, AdditionalSummary2, Split
  * HEART RATE is still parsed, still built into the document and still
  * stored — the owner has no belt this month, so no surface SHOWS it, and
  * the day one arrives the numbers are already here.
+ *
+ * READY FOR A STRAP (owner, 2026-12-09: "let's start grabbing heart rate
+ * data from the monitor, even though it'll read zeros all the time or
+ * whatever. And we can store it and log it. And I just want to be ready
+ * for whenever we actually do that."). Every stroke and every tick carries
+ * `hr` as the monitor sent it: null where the byte was 255 (no belt
+ * paired), the number otherwise, a 0 kept as a 0 (a belt paired but not
+ * reading) so the two never blur. The summary keeps the monitor's own
+ * ending, average, min, max and recovery beats, the splits their work and
+ * rest beats, and `belt` says which strap the monitor was paired to, when
+ * it said. A time-in-zone count later reads the ticks (one a second); no
+ * screen shows any of it yet.
  *
  * The document a SAVE writes into RowTelemetry.data,
  * built from the console's in-memory model, checked on the way into the
@@ -105,6 +117,9 @@ export type TelemetryDoc = {
   splits: TelemetrySplit[];
   forceCurves: TelemetryCurve[];
   summary: { s39: WorkoutSummary | null; s3a: AdditionalSummary1 | null; s3c: AdditionalSummary2 | null };
+  /* The heart rate strap the monitor was paired to (0x003B), when it said
+   * so; absent without one, and on everything saved before 2026-12-09. */
+  belt?: HeartRateBelt;
   /* thinned: what fitTelemetryDoc took out to get under the byte cap,
    * absent when nothing was.
    * headTrimmedFromS: the elapsed second the ticks and strokes in this
@@ -153,6 +168,8 @@ export type TelemetryModel = {
   summary: WorkoutSummary | null;
   summary1: AdditionalSummary1 | null;
   summary2: AdditionalSummary2 | null;
+  /* 0x003B, the paired strap; absent or null without one. */
+  belt?: HeartRateBelt | null;
   strokes: {
     n: number;
     elapsedS: number | null;
@@ -331,6 +348,7 @@ export function buildTelemetryDoc(model: TelemetryModel, now = new Date()): Tele
     splits,
     forceCurves,
     summary,
+    ...(model.belt ? { belt: { manufacturerId: model.belt.manufacturerId, deviceType: model.belt.deviceType, beltId: model.belt.beltId } } : {}),
     notes,
   };
 }
@@ -581,7 +599,9 @@ export function validateTelemetryDoc(input: unknown): TelemetryDoc | string {
     if (typeof n.thinned === "string" && n.thinned.trim()) notes.thinned = n.thinned.trim().slice(0, 200);
     if (isInt(n.headTrimmedFromS) && n.headTrimmedFromS > 0) notes.headTrimmedFromS = n.headTrimmedFromS;
 
-    const doc: TelemetryDoc = { schema: TELEMETRY_SCHEMA, device, startedAt, endedAt, workout, totals, strokes, samples, splits, forceCurves, summary, notes };
+    const belt = packet<HeartRateBelt>(d.belt, "belt", ["manufacturerId", "deviceType", "beltId"]);
+
+    const doc: TelemetryDoc = { schema: TELEMETRY_SCHEMA, device, startedAt, endedAt, workout, totals, strokes, samples, splits, forceCurves, summary, ...(belt ? { belt } : {}), notes };
     const bytes = JSON.stringify(doc).length;
     if (bytes > CAPS.jsonBytes) bad(`the session is ${(bytes / 1_000_000).toFixed(1)} MB — the cap is ${CAPS.jsonBytes / 1_000_000} MB`);
     return doc;

@@ -20,6 +20,14 @@ export const LISTEN = [
   PM5_UUID.workoutSummary,
   PM5_UUID.additionalWorkoutSummary1,
   PM5_UUID.forceCurve,
+  /* WHICH STRAP (owner, 2026-12-09: "let's start grabbing heart rate data
+   * from the monitor ... I just want to be ready"). The beats themselves
+   * ride on additional status (0x32) already; this one says which belt the
+   * monitor is paired to, kept in the saved row and shown nowhere. The
+   * site's console has listened to it since 2026-09-17; a monitor that
+   * will not send it costs nothing (ble.ts and ble.native.ts skip a
+   * refusal). */
+  PM5_UUID.heartRateBelt,
 ];
 
 /* A DEMO ROW: the site's PM5 simulator, sped up. It sends the same bytes a
