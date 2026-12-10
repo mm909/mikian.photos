@@ -30,8 +30,11 @@ import type { RaceFormat } from "../raceday2";
  *          anybody's row), in black and white; a double is two irises
  *          side by side, one for each of them.
  *
- * Both are signed with ROW beside THE STRIP BARBELL at the foot (CLAUDE.md:
- * a shareable is signed ROW). No address, no handle (CLAUDE.md: "No
+ * Both are signed with ROW beside THE STRIP BARBELL, above RACE DAY 2 and
+ * close to it (owner, 2026-12-10, of the first cards: "there's a lot of
+ * space between my name and where the logos are ... Logos have to go above
+ * race day 2, and it just needs to be closer"); CLAUDE.md: a shareable is
+ * signed ROW. No address, no handle (CLAUDE.md: "No
  * address on a sticker"). SERVER ONLY. */
 
 export type Race2CardStyle = "plain" | "iris";
@@ -167,9 +170,9 @@ function rowLogo(ctx: Ctx, x: number, top: number, cap: number): number {
 const STRIP = path.join(process.cwd(), "public", "row100k", "partners", "bw", "strip-barbell-white.png");
 let stripPng: Buffer | null = null;
 
-/* THE FOOT: ROW, a hairline, THE STRIP BARBELL; one line, centred on the
+/* THE MARKS: ROW, a hairline, THE STRIP BARBELL; one line, centred on the
  * sheet, its middle on `mid`. */
-async function foot(ctx: Ctx, mid: number) {
+async function marks(ctx: Ctx, mid: number) {
   stripPng ??= readFileSync(STRIP);
   const strip = await loadImage(stripPng);
   const sh = 104;
@@ -204,26 +207,28 @@ function words(ctx: Ctx, o: Race2CardOpts, y: number) {
 }
 
 /* ================= PLAIN ================= */
-function drawPlainCard(ctx: Ctx, o: Race2CardOpts) {
-  centred(ctx, "RACE DAY 2", 800, BIG, 150, WHITE, W - 140);
+async function drawPlainCard(ctx: Ctx, o: Race2CardOpts) {
+  await marks(ctx, 640);
+  centred(ctx, "RACE DAY 2", 860, BIG, 150, WHITE, W - 140);
   ctx.fillStyle = "#3a3a3a";
-  ctx.fillRect(W / 2 - 60, 880, 120, 2);
-  words(ctx, o, 1000);
+  ctx.fillRect(W / 2 - 60, 940, 120, 2);
+  words(ctx, o, 1060);
 }
 
 /* ================= IRIS ================= */
-function drawIrisCard(ctx: Ctx, o: Race2CardOpts) {
-  centred(ctx, "RACE DAY 2", 300, BIG, 150, WHITE, W - 140);
+async function drawIrisCard(ctx: Ctx, o: Race2CardOpts) {
+  await marks(ctx, o.format === "double" ? 330 : 250);
+  centred(ctx, "RACE DAY 2", o.format === "double" ? 550 : 470, BIG, 150, WHITE, W - 140);
   const seeds = o.names.length ? o.names.map(seedOf) : [11, 29];
   if (o.format === "double") {
     /* Two rowers, two irises, each their own, meeting at the middle. */
     const k = 0.5;
-    ctx.drawImage(iris(W / 2 - 238, 700, k, seeds[0]), 0, 0);
-    ctx.drawImage(iris(W / 2 + 238, 700, k, seeds[1] ?? seeds[0] + 1), 0, 0);
-    words(ctx, o, 1080);
+    ctx.drawImage(iris(W / 2 - 238, 900, k, seeds[0]), 0, 0);
+    ctx.drawImage(iris(W / 2 + 238, 900, k, seeds[1] ?? seeds[0] + 1), 0, 0);
+    words(ctx, o, 1290);
   } else {
-    ctx.drawImage(iris(W / 2, 720, 0.66, seeds[0]), 0, 0);
-    words(ctx, o, 1140);
+    ctx.drawImage(iris(W / 2, 880, 0.66, seeds[0]), 0, 0);
+    words(ctx, o, 1340);
   }
 }
 
@@ -233,8 +238,35 @@ export async function renderRace2Card(o: Race2CardOpts): Promise<Buffer> {
   const ctx = c.getContext("2d");
   ctx.fillStyle = BLACK;
   ctx.fillRect(0, 0, W, H);
-  if (o.style === "iris") drawIrisCard(ctx, o);
-  else drawPlainCard(ctx, o);
-  await foot(ctx, H - 170);
+  if (o.style === "iris") await drawIrisCard(ctx, o);
+  else await drawPlainCard(ctx, o);
+  return c.toBuffer("image/png");
+}
+
+/* The rower's own iris alone, square on black, for the page that shows
+ * their entry (owner, 2026-12-10: "On the right, maybe we should put an
+ * iris there"). */
+export function renderRace2Iris(name: string): Buffer {
+  const big = iris(W / 2, H / 2, 0.5, name.trim() ? seedOf(name) : 11);
+  /* The square around what was drawn, whatever the wheel's own margins. */
+  const d = big.getContext("2d").getImageData(0, 0, W, H).data;
+  let x0 = W, y0 = H, x1 = 0, y1 = 0;
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++)
+      if (d[(y * W + x) * 4 + 3] > 8) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+  const side = Math.max(x1 - x0, y1 - y0) + 24;
+  const cx = (x0 + x1) / 2;
+  const cy = (y0 + y1) / 2;
+  const out = 480;
+  const c = createCanvas(out, out);
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = BLACK;
+  ctx.fillRect(0, 0, out, out);
+  ctx.drawImage(big, cx - side / 2, cy - side / 2, side, side, 0, 0, out, out);
   return c.toBuffer("image/png");
 }

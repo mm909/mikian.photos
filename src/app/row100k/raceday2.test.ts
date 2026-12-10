@@ -3,7 +3,7 @@
  * owner, 2026-12-10: rowers do not pick a wave; he sets them once the
  * places fill, about five women and five men to a singles wave. */
 import assert from "node:assert/strict";
-import { capacityOf, planWaves, wavesFor } from "./raceday2";
+import { capacityOf, oldEnough, parseBirthday, planWaves, racerProblem, wavesFor, type Racer } from "./raceday2";
 
 const people = (spec: string) => spec.split("").map((g, i) => ({ id: `e${i}`, gender: g, createdAt: i }));
 const tally = (plan: Map<string, number>, list: { id: string; gender: string }[]) => {
@@ -48,4 +48,14 @@ const tally = (plan: Map<string, number>, list: { id: string; gender: string }[]
   assert.deepEqual(tally(planWaves("double", list), list).map((w) => w.all), [6, 6]);
 }
 
-console.log("raceday2: wave planning ok");
+/* Eighteen by the night, January 30, 2027 (owner, 2026-12-10). */
+assert.equal(oldEnough("2009-01-30"), true);
+assert.equal(oldEnough("2009-01-31"), false);
+assert.equal(oldEnough("1990-06-01"), true);
+assert.equal(parseBirthday("2010-02-30"), null);
+const racer: Racer = { name: "Alex Rivera", email: "alex@example.com", birthday: "2010-05-02", gender: "F", shirt: "S" };
+assert.equal(racerProblem(racer, "partner"), "Your partner must be 18 by race day.");
+assert.equal(racerProblem({ ...racer, birthday: "" }, "partner"), "Add your partner's birthday.");
+assert.equal(racerProblem({ ...racer, birthday: "1996-05-02" }, "partner"), null);
+
+console.log("raceday2: wave planning and ages ok");
