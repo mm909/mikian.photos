@@ -1,90 +1,67 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { notFound } from "next/navigation";
-import { barProps, resolveViewer } from "@/lib/row100kViewer";
-import { archivo, archivoBlack, spaceMono, css } from "../theme";
-import { RowBar } from "../RowBar";
-import { RowFooter } from "../RowFooter";
-import { FORMAT_LINE, FORMAT_WORD, RACE2, hours, race2ClosedTo, signupOpen } from "../raceday2";
-import { listEntries, mineOf, wavesOpen, type Mine2, type WaveOpen } from "../raceday2Data";
-import { Race2Signup } from "./Race2Signup";
+import { resolveViewer } from "@/lib/row100kViewer";
+import { archivo, archivoBlack, spaceMono } from "../theme";
+import { NO_RACER, RACE2, WAVES_BY, ARRIVE_MIN, hours, race2ClosedTo, signupOpen, timeline } from "../raceday2";
+import { kindsOpen, race2State, type Race2State } from "../raceday2Data";
+import { RaceFlow } from "./RaceFlow";
 import { r2Css } from "./r2Css";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Race day, January 30 (dev) — Rowtember",
+  title: "Race day 2, January 30 (dev) — Rowtember",
   robots: { index: false, follow: false },
 };
 
-/* RACE DAY 2, THE SITE'S PAGE (owner, 2026-12-09: "Build a landing page for
- * people to sign up for race day 2, sign up for singles, sign up for
- * doubles. We need it in the app and on the site"). New, not race day 1's
- * page made over (owner: "I don't really like whatever the sign up page
- * was before"): cream and the water blue like the rest of the site
- * (CLAUDE.md), the night in three lines, then the four waves as the thing
- * to press — each its time, singles or doubles, and its ten places.
+export const viewport: Viewport = { themeColor: "#000000" };
+
+/* RACE DAY 2, THE SITE'S PAGE. Made over on 2026-12-10 (owner: "we need
+ * to design a little bit more of a premium experience"; "let's go with
+ * this sort of white on black aesthetic"; "it should function kind of like
+ * we're signing up for an app ... from one page to the next page to the
+ * next page"; "most people are going to be setting up on their phones").
+ * Black, the whole screen, no site bar: the night on the first page with
+ * one button, then singles or doubles, then who is racing, then the night
+ * in detail, then the shareable (RaceFlow.tsx). The app's sign-up
+ * (mobile/src/screens/RaceDay.tsx) is the same five pages.
  *
  * IN DEVELOPMENT (CLAUDE.md, a new page): admin-only in production
  * (race2ClosedTo), (dev) in the title, no index, linked only from the
- * DEVELOPMENT group of the account menu. The route it writes through
- * wears the same gate. Going live is RACE2_LIVE in raceday2.ts. */
-export default async function RaceDay2Page() {
+ * DEVELOPMENT group of the account menu. The routes it reads and writes
+ * through wear the same gate. Going live is RACE2_LIVE in raceday2.ts. */
+export default async function RaceDay2Page({ searchParams }: { searchParams: Record<string, string | string[] | undefined> }) {
   const viewer = await resolveViewer();
   if (race2ClosedTo(viewer.isAdmin)) notFound();
+  const q = searchParams;
 
-  let waves: WaveOpen[] = wavesOpen([]);
-  let mine: Mine2 | null = null;
+  const v = {
+    userId: viewer.actor?.photographerId ?? null,
+    email: viewer.actor?.email ?? null,
+    participantId: viewer.myParticipantId,
+    name: viewer.me?.displayName ?? viewer.actor?.name ?? "",
+  };
+  let state: Race2State;
   try {
-    const rows = await listEntries();
-    waves = wavesOpen(rows);
-    mine = mineOf(rows, viewer.actor?.photographerId ?? null, viewer.actor?.email ?? null);
+    state = await race2State(v, signupOpen(), hours());
   } catch (err) {
     console.error("raceday2: failed to read the entries (table pushed?)", err);
+    state = {
+      race: { slug: RACE2.slug, title: RACE2.title, when: RACE2.when, year: RACE2.year, venue: RACE2.venue, room: RACE2.room, venueUrl: RACE2.venueUrl, hours: hours(), meters: RACE2.meters, waiver: RACE2.waiver.url, wavesBy: WAVES_BY, arriveMin: ARRIVE_MIN, timeline: timeline() },
+      open: signupOpen(),
+      kinds: kindsOpen([]),
+      mine: [],
+      signedIn: v.userId !== null,
+      prefill: { ...NO_RACER, name: v.name, email: v.email ?? "" },
+    };
   }
+  /* Back from signing in after OPT IN: straight on to singles or doubles. */
+  const go = q.step === "format" && state.signedIn ? "format" : null;
 
   return (
-    <div className={`row100k ${archivo.variable} ${archivoBlack.variable} ${spaceMono.variable}`}>
-      <style>{css}</style>
-      <style>{r2Css}</style>
-      <RowBar {...barProps(viewer)} />
-
-      <section>
-        <div className="wrap">
-          <header className="r2-head">
-            <p className="mono r2-eye">Race day · {fmtMeters(RACE2.meters)}</p>
-            <h1>January 30</h1>
-            <p className="r2-sub">
-              {RACE2.when.split(",")[0]}, {hours()}
-              <br />
-              <a href={RACE2.venueUrl} target="_blank" rel="noreferrer">
-                {RACE2.venue}
-              </a>
-              , {RACE2.room}
-            </p>
-          </header>
-
-          <div className="sec-head">
-            <h2>Pick a wave</h2>
-            <span className="mono">Ten ergs a wave</span>
-          </div>
-          <Race2Signup
-            waves={waves}
-            mine={mine}
-            open={signupOpen()}
-            signedIn={viewer.actor !== null}
-            name={viewer.me?.displayName ?? viewer.actor?.name ?? ""}
-            formats={{ single: { word: FORMAT_WORD.single, line: FORMAT_LINE.single }, double: { word: FORMAT_WORD.double, line: FORMAT_LINE.double } }}
-            waiverUrl={RACE2.waiver.url}
-          />
-        </div>
-      </section>
-
-      <RowFooter />
+    <div className={`r2x ${archivo.variable} ${archivoBlack.variable} ${spaceMono.variable}`}>
+      <style dangerouslySetInnerHTML={{ __html: r2Css }} />
+      <RaceFlow initial={state} start={go} />
     </div>
   );
-}
-
-/* "5,000 m". */
-function fmtMeters(m: number): string {
-  return `${m.toLocaleString("en-US")} m`;
 }

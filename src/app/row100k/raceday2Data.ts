@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { CHALLENGE, CHALLENGE_LIVE } from "@/lib/row100k";
 import { notifyOwner } from "@/lib/rowNotify";
 import { sendOwnerNotification, sendPlainEmail } from "@/lib/email";
-import { RACE2, arriveBy, clock, fillMessage, fmtRaceSeconds, placesIn, waveOf, FORMAT_WORD, type Race2, type RaceFormat } from "./raceday2";
+import { ARRIVE_MIN, NO_RACER, RACE2, UNSET, WAVES_BY, arriveBy, capacityOf, choicesLine, clock, fillMessage, fmtRaceSeconds, isGender, isShirt, placesIn, timeline, waveOf, wavesFor, FORMAT_LINE, FORMAT_WORD, type Gender, type Race2, type RaceFormat, type Racer, type Shirt } from "./raceday2";
 
 /* RACE DAY 2, THE TABLE SIDE (raceday2.ts has the race). Who took which
  * place, what the page and the app's sign-up show, the owner's console,
@@ -20,6 +20,12 @@ export type Entry2 = {
   email: string;
   partnerName: string;
   partnerEmail: string;
+  birthday: string;
+  gender: string;
+  shirt: string;
+  partnerBirthday: string;
+  partnerGender: string;
+  partnerShirt: string;
   waiverAt: Date | null;
   partnerWaiverAt: Date | null;
   note: string;
@@ -39,6 +45,12 @@ const SELECT = {
   email: true,
   partnerName: true,
   partnerEmail: true,
+  birthday: true,
+  gender: true,
+  shirt: true,
+  partnerBirthday: true,
+  partnerGender: true,
+  partnerShirt: true,
   waiverAt: true,
   partnerWaiverAt: true,
   note: true,
@@ -47,25 +59,36 @@ const SELECT = {
   createdAt: true,
 } as const;
 
+/* ONE ENTRY A KIND (owner, 2026-12-10: "whenever they come back to this
+ * page, they need to be able to sign up for another race"): a rower can be
+ * in the singles and in the doubles. The table keeps one row per race and
+ * account, so a doubles entry is filed under its own key. Entries made
+ * before this (under the race's own slug, either kind) are read as they
+ * are: the `format` column says which kind a row is. */
+export const keyFor = (f: RaceFormat, r: Race2 = RACE2): string => (f === "double" ? `${r.slug}/doubles` : r.slug);
+
 export async function listEntries(r: Race2 = RACE2): Promise<Entry2[]> {
-  const rows = await db.rowRaceEntry.findMany({ where: { race: r.slug }, select: SELECT, orderBy: { createdAt: "asc" } });
+  const rows = await db.rowRaceEntry.findMany({ where: { race: { in: [r.slug, keyFor("double", r)] } }, select: SELECT, orderBy: { createdAt: "asc" } });
   return rows.map((x) => ({ ...x, format: x.format === "double" ? "double" : "single" }));
 }
 
 /* ---- what a rower sees ------------------------------------------------ */
 
 export type WaveOpen = { n: number; format: RaceFormat; time: string; at: number; places: number; taken: number };
+export type KindOpen = { format: RaceFormat; word: string; line: string; places: number; taken: number; waves: string[]; choices: string };
 
 export type Mine2 = {
   id: string;
-  wave: number;
   format: RaceFormat;
+  /* 0 until the owner sets it (raceday2.ts UNSET). */
+  wave: number;
   time: string;
-  /* When to be in the door (raceday2.ts arriveBy). */
+  /* When to be in the door (raceday2.ts arriveBy); "" until the wave is set. */
   arrive: string;
-  name: string;
-  partnerName: string;
-  partnerEmail: string;
+  /* The times this kind runs at, "6:10 or 7:30 PM". */
+  choices: string;
+  me: Racer;
+  partner: Racer | null;
   waiver: boolean;
   /* True when the viewer is the PARTNER on somebody else's double: they
    * see it, they cannot change it. */
@@ -85,25 +108,134 @@ export function wavesOpen(rows: Entry2[], r: Race2 = RACE2): WaveOpen[] {
   }));
 }
 
-export function mineOf(rows: Entry2[], userId: string | null, email: string | null): Mine2 | null {
-  const time = (n: number) => {
-    const w = waveOf(n);
-    return w ? clock(w.at) : "";
+/* Each kind's places across the night, and how many are taken. */
+export function kindsOpen(rows: Entry2[], r: Race2 = RACE2): Record<RaceFormat, KindOpen> {
+  const one = (f: RaceFormat): KindOpen => ({
+    format: f,
+    word: FORMAT_WORD[f],
+    line: FORMAT_LINE[f],
+    places: capacityOf(f, r),
+    taken: rows.filter((e) => !e.withdrewAt && e.format === f).length,
+    waves: wavesFor(f, r).map((w) => clock(w.at)),
+    choices: choicesLine(f, r),
+  });
+  return { single: one("single"), double: one("double") };
+}
+
+const racerOf = (name: string, email: string, birthday: string, gender: string, shirt: string): Racer => ({
+  name,
+  email,
+  birthday,
+  gender: isGender(gender) ? gender : "",
+  shirt: isShirt(shirt) ? shirt : "",
+});
+
+function mineLine(e: Entry2, asPartner: boolean): Mine2 {
+  const w = e.wave === UNSET ? null : waveOf(e.wave);
+  const rower = racerOf(e.name, e.email, e.birthday, e.gender, e.shirt);
+  const partner = e.format === "double" ? racerOf(e.partnerName, e.partnerEmail, e.partnerBirthday, e.partnerGender, e.partnerShirt) : null;
+  return {
+    id: e.id,
+    format: e.format,
+    wave: w ? w.n : UNSET,
+    time: w ? clock(w.at) : "",
+    arrive: w ? arriveBy(w) : "",
+    choices: choicesLine(e.format),
+    me: asPartner && partner ? partner : rower,
+    partner: asPartner ? rower : partner,
+    waiver: (asPartner ? e.partnerWaiverAt : e.waiverAt) !== null,
+    asPartner,
+    by: e.name,
   };
-  const arrive = (n: number) => {
-    const w = waveOf(n);
-    return w ? arriveBy(w) : "";
-  };
-  if (userId) {
-    const own = rows.find((e) => e.userId === userId && !e.withdrewAt);
-    if (own) return { id: own.id, wave: own.wave, format: own.format, time: time(own.wave), arrive: arrive(own.wave), name: own.name, partnerName: own.partnerName, partnerEmail: own.partnerEmail, waiver: own.waiverAt !== null, asPartner: false, by: own.name };
-  }
+}
+
+/* Every live entry the viewer is in: their own singles and doubles, and a
+ * double somebody else put them on by their address. */
+export function minesOf(rows: Entry2[], userId: string | null, email: string | null): Mine2[] {
+  const out: Mine2[] = [];
+  const live = rows.filter((e) => !e.withdrewAt);
+  if (userId) for (const e of live) if (e.userId === userId) out.push(mineLine(e, false));
   const mail = (email ?? "").trim().toLowerCase();
-  if (mail) {
-    const theirs = rows.find((e) => !e.withdrewAt && e.format === "double" && e.partnerEmail.toLowerCase() === mail);
-    if (theirs) return { id: theirs.id, wave: theirs.wave, format: "double", time: time(theirs.wave), arrive: arrive(theirs.wave), name: theirs.partnerName, partnerName: theirs.name, partnerEmail: theirs.email, waiver: theirs.partnerWaiverAt !== null, asPartner: true, by: theirs.name };
+  if (mail) for (const e of live) if (e.format === "double" && e.userId !== userId && e.partnerEmail.toLowerCase() === mail && !out.some((m) => m.format === "double")) out.push(mineLine(e, true));
+  return out.sort((a, b) => (a.format === b.format ? 0 : a.format === "single" ? -1 : 1));
+}
+
+/* WHAT THE FORM STARTS WITH (owner, 2026-12-10: "if they're signed in
+ * already, we should autofill some of that information"): their last
+ * entry here, else their rower's profile (the name as written, the
+ * birthday, the division, the shirt size) and the account's address. */
+export async function prefillFor(o: { userId: string | null; email: string | null; participantId: string | null; name: string }, rows: Entry2[]): Promise<Racer> {
+  if (!o.userId) return NO_RACER;
+  const last = [...rows].reverse().find((e) => e.userId === o.userId);
+  if (last) return racerOf(last.name, last.email || (o.email ?? ""), last.birthday, last.gender, last.shirt);
+  let p: { fullName: string | null; displayName: string; birthday: Date | null; division: string; shirtSize: string | null } | null = null;
+  if (o.participantId) {
+    try {
+      p = await db.rowParticipant.findUnique({ where: { id: o.participantId }, select: { fullName: true, displayName: true, birthday: true, division: true, shirtSize: true } });
+    } catch (err) {
+      console.error("raceday2: profile read failed (the form starts empty)", err);
+    }
   }
-  return null;
+  const gender: Gender | "" = p && (p.division === "F" || p.division === "M") ? p.division : "";
+  const shirt: Shirt | "" = p?.shirtSize && isShirt(p.shirtSize) ? p.shirtSize : "";
+  return {
+    name: (p?.fullName || p?.displayName || o.name || "").trim(),
+    email: o.email ?? "",
+    birthday: p?.birthday ? p.birthday.toISOString().slice(0, 10) : "",
+    gender,
+    shirt,
+  };
+}
+
+/* EVERYTHING THE PAGE AND THE APP DRAW FROM, one shape for both (the
+ * site's page reads it on the server, the route answers it). */
+export type Race2State = {
+  race: {
+    slug: string;
+    title: string;
+    when: string;
+    year: number;
+    venue: string;
+    room: string;
+    venueUrl: string;
+    hours: string;
+    meters: number;
+    waiver: string;
+    wavesBy: string;
+    arriveMin: number;
+    timeline: ReturnType<typeof timeline>;
+  };
+  open: boolean;
+  kinds: Record<RaceFormat, KindOpen>;
+  mine: Mine2[];
+  signedIn: boolean;
+  prefill: Racer;
+};
+
+export async function race2State(v: { userId: string | null; email: string | null; participantId: string | null; name: string }, open: boolean, hours: string, r: Race2 = RACE2): Promise<Race2State> {
+  const rows = await listEntries(r);
+  return {
+    race: {
+      slug: r.slug,
+      title: r.title,
+      when: r.when,
+      year: r.year,
+      venue: r.venue,
+      room: r.room,
+      venueUrl: r.venueUrl,
+      hours,
+      meters: r.meters,
+      waiver: r.waiver.url,
+      wavesBy: WAVES_BY,
+      arriveMin: ARRIVE_MIN,
+      timeline: timeline(r),
+    },
+    open,
+    kinds: kindsOpen(rows, r),
+    mine: minesOf(rows, v.userId, v.email),
+    signedIn: v.userId !== null,
+    prefill: await prefillFor(v, rows),
+  };
 }
 
 /* ---- best 5K ----------------------------------------------------------- */
@@ -148,11 +280,14 @@ async function participantsByEmail(emails: string[]): Promise<Map<string, { part
 
 /* ---- the owner's console ---------------------------------------------- */
 
-export type Person2 = { name: string; email: string; waiver: boolean; best5k: string | null; rowerNumber: number | null };
-export type Line2 = { id: string; slot: number | null; rower: Person2; partner: Person2 | null; note: string; told: boolean; createdAt: number };
+export type Person2 = { name: string; email: string; waiver: boolean; best5k: string | null; rowerNumber: number | null; gender: string; shirt: string; birthday: string };
+export type Line2 = { id: string; format: RaceFormat; slot: number | null; rower: Person2; partner: Person2 | null; note: string; told: boolean; createdAt: number };
 export type Wave2Board = WaveOpen & { lines: Line2[] };
+/* The entries of a kind with no wave yet (owner, 2026-12-10: "I want to
+ * assign people waves"), in the order they signed up. */
+export type Pool2 = { format: RaceFormat; places: number; lines: Line2[] };
 
-export async function adminBoard(r: Race2 = RACE2): Promise<{ waves: Wave2Board[]; withdrawn: (Line2 & { wave: number })[]; messages: { id: string; wave: number | null; body: string; pushed: number; emailed: number; at: number }[] }> {
+export async function adminBoard(r: Race2 = RACE2): Promise<{ waves: Wave2Board[]; pools: Pool2[]; shirts: Record<string, number>; withdrawn: (Line2 & { wave: number })[]; messages: { id: string; wave: number | null; body: string; pushed: number; emailed: number; at: number }[] }> {
   const rows = await listEntries(r);
   const partners = await participantsByEmail(rows.map((e) => e.partnerEmail));
   const pids = [...rows.map((e) => e.participantId ?? ""), ...[...partners.values()].map((p) => p.participantId)];
@@ -170,9 +305,10 @@ export async function adminBoard(r: Race2 = RACE2): Promise<{ waves: Wave2Board[
     const pp = e.partnerEmail ? partners.get(e.partnerEmail.toLowerCase()) : undefined;
     return {
       id: e.id,
+      format: e.format,
       slot: e.slot,
-      rower: { name: e.name, email: e.email, waiver: e.waiverAt !== null, best5k: five(e.participantId), rowerNumber: e.participantId ? (numOf.get(e.participantId) ?? null) : null },
-      partner: e.format === "double" ? { name: e.partnerName, email: e.partnerEmail, waiver: e.partnerWaiverAt !== null, best5k: five(pp?.participantId), rowerNumber: pp?.participantId ? (numOf.get(pp.participantId) ?? null) : null } : null,
+      rower: { name: e.name, email: e.email, waiver: e.waiverAt !== null, best5k: five(e.participantId), rowerNumber: e.participantId ? (numOf.get(e.participantId) ?? null) : null, gender: e.gender, shirt: e.shirt, birthday: e.birthday },
+      partner: e.format === "double" ? { name: e.partnerName, email: e.partnerEmail, waiver: e.partnerWaiverAt !== null, best5k: five(pp?.participantId), rowerNumber: pp?.participantId ? (numOf.get(pp.participantId) ?? null) : null, gender: e.partnerGender, shirt: e.partnerShirt, birthday: e.partnerBirthday } : null,
       note: e.note,
       told: e.toldAt !== null,
       createdAt: e.createdAt.getTime(),
@@ -182,8 +318,13 @@ export async function adminBoard(r: Race2 = RACE2): Promise<{ waves: Wave2Board[
   const order = (a: Entry2, b: Entry2) => (a.slot ?? 99) - (b.slot ?? 99) || a.createdAt.getTime() - b.createdAt.getTime();
   const live = rows.filter((e) => !e.withdrewAt);
   const waves = wavesOpen(rows, r).map((w) => ({ ...w, lines: live.filter((e) => e.wave === w.n).sort(order).map(line) }));
+  const byAge = (a: Entry2, b: Entry2) => a.createdAt.getTime() - b.createdAt.getTime();
+  const pools = (["single", "double"] as RaceFormat[]).map((f) => ({ format: f, places: capacityOf(f, r), lines: live.filter((e) => e.format === f && e.wave === UNSET).sort(byAge).map(line) }));
+  /* The shirts to order, every rower and partner on the night. */
+  const shirts: Record<string, number> = {};
+  for (const e of live) for (const s of e.format === "double" ? [e.shirt, e.partnerShirt] : [e.shirt]) shirts[s || "?"] = (shirts[s || "?"] ?? 0) + 1;
   const withdrawn = rows.filter((e) => e.withdrewAt).map((e) => ({ ...line(e), wave: e.wave }));
-  return { waves, withdrawn, messages: messages.map((m) => ({ id: m.id, wave: m.wave, body: m.body, pushed: m.pushed, emailed: m.emailed, at: m.createdAt.getTime() })) };
+  return { waves, pools, shirts, withdrawn, messages: messages.map((m) => ({ id: m.id, wave: m.wave, body: m.body, pushed: m.pushed, emailed: m.emailed, at: m.createdAt.getTime() })) };
 }
 
 /* ---- telling the owner ------------------------------------------------- */
@@ -194,23 +335,22 @@ export async function adminBoard(r: Race2 = RACE2): Promise<{ waves: Wave2Board[
  * and the email only when the push could not go. After the write, under a
  * clock, never thrown: a sign-up can not be lost to the note about it.
  * Never from the demo namespace. */
-export async function tellOwner(what: "new" | "changed" | "withdrew", e: { name: string; email: string; wave: number; format: RaceFormat; partnerName: string }, r: Race2 = RACE2): Promise<void> {
+export async function tellOwner(what: "new" | "changed" | "withdrew", e: { name: string; email: string; format: RaceFormat; partnerName: string }, r: Race2 = RACE2): Promise<void> {
   if (CHALLENGE !== CHALLENGE_LIVE) return;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const rows = await listEntries(r);
-    const w = waveOf(e.wave, r);
-    const open = wavesOpen(rows, r).find((x) => x.n === e.wave);
+    const k = kindsOpen(rows, r)[e.format];
     const who = e.format === "double" && e.partnerName ? `${e.name} and ${e.partnerName}` : e.name;
-    const verb = what === "new" ? "signed up for" : what === "changed" ? "changed to" : "withdrew from";
-    const line = `${who} ${verb} race day wave ${e.wave} (${FORMAT_WORD[e.format].toLowerCase()}, ${w ? clock(w.at) : ""}). ${open ? `${open.taken} of ${open.places} taken.` : ""}`.trim();
+    const verb = what === "new" ? "signed up for" : what === "changed" ? "changed their entry in" : "backed out of";
+    const line = `${who} ${verb} race day 2 ${FORMAT_WORD[e.format].toLowerCase()}. ${k.taken} of ${k.places} ${e.format === "double" ? "pairs" : "places"} taken.`;
     const capped = new Promise<false>((resolve) => {
       timer = setTimeout(() => resolve(false), 4000);
     });
     const pushed = await Promise.race([notifyOwner(line, { kind: "raceday" }), capped]);
     if (pushed) return;
     const total = rows.filter((x) => !x.withdrewAt).length;
-    const sent = await sendOwnerNotification(`Race day: ${who} ${what === "withdrew" ? "withdrew" : what === "new" ? "signed up" : "changed waves"}`, `${line}\n\n${total} places taken across the night.\nAddress: ${e.email || "none given"}`, e.email || undefined);
+    const sent = await sendOwnerNotification(`Race day 2: ${who} ${what === "withdrew" ? "backed out" : what === "new" ? "signed up" : "changed their entry"}`, `${line}\n\n${total} entries across the night.\nAddress: ${e.email || "none given"}`, e.email || undefined);
     if (!sent.ok) console.error(`raceday2: owner note not sent — ${sent.error}`);
   } catch (err) {
     console.error("raceday2: owner note blew up (the save stands)", err);
@@ -221,7 +361,7 @@ export async function tellOwner(what: "new" | "changed" | "withdrew", e: { name:
 
 /* ---- the message to the field ----------------------------------------- */
 
-export type Recipient = { entryId: string; name: string; email: string; userId: string | null; wave: number; slot: number | null };
+export type Recipient = { entryId: string; name: string; email: string; userId: string | null; wave: number; slot: number | null; format: RaceFormat };
 
 /* Everybody a message to `wave` (or every wave) reaches: each rower who
  * signed up, and each partner — with their own account when their address
@@ -231,10 +371,10 @@ export async function recipients(wave: number | null, r: Race2 = RACE2): Promise
   const partners = await participantsByEmail(rows.map((e) => e.partnerEmail));
   const out: Recipient[] = [];
   for (const e of rows) {
-    out.push({ entryId: e.id, name: e.name, email: e.email, userId: e.userId, wave: e.wave, slot: e.slot });
+    out.push({ entryId: e.id, name: e.name, email: e.email, userId: e.userId, wave: e.wave, slot: e.slot, format: e.format });
     if (e.format === "double" && e.partnerName) {
       const acct = e.partnerEmail ? partners.get(e.partnerEmail.toLowerCase()) : undefined;
-      out.push({ entryId: e.id, name: e.partnerName, email: e.partnerEmail, userId: acct?.userId ?? null, wave: e.wave, slot: e.slot });
+      out.push({ entryId: e.id, name: e.partnerName, email: e.partnerEmail, userId: acct?.userId ?? null, wave: e.wave, slot: e.slot, format: e.format });
     }
   }
   return out;
@@ -250,7 +390,7 @@ export async function sendToField(o: { text: string; wave: number | null; by: st
   const live = process.env.NODE_ENV === "production" && CHALLENGE === CHALLENGE_LIVE;
   const userIds = [...new Set(list.map((p) => p.userId).filter((x): x is string => !!x))];
   const tokens = userIds.length ? await db.rowPushToken.findMany({ where: { userId: { in: userIds } }, select: { userId: true, token: true } }) : [];
-  const pushes = list.flatMap((p) => tokens.filter((t) => t.userId === p.userId).map((t) => ({ to: t.token, title: "Race day", body: fillMessage(o.text, p, r), data: { kind: "raceday" }, sound: "default" })));
+  const pushes = list.flatMap((p) => tokens.filter((t) => t.userId === p.userId).map((t) => ({ to: t.token, title: "Race day 2", body: fillMessage(o.text, p, r), data: { kind: "raceday" }, sound: "default" })));
   const mails = list.filter((p) => /.+@.+\..+/.test(p.email));
   let pushed = 0;
   let emailed = 0;
@@ -266,7 +406,7 @@ export async function sendToField(o: { text: string; wave: number | null; by: st
     }
     for (const p of mails) {
       const w = waveOf(p.wave, r);
-      const sent = await sendPlainEmail(p.email, `Race day: wave ${p.wave}${w ? ` at ${clock(w.at)}` : ""}`, fillMessage(o.text, p, r), undefined, { bccOwner: false }).catch((err) => ({ ok: false as const, error: String(err) }));
+      const sent = await sendPlainEmail(p.email, w ? `Race day 2: wave ${w.n} at ${clock(w.at)}` : "Race day 2", fillMessage(o.text, p, r), undefined, { bccOwner: false }).catch((err) => ({ ok: false as const, error: String(err) }));
       if (sent.ok) emailed++;
       else console.error(`raceday2: mail to ${p.email} not sent — ${sent.error}`);
     }

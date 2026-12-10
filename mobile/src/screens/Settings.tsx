@@ -1,6 +1,6 @@
 import Constants from "expo-constants";
 import { IgFollowPage } from "./IgFollow";
-import { RaceDayAdmin, RaceDaySignup } from "./RaceDay";
+import { RaceDayAdmin } from "./RaceDay";
 import { M2dPlanner, M2dReturn } from "./M2D";
 import { AppUsage } from "./Usage";
 import { GameTuning } from "../crawler/GameTuning";
@@ -62,7 +62,7 @@ import { useNameCheck } from "../nameCheck";
  * account's reset, and the way to PASSWORD. */
 /* An admin's ten-minute pass, then the page in the browser sheet; the phone
  * turns freely until the sheet is closed. */
-export type SettingsPage = "account" | "privacy" | "notifications" | "appearance" | "concept2" | "developer" | "password" | "planner" | "return" | "m2d" | "usage" | "analytics" | "costs" | "churn" | "utilities" | "plan" | "about" | "arcade" | "glossary" | "tuning" | "telemetry" | "igfollow" | "raceday" | "racedaysignup";
+export type SettingsPage = "account" | "privacy" | "notifications" | "appearance" | "concept2" | "developer" | "password" | "planner" | "return" | "m2d" | "usage" | "analytics" | "costs" | "churn" | "utilities" | "plan" | "about" | "arcade" | "glossary" | "tuning" | "telemetry" | "igfollow" | "raceday";
 
 const KIND: Record<string, [string, string]> = {
   passed: ["A rower I follow passes me", "At most one a day, however many passed."],
@@ -210,8 +210,7 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
    * is not gated here: the route answers whoever it is open to (an admin
    * alone in production until race day 2 goes live), and nothing links it
    * but the console. */
-  if (page === "raceday") return wrap(me.isAdmin ? <RaceDayAdmin onSignup={() => onPage("racedaysignup")} /> : null);
-  if (page === "racedaysignup") return wrap(<RaceDaySignup />);
+  if (page === "raceday") return wrap(me.isAdmin ? <RaceDayAdmin /> : null);
   /* GAME TUNING, the owner's alone (crawler/GameTuning.tsx). */
   if (page === "tuning") return wrap(me.isAdmin ? <GameTuning /> : null);
   /* ALL TELEMETRY (owner, 2026-11-30: "there's probably a utility for us to
