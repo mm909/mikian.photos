@@ -9,42 +9,47 @@ import { lockup, MARK_BOX, MARK_PATH, WORD_PATH, WORDMARK_INK } from "@/lib/rowW
  * page at a time, each sliding in from the right as the last goes:
  *
  *   HOME     "race day 2 is happening here, when, and a singles or doubles
- *            option with one button to opt in". Back again with an entry,
- *            home is that entry: its wave (or the two it can be), share
- *            it, change it, back out, or race the other kind too ("they
- *            need to be able to sign up for another race. They need to be
- *            able to back out of the race").
- *   FORMAT   "are you racing as a singles or doubles?" Singles "just you";
- *            doubles "split with a partner any way you want. Hyrox style".
+ *            option with one button to opt in": singles or doubles is
+ *            picked right here, each with its places left out of twenty,
+ *            then OPT IN (owner, later that day: "why don't we just have
+ *            them select singles or doubles there and then click opt-in?";
+ *            the page that asked it on its own is gone). Back again with an
+ *            entry, home is that entry: its wave (or the two it can be),
+ *            share it, change it, opt out, or opt in to the other kind
+ *            ("they need to be able to sign up for another race").
  *   YOU      name, email, birthday, gender, shirt, filled in from what we
  *            have; for a double the button is ADD YOUR PARTNER.
  *   PARTNER  the same five for them.
  *   NIGHT    the key things first: the two times their wave can be, when
- *            the time is set, the night as a timeline, twenty minutes
+ *            the time is set, the night as a timeline, fifteen minutes
  *            early, where. CONFIRM ("I like opt-in at the beginning ... and
  *            then maybe it's just confirm").
- *   DONE     the shareable ("the last page here needs to be a shareable").
+ *   DONE     the shareable ("the last page here needs to be a shareable"),
+ *            then the gym's waiver as a link: it is asked after the spot is
+ *            confirmed, not before ("we'll hunt them down for the waiver
+ *            afterwards, but we'll have them confirm their spot").
  *
  * Every write goes through /api/row100k/raceday2, the app's route too. */
 
-type Step = "home" | "format" | "you" | "partner" | "night" | "done";
+type Step = "home" | "you" | "partner" | "night" | "done";
 type Reply = Partial<Race2State> & { ok?: boolean; error?: string };
 
 const API = "/api/row100k/raceday2";
-const SIGN_IN = `/sign-in?callbackUrl=${encodeURIComponent("/raceday2?step=format")}`;
-const MAPS = "https://www.google.com/maps/search/?api=1&query=The+Strip+Barbell+Las+Vegas";
+const signIn = (f: RaceFormat) => `/sign-in?callbackUrl=${encodeURIComponent(`/raceday2?step=you&format=${f}`)}`;
 const STRIP = "/row100k/partners/bw/strip-barbell-white.png";
 
-const ORDER: Step[] = ["home", "format", "you", "partner", "night", "done"];
+const ORDER: Step[] = ["home", "you", "partner", "night", "done"];
 
-export function RaceFlow({ initial, start }: { initial: Race2State; start: "format" | null }) {
+/* Back from signing in after OPT IN: on to "about you", in the kind they
+ * picked, unless they already hold that kind. */
+export function RaceFlow({ initial, start }: { initial: Race2State; start: RaceFormat | null }) {
+  const resume = start && !initial.mine.some((m) => m.format === start && !m.asPartner) ? start : null;
   const [s, setS] = useState(initial);
-  const [step, setStep] = useState<Step>(start ?? "home");
+  const [step, setStep] = useState<Step>(resume ? "you" : "home");
   const [dir, setDir] = useState<1 | -1>(1);
-  const [format, setFormat] = useState<RaceFormat>("single");
+  const [format, setFormat] = useState<RaceFormat>(resume ?? "single");
   const [me, setMe] = useState<Racer>(initial.prefill);
   const [partner, setPartner] = useState<Racer>({ name: "", email: "", birthday: "", gender: "", shirt: "" });
-  const [waiver, setWaiver] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [shareOf, setShareOf] = useState<RaceFormat>("single");
@@ -56,8 +61,7 @@ export function RaceFlow({ initial, start }: { initial: Race2State; start: "form
     if (typeof window !== "undefined") window.scrollTo({ top: 0 });
   };
   const back = () => {
-    if (step === "format" || step === "done") return go("home");
-    if (step === "you") return go(s.mine.some((m) => m.format === format && !m.asPartner) ? "home" : "format");
+    if (step === "you" || step === "done") return go("home");
     if (step === "partner") return go("you");
     if (step === "night") return go(format === "double" ? "partner" : "you");
   };
@@ -89,7 +93,6 @@ export function RaceFlow({ initial, start }: { initial: Race2State; start: "form
     setFormat(f);
     setMe(had ? had.me : { ...s.prefill, ...(s.mine[0] && !s.mine[0].asPartner ? { ...s.mine[0].me } : {}) });
     setPartner(had?.partner ?? { name: "", email: "", birthday: "", gender: "", shirt: "" });
-    setWaiver(had?.waiver ?? s.mine.some((m) => m.waiver));
     go("you");
   };
 
@@ -101,40 +104,12 @@ export function RaceFlow({ initial, start }: { initial: Race2State; start: "form
     page = s.mine.length ? (
       <Home s={s} busy={busy} onShare={(f) => { setShareOf(f); go("done"); }} onEdit={begin} onAlso={begin} onWithdraw={(f) => send({ action: "withdraw", format: f })} />
     ) : (
-      <Intro s={s} onOptIn={() => (s.signedIn ? go("format") : window.location.assign(SIGN_IN))} />
-    );
-  } else if (step === "format") {
-    page = (
-      <>
-        <Head eye="Step 1" title="How are you racing?" />
-        <div className="r2-kinds">
-          {(["single", "double"] as RaceFormat[]).map((f) => {
-            const k = s.kinds[f];
-            const left = k.places - k.taken;
-            const mine = own(f);
-            const off = !!mine || left <= 0 || !s.open;
-            return (
-              <button key={f} type="button" className="r2-kind" disabled={off} onClick={() => begin(f)}>
-                <span className="r2-kind-top">
-                  <span className="r2-kind-word">{k.word}</span>
-                  {f === "double" ? <span className="r2-new">New</span> : null}
-                </span>
-                <span className="r2-kind-line">{k.line}</span>
-                <span className="r2-kind-meta">
-                  <span>{k.choices}</span>
-                  <span>{mine ? "Opted in" : left <= 0 ? "Full" : `${left} of ${k.places} ${f === "double" ? "pairs" : "places"} left`}</span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-        <p className="r2-fine">Both are 5,000 meters. You can race both: they are on different waves.</p>
-      </>
+      <Intro s={s} onOptIn={(f) => (s.signedIn ? begin(f) : window.location.assign(signIn(f)))} />
     );
   } else if (step === "you") {
     page = (
       <>
-        <Head eye={`${kind.word} · Step 2`} title="About you" />
+        <Head eye={`${kind.word} · Step 1`} title="About you" />
         <RacerForm p={me} set={setMe} who="you" />
         <Bottom>
           <Big
@@ -151,7 +126,7 @@ export function RaceFlow({ initial, start }: { initial: Race2State; start: "form
   } else if (step === "partner") {
     page = (
       <>
-        <Head eye="Doubles · Step 3" title="Your partner" sub="They row with you on the night: one erg, the two of you, the 5,000 split any way you like." />
+        <Head eye="Doubles · Step 2" title="Your partner" sub="They row with you on the night: one erg, the two of you, the 5,000 split any way you like." />
         <RacerForm p={partner} set={setPartner} who="partner" />
         <Bottom>
           <Big
@@ -170,23 +145,14 @@ export function RaceFlow({ initial, start }: { initial: Race2State; start: "form
     const had = own(format);
     page = (
       <>
-        <Head eye={`${kind.word} · ${format === "double" ? "Step 4" : "Step 3"}`} title="The night" />
+        <Head eye={`${kind.word} · ${format === "double" ? "Step 3" : "Step 2"}`} title="The night" />
         <Night s={s} format={format} />
-        <label className="r2-tick">
-          <input type="checkbox" checked={waiver} onChange={(e) => setWaiver(e.target.checked)} />
-          <span>
-            {format === "double" ? "We have" : "I have"} signed the gym&rsquo;s{" "}
-            <a href={s.race.waiver} target="_blank" rel="noreferrer">
-              waiver
-            </a>
-          </span>
-        </label>
         <Bottom>
           <Big
             label={busy ? "Saving" : had ? "Save changes" : format === "double" ? "Confirm our spot" : "Confirm my spot"}
             disabled={busy}
             onClick={async () => {
-              const ok = await send({ action: "enter", format, me, partner: format === "double" ? partner : undefined, waiver });
+              const ok = await send({ action: "enter", format, me, partner: format === "double" ? partner : undefined, waiver: had?.waiver ?? false });
               if (ok) {
                 setShareOf(format);
                 go("done");
@@ -201,7 +167,7 @@ export function RaceFlow({ initial, start }: { initial: Race2State; start: "form
     page = <Done s={s} m={m} format={shareOf} onHome={() => go("home")} />;
   }
 
-  const steps = format === "double" ? ["format", "you", "partner", "night"] : ["format", "you", "night"];
+  const steps = format === "double" ? ["you", "partner", "night"] : ["you", "night"];
   const at = steps.indexOf(step);
 
   return (
@@ -236,8 +202,9 @@ export function RaceFlow({ initial, start }: { initial: Race2State; start: "form
 
 /* ------------------------------------------------------------- the pages */
 
-function Intro({ s, onOptIn }: { s: Race2State; onOptIn: () => void }) {
+function Intro({ s, onOptIn }: { s: Race2State; onOptIn: (f: RaceFormat) => void }) {
   const r = s.race;
+  const [pick, setPick] = useState<RaceFormat | null>(null);
   return (
     <>
       <div className="r2-hero">
@@ -255,22 +222,22 @@ function Intro({ s, onOptIn }: { s: Race2State; onOptIn: () => void }) {
         <img src={STRIP} alt={r.venue} width={1170} height={466} />
         <span>Inside the Engine Room · Las Vegas</span>
       </div>
-      <div className="r2-pair">
-        <div>
-          <b>Singles</b>
-          <span>Just you.</span>
-        </div>
-        <div>
-          <b>
-            Doubles <em>New</em>
-          </b>
-          <span>Bring a partner.</span>
-        </div>
+      <div className="r2-pair" role="radiogroup" aria-label="Singles or doubles">
+        {(["single", "double"] as RaceFormat[]).map((f) => {
+          const k = s.kinds[f];
+          const left = Math.max(0, k.places - k.taken);
+          return (
+            <button key={f} type="button" role="radio" aria-checked={pick === f} className={pick === f ? "on" : ""} disabled={left <= 0 || !s.open} onClick={() => setPick(f)}>
+              <b>
+                {k.word} {f === "double" ? <em>New</em> : null}
+              </b>
+              <span>{f === "double" ? "Bring a partner." : "Just you."}</span>
+              <i>{left <= 0 ? "Full" : `${left} of ${k.places} left`}</i>
+            </button>
+          );
+        })}
       </div>
-      <Bottom>
-        {s.open ? <Big label="Opt in" onClick={onOptIn} /> : <p className="r2-fine">Sign-up is closed.</p>}
-        <p className="r2-fine center">Twenty singles, twenty pairs. Waves set by {r.wavesBy.split(", ")[1]}.</p>
-      </Bottom>
+      <Bottom>{s.open ? <Big label="Opt in" disabled={!pick} onClick={() => pick && onOptIn(pick)} /> : <p className="r2-fine center">Sign-up is closed.</p>}</Bottom>
     </>
   );
 }
@@ -296,15 +263,6 @@ function Home({ s, busy, onShare, onEdit, onAlso, onWithdraw }: { s: Race2State;
           <p className="r2-entry-kind">{s.kinds[m.format].word}</p>
           <WaveLine m={m} wavesBy={r.wavesBy} />
           {m.partner ? <p className="r2-entry-line">With {m.partner.name}.</p> : null}
-          {!m.waiver ? (
-            <p className="r2-entry-line">
-              The gym&rsquo;s waiver is still to sign:{" "}
-              <a href={r.waiver} target="_blank" rel="noreferrer">
-                sign it here
-              </a>
-              .
-            </p>
-          ) : null}
           <div className="r2-acts">
             <button type="button" className="r2-ghost" onClick={() => onShare(m.format)}>
               Share
@@ -316,23 +274,24 @@ function Home({ s, busy, onShare, onEdit, onAlso, onWithdraw }: { s: Race2State;
                 </button>
                 {leaving === m.format ? (
                   <button type="button" className="r2-ghost warn" disabled={busy} onClick={() => onWithdraw(m.format)}>
-                    {busy ? "Backing out" : "Yes, back out"}
+                    {busy ? "Opting out" : "Yes, opt out"}
                   </button>
                 ) : (
                   <button type="button" className="r2-ghost" onClick={() => setLeaving(m.format)}>
-                    Back out
+                    Opt out
                   </button>
                 )}
               </>
             ) : null}
           </div>
+          {!m.waiver ? <Waiver url={r.waiver} /> : null}
         </section>
       ))}
       {other && s.open && otherLeft > 0 ? (
         <button type="button" className="r2-also" onClick={() => onAlso(other)}>
           <span>
-            <b>Race {s.kinds[other].word.toLowerCase()} too</b>
-            <span>{s.kinds[other].line}</span>
+            <b>Opt in to {s.kinds[other].word.toLowerCase()}</b>
+            <span>{`${s.kinds[other].line} ${otherLeft} of ${s.kinds[other].places} left.`}</span>
           </span>
           <span aria-hidden>→</span>
         </button>
@@ -381,16 +340,13 @@ function Night({ s, format }: { s: Race2State; format: RaceFormat }) {
       </ol>
       <ul className="r2-facts">
         <li>
-          <b>{r.arriveMin} minutes early.</b> Be there twenty minutes before your wave.
+          <b>{r.arriveMin} minutes early.</b> Be there {r.arriveMin} minutes before your wave.
         </li>
         <li>
-          <b>{r.meters.toLocaleString("en-US")} meters.</b> {format === "double" ? "Split it any way you like, Hyrox style. You both need to be there." : "Just you, start to finish."}
+          <b>{r.meters.toLocaleString("en-US")} meters.</b> {format === "double" ? "Split it any way you like, Hyrox style." : "Just you, start to finish."}
         </li>
         <li>
-          <b>{r.venue}.</b> Inside the Engine Room, Las Vegas.{" "}
-          <a href={MAPS} target="_blank" rel="noreferrer">
-            Directions
-          </a>
+          <b>{r.venue}.</b> Inside the Engine Room, Las Vegas.
         </li>
       </ul>
     </>
@@ -446,6 +402,7 @@ function Done({ s, m, format, onHome }: { s: Race2State; m: Mine2 | null; format
           Done
         </button>
         {note ? <p className="r2-fine center">{note}</p> : null}
+        {m && !m.waiver ? <Waiver url={s.race.waiver} center /> : null}
       </Bottom>
     </>
   );
@@ -481,6 +438,17 @@ function RacerForm({ p, set, who }: { p: Racer; set: (p: Racer) => void; who: "y
         ))}
       </div>
     </div>
+  );
+}
+
+/* The gym's waiver, after the spot is confirmed (owner, 2026-12-10: "maybe
+ * we just have a link to sign the waiver at the bottom"). Signed on the
+ * gym's own system; the owner ticks it off in the console. */
+function Waiver({ url, center }: { url: string; center?: boolean }) {
+  return (
+    <a className={`r2-waiver${center ? " center" : ""}`} href={url} target="_blank" rel="noreferrer">
+      Sign the gym&rsquo;s waiver →
+    </a>
   );
 }
 

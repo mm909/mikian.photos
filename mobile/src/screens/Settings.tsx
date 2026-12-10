@@ -1,6 +1,6 @@
 import Constants from "expo-constants";
 import { IgFollowPage } from "./IgFollow";
-import { RaceDayAdmin } from "./RaceDay";
+import { RaceDayAdmin, RaceDaySignup } from "./RaceDay";
 import { M2dPlanner, M2dReturn } from "./M2D";
 import { AppUsage } from "./Usage";
 import { GameTuning } from "../crawler/GameTuning";
@@ -81,6 +81,7 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
   const { data, error, reload } = useLoad(() => api<{ settings: SocialSettings }>(PATH), [], PATH);
   const [s, setS] = useState<SocialSettings | null>(data?.settings ?? null);
   const [failed, setFailed] = useState("");
+  const [raceDay, setRaceDay] = useState(false);
   useEffect(() => {
     if (data) setS(data.settings);
   }, [data]);
@@ -118,6 +119,11 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
   if (!page) {
     return wrap(
       <>
+        {/* RACE DAY 2, live for every rower since 2026-12-10 (owner: "publish
+            it live"): the black sign-up, over the whole screen
+            (screens/RaceDay.tsx). */}
+        {raceDay ? <RaceDaySignup onClose={() => setRaceDay(false)} /> : null}
+        <Go label="Race day 2" sub="January 30 · The Strip Barbell · opt in" onPress={() => setRaceDay(true)} />
         <Go label="Account" sub="Name, photo, Instagram, bio, birthday, height, weight" onPress={() => onPage("account")} />
         <Go label="Privacy" sub={s ? (s.isPrivate ? "Private account" : "Public account") : ""} onPress={() => onPage("privacy")} />
         <Go label="Notifications" sub="What you are told about" onPress={() => onPage("notifications")} />

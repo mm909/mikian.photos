@@ -1682,3 +1682,12 @@ Asked: a premium sign-up "white on black", working "like we're signing up for an
 Built: the sign-up covers the whole screen, black whatever the app's look (`RaceDaySignup` in `screens/RaceDay.tsx`, the site's `raceday2/RaceFlow.tsx` in the same words): the night and OPT IN; singles or doubles side by side; about you (name, email, birthday typed MM/DD/YYYY, Women or Men, shirt XS to 5XL scrolled sideways); your partner for doubles; the night (the two times your wave may be, the timeline, twenty minutes early) and CONFIRM; OPTED IN and the card, Plain or Iris, shared as the file the site draws. Back with an entry, the first page is the entry: share, change, back out, race the other kind too. The console gained the entries with no wave yet, PLAN per kind (on a second press), "No wave yet" on a placed entry, and the shirt counts.
 
 Open: whether the date stays on the card; the race day 1 photos he mentioned for the page.
+
+## Round 114 · Race day 2, round two, and live (2026-12-10)
+
+Asked, on the screenshots: singles or doubles picked on the first page, then OPT IN ("why don't we just have them select singles or doubles there and then click opt-in?"), each with its places left out of twenty; the waves at 6:15, 6:55, 7:35 and 8:15, in the door fifteen minutes before; the waiver after CONFIRM, as a link ("we'll hunt them down for the waiver afterwards"); no directions, no "you both need to be there"; OPT OUT, not back out; squarer buttons; the card without the date, OPTED IN and the names bigger and bolder, and an iris of its own for every rower ("They shouldn't look the same"). Then: "merge it, publish it live".
+
+Built: all of it, on the site and in the app; the iris is drawn from a made-up 5,000 seeded by the rower's name. Live: RACE2_LIVE is on, the site's bar carries RACE DAY 2, and the app has Race day 2 at the top of Settings for every rower.
+
+Open: an animation of race day 1's boats and times when OPT IN is pressed (owner: "let's maybe get the flow first").
+

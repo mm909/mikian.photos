@@ -1,4 +1,5 @@
 import { MONTH } from "@/lib/row100k";
+import { RACE2_LIVE } from "./raceday2";
 
 /* THE WORDS ON THE RAIL, in one place both halves of the bar can read: the
  * rail itself (BarNav.tsx, a client component) and the bar that hands the
@@ -24,7 +25,9 @@ export const ITEMS: NavItem[] = [
    * lettering"): first on the rail, white on black, while the app is not
    * live. RACE DAY leaves the rail for the account menu. */
   { key: "m2d", href: "/m2d", label: "M2D" },
-  { key: "raceday", href: "/raceday", label: "RACE DAY" },
+  /* Race day 2's sign-up while it is live (owner, 2026-12-10: "publish it
+   * live"); race day 1's archive stays at /raceday and its results. */
+  RACE2_LIVE ? { key: "raceday", href: "/raceday2", label: "RACE DAY 2" } : { key: "raceday", href: "/raceday", label: "RACE DAY" },
   /* BOARD is the month's 100K, the rowers who opted in (owner, 2026-10-01:
    * "we have the board, which is what's currently in dev, and then we have
    * rankings, which is what the current board is going to be renamed to").
@@ -72,6 +75,7 @@ export function isSometimes(key: NavKey): boolean {
 /* The same words for a narrow screen, in rail order, title-cased by the
  * account menu the way its own items are. */
 export function overflowItems(raceOpen: boolean): NavItem[] {
-  /* RACE DAY lives here now, while a race is open or just run. */
-  return ITEMS.filter((it) => isSometimes(it.key) && (it.key !== "raceday" || raceOpen) && (MONTH.month === 9 || !SEPTEMBER_ONLY.includes(it.key)));
+  /* RACE DAY lives here now, while a race is open or just run, and race
+   * day 2 whenever its sign-up is live. */
+  return ITEMS.filter((it) => isSometimes(it.key) && (it.key !== "raceday" || raceOpen || RACE2_LIVE) && (MONTH.month === 9 || !SEPTEMBER_ONLY.includes(it.key)));
 }

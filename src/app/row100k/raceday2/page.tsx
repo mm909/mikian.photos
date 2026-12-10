@@ -10,8 +10,8 @@ import { r2Css } from "./r2Css";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Race day 2, January 30 (dev) — Rowtember",
-  robots: { index: false, follow: false },
+  title: "Race day 2, January 30 — Rowtember",
+  description: "Race day 2 at The Strip Barbell, Las Vegas. Singles or doubles, 5,000 meters.",
 };
 
 export const viewport: Viewport = { themeColor: "#000000" };
@@ -26,10 +26,9 @@ export const viewport: Viewport = { themeColor: "#000000" };
  * in detail, then the shareable (RaceFlow.tsx). The app's sign-up
  * (mobile/src/screens/RaceDay.tsx) is the same five pages.
  *
- * IN DEVELOPMENT (CLAUDE.md, a new page): admin-only in production
- * (race2ClosedTo), (dev) in the title, no index, linked only from the
- * DEVELOPMENT group of the account menu. The routes it reads and writes
- * through wear the same gate. Going live is RACE2_LIVE in raceday2.ts. */
+ * LIVE since 2026-12-10 (raceday2.ts RACE2_LIVE; owner: "publish it
+ * live"): open to all, linked as RACE DAY 2 from the bar (barItems.ts).
+ * race2ClosedTo still guards it, so turning RACE2_LIVE off hides it again. */
 export default async function RaceDay2Page({ searchParams }: { searchParams: Record<string, string | string[] | undefined> }) {
   const viewer = await resolveViewer();
   if (race2ClosedTo(viewer.isAdmin)) notFound();
@@ -55,8 +54,9 @@ export default async function RaceDay2Page({ searchParams }: { searchParams: Rec
       prefill: { ...NO_RACER, name: v.name, email: v.email ?? "" },
     };
   }
-  /* Back from signing in after OPT IN: straight on to singles or doubles. */
-  const go = q.step === "format" && state.signedIn ? "format" : null;
+  /* Back from signing in after OPT IN: straight on to "about you", in the
+   * kind they picked. */
+  const go = q.step === "you" && state.signedIn && (q.format === "single" || q.format === "double") ? q.format : null;
 
   return (
     <div className={`r2x ${archivo.variable} ${archivoBlack.variable} ${spaceMono.variable}`}>

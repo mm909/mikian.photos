@@ -8,7 +8,7 @@ import { renderRace2Card } from "@/app/row100k/share/raceday2Card";
  * ?style=plain|iris&format=single|double. The names on it are the viewer's
  * own entry in that kind (theirs and their partner's for a double); with no
  * entry, the card carries none. The site's last page and the app's both
- * show and share this one picture. In development, like the page. */
+ * show and share this one picture. Gated with the page (race2ClosedTo). */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -30,7 +30,7 @@ export async function GET(req: Request) {
     console.error("raceday2 card: entries not read (the card goes without names)", err);
   }
   try {
-    const png = await renderRace2Card({ style, format, names, when: RACE2.when.split(", ")[1] ?? RACE2.when, meters: RACE2.meters });
+    const png = await renderRace2Card({ style, format, names, meters: RACE2.meters });
     return new Response(new Uint8Array(png), { headers: { "Content-Type": "image/png", "Cache-Control": "private, no-store", "Content-Disposition": `inline; filename="race-day-2-${format === "double" ? "doubles" : "singles"}-${style}.png"` } });
   } catch (err) {
     console.error("raceday2 card: render failed", err);

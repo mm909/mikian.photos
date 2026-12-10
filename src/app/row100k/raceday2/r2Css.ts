@@ -29,18 +29,24 @@ html,body{background:#000}
 .r2-h1{font-family:var(--row-archivo-black),sans-serif;font-weight:400;font-size:clamp(78px,26vw,124px);line-height:.84;letter-spacing:-.035em;text-transform:uppercase;margin:16px 0 0}
 .r2-hero.small .r2-h1{font-size:clamp(54px,17vw,80px)}
 .r2-meta{font-family:var(--row-mono),monospace;font-size:14px;letter-spacing:.12em;text-transform:uppercase;margin:20px 0 0}
-.r2-venue{display:flex;flex-direction:column;gap:12px;padding:22px 0;border-top:1px solid var(--l);border-bottom:1px solid var(--l)}
+.r2-venue{display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px;padding:22px 0;border-top:1px solid var(--l);border-bottom:1px solid var(--l)}
 .r2-venue img{width:62%;max-width:240px;height:auto;display:block}
 .r2-venue span{font-family:var(--row-mono),monospace;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--g)}
 .r2-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:22px 0 0}
-.r2-pair>div{border:1px solid var(--l);border-radius:14px;padding:14px 14px 13px;display:flex;flex-direction:column;gap:4px}
+.r2-pair>button{border:1px solid var(--l);border-radius:14px;padding:16px 14px 14px;display:flex;flex-direction:column;align-items:flex-start;gap:6px;background:var(--card);color:var(--w);font:inherit;text-align:left;cursor:pointer;transition:border-color .15s,background .15s,color .15s}
+.r2-pair>button:hover:not(:disabled){border-color:var(--w)}
+.r2-pair>button.on{background:var(--w);border-color:var(--w);color:var(--k)}
+.r2-pair>button.on span,.r2-pair>button.on i{color:#3a3a3a}
+.r2-pair>button.on em{background:var(--k);color:var(--w)}
+.r2-pair>button:disabled{opacity:.45;cursor:default}
+.r2-pair i{font-style:normal;font-family:var(--row-mono),monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--g);margin-top:6px}
 .r2-pair b{font-family:var(--row-archivo-black),sans-serif;font-weight:400;font-size:19px;text-transform:uppercase;display:flex;align-items:center;gap:8px}
 .r2-pair span{color:var(--g);font-size:15px}
 .r2-pair em,.r2-new{font-style:normal;font-family:var(--row-mono),monospace;font-size:10px;letter-spacing:.12em;text-transform:uppercase;background:var(--w);color:var(--k);border-radius:999px;padding:3px 7px 2px}
 .r2-bottom{margin-top:auto;padding-top:28px;display:flex;flex-direction:column;gap:12px}
-.r2-big{width:100%;height:60px;border-radius:999px;border:0;background:var(--w);color:var(--k);font-family:var(--row-archivo-black),sans-serif;font-size:19px;letter-spacing:.02em;text-transform:uppercase;cursor:pointer;transition:transform .12s,opacity .12s}
+.r2-big{width:100%;height:60px;border-radius:14px;border:0;background:var(--w);color:var(--k);font-family:var(--row-archivo-black),sans-serif;font-size:19px;letter-spacing:.02em;text-transform:uppercase;cursor:pointer;transition:transform .12s,opacity .12s}
 .r2-big:active{transform:scale(.985)}
-.r2-big:disabled{opacity:.55;cursor:wait}
+.r2-big:disabled{opacity:.4;cursor:default}
 .r2-link{background:none;border:0;color:var(--w);font-family:var(--row-mono),monospace;font-size:13px;letter-spacing:.14em;text-transform:uppercase;padding:12px;cursor:pointer}
 .r2-fine{font-size:14px;line-height:1.45;color:var(--g);margin:14px 0 0}
 .r2-fine.center{text-align:center;margin:4px 0 0}
@@ -68,7 +74,7 @@ html,body{background:#000}
 .r2-seg.scroll button{flex:0 0 58px}
 .r2-seg button.on{background:var(--w);color:var(--k);border-color:var(--w)}
 .r2-seg.small{justify-content:center;margin-top:14px}
-.r2-seg.small button{flex:0 0 auto;padding:0 20px;height:38px;border-radius:999px;font-family:var(--row-mono),monospace;font-weight:400;font-size:12px;letter-spacing:.12em;text-transform:uppercase}
+.r2-seg.small button{flex:0 0 auto;padding:0 20px;height:38px;border-radius:10px;font-family:var(--row-mono),monospace;font-weight:400;font-size:12px;letter-spacing:.12em;text-transform:uppercase}
 .r2-wavebox{border:1px solid var(--l);border-radius:18px;padding:20px;background:var(--card)}
 .r2-wave-big{font-family:var(--row-archivo-black),sans-serif;font-size:clamp(30px,9vw,40px);line-height:1;margin:10px 0 0}
 .r2-wave-sub{color:#cfcfcf;font-size:15px;line-height:1.45;margin:10px 0 0}
@@ -91,15 +97,17 @@ html,body{background:#000}
 .r2-card img{width:100%;height:100%;display:block;object-fit:cover}
 .r2-entry{border:1px solid var(--l);border-radius:18px;padding:20px;margin:0 0 12px;background:var(--card)}
 .r2-entry-kind{font-family:var(--row-archivo-black),sans-serif;font-size:28px;text-transform:uppercase;margin:10px 0 0;line-height:1}
-.r2-entry-time{font-family:var(--row-archivo-black),sans-serif;font-size:clamp(26px,8vw,34px);margin:14px 0 0;line-height:1}
+.r2-entry-time{font-family:var(--row-archivo-black),sans-serif;font-size:clamp(28px,8.5vw,36px);margin:14px 0 0;line-height:1.05;letter-spacing:.01em}
 .r2-entry-line{font-size:15px;line-height:1.45;color:#cfcfcf;margin:8px 0 0}
 .r2-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
-.r2-ghost{height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--l);background:transparent;color:var(--w);font-family:var(--row-mono),monospace;font-size:12px;letter-spacing:.12em;text-transform:uppercase;cursor:pointer}
+.r2-ghost{height:40px;padding:0 16px;border-radius:10px;border:1px solid var(--l);background:transparent;color:var(--w);font-family:var(--row-mono),monospace;font-size:12px;letter-spacing:.12em;text-transform:uppercase;cursor:pointer}
 .r2-ghost:hover:not(:disabled){border-color:var(--w)}
 .r2-ghost.warn{background:var(--w);color:var(--k);border-color:var(--w)}
 .r2-also{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;text-align:left;padding:18px 20px;border:1px dashed #3a3a3a;border-radius:18px;background:transparent;color:var(--w);font:inherit;cursor:pointer;margin:0 0 18px;font-size:22px}
 .r2-also>span:first-child{display:flex;flex-direction:column;gap:4px}
 .r2-also b{font-family:var(--row-archivo-black),sans-serif;font-weight:400;font-size:20px;text-transform:uppercase}
 .r2-also span span{font-size:14px;color:var(--g)}
+.r2-waiver{display:inline-block;margin-top:16px;color:var(--w);font-family:var(--row-mono),monospace;font-size:12px;letter-spacing:.12em;text-transform:uppercase;text-underline-offset:4px}
+.r2-waiver.center{align-self:center;margin-top:4px}
 .r2-err{font-family:var(--row-mono),monospace;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#ff8a80;margin:14px 0 0;text-align:center}
 `;

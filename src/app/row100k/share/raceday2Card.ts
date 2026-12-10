@@ -15,34 +15,41 @@ import type { RaceFormat } from "../raceday2";
  * race day 2 opted in, and then singles [or] doubles, and then the names
  * without the graphic"; "Race day 2 on a single line"; "Instead of like
  * I'm in or we're in, it's opted in"; "I can keep the irises, but I want a
- * shareable without them for sure"; "only having first names". Two, both
- * a 1080 x 1920 story, black:
+ * shareable without them for sure"; "only having first names". The second
+ * round: "I think we just do race day 2, singles or doubles, their name,
+ * and opted in" (the date is off); "I like the opted in. It needs to be a
+ * little bigger"; "I just worry that text is a little too small or a
+ * little too thin", so OPTED IN and the names are bold and larger; "a
+ * different iris for everyone. They shouldn't look the same", so each
+ * name turns its own. Two, both a 1080 x 1920 story, black:
  *
  *   plain  RACE DAY 2 on one line, OPTED IN under it, the kind, the first
- *          names, the date. The default.
- *   iris   the same words around the iris of a 5,000 (share/printPoster.ts
- *          drawWheel, fed an even race-pace piece, not anybody's row), in
- *          black and white; a double is two irises side by side.
+ *          names. The default.
+ *   iris   the same words under the iris of a 5,000 (share/printPoster.ts
+ *          drawWheel, fed a made-up piece seeded by the rower's name, not
+ *          anybody's row), in black and white; a double is two irises
+ *          side by side, one for each of them.
  *
  * Both are signed with ROW beside THE STRIP BARBELL at the foot (CLAUDE.md:
  * a shareable is signed ROW). No address, no handle (CLAUDE.md: "No
  * address on a sticker"). SERVER ONLY. */
 
 export type Race2CardStyle = "plain" | "iris";
-export type Race2CardOpts = { style: Race2CardStyle; format: RaceFormat; names: string[]; when: string; meters: number };
+export type Race2CardOpts = { style: Race2CardStyle; format: RaceFormat; names: string[]; meters: number };
 
 type Ctx = SKRSContext2D;
 const W = 1080;
 const H = 1920;
 const BLACK = "#000000";
 const WHITE = "#F5F5F5";
-const GRAY = "#8C8C8C";
 const BIG = '"Archivo Black"';
 const MONO = '"Space Mono"';
 
-/* An even 5,000 at race pace, for the iris to turn: about 480 strokes, a
- * quick start, the long middle, the sprint home. Seeded, so every card of
- * a kind is the same picture. */
+/* A made-up 5,000 for the iris to turn, about 480 strokes, its shape drawn
+ * from the seed so no two rowers' irises match: how hard the start and how
+ * long the sprint, two surges somewhere in the middle, a fade or a build,
+ * the stroke's own length and the hump of its force curve. Seeded, so the
+ * same name always turns the same iris. */
 function raceRow(meters: number, seed: number): PrintRow {
   let a = seed >>> 0;
   const rnd = () => {
@@ -52,22 +59,44 @@ function raceRow(meters: number, seed: number): PrintRow {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-  const n = Math.round(meters / 10.4);
+  const between = (lo: number, hi: number) => lo + (hi - lo) * rnd();
+  const start = between(0.05, 0.3);
+  const startFall = between(5, 18);
+  const sprint = between(0.1, 0.35);
+  const sprintFrom = between(0.75, 0.93);
+  const tilt = between(-0.12, 0.12);
+  const surges = Array.from({ length: 2 }, () => ({ at: between(0.2, 0.75), size: between(-0.12, 0.16), width: between(0.03, 0.1) }));
+  const wave = { f: between(2, 9), ph: between(0, 6.28), size: between(0, 0.06) };
+  const jitter = between(0.04, 0.16);
+  const skew = between(0.6, 1.3);
+  const tail = between(1.1, 2.1);
+  const reach = between(128, 150);
+  const n = Math.round(meters / between(9.6, 11.2));
   const strokes = [];
   const forceCurves = [];
   for (let i = 0; i < n; i++) {
     const u = i / (n - 1);
-    const push = 0.62 + 0.14 * Math.exp(-u * 10) + 0.2 * Math.pow(Math.max(0, u - 0.88) / 0.12, 2) + (rnd() - 0.5) * 0.1;
-    const watts = 230 + 120 * push;
+    const s = Math.max(0, u - sprintFrom) / (1 - sprintFrom);
+    let push = 0.6 + start * Math.exp(-u * startFall) + sprint * s * s + tilt * (u - 0.5) + wave.size * Math.sin(u * wave.f * 6.28 + wave.ph);
+    for (const g of surges) push += g.size * Math.exp(-((u - g.at) ** 2) / (2 * g.width * g.width));
+    push += (rnd() - 0.5) * jitter;
+    const watts = 220 + 130 * push;
     const pts = Array.from({ length: 24 }, (_, j) => {
       const x = j / 23;
-      return Math.max(0, Math.pow(x, 0.85) * Math.pow(1 - x, 1.4 + rnd() * 0.3) * 1000);
+      return Math.max(0, Math.pow(x, skew) * Math.pow(1 - x, tail + rnd() * 0.3) * 1000);
     });
-    strokes.push({ n: i + 1, watts, driveLengthCm: 138 + push * 14 + rnd() * 6, peakForceTenthsLbf: Math.round((190 + push * 70 + rnd() * 12) * 10), distanceTenths: Math.round(((i + 1) / n) * meters * 10) });
+    strokes.push({ n: i + 1, watts, driveLengthCm: reach + push * 14 + rnd() * 6, peakForceTenthsLbf: Math.round((190 + push * 70 + rnd() * 12) * 10), distanceTenths: Math.round(((i + 1) / n) * meters * 10) });
     forceCurves.push({ n: i + 1, points: pts });
   }
   const doc = { strokes, forceCurves } as unknown as TelemetryDoc;
   return { meters, tenths: 0, day: "", doc };
+}
+
+/* A name as a seed: the same name, the same iris. */
+function seedOf(name: string): number {
+  let h = 2166136261;
+  for (const ch of name.trim().toLowerCase()) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  return h >>> 0;
 }
 
 /* The iris alone on a clear sheet the size of the card, so it lies on the
@@ -99,9 +128,9 @@ function fitFont(ctx: Ctx, text: string, face: string, size: number, maxW: numbe
   return w > maxW ? Math.floor((size * maxW) / w) : size;
 }
 
-function centred(ctx: Ctx, text: string, y: number, face: string, size: number, color: string, maxW = W - 160, spacing = 0) {
-  const s = fitFont(ctx, text, face, size, maxW);
-  ctx.font = `${s}px ${face}`;
+function centred(ctx: Ctx, text: string, y: number, face: string, size: number, color: string, maxW = W - 160, spacing = 0, weight = "") {
+  const s = fitFont(ctx, text, `${face}`, size, maxW);
+  ctx.font = `${weight ? `${weight} ` : ""}${s}px ${face}`;
   ctx.fillStyle = color;
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
@@ -166,39 +195,35 @@ function whoLine(o: Race2CardOpts): string {
 }
 
 /* The words under the title, from `y` down: OPTED IN, the kind, the first
- * names, the date. */
+ * names. Bold and large enough to read on a phone in a story. */
 function words(ctx: Ctx, o: Race2CardOpts, y: number) {
-  centred(ctx, "OPTED IN", y, MONO, 40, GRAY, W - 160, 12);
-  centred(ctx, o.format === "double" ? "DOUBLES" : "SINGLES", y + 150, BIG, 112, WHITE);
+  centred(ctx, "OPTED IN", y, MONO, 60, "#BDBDBD", W - 160, 14, "bold");
+  centred(ctx, o.format === "double" ? "DOUBLES" : "SINGLES", y + 170, BIG, 120, WHITE);
   const who = whoLine(o);
-  let at = y + 150;
-  if (who) {
-    at += 96;
-    centred(ctx, who, at, MONO, 44, WHITE, W - 160, 8);
-  }
-  centred(ctx, o.when.toUpperCase(), at + 80, MONO, 34, GRAY, W - 160, 8);
+  if (who) centred(ctx, who, y + 290, MONO, 64, WHITE, W - 140, 8, "bold");
 }
 
 /* ================= PLAIN ================= */
 function drawPlainCard(ctx: Ctx, o: Race2CardOpts) {
-  centred(ctx, "RACE DAY 2", 760, BIG, 150, WHITE, W - 140);
+  centred(ctx, "RACE DAY 2", 800, BIG, 150, WHITE, W - 140);
   ctx.fillStyle = "#3a3a3a";
-  ctx.fillRect(W / 2 - 60, 840, 120, 2);
-  words(ctx, o, 950);
+  ctx.fillRect(W / 2 - 60, 880, 120, 2);
+  words(ctx, o, 1000);
 }
 
 /* ================= IRIS ================= */
 function drawIrisCard(ctx: Ctx, o: Race2CardOpts) {
   centred(ctx, "RACE DAY 2", 300, BIG, 150, WHITE, W - 140);
+  const seeds = o.names.length ? o.names.map(seedOf) : [11, 29];
   if (o.format === "double") {
-    /* Two rowers, two irises, meeting at the middle like links. */
+    /* Two rowers, two irises, each their own, meeting at the middle. */
     const k = 0.5;
-    ctx.drawImage(iris(W / 2 - 238, 720, k, 11), 0, 0);
-    ctx.drawImage(iris(W / 2 + 238, 720, k, 29), 0, 0);
-    words(ctx, o, 1100);
+    ctx.drawImage(iris(W / 2 - 238, 700, k, seeds[0]), 0, 0);
+    ctx.drawImage(iris(W / 2 + 238, 700, k, seeds[1] ?? seeds[0] + 1), 0, 0);
+    words(ctx, o, 1080);
   } else {
-    ctx.drawImage(iris(W / 2, 740, 0.66, 11), 0, 0);
-    words(ctx, o, 1170);
+    ctx.drawImage(iris(W / 2, 720, 0.66, seeds[0]), 0, 0);
+    words(ctx, o, 1140);
   }
 }
 

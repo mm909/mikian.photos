@@ -16,10 +16,12 @@
  * (America/Los_Angeles): January is UTC-8, not the fixed UTC-7 race day 1
  * was written against.
  *
- * THE SCHEDULE, PICKED (he left it to us): the doors at 6:00, the first
- * wave at 6:10 so the room has ten minutes to settle, then every forty
- * minutes — 6:10 singles, 6:50 doubles, 7:30 singles, 8:10 doubles. The
- * last wave is off the ergs by about 8:40, inside the 9:00 close.
+ * THE SCHEDULE: the doors at 6:00, then a wave every forty minutes from
+ * 6:15 — 6:15 singles, 6:55 doubles, 7:35 singles, 8:15 doubles — and
+ * rowers in the door fifteen minutes before theirs (owner, 2026-12-10:
+ * "Should we do 6:15 and we say show up 15 minutes before your race? ...
+ * That means we start at 8:15, and that gives us 45 minutes to do the
+ * last wave"; it was 6:10 and twenty minutes before that day).
  *
  * A DOUBLE TAKES ONE ERG (picked; race day 1 had no doubles, and its
  * builder's note in raceday.ts said "a PAIR per lane"): two rowers who
@@ -62,8 +64,8 @@ export type Race2 = {
 export const ERGS_PER_PAIR = 1;
 
 const MIN = 60_000;
-/* 6:10 PM Pacific on Saturday, January 30, 2027 is 02:10Z on the 31st. */
-const FIRST = Date.UTC(2027, 0, 31, 2, 10, 0);
+/* 6:15 PM Pacific on Saturday, January 30, 2027 is 02:15Z on the 31st. */
+const FIRST = Date.UTC(2027, 0, 31, 2, 15, 0);
 
 export const RACE2: Race2 = {
   slug: "raceday-2027-01-30",
@@ -154,7 +156,7 @@ export function capacityOf(f: RaceFormat, r: Race2 = RACE2): number {
   return wavesFor(f, r).reduce((t, w) => t + placesIn(w, r), 0);
 }
 
-/* "6:10 or 7:30 PM". */
+/* "6:15 or 7:35 PM". */
 export function choicesLine(f: RaceFormat, r: Race2 = RACE2): string {
   const t = wavesFor(f, r).map((w) => clock(w.at));
   if (t.length < 2) return t[0] ?? "";
@@ -167,8 +169,9 @@ export function choicesLine(f: RaceFormat, r: Race2 = RACE2): string {
  * before"): a week before the night. */
 export const WAVES_BY = "Saturday, January 23";
 
-/* Owner, 2026-12-10: "we need to say show up 20 minutes before". */
-export const ARRIVE_MIN = 20;
+/* Owner, 2026-12-10: "we'll say arrive 15 minutes early" (it was twenty
+ * earlier that day). */
+export const ARRIVE_MIN = 15;
 
 /* The night, top to bottom, for the page's timeline. */
 export function timeline(r: Race2 = RACE2): { at: string; what: string; format: RaceFormat | null; n: number | null }[] {
@@ -271,10 +274,10 @@ export function planWaves<T extends { id: string; gender: string; createdAt: num
   return out;
 }
 
-/* When to be in the door: twenty minutes before the wave, and never
+/* When to be in the door: ARRIVE_MIN before the wave, and never
  * before the doors open (the first wave's rowers are told 6:00). */
 export function arriveBy(w: Wave2, r: Race2 = RACE2): string {
-  return clock(Math.max(r.opensAt, w.at - 20 * MIN));
+  return clock(Math.max(r.opensAt, w.at - ARRIVE_MIN * MIN));
 }
 
 /* "18:52" from 1132.4 s. Whole seconds, floored, as every race surface. */
@@ -314,7 +317,9 @@ export function fillMessage(text: string, e: { name: string; wave: number; slot:
  * nobody else in production; open on a laptop. When the owner says race
  * day 2 goes live this turns true, the page drops its (dev) tag and its
  * noindex, and the links move where rowers find them. */
-export const RACE2_LIVE = false;
+/* LIVE since 2026-12-10 (owner: "make these changes, merge it, publish it
+ * live"). */
+export const RACE2_LIVE = true;
 
 export function race2ClosedTo(isAdmin: boolean): boolean {
   return !RACE2_LIVE && process.env.NODE_ENV === "production" && !isAdmin;
