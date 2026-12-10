@@ -16,10 +16,12 @@
  * (America/Los_Angeles): January is UTC-8, not the fixed UTC-7 race day 1
  * was written against.
  *
- * THE SCHEDULE, PICKED (he left it to us): the doors at 6:00, the first
- * wave at 6:10 so the room has ten minutes to settle, then every forty
- * minutes — 6:10 singles, 6:50 doubles, 7:30 singles, 8:10 doubles. The
- * last wave is off the ergs by about 8:40, inside the 9:00 close.
+ * THE SCHEDULE: the doors at 6:00, then a wave every forty minutes from
+ * 6:15 — 6:15 singles, 6:55 doubles, 7:35 singles, 8:15 doubles — and
+ * rowers in the door fifteen minutes before theirs (owner, 2026-12-10:
+ * "Should we do 6:15 and we say show up 15 minutes before your race? ...
+ * That means we start at 8:15, and that gives us 45 minutes to do the
+ * last wave"; it was 6:10 and twenty minutes before that day).
  *
  * A DOUBLE TAKES ONE ERG (picked; race day 1 had no doubles, and its
  * builder's note in raceday.ts said "a PAIR per lane"): two rowers who
@@ -62,12 +64,12 @@ export type Race2 = {
 export const ERGS_PER_PAIR = 1;
 
 const MIN = 60_000;
-/* 6:10 PM Pacific on Saturday, January 30, 2027 is 02:10Z on the 31st. */
-const FIRST = Date.UTC(2027, 0, 31, 2, 10, 0);
+/* 6:15 PM Pacific on Saturday, January 30, 2027 is 02:15Z on the 31st. */
+const FIRST = Date.UTC(2027, 0, 31, 2, 15, 0);
 
 export const RACE2: Race2 = {
   slug: "raceday-2027-01-30",
-  title: "Race day",
+  title: "Race day 2",
   when: "Saturday, January 30",
   year: 2027,
   venue: "The Strip Barbell",
@@ -127,16 +129,155 @@ export function hours(r: Race2 = RACE2): string {
 
 export const FORMAT_WORD: Record<RaceFormat, string> = { single: "Singles", double: "Doubles" };
 
-/* What each kind of wave is, in a line. */
+/* What each kind is, in a line (owner, 2026-12-10: "single, just you.
+ * Doubles, split with a partner any way you want. Hyrox style"). */
 export const FORMAT_LINE: Record<RaceFormat, string> = {
-  single: "One rower, one erg.",
-  double: ERGS_PER_PAIR === 1 ? "Two rowers, one erg." : "Two rowers, an erg each.",
+  single: "Just you. All 5,000 meters.",
+  double: "Two of you, one erg. Split the 5,000 any way you like, Hyrox style.",
 };
 
-/* When to be in the door: twenty minutes before the wave, and never
+/* ---- the sign-up, from 2026-12-10 --------------------------------------
+ * A ROWER PICKS SINGLES OR DOUBLES, NEVER A WAVE (owner, 2026-12-10: "I
+ * don't let them pick earlier in the day, later in the day, because I
+ * don't want waves to be half filled"; "I want to assign people waves").
+ * An entry is made with wave 0, UNSET; the owner sets the waves from the
+ * console once the field is in (planWaves below), and the page promises
+ * the time by WAVES_BY. Until then a rower is told the two times their
+ * kind can run at. */
+export const UNSET = 0;
+
+export function wavesFor(f: RaceFormat, r: Race2 = RACE2): Wave2[] {
+  return r.waves.filter((w) => w.format === f);
+}
+
+/* How many places a kind holds across the night: twenty singles, and
+ * twenty pairs (a pair is one place on one erg). */
+export function capacityOf(f: RaceFormat, r: Race2 = RACE2): number {
+  return wavesFor(f, r).reduce((t, w) => t + placesIn(w, r), 0);
+}
+
+/* "6:15 or 7:35 PM". */
+export function choicesLine(f: RaceFormat, r: Race2 = RACE2): string {
+  const t = wavesFor(f, r).map((w) => clock(w.at));
+  if (t.length < 2) return t[0] ?? "";
+  const pm = t.every((x) => x.endsWith(" PM"));
+  return pm ? `${t.slice(0, -1).map((x) => x.slice(0, -3)).join(", ")} or ${t[t.length - 1]}` : `${t.slice(0, -1).join(", ")} or ${t[t.length - 1]}`;
+}
+
+/* The promise (owner, 2026-12-10: "should we say like you'll get it a week
+ * before? Like it gets guaranteed, you'll get it at least a week
+ * before"): a week before the night. */
+export const WAVES_BY = "Saturday, January 23";
+
+/* Owner, 2026-12-10: "we'll say arrive 15 minutes early" (it was twenty
+ * earlier that day). */
+export const ARRIVE_MIN = 15;
+
+/* The night, top to bottom, for the page's timeline. */
+export function timeline(r: Race2 = RACE2): { at: string; what: string; format: RaceFormat | null; n: number | null }[] {
+  return [
+    { at: clock(r.opensAt), what: "Doors", format: null, n: null },
+    ...r.waves.map((w) => ({ at: clock(w.at), what: `Wave ${w.n} · ${FORMAT_WORD[w.format]}`, format: w.format, n: w.n })),
+    { at: clock(r.endsAt), what: "Close", format: null, n: null },
+  ];
+}
+
+/* WHO IS RACING (owner, 2026-12-10: "I want their name and their email
+ * ... their birthday, and their gender ... Do we ask for their shirt
+ * size? Why not?"). The same five for a partner. Gender is the board's own
+ * two divisions (owner, same day: "It's just men's or women's. However,
+ * we have the board for the gender there. Let's do that"), the letter
+ * RowParticipant.division keeps, so a rower's profile fills it in; the
+ * owner balances the singles waves by it ("ideally we have something like
+ * 5 women and 5 men in each heat"). */
+export const GENDERS = [
+  { v: "F", label: "Women" },
+  { v: "M", label: "Men" },
+] as const;
+export type Gender = (typeof GENDERS)[number]["v"];
+/* XS to 5XL, scrolled sideways on a phone (owner, same day: "allow us to
+ * scroll past a 3XL ... allow us to have bigger shirt sizes there"). */
+export const SHIRTS = ["XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL", "5XL"] as const;
+export type Shirt = (typeof SHIRTS)[number];
+
+export type Racer = { name: string; email: string; birthday: string; gender: Gender | ""; shirt: Shirt | "" };
+export const NO_RACER: Racer = { name: "", email: "", birthday: "", gender: "", shirt: "" };
+
+export const isGender = (v: unknown): v is Gender => typeof v === "string" && GENDERS.some((g) => g.v === v);
+export const isShirt = (v: unknown): v is Shirt => typeof v === "string" && (SHIRTS as readonly string[]).includes(v);
+export const isEmail = (v: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+
+/* "1994-03-07", a real day, between 1920 and fourteen years before the
+ * night. Anything else is null. */
+export function parseBirthday(v: unknown, r: Race2 = RACE2): string | null {
+  if (typeof v !== "string") return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v.trim());
+  if (!m) return null;
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  const d = Number(m[3]);
+  const t = Date.UTC(y, mo - 1, d);
+  const back = new Date(t);
+  if (back.getUTCFullYear() !== y || back.getUTCMonth() !== mo - 1 || back.getUTCDate() !== d) return null;
+  if (y < 1920 || y > r.year - 14) return null;
+  return v.trim();
+}
+
+/* What is missing from a racer, as the form says it; null when whole. */
+export function racerProblem(p: Racer, who: "you" | "partner"): string | null {
+  const your = who === "you" ? "your" : "your partner's";
+  if (p.name.trim().length < 2) return `Add ${your} name.`;
+  if (!isEmail(p.email.trim())) return `Add ${your} email.`;
+  if (!parseBirthday(p.birthday)) return `Add ${your} birthday.`;
+  if (!isGender(p.gender)) return who === "you" ? "Pick women or men." : "Pick women or men for your partner.";
+  if (!isShirt(p.shirt)) return `Pick ${your} shirt size.`;
+  return null;
+}
+
+/* SETTING THE WAVES (owner, 2026-12-10: "I don't want waves to be half
+ * filled"; "ideally we have something like 5 women and 5 men in each heat,
+ * like on the singles, and doubles, just gonna be very mixed"). FILL,
+ * THEN BALANCE: a kind runs as few waves as hold it (twelve singles is two
+ * waves of six; nine is one wave), the earliest first, and the rowers are
+ * dealt across them in sign-up order so each wave gets its share of each
+ * gender. Pure: the console's PLAN button writes what this returns. */
+export function planWaves<T extends { id: string; gender: string; createdAt: number }>(f: RaceFormat, entries: T[], r: Race2 = RACE2): Map<string, number> {
+  const waves = wavesFor(f, r);
+  const out = new Map<string, number>();
+  if (waves.length === 0 || entries.length === 0) return out;
+  const per = placesIn(waves[0], r);
+  const used = waves.slice(0, Math.min(waves.length, Math.max(1, Math.ceil(entries.length / per))));
+  const sorted = [...entries].sort((a, b) => a.createdAt - b.createdAt);
+  const count = new Map(used.map((w) => [w.n, { all: 0, by: new Map<string, number>() }]));
+  /* Women first, then men, then the rest, each dealt to the wave that has
+   * fewest of them (then fewest in all, then the earlier). */
+  const order = [...sorted.filter((e) => e.gender === "F"), ...sorted.filter((e) => e.gender === "M"), ...sorted.filter((e) => e.gender !== "F" && e.gender !== "M")];
+  for (const e of f === "double" ? sorted : order) {
+    let best: Wave2 | null = null;
+    for (const w of used) {
+      const c = count.get(w.n)!;
+      if (c.all >= per) continue;
+      if (!best) {
+        best = w;
+        continue;
+      }
+      const b = count.get(best.n)!;
+      const g = f === "double" ? 0 : (c.by.get(e.gender) ?? 0) - (b.by.get(e.gender) ?? 0);
+      if (g < 0 || (g === 0 && c.all < b.all)) best = w;
+    }
+    if (!best) break;
+    const c = count.get(best.n)!;
+    c.all++;
+    c.by.set(e.gender, (c.by.get(e.gender) ?? 0) + 1);
+    out.set(e.id, best.n);
+  }
+  return out;
+}
+
+/* When to be in the door: ARRIVE_MIN before the wave, and never
  * before the doors open (the first wave's rowers are told 6:00). */
 export function arriveBy(w: Wave2, r: Race2 = RACE2): string {
-  return clock(Math.max(r.opensAt, w.at - 20 * MIN));
+  return clock(Math.max(r.opensAt, w.at - ARRIVE_MIN * MIN));
 }
 
 /* "18:52" from 1132.4 s. Whole seconds, floored, as every race surface. */
@@ -155,17 +296,18 @@ export function fmtRaceSeconds(s: number): string {
 export const MESSAGE_FIELDS = ["{name}", "{wave}", "{time}", "{arrive}", "{format}", "{erg}"] as const;
 
 export const DEFAULT_MESSAGE =
-  "Race day is Saturday, January 30 at The Strip Barbell. You are in wave {wave} ({format}), off at {time}. Be in the door by {arrive}.";
+  "Race day 2 is Saturday, January 30 at The Strip Barbell. You are in wave {wave} ({format}), off at {time}. Be in the door by {arrive}.";
 
-export function fillMessage(text: string, e: { name: string; wave: number; slot: number | null }, r: Race2 = RACE2): string {
+export function fillMessage(text: string, e: { name: string; wave: number; slot: number | null; format?: RaceFormat }, r: Race2 = RACE2): string {
   const w = waveOf(e.wave, r);
+  const f = w?.format ?? e.format ?? "single";
   const first = e.name.trim().split(/\s+/)[0] ?? "";
   return text
     .replaceAll("{name}", first)
-    .replaceAll("{wave}", String(e.wave))
-    .replaceAll("{time}", w ? clock(w.at) : "")
-    .replaceAll("{arrive}", w ? arriveBy(w, r) : "")
-    .replaceAll("{format}", w ? FORMAT_WORD[w.format].toLowerCase() : "")
+    .replaceAll("{wave}", w ? String(w.n) : "to be set")
+    .replaceAll("{time}", w ? clock(w.at) : choicesLine(f, r))
+    .replaceAll("{arrive}", w ? arriveBy(w, r) : `${ARRIVE_MIN} minutes before your wave`)
+    .replaceAll("{format}", FORMAT_WORD[f].toLowerCase())
     .replaceAll("{erg}", e.slot ? String(e.slot) : "to be set");
 }
 
@@ -175,7 +317,9 @@ export function fillMessage(text: string, e: { name: string; wave: number; slot:
  * nobody else in production; open on a laptop. When the owner says race
  * day 2 goes live this turns true, the page drops its (dev) tag and its
  * noindex, and the links move where rowers find them. */
-export const RACE2_LIVE = false;
+/* LIVE since 2026-12-10 (owner: "make these changes, merge it, publish it
+ * live"). */
+export const RACE2_LIVE = true;
 
 export function race2ClosedTo(isAdmin: boolean): boolean {
   return !RACE2_LIVE && process.env.NODE_ENV === "production" && !isAdmin;

@@ -62,7 +62,7 @@ import { useNameCheck } from "../nameCheck";
  * account's reset, and the way to PASSWORD. */
 /* An admin's ten-minute pass, then the page in the browser sheet; the phone
  * turns freely until the sheet is closed. */
-export type SettingsPage = "account" | "privacy" | "notifications" | "appearance" | "concept2" | "developer" | "password" | "planner" | "return" | "m2d" | "usage" | "analytics" | "costs" | "churn" | "utilities" | "plan" | "about" | "arcade" | "glossary" | "tuning" | "telemetry" | "igfollow" | "raceday" | "racedaysignup";
+export type SettingsPage = "account" | "privacy" | "notifications" | "appearance" | "concept2" | "developer" | "password" | "planner" | "return" | "m2d" | "usage" | "analytics" | "costs" | "churn" | "utilities" | "plan" | "about" | "arcade" | "glossary" | "tuning" | "telemetry" | "igfollow" | "raceday";
 
 const KIND: Record<string, [string, string]> = {
   passed: ["A rower I follow passes me", "At most one a day, however many passed."],
@@ -81,6 +81,7 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
   const { data, error, reload } = useLoad(() => api<{ settings: SocialSettings }>(PATH), [], PATH);
   const [s, setS] = useState<SocialSettings | null>(data?.settings ?? null);
   const [failed, setFailed] = useState("");
+  const [raceDay, setRaceDay] = useState(false);
   useEffect(() => {
     if (data) setS(data.settings);
   }, [data]);
@@ -118,6 +119,11 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
   if (!page) {
     return wrap(
       <>
+        {/* RACE DAY 2, live for every rower since 2026-12-10 (owner: "publish
+            it live"): the black sign-up, over the whole screen
+            (screens/RaceDay.tsx). */}
+        {raceDay ? <RaceDaySignup onClose={() => setRaceDay(false)} /> : null}
+        <Go label="Race day 2" sub="January 30 · The Strip Barbell · opt in" onPress={() => setRaceDay(true)} />
         <Go label="Account" sub="Name, photo, Instagram, bio, birthday, height, weight" onPress={() => onPage("account")} />
         <Go label="Privacy" sub={s ? (s.isPrivate ? "Private account" : "Public account") : ""} onPress={() => onPage("privacy")} />
         <Go label="Notifications" sub="What you are told about" onPress={() => onPage("notifications")} />
@@ -210,8 +216,7 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
    * is not gated here: the route answers whoever it is open to (an admin
    * alone in production until race day 2 goes live), and nothing links it
    * but the console. */
-  if (page === "raceday") return wrap(me.isAdmin ? <RaceDayAdmin onSignup={() => onPage("racedaysignup")} /> : null);
-  if (page === "racedaysignup") return wrap(<RaceDaySignup />);
+  if (page === "raceday") return wrap(me.isAdmin ? <RaceDayAdmin /> : null);
   /* GAME TUNING, the owner's alone (crawler/GameTuning.tsx). */
   if (page === "tuning") return wrap(me.isAdmin ? <GameTuning /> : null);
   /* ALL TELEMETRY (owner, 2026-11-30: "there's probably a utility for us to

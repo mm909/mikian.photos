@@ -955,7 +955,8 @@ model RowRaceEntry {
   participantId   String?
   /// "single" | "double" — the wave's, copied at sign-up.
   format          String    @default("single")
-  /// 1-based wave of the race's code list.
+  /// 1-based wave of the race's code list; 0 until the owner sets it
+  /// (owner, 2026-12-10: "I want to assign people waves").
   wave            Int
   /// The erg in the wave, 1..10, the owner's order; null until he sets it.
   slot            Int?
@@ -963,6 +964,16 @@ model RowRaceEntry {
   email           String    @default("")
   partnerName     String    @default("")
   partnerEmail    String    @default("")
+  /// Who is racing, asked from 2026-12-10 (owner: "I want their name and
+  /// their email ... their birthday, and their gender ... their shirt
+  /// size"). Birthday "YYYY-MM-DD"; gender the division letter F | M | X;
+  /// shirt XS..2XL. Empty on an entry made before. Additive.
+  birthday        String    @default("")
+  gender          String    @default("")
+  shirt           String    @default("")
+  partnerBirthday String    @default("")
+  partnerGender   String    @default("")
+  partnerShirt    String    @default("")
   /// The gym's waiver is signed on the gym's own system, so these are the
   /// OWNER'S ticks (and the rower's own say-so at sign-up), not proof.
   waiverAt        DateTime?

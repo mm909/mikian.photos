@@ -1,31 +1,39 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { Linking, Platform, Pressable, Text, TextInput, View } from "react-native";
-import { api } from "../api";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ActivityIndicator, Animated, Easing, Image, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, SafeAreaView, ScrollView, type ScrollViewInstance, StatusBar, Text, TextInput, View } from "react-native";
+import { API, SITE, api } from "../api";
+import { fetchFile, shareFile, type Fetched } from "../files";
 import { Eye, mono } from "../site";
 import { C, F } from "../theme";
-import { BigBtn, Waiting, useLoad } from "../ui";
+import { Waiting, useLoad } from "../ui";
+import { Wordmark } from "../wordmark";
 import { Small } from "./Social";
 
 /* RACE DAY 2 IN THE APP (owner, 2026-12-09). Two pages under Settings:
  *
- *   THE SIGN-UP ("Build a landing page for people to sign up for race day
- *   2, sign up for singles, sign up for doubles. We need it in the app and
- *   on the site"; "They're going to be able to select the time frame, so
- *   they'll know when"): the site's page (src/app/row100k/raceday2) brought
- *   over — the night in three lines, the four waves to press, each with its
- *   time, singles or doubles and its ten places, and the form the wave
- *   needs. It writes through the same route as the site.
+ *   THE SIGN-UP, made over on 2026-12-10 with the site's page
+ *   (src/app/row100k/raceday2/RaceFlow.tsx), the same five pages in the
+ *   same words (owner: "we designed the web page the same way that we're
+ *   designing the app one, because most people are going to be setting up
+ *   on their phones"; "white on black"; "it should function kind of like
+ *   we're signing up for an app ... from one page to the next page"). It
+ *   covers the whole screen, black whatever the app's own look, each page
+ *   sliding in from the side it is going to: the night, singles or
+ *   doubles picked side by side with the places left, and OPT IN; about
+ *   you; your partner; the night in detail and CONFIRM; OPTED IN, the
+ *   card to share and then the gym's waiver as a link. Back with an
+ *   entry, the first page is the entry: share it, change it, opt out, opt
+ *   in to the other kind too. It writes through the same route as the site,
+ *   and the card is the site's own picture (/api/row100k/raceday2/card).
  *
  *   THE OWNER'S CONSOLE ("inside of the options menu ... a special race day
- *   section"): each wave's ten ergs in order with who is on them and the
- *   double pairings, arrows to set who is on what erg, the waiver ticks,
- *   each rower's best 5K, and the message to the field, sent only on a
- *   second press that says to how many.
+ *   section"): who is in, the waves, the ergs, the waivers, the best 5Ks,
+ *   the message to the field; and since 2026-12-10 the entries no wave has
+ *   yet, and PLAN, which sets a kind's waves (raceday2.ts planWaves: fill,
+ *   then balance women and men).
  *
- * Both in development: the console is an admin's; the sign-up answers an
- * admin only in production until race day 2 goes live (the site's
- * raceday2.ts RACE2_LIVE), and nothing links it for rowers yet — the
- * console does, as the owner's preview. */
+ * The console is an admin's. The sign-up is live since 2026-12-10 (the
+ * site's raceday2.ts RACE2_LIVE; owner: "publish it live"): every rower
+ * opens it from the top of Settings, and the console opens it too. */
 
 const PATH = "/api/row100k/raceday2";
 const ADMIN = "/api/row100k/raceday2/admin";
@@ -35,193 +43,511 @@ const label = (t: string) => <Text style={[mono(10, false, C.gray, 0.14), { marg
 
 type Format = "single" | "double";
 type WaveOpen = { n: number; format: Format; time: string; at: number; places: number; taken: number };
-type Mine = { id: string; wave: number; format: Format; time: string; arrive: string; name: string; partnerName: string; partnerEmail: string; waiver: boolean; asPartner: boolean; by: string };
+type Gender = "F" | "M";
+type Racer = { name: string; email: string; birthday: string; gender: Gender | ""; shirt: string };
+type Mine = { id: string; format: Format; wave: number; time: string; arrive: string; choices: string; me: Racer; partner: Racer | null; waiver: boolean; asPartner: boolean; by: string };
+type Kind = { format: Format; word: string; line: string; places: number; taken: number; waves: string[]; choices: string };
 type State = {
-  race: { title: string; when: string; year: number; venue: string; room: string; hours: string; meters: number; waiver: string; formats: Record<Format, { word: string; line: string }> };
+  race: { slug: string; title: string; when: string; year: number; venue: string; room: string; venueUrl: string; hours: string; meters: number; waiver: string; wavesBy: string; arriveMin: number; timeline: { at: string; what: string; format: Format | null; n: number | null }[] };
   open: boolean;
-  waves: WaveOpen[];
-  mine: Mine | null;
+  kinds: Record<Format, Kind>;
+  mine: Mine[];
   signedIn: boolean;
-  name: string;
+  prefill: Racer;
 };
 
 const errOf = (e: unknown) => (e instanceof Error ? e.message : "That did not work.");
 
 /* ---------------------------------------------------------------- sign-up */
 
-export function RaceDaySignup() {
+/* The sign-up's own colours: white on black in either look. */
+const K = { bg: "#000000", ink: "#F5F5F5", gray: "#8C8C8C", dim: "#5c5c5c", line: "#262626", card: "#0d0d0d", soft: "#cfcfcf", warn: "#ff8a80" };
+const GENDERS: { v: Gender; label: string }[] = [
+  { v: "F", label: "Women" },
+  { v: "M", label: "Men" },
+];
+const SHIRTS = ["XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL", "5XL"];
+const NO_RACER: Racer = { name: "", email: "", birthday: "", gender: "", shirt: "" };
+const STRIP = `${SITE}/row100k/partners/bw/strip-barbell-white.png`;
+const kmono = (size: number, color = K.gray, track = 0.14) => ({ fontFamily: F.mono, fontSize: size, letterSpacing: size * track, color, textTransform: "uppercase" as const });
+
+type Step = "home" | "you" | "partner" | "night" | "done";
+const ORDER: Step[] = ["home", "you", "partner", "night", "done"];
+
+/* "03/07/1995" as typed, "1995-03-07" as kept: the birthday box writes the
+ * slashes itself. */
+const toIso = (t: string): string => {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(t);
+  return m ? `${m[3]}-${m[1]}-${m[2]}` : "";
+};
+const fromIso = (iso: string): string => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  return m ? `${m[2]}/${m[3]}/${m[1]}` : "";
+};
+const maskDate = (t: string): string => {
+  const d = t.replace(/\D/g, "").slice(0, 8);
+  return d.length > 4 ? `${d.slice(0, 2)}/${d.slice(2, 4)}/${d.slice(4)}` : d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}` : d;
+};
+const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+
+/* The site's raceday2.ts racerProblem, in the same words. */
+function problem(p: Racer, typed: string, who: "you" | "partner"): string | null {
+  const your = who === "you" ? "your" : "your partner's";
+  if (p.name.trim().length < 2) return `Add ${your} name.`;
+  if (!isEmail(p.email)) return `Add ${your} email.`;
+  const iso = toIso(typed);
+  const y = Number(iso.slice(0, 4));
+  if (!iso || y < 1920 || y > 2013 || Number.isNaN(new Date(iso).getTime())) return `Add ${your} birthday.`;
+  if (p.gender !== "F" && p.gender !== "M") return who === "you" ? "Pick women or men." : "Pick women or men for your partner.";
+  if (!SHIRTS.includes(p.shirt)) return `Pick ${your} shirt size.`;
+  return null;
+}
+
+export function RaceDaySignup({ onClose }: { onClose: () => void }) {
   const { data, error, reload } = useLoad(() => api<State>(PATH), [], PATH);
   const [s, setS] = useState<State | null>(data);
-  const [pick, setPick] = useState<number | null>(null);
-  const [editing, setEditing] = useState(false);
-  const [name, setName] = useState("");
-  const [partnerName, setPartnerName] = useState("");
-  const [partnerEmail, setPartnerEmail] = useState("");
-  const [waiver, setWaiver] = useState(false);
+  const [step, setStep] = useState<Step>("home");
+  const [format, setFormat] = useState<Format>("single");
+  const [me, setMe] = useState<Racer>(NO_RACER);
+  const [meDay, setMeDay] = useState("");
+  const [partner, setPartner] = useState<Racer>(NO_RACER);
+  const [partnerDay, setPartnerDay] = useState("");
   const [busy, setBusy] = useState(false);
   const [bad, setBad] = useState("");
-  const [leaving, setLeaving] = useState(false);
+  const [shareOf, setShareOf] = useState<Format>("single");
+  const slide = useRef(new Animated.Value(1)).current;
+  const dir = useRef(1);
+  const scroll = useRef<ScrollViewInstance>(null);
 
   useEffect(() => {
-    if (!data) return;
-    setS(data);
-    const m = data.mine;
-    setName(m && !m.asPartner ? m.name : data.name);
-    setPartnerName(m && !m.asPartner ? m.partnerName : "");
-    setPartnerEmail(m && !m.asPartner ? m.partnerEmail : "");
-    setWaiver(m?.waiver ?? false);
+    if (data) setS(data);
   }, [data]);
 
-  if (!s) return <Waiting error={error} onRetry={reload} />;
-  const { race, mine } = s;
+  const go = (to: Step) => {
+    setBad("");
+    dir.current = ORDER.indexOf(to) >= ORDER.indexOf(step) ? 1 : -1;
+    setStep(to);
+    scroll.current?.scrollTo({ y: 0, animated: false });
+    slide.setValue(0);
+    Animated.timing(slide, { toValue: 1, duration: 340, easing: Easing.out(Easing.cubic), useNativeDriver: Platform.OS !== "web" }).start();
+  };
+  const back = () => {
+    if (step === "home") return onClose();
+    if (step === "you" || step === "done") return go("home");
+    if (step === "partner") return go("you");
+    if (step === "night") return go(format === "double" ? "partner" : "you");
+  };
 
-  const send = async (body: Record<string, unknown>) => {
+  const send = async (body: Record<string, unknown>): Promise<boolean> => {
     setBusy(true);
     setBad("");
     try {
-      const next = await api<State>(PATH, { body });
-      setS(next);
-      setPick(null);
-      setEditing(false);
-      setLeaving(false);
+      setS(await api<State>(PATH, { body }));
+      return true;
     } catch (e) {
       setBad(errOf(e));
+      return false;
     } finally {
       setBusy(false);
     }
   };
 
-  const choosing = !mine || editing;
-  const chosen = s.waves.find((w) => w.n === pick) ?? null;
+  const begin = (f: Format) => {
+    if (!s) return;
+    const had = s.mine.find((m) => m.format === f && !m.asPartner);
+    const base = had ? had.me : s.mine[0] && !s.mine[0].asPartner ? s.mine[0].me : s.prefill;
+    setFormat(f);
+    setMe(base);
+    setMeDay(fromIso(base.birthday));
+    setPartner(had?.partner ?? NO_RACER);
+    setPartnerDay(fromIso(had?.partner?.birthday ?? ""));
+    go("you");
+  };
 
+  const steps: Step[] = format === "double" ? ["you", "partner", "night"] : ["you", "night"];
+  const at = steps.indexOf(step);
+
+  let page: ReactNode = null;
+  if (!s) page = <Waiting error={error} onRetry={reload} />;
+  else if (step === "home") page = s.mine.length ? <Home s={s} busy={busy} onShare={(f) => { setShareOf(f); go("done"); }} onEdit={begin} onWithdraw={(f) => void send({ action: "withdraw", format: f })} /> : <Intro s={s} onOptIn={begin} />;
+  else if (step === "you")
+    page = (
+      <>
+        <Head eye={`${s.kinds[format].word} · Step 1`} title="About you" />
+        <RacerForm p={me} set={setMe} day={meDay} setDay={setMeDay} who="you" />
+        <Bottom>
+          <Big
+            label={format === "double" ? "Add your partner" : "Continue"}
+            onPress={() => {
+              const p = problem(me, meDay, "you");
+              if (p) return setBad(p);
+              setMe({ ...me, birthday: toIso(meDay) });
+              go(format === "double" ? "partner" : "night");
+            }}
+          />
+        </Bottom>
+      </>
+    );
+  else if (step === "partner")
+    page = (
+      <>
+        <Head eye="Doubles · Step 2" title="Your partner" sub="They row with you on the night: one erg, the two of you, the 5,000 split any way you like." />
+        <RacerForm p={partner} set={setPartner} day={partnerDay} setDay={setPartnerDay} who="partner" />
+        <Bottom>
+          <Big
+            label="Continue"
+            onPress={() => {
+              const p = problem(partner, partnerDay, "partner");
+              if (p) return setBad(p);
+              if (partner.email.trim().toLowerCase() === me.email.trim().toLowerCase()) return setBad("Your partner's email is your own.");
+              setPartner({ ...partner, birthday: toIso(partnerDay) });
+              go("night");
+            }}
+          />
+        </Bottom>
+      </>
+    );
+  else if (step === "night") {
+    const had = s.mine.find((m) => m.format === format && !m.asPartner);
+    page = (
+      <>
+        <Head eye={`${s.kinds[format].word} · ${format === "double" ? "Step 3" : "Step 2"}`} title="The night" />
+        <Night s={s} format={format} />
+        <Bottom>
+          <Big
+            label={busy ? "Saving" : had ? "Save changes" : format === "double" ? "Confirm our spot" : "Confirm my spot"}
+            busy={busy}
+            onPress={async () => {
+              const ok = await send({ action: "enter", format, me: { ...me, birthday: toIso(meDay) }, partner: format === "double" ? { ...partner, birthday: toIso(partnerDay) } : undefined, waiver: had?.waiver ?? false });
+              if (ok) {
+                setShareOf(format);
+                go("done");
+              }
+            }}
+          />
+        </Bottom>
+      </>
+    );
+  } else if (step === "done") page = <Done s={s} format={shareOf} onHome={() => go("home")} />;
+
+  const shift = slide.interpolate({ inputRange: [0, 1], outputRange: [44 * dir.current, 0] });
   return (
-    <>
-      <Text style={mono(11, true, C.accent, 0.14)}>{`${race.title} · ${race.meters.toLocaleString("en-US")} m`}</Text>
-      <Text style={{ fontFamily: F.black, fontSize: 44, lineHeight: 46, color: C.ink, textTransform: "uppercase", marginTop: 8 }}>January 30</Text>
-      <Text style={{ fontFamily: F.sans, fontSize: 16, lineHeight: 23, color: C.soft, marginTop: 10 }}>
-        {`${race.when.split(",")[0]}, ${race.hours}\n${race.venue}, ${race.room}`}
-      </Text>
-
-      {mine && !editing ? (
-        <View style={{ marginTop: 26, borderWidth: 1.5, borderColor: C.ink, borderRadius: 12, borderCurve: "continuous", padding: 18 }}>
-          <Text style={mono(11, true, C.gray, 0.14)}>{mine.asPartner ? `${mine.by} signed you up` : "You are in"}</Text>
-          <Text style={{ fontFamily: F.black, fontSize: 40, color: C.ink, marginTop: 6 }}>{mine.time}</Text>
-          <Text style={{ fontFamily: F.sans, fontSize: 15, lineHeight: 21, color: C.ink, marginTop: 4 }}>
-            {`Wave ${mine.wave}, ${race.formats[mine.format].word.toLowerCase()}${mine.format === "double" && mine.partnerName ? ` with ${mine.partnerName}` : ""}. Be in the door by ${mine.arrive}.`}
-          </Text>
-          {!mine.waiver ? (
-            <Pressable onPress={() => Linking.openURL(race.waiver).catch(() => null)} hitSlop={6}>
-              <Text style={{ fontFamily: F.sans, fontSize: 15, lineHeight: 21, color: C.accent, marginTop: 8 }}>The gym's waiver is still to sign →</Text>
+    <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={back} statusBarTranslucent={false}>
+      <StatusBar barStyle="light-content" />
+      <SafeAreaView style={{ flex: 1, backgroundColor: K.bg }}>
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
+          <View style={{ height: 56, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 12 }}>
+            <Pressable accessibilityRole="button" accessibilityLabel={step === "home" ? "Close" : "Back"} onPress={back} hitSlop={10} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+              <Text style={{ fontSize: 22, color: K.ink }}>{step === "home" ? "×" : "←"}</Text>
             </Pressable>
-          ) : null}
-          {!mine.asPartner && s.open ? (
-            <View style={{ flexDirection: "row", gap: 10, marginTop: 16 }}>
-              <Small
-                label="Change"
-                onPress={() => {
-                  setEditing(true);
-                  setPick(mine.wave);
-                }}
-              />
-              {leaving ? <Small label={busy ? "Taking out" : "Give up my place"} fill disabled={busy} onPress={() => void send({ action: "withdraw" })} /> : <Small label="Withdraw" onPress={() => setLeaving(true)} />}
+            <Wordmark cap={18} markColor="#2b9ad6" color={K.ink} />
+            <View style={{ width: 44 }} />
+          </View>
+          {at >= 0 ? (
+            <View style={{ flexDirection: "row", gap: 6, paddingHorizontal: 22, marginBottom: 6 }}>
+              {steps.map((x, i) => (
+                <View key={x} style={{ flex: 1, height: 3, borderRadius: 2, backgroundColor: i <= at ? K.ink : K.line }} />
+              ))}
             </View>
           ) : null}
-        </View>
-      ) : null}
+          <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 22, paddingBottom: 30 }}>
+            <Animated.View style={{ flexGrow: 1, opacity: slide, transform: [{ translateX: shift }] }}>
+              {page}
+              {bad ? <Text style={[kmono(11, K.warn, 0.08), { textAlign: "center", marginTop: 14 }]}>{bad}</Text> : null}
+            </Animated.View>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    </Modal>
+  );
+}
 
-      {choosing ? (
-        <>
-          <Eye left="Pick a wave" right="Ten ergs a wave" style={{ marginTop: 30 }} />
-          <View style={{ gap: 10 }}>
-            {s.waves.map((w) => {
-              const left = w.places - w.taken + (mine && !mine.asPartner && mine.wave === w.n ? 1 : 0);
-              const full = left <= 0;
-              const on = pick === w.n;
-              const fg = on ? C.onAccent : C.ink;
-              return (
-                <Pressable
-                  key={w.n}
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: on, disabled: full || !s.open }}
-                  disabled={full || !s.open}
-                  onPress={() => setPick(w.n)}
-                  style={({ pressed }) => ({ borderWidth: 1.5, borderColor: on ? C.accent : C.line, backgroundColor: on ? C.accent : C.card, borderRadius: 12, borderCurve: "continuous", padding: 16, opacity: full ? 0.45 : pressed ? 0.8 : 1 })}
-                >
-                  <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" }}>
-                    <Text style={{ fontFamily: F.black, fontSize: 30, color: fg }}>{w.time}</Text>
-                    <Text style={mono(11, true, fg, 0.14)}>{`Wave ${w.n}`}</Text>
-                  </View>
-                  <Text style={{ fontFamily: F.bold, fontSize: 16, color: fg, marginTop: 4 }}>{race.formats[w.format].word}</Text>
-                  <Text style={{ fontFamily: F.sans, fontSize: 14, color: on ? C.onAccent : C.gray, marginTop: 2 }}>{race.formats[w.format].line}</Text>
-                  <Places n={w.places} taken={w.taken} color={fg} />
-                  <Text style={mono(10, false, on ? C.onAccent : C.gray, 0.12)}>{full ? "Full" : `${left} of ${w.places} ${w.format === "double" ? "pairs" : "places"} left`}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-          {!s.open ? <Text style={[mono(11, false, C.gray, 0.12), { marginTop: 14 }]}>Sign-up is closed.</Text> : null}
-
-          {chosen && s.open ? (
-            s.signedIn ? (
-              <View style={{ marginTop: 18 }}>
-                {label("Your name")}
-                <TextInput accessibilityLabel="Your name" value={name} onChangeText={(t) => setName(t.slice(0, 40))} maxLength={40} autoCorrect={false} style={[field(), WEB_NO_RING]} />
-                {chosen.format === "double" ? (
-                  <>
-                    {label("Your partner")}
-                    <TextInput accessibilityLabel="Your partner's name" value={partnerName} onChangeText={(t) => setPartnerName(t.slice(0, 40))} maxLength={40} autoCorrect={false} style={[field(), WEB_NO_RING]} />
-                    {label("Their email, for the wave note")}
-                    <TextInput accessibilityLabel="Your partner's email" value={partnerEmail} onChangeText={setPartnerEmail} maxLength={120} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" style={[field(), WEB_NO_RING]} />
-                  </>
-                ) : null}
-                <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: waiver }} onPress={() => setWaiver(!waiver)} style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: 20 }}>
-                  <Tick on={waiver} />
-                  <Text style={{ flex: 1, fontFamily: F.sans, fontSize: 15, color: C.ink }}>
-                    {"I have signed the gym's "}
-                    <Text style={{ color: C.accent }} onPress={() => Linking.openURL(race.waiver).catch(() => null)}>
-                      waiver
-                    </Text>
-                  </Text>
-                </Pressable>
-                <View style={{ marginTop: 22 }}>
-                  <BigBtn label={mine ? "Save" : chosen.format === "double" ? "Sign us up" : "Sign me up"} busy={busy} onPress={() => void send({ action: "enter", wave: chosen.n, name, partnerName, partnerEmail, waiver })} />
-                </View>
-                {editing ? (
-                  <View style={{ marginTop: 10 }}>
-                    <BigBtn
-                      label="Cancel"
-                      quiet
-                      onPress={() => {
-                        setEditing(false);
-                        setPick(null);
-                        setBad("");
-                      }}
-                    />
-                  </View>
-                ) : null}
+function Intro({ s, onOptIn }: { s: State; onOptIn: (f: Format) => void }) {
+  const r = s.race;
+  const [pick, setPick] = useState<Format | null>(null);
+  return (
+    <>
+      <View style={{ paddingTop: 26, paddingBottom: 24 }}>
+        <Text style={kmono(12)}>{r.when}</Text>
+        <Text style={{ fontFamily: F.black, fontSize: 96, lineHeight: 84, color: K.ink, textTransform: "uppercase", letterSpacing: -3, marginTop: 18, paddingTop: 8 }}>{"Race\nday 2"}</Text>
+        <Text style={[kmono(13, K.ink, 0.12), { marginTop: 18 }]}>{`${r.hours} · ${r.meters.toLocaleString("en-US")} m`}</Text>
+      </View>
+      <Venue />
+      {/* Singles or doubles, picked here, then OPT IN (owner, 2026-12-10). */}
+      <View style={{ flexDirection: "row", gap: 10, marginTop: 22 }}>
+        {(["single", "double"] as Format[]).map((f) => {
+          const k = s.kinds[f];
+          const left = Math.max(0, k.places - k.taken);
+          const on = pick === f;
+          const off = left <= 0 || !s.open;
+          return (
+            <Pressable key={f} accessibilityRole="radio" accessibilityState={{ checked: on, disabled: off }} disabled={off} onPress={() => setPick(f)} style={{ flex: 1, borderWidth: 1, borderColor: on ? K.ink : K.line, backgroundColor: on ? K.ink : K.card, borderRadius: 14, borderCurve: "continuous", padding: 14, gap: 6, opacity: off ? 0.45 : 1 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <Text style={{ fontFamily: F.black, fontSize: 17, color: on ? K.bg : K.ink, textTransform: "uppercase" }}>{k.word}</Text>
+                {f === "double" ? <New dark={on} /> : null}
               </View>
-            ) : (
-              <Text style={[mono(11, false, C.gray, 0.12), { marginTop: 18 }]}>Sign in to sign up.</Text>
-            )
-          ) : null}
-        </>
-      ) : null}
-      {bad ? <Text style={[mono(11, false, C.accent, 0.1), { marginTop: 12 }]}>{bad}</Text> : null}
+              <Text style={{ fontFamily: F.sans, fontSize: 15, color: on ? "#3a3a3a" : K.gray }}>{f === "double" ? "Bring a partner." : "Just you."}</Text>
+              <Text style={[kmono(10, on ? "#3a3a3a" : K.gray, 0.12), { marginTop: 4 }]}>{left <= 0 ? "Full" : `${left} of ${k.places} left`}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      <Bottom>{s.open ? <Big label="Opt in" disabled={!pick} onPress={() => pick && onOptIn(pick)} /> : <Text style={{ fontFamily: F.sans, fontSize: 14, color: K.gray, textAlign: "center" }}>Sign-up is closed.</Text>}</Bottom>
     </>
   );
 }
 
-/* The wave's places as marks, filled as they are taken. */
-function Places({ n, taken, color }: { n: number; taken: number; color: string }) {
+function Venue() {
   return (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5, marginTop: 12, marginBottom: 6 }}>
-      {Array.from({ length: n }, (_, i) => (
-        <View key={i} style={{ width: 14, height: 14, borderRadius: 7, borderWidth: 1.5, borderColor: color, backgroundColor: i < taken ? color : "transparent" }} />
-      ))}
+    <View style={{ paddingVertical: 22, borderTopWidth: 1, borderBottomWidth: 1, borderColor: K.line, gap: 12, alignItems: "center" }}>
+      <Image source={{ uri: STRIP }} accessibilityLabel="The Strip Barbell" resizeMode="contain" style={{ width: 220, height: (220 * 466) / 1170 }} />
+      <Text style={kmono(11)}>Inside the Engine Room · Las Vegas</Text>
     </View>
   );
 }
 
+function New({ dark }: { dark?: boolean }) {
+  return (
+    <View style={{ alignSelf: "flex-start", backgroundColor: dark ? K.bg : K.ink, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2 }}>
+      <Text style={kmono(9, dark ? K.ink : K.bg, 0.12)}>New</Text>
+    </View>
+  );
+}
+
+function Home({ s, busy, onShare, onEdit, onWithdraw }: { s: State; busy: boolean; onShare: (f: Format) => void; onEdit: (f: Format) => void; onWithdraw: (f: Format) => void }) {
+  const [leaving, setLeaving] = useState<Format | null>(null);
+  const r = s.race;
+  const other = (["single", "double"] as Format[]).find((f) => !s.mine.some((m) => m.format === f)) ?? null;
+  const otherLeft = other ? s.kinds[other].places - s.kinds[other].taken : 0;
+  return (
+    <>
+      <View style={{ paddingTop: 16, paddingBottom: 18 }}>
+        <Text style={kmono(12)}>{r.when}</Text>
+        <Text style={{ fontFamily: F.black, fontSize: 64, lineHeight: 58, color: K.ink, textTransform: "uppercase", letterSpacing: -2, marginTop: 14, paddingTop: 6 }}>{"Race\nday 2"}</Text>
+      </View>
+      {s.mine.map((m) => (
+        <View key={m.id} style={{ borderWidth: 1, borderColor: K.line, borderRadius: 18, borderCurve: "continuous", backgroundColor: K.card, padding: 20, marginBottom: 12 }}>
+          <Text style={kmono(11)}>{m.asPartner ? `${m.by} opted you in` : "Opted in"}</Text>
+          <Text style={{ fontFamily: F.black, fontSize: 26, color: K.ink, textTransform: "uppercase", marginTop: 10 }}>{s.kinds[m.format].word}</Text>
+          <Text style={{ fontFamily: F.black, fontSize: 28, color: K.ink, marginTop: 12 }}>{m.wave ? m.time : m.choices}</Text>
+          <Text style={{ fontFamily: F.sans, fontSize: 15, lineHeight: 21, color: K.soft, marginTop: 8 }}>{m.wave ? `Wave ${m.wave}. Be in the door by ${m.arrive}.` : `Your wave is one of these. You'll have your time by ${r.wavesBy}.`}</Text>
+          {m.partner ? <Text style={{ fontFamily: F.sans, fontSize: 15, color: K.soft, marginTop: 8 }}>{`With ${m.partner.name}.`}</Text> : null}
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 16 }}>
+            <Ghost label="Share" onPress={() => onShare(m.format)} />
+            {!m.asPartner && s.open ? (
+              <>
+                <Ghost label="Change" onPress={() => onEdit(m.format)} />
+                {leaving === m.format ? <Ghost label={busy ? "Opting out" : "Yes, opt out"} fill disabled={busy} onPress={() => onWithdraw(m.format)} /> : <Ghost label="Opt out" onPress={() => setLeaving(m.format)} />}
+              </>
+            ) : null}
+          </View>
+          {!m.waiver ? <Waiver url={r.waiver} /> : null}
+        </View>
+      ))}
+      {other && s.open && otherLeft > 0 ? (
+        <Pressable accessibilityRole="button" onPress={() => onEdit(other)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 14, padding: 18, borderWidth: 1, borderStyle: "dashed", borderColor: "#3a3a3a", borderRadius: 18, opacity: pressed ? 0.7 : 1, marginBottom: 18 })}>
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={{ fontFamily: F.black, fontSize: 19, color: K.ink, textTransform: "uppercase" }}>{`Opt in to ${s.kinds[other].word.toLowerCase()}`}</Text>
+            <Text style={{ fontFamily: F.sans, fontSize: 14, color: K.gray }}>{`${s.kinds[other].line} ${otherLeft} of ${s.kinds[other].places} left.`}</Text>
+          </View>
+          <Text style={{ fontSize: 22, color: K.ink }}>→</Text>
+        </Pressable>
+      ) : null}
+      <Text style={{ fontFamily: F.sans, fontSize: 14, color: K.gray, textAlign: "center" }}>{`${r.venue} · ${r.hours}`}</Text>
+    </>
+  );
+}
+
+function Night({ s, format }: { s: State; format: Format }) {
+  const r = s.race;
+  const k = s.kinds[format];
+  return (
+    <>
+      <View style={{ borderWidth: 1, borderColor: K.line, borderRadius: 18, borderCurve: "continuous", backgroundColor: K.card, padding: 20 }}>
+        <Text style={kmono(11)}>Your wave</Text>
+        <Text style={{ fontFamily: F.black, fontSize: 32, color: K.ink, marginTop: 10 }}>{k.choices}</Text>
+        <Text style={{ fontFamily: F.sans, fontSize: 15, lineHeight: 21, color: K.soft, marginTop: 10 }}>{`We set the waves once they fill. You'll have your time by ${r.wavesBy}.`}</Text>
+      </View>
+      <View style={{ marginTop: 20 }}>
+        {r.timeline.map((t, i) => {
+          const col = t.format === format ? K.ink : t.format ? K.dim : K.gray;
+          return (
+            <View key={t.at + t.what} style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 7 }}>
+              <Text style={{ width: 64, textAlign: "right", fontFamily: F.mono, fontSize: 13, color: col }}>{t.at}</Text>
+              <View style={{ width: 10, alignItems: "center" }}>
+                {i ? <View style={{ position: "absolute", top: -20, height: 20, width: 1, backgroundColor: K.line }} /> : null}
+                <View style={{ width: 9, height: 9, borderRadius: 5, borderWidth: 1.5, borderColor: col, backgroundColor: t.format === format ? K.ink : K.bg }} />
+              </View>
+              <Text style={{ fontFamily: F.bold, fontSize: 15, color: col }}>{t.what}</Text>
+            </View>
+          );
+        })}
+      </View>
+      <View style={{ marginTop: 20, borderTopWidth: 1, borderColor: K.line }}>
+        <Fact b={`${r.arriveMin} minutes early.`} t={`Be there ${r.arriveMin} minutes before your wave.`} />
+        <Fact b={`${r.meters.toLocaleString("en-US")} meters.`} t={format === "double" ? "Split it any way you like, Hyrox style." : "Just you, start to finish."} />
+        <Fact b={`${r.venue}.`} t="Inside the Engine Room, Las Vegas." />
+      </View>
+    </>
+  );
+}
+
+function Fact({ b, t }: { b: string; t: string }) {
+  return (
+    <Text style={{ paddingVertical: 14, borderBottomWidth: 1, borderColor: K.line, fontFamily: F.sans, fontSize: 15, lineHeight: 21, color: K.soft }}>
+      <Text style={{ fontFamily: F.bold, color: K.ink }}>{b}</Text>
+      {` ${t}`}
+    </Text>
+  );
+}
+
+/* OPTED IN, and the card: the site draws it (/api/row100k/raceday2/card),
+ * the phone fetches it with the rower's own key and shares the file. */
+function Done({ s, format, onHome }: { s: State; format: Format; onHome: () => void }) {
+  const [style, setStyle] = useState<"plain" | "iris">("plain");
+  const [pics, setPics] = useState<Record<string, Fetched>>({});
+  const [fail, setFail] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const key = `${format}|${style}`;
+  const name = `race-day-2-${format === "double" ? "doubles" : "singles"}-${style}.png`;
+  useEffect(() => {
+    let live = true;
+    setFail("");
+    if (!pics[key])
+      fetchFile(`${API}${PATH}/card?style=${style}&format=${format}`, name, 60_000)
+        .then((f) => live && setPics((o) => ({ ...o, [key]: f })))
+        .catch((e) => live && setFail(errOf(e)));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  const m = s.mine.find((x) => x.format === format);
+  const pic = pics[key];
+  return (
+    <>
+      <Head eye={m && m.wave ? `Wave ${m.wave} · ${m.time}` : `Waves set by ${s.race.wavesBy.split(", ")[1]}`} title="Opted in." sub="Post it. Bring somebody." />
+      <View style={{ alignSelf: "center", width: 260, aspectRatio: 9 / 16, borderRadius: 16, borderCurve: "continuous", overflow: "hidden", borderWidth: 1, borderColor: K.line, alignItems: "center", justifyContent: "center" }}>
+        {pic ? <Image source={{ uri: pic.uri }} accessibilityLabel="Race day 2, the card to share" resizeMode="cover" style={{ width: "100%", height: "100%" }} /> : fail ? <Text style={[kmono(11), { textAlign: "center", padding: 16 }]}>{fail}</Text> : <ActivityIndicator color={K.ink} />}
+      </View>
+      <View style={{ flexDirection: "row", justifyContent: "center", gap: 8, marginTop: 14 }}>
+        {(
+          [
+            ["plain", "Plain"],
+            ["iris", "Iris"],
+          ] as const
+        ).map(([v, l]) => (
+          <Pressable key={v} accessibilityRole="radio" accessibilityState={{ checked: style === v }} onPress={() => setStyle(v)} style={{ height: 38, paddingHorizontal: 20, borderRadius: 10, borderWidth: 1, borderColor: style === v ? K.ink : K.line, backgroundColor: style === v ? K.ink : "transparent", justifyContent: "center" }}>
+            <Text style={kmono(12, style === v ? K.bg : K.ink, 0.12)}>{l}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <Bottom>
+        <Big
+          label={busy ? "Working" : "Share"}
+          busy={busy}
+          disabled={!pic}
+          onPress={async () => {
+            if (!pic) return;
+            setBusy(true);
+            setNote("");
+            try {
+              if ((await shareFile(pic, name, "image/png", "public.png")) === "download") setNote("Saved to your downloads.");
+            } catch (e) {
+              setNote(errOf(e));
+            }
+            setBusy(false);
+          }}
+        />
+        <Pressable accessibilityRole="button" onPress={onHome} hitSlop={8} style={{ alignItems: "center", padding: 12 }}>
+          <Text style={kmono(13, K.ink)}>Done</Text>
+        </Pressable>
+        {note ? <Text style={{ fontFamily: F.sans, fontSize: 14, color: K.gray, textAlign: "center" }}>{note}</Text> : null}
+        {m && !m.waiver ? <Waiver url={s.race.waiver} center /> : null}
+      </Bottom>
+    </>
+  );
+}
+
+function RacerForm({ p, set, day, setDay, who }: { p: Racer; set: (p: Racer) => void; day: string; setDay: (t: string) => void; who: "you" | "partner" }) {
+  const input = { fontFamily: F.sans, fontSize: 18, color: K.ink, borderBottomWidth: 1, borderColor: K.line, paddingTop: 6, paddingBottom: 12 } as const;
+  return (
+    <View>
+      <Text style={[kmono(10), { marginBottom: 8 }]}>{who === "you" ? "Your name" : "Their name"}</Text>
+      <TextInput accessibilityLabel={who === "you" ? "Your name" : "Their name"} value={p.name} onChangeText={(t) => set({ ...p, name: t.slice(0, 60) })} placeholder="First and last" placeholderTextColor={K.dim} autoCorrect={false} autoComplete={who === "you" ? "name" : "off"} textContentType={who === "you" ? "name" : "none"} style={[input, WEB_NO_RING]} />
+      <Text style={[kmono(10), { marginTop: 18, marginBottom: 8 }]}>Email</Text>
+      <TextInput accessibilityLabel="Email" value={p.email} onChangeText={(t) => set({ ...p, email: t.slice(0, 120) })} placeholder={who === "you" ? "you@example.com" : "For their wave time"} placeholderTextColor={K.dim} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete={who === "you" ? "email" : "off"} style={[input, WEB_NO_RING]} />
+      <Text style={[kmono(10), { marginTop: 18, marginBottom: 8 }]}>Birthday</Text>
+      <TextInput accessibilityLabel="Birthday" value={day} onChangeText={(t) => setDay(maskDate(t))} placeholder="MM/DD/YYYY" placeholderTextColor={K.dim} keyboardType="number-pad" maxLength={10} style={[input, WEB_NO_RING]} />
+      <Text style={[kmono(10), { marginTop: 18, marginBottom: 8 }]}>Gender</Text>
+      <View style={{ flexDirection: "row", gap: 6 }}>
+        {GENDERS.map((g) => (
+          <Seg key={g.v} label={g.label} on={p.gender === g.v} onPress={() => set({ ...p, gender: g.v })} grow />
+        ))}
+      </View>
+      <Text style={[kmono(10), { marginTop: 18, marginBottom: 8 }]}>Shirt size</Text>
+      {/* XS to 5XL, scrolled sideways (owner: "allow us to scroll past a 3XL"). */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -22 }} contentContainerStyle={{ paddingHorizontal: 22, gap: 6 }}>
+        {SHIRTS.map((z) => (
+          <Seg key={z} label={z} on={p.shirt === z} onPress={() => set({ ...p, shirt: z })} />
+        ))}
+      </ScrollView>
+    </View>
+  );
+}
+
+function Seg({ label: l, on, onPress, grow }: { label: string; on: boolean; onPress: () => void; grow?: boolean }) {
+  return (
+    <Pressable accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={l} onPress={onPress} style={{ flex: grow ? 1 : undefined, width: grow ? undefined : 58, height: 46, borderRadius: 12, borderCurve: "continuous", borderWidth: 1, borderColor: on ? K.ink : K.line, backgroundColor: on ? K.ink : "transparent", alignItems: "center", justifyContent: "center" }}>
+      <Text style={{ fontFamily: F.bold, fontSize: 15, color: on ? K.bg : K.ink }}>{l}</Text>
+    </Pressable>
+  );
+}
+
+function Head({ eye, title, sub }: { eye: string; title: string; sub?: string }) {
+  return (
+    <View style={{ paddingTop: 20, paddingBottom: 22 }}>
+      <Text style={kmono(12)}>{eye}</Text>
+      <Text style={{ fontFamily: F.black, fontSize: 40, lineHeight: 42, color: K.ink, textTransform: "uppercase", marginTop: 12 }}>{title}</Text>
+      {sub ? <Text style={{ fontFamily: F.sans, fontSize: 16, lineHeight: 23, color: K.gray, marginTop: 12 }}>{sub}</Text> : null}
+    </View>
+  );
+}
+
+function Bottom({ children }: { children: ReactNode }) {
+  return <View style={{ marginTop: "auto", paddingTop: 28, gap: 12 }}>{children}</View>;
+}
+
+function Big({ label: l, onPress, busy, disabled }: { label: string; onPress: () => void; busy?: boolean; disabled?: boolean }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!(disabled || busy), busy: !!busy }} disabled={disabled || busy} onPress={onPress} style={({ pressed }) => ({ height: 60, borderRadius: 14, borderCurve: "continuous", backgroundColor: K.ink, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 10, opacity: disabled ? 0.4 : pressed ? 0.8 : 1, transform: [{ scale: pressed ? 0.985 : 1 }] })}>
+      {busy ? <ActivityIndicator color={K.bg} /> : null}
+      <Text maxFontSizeMultiplier={1.3} style={{ fontFamily: F.black, fontSize: 19, color: K.bg, textTransform: "uppercase", letterSpacing: 0.4 }}>{l}</Text>
+    </Pressable>
+  );
+}
+
+function Ghost({ label: l, onPress, fill, disabled }: { label: string; onPress: () => void; fill?: boolean; disabled?: boolean }) {
+  return (
+    <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={({ pressed }) => ({ height: 40, paddingHorizontal: 16, borderRadius: 10, borderWidth: 1, borderColor: fill ? K.ink : K.line, backgroundColor: fill ? K.ink : "transparent", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
+      <Text style={kmono(12, fill ? K.bg : K.ink, 0.12)}>{l}</Text>
+    </Pressable>
+  );
+}
+
+/* The gym's waiver, after the spot is confirmed (owner, 2026-12-10: "maybe
+ * we just have a link to sign the waiver at the bottom"); the owner ticks
+ * it off in the console. */
+function Waiver({ url, center }: { url: string; center?: boolean }) {
+  return (
+    <Pressable accessibilityRole="link" onPress={() => Linking.openURL(url).catch(() => null)} hitSlop={8} style={{ alignSelf: center ? "center" : "flex-start", marginTop: center ? 4 : 16 }}>
+      <Text style={[kmono(12, K.ink, 0.12), { textDecorationLine: "underline" }]}>{"Sign the gym's waiver →"}</Text>
+    </Pressable>
+  );
+}
+
+/* The waiver tick, in the console. */
 function Tick({ on }: { on: boolean }) {
   return (
     <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, borderColor: on ? C.accent : C.gray, backgroundColor: on ? C.accent : "transparent", alignItems: "center", justifyContent: "center" }}>
@@ -232,11 +558,14 @@ function Tick({ on }: { on: boolean }) {
 
 /* ---------------------------------------------------------------- console */
 
-type Person = { name: string; email: string; waiver: boolean; best5k: string | null; rowerNumber: number | null };
-type Line = { id: string; slot: number | null; rower: Person; partner: Person | null; note: string; told: boolean; createdAt: number };
+type Person = { name: string; email: string; waiver: boolean; best5k: string | null; rowerNumber: number | null; gender: string; shirt: string; birthday: string };
+type Line = { id: string; format: Format; slot: number | null; rower: Person; partner: Person | null; note: string; told: boolean; createdAt: number };
+type Pool = { format: Format; places: number; lines: Line[] };
 type Board = {
   race: { title: string; when: string; year: number; venue: string; hours: string; slots: number };
   waves: (WaveOpen & { lines: Line[] })[];
+  pools: Pool[];
+  shirts: Record<string, number>;
   withdrawn: (Line & { wave: number })[];
   messages: { id: string; wave: number | null; body: string; pushed: number; emailed: number; at: number }[];
   message: { draft: string; fields: string[] };
@@ -244,7 +573,8 @@ type Board = {
 };
 type Preview = { people: number; withEmail: number; withAccount: number; sample: { to: string; subject: string; body: string } };
 
-export function RaceDayAdmin({ onSignup }: { onSignup: () => void }) {
+export function RaceDayAdmin() {
+  const [signup, setSignup] = useState(false);
   const { data, error, reload } = useLoad(() => api<Board>(ADMIN), [], ADMIN);
   const [b, setB] = useState<Board | null>(data);
   const [bad, setBad] = useState("");
@@ -269,9 +599,11 @@ export function RaceDayAdmin({ onSignup }: { onSignup: () => void }) {
     }
   };
 
-  const total = b.waves.reduce((t, w) => t + w.taken, 0);
-  const people = b.waves.reduce((t, w) => t + w.lines.reduce((u, l) => u + (l.partner ? 2 : 1), 0), 0);
-  const owed = b.waves.reduce((t, w) => t + w.lines.reduce((u, l) => u + (l.rower.waiver ? 0 : 1) + (l.partner && !l.partner.waiver ? 1 : 0), 0), 0);
+  const all = [...b.waves.flatMap((w) => w.lines), ...b.pools.flatMap((p) => p.lines)];
+  const total = all.length;
+  const people = all.reduce((u, l) => u + (l.partner ? 2 : 1), 0);
+  const owed = all.reduce((u, l) => u + (l.rower.waiver ? 0 : 1) + (l.partner && !l.partner.waiver ? 1 : 0), 0);
+  const shirts = Object.entries(b.shirts).sort(([a], [z]) => SHIRTS.indexOf(a) - SHIRTS.indexOf(z));
 
   return (
     <>
@@ -282,13 +614,20 @@ export function RaceDayAdmin({ onSignup }: { onSignup: () => void }) {
         <Fig v={String(people)} k="Rowers" />
         <Fig v={String(owed)} k="Waivers owed" />
       </View>
-      <Pressable accessibilityRole="link" onPress={onSignup} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", minHeight: 56, borderBottomWidth: 1, borderColor: C.line, opacity: pressed ? 0.6 : 1 })}>
+      {signup ? <RaceDaySignup onClose={() => setSignup(false)} /> : null}
+      <Pressable accessibilityRole="link" onPress={() => setSignup(true)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", minHeight: 56, borderBottomWidth: 1, borderColor: C.line, opacity: pressed ? 0.6 : 1 })}>
         <View style={{ flex: 1 }}>
           <Text style={{ fontFamily: F.bold, fontSize: 16, color: C.ink }}>Sign-up page</Text>
           <Text style={{ fontFamily: F.sans, fontSize: 13, color: C.gray, marginTop: 3 }}>As a rower sees it. Not linked for rowers yet.</Text>
         </View>
         <Text style={{ fontFamily: F.black, fontSize: 16, color: C.gray }}>→</Text>
       </Pressable>
+
+      {shirts.length ? <Text style={[mono(10, false, C.gray, 0.12), { marginTop: 12 }]}>{`Shirts · ${shirts.map(([z, n]) => `${z === "?" ? "No size" : z} ${n}`).join(" · ")}`}</Text> : null}
+
+      {b.pools.map((p) => (
+        <PoolBlock key={p.format} p={p} waves={b.waves.filter((w) => w.format === p.format)} busy={busy} act={act} />
+      ))}
 
       {b.waves.map((w) => (
         <WaveBlock key={w.n} w={w} others={b.waves.filter((x) => x.n !== w.n && x.format === w.format)} busy={busy} act={act} />
@@ -360,6 +699,7 @@ function WaveBlock({ w, others, busy, act }: { w: WaveOpen & { lines: Line[] }; 
               {others.map((o) => (
                 <Small key={o.n} label={`To wave ${o.n}`} disabled={busy || o.taken >= o.places} onPress={() => void act({ action: "move", id: l.id, wave: o.n })} />
               ))}
+              <Small label="No wave yet" disabled={busy} onPress={() => void act({ action: "move", id: l.id, wave: 0 })} />
               <Small label="Take out" disabled={busy} onPress={() => void act({ action: "withdraw", id: l.id })} />
             </View>
           ) : null}
@@ -375,6 +715,52 @@ function WaveBlock({ w, others, busy, act }: { w: WaveOpen & { lines: Line[] }; 
   );
 }
 
+/* NO WAVE YET: a kind's entries as they signed up. PLAN sets the waves of
+ * the whole kind at once (the site's planWaves: as few waves as hold the
+ * field, then women and men dealt evenly across them), on a second press,
+ * since it moves people already placed; or put one in a wave by hand. */
+function PoolBlock({ p, waves, busy, act }: { p: Pool; waves: WaveOpen[]; busy: boolean; act: (b: Record<string, unknown>) => Promise<unknown> }) {
+  const [sure, setSure] = useState(false);
+  const placed = waves.reduce((t, w) => t + w.taken, 0);
+  const field = p.lines.length + placed;
+  const kind = p.format === "double" ? "Doubles" : "Singles";
+  const women = p.lines.filter((l) => l.rower.gender === "F").length;
+  if (!field) return null;
+  return (
+    <>
+      <Eye left={`${kind} · no wave yet`} right={`${p.lines.length} · ${field} of ${p.places} in`} />
+      {p.format === "single" && p.lines.length ? <Text style={[mono(10, false, C.gray, 0.12), { marginBottom: 6 }]}>{`${women} women · ${p.lines.length - women} men`}</Text> : null}
+      {p.lines.map((l) => (
+        <View key={l.id} style={{ borderBottomWidth: 1, borderColor: C.line, paddingVertical: 10, gap: 8 }}>
+          <PersonRow p={l.rower} onWaiver={(on) => void act({ action: "waiver", id: l.id, who: "rower", on })} disabled={busy} />
+          {l.partner ? <PersonRow p={l.partner} onWaiver={(on) => void act({ action: "waiver", id: l.id, who: "partner", on })} disabled={busy} /> : null}
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginLeft: 32 }}>
+            {waves.map((w) => (
+              <Small key={w.n} label={`To wave ${w.n}`} disabled={busy || w.taken >= w.places} onPress={() => void act({ action: "move", id: l.id, wave: w.n })} />
+            ))}
+          </View>
+        </View>
+      ))}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 12 }}>
+        {sure ? (
+          <>
+            <Small label="Not yet" onPress={() => setSure(false)} />
+            <Small
+              label={busy ? "Planning" : `Set ${kind.toLowerCase()} waves`}
+              fill
+              disabled={busy}
+              onPress={() => void act({ action: "plan", format: p.format, confirm: true }).then(() => setSure(false))}
+            />
+          </>
+        ) : (
+          <Small label={`Plan ${kind.toLowerCase()} waves`} disabled={busy} onPress={() => setSure(true)} />
+        )}
+      </View>
+      {sure ? <Text style={{ fontFamily: F.sans, fontSize: 13, lineHeight: 18, color: C.gray, marginTop: 8 }}>{`Every ${kind.toLowerCase()} entry is placed afresh, ${p.format === "single" ? "women and men spread evenly, " : ""}in as few waves as hold them. Nobody is told until you send.`}</Text> : null}
+    </>
+  );
+}
+
 function PersonRow({ p, onWaiver, disabled }: { p: Person; onWaiver: (on: boolean) => void; disabled: boolean }) {
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
@@ -386,7 +772,7 @@ function PersonRow({ p, onWaiver, disabled }: { p: Person; onWaiver: (on: boolea
           {p.name}
           {p.rowerNumber !== null ? <Text style={{ fontFamily: F.sans, color: C.gray }}>{`  ${String(p.rowerNumber).padStart(3, "0")}`}</Text> : null}
         </Text>
-        {p.email ? <Text numberOfLines={1} style={{ fontFamily: F.sans, fontSize: 12, color: C.gray }}>{p.email}</Text> : null}
+        {p.email || p.shirt ? <Text numberOfLines={1} style={{ fontFamily: F.sans, fontSize: 12, color: C.gray }}>{[p.gender === "F" ? "W" : p.gender === "M" ? "M" : "", p.shirt, p.email].filter(Boolean).join(" · ")}</Text> : null}
       </View>
       <View style={{ alignItems: "flex-end" }}>
         <Text style={{ fontFamily: F.black, fontSize: 15, color: p.best5k ? C.ink : C.line }}>{p.best5k ?? "—"}</Text>

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { resolveViewer } from "@/lib/row100kViewer";
-import { DEFAULT_MESSAGE, FORMAT_WORD, MESSAGE_FIELDS, RACE2, clock, fillMessage, hours, placesIn, waveOf } from "@/app/row100k/raceday2";
+import { DEFAULT_MESSAGE, FORMAT_WORD, MESSAGE_FIELDS, RACE2, UNSET, WAVES_BY, capacityOf, clock, fillMessage, hours, placesIn, planWaves, waveOf } from "@/app/row100k/raceday2";
 import { adminBoard, listEntries, recipients, sendToField } from "@/app/row100k/raceday2Data";
 
 /* RACE DAY 2, THE OWNER'S CONSOLE (owner, 2026-12-09, of the app's
@@ -16,7 +16,11 @@ import { adminBoard, listEntries, recipients, sendToField } from "@/app/row100k/
  *       partner's best 5K and waiver tick, the withdrawn, the last messages.
  * POST  { action: "order", wave, ids }      ergs 1.. in the order given
  *       { action: "waiver", id, who, on }   who: "rower" | "partner"
- *       { action: "move", id, wave }        to a wave of the same kind
+ *       { action: "move", id, wave }        to a wave of the same kind, or
+ *                                           0 back to the kind's pool
+ *       { action: "plan", format, confirm }  sets every wave of that kind
+ *                                           (raceday2.ts planWaves: fill,
+ *                                           then balance), ergs cleared
  *       { action: "withdraw" | "restore", id }
  *       { action: "preview", text, wave }   who it would reach, nothing sent
  *       { action: "send", text, wave, people, confirm: true }
@@ -35,7 +39,7 @@ async function answer(extra: Record<string, unknown> = {}) {
   return NextResponse.json(
     {
       ok: true,
-      race: { title: RACE2.title, when: RACE2.when, year: RACE2.year, venue: RACE2.venue, hours: hours(), slots: RACE2.slots },
+      race: { title: RACE2.title, when: RACE2.when, year: RACE2.year, venue: RACE2.venue, hours: hours(), slots: RACE2.slots, wavesBy: WAVES_BY },
       ...board,
       message: { draft: DEFAULT_MESSAGE, fields: MESSAGE_FIELDS },
       ...extra,
@@ -93,12 +97,29 @@ export async function POST(req: Request) {
       }
       case "move": {
         const e = byId(body.id);
+        if (!e) return no("Which entry?");
+        if (Number(body.wave) === UNSET) {
+          await db.rowRaceEntry.update({ where: { id: e.id }, data: { wave: UNSET, slot: null } });
+          return answer();
+        }
         const w = waveOf(Number(body.wave));
-        if (!e || !w) return no("Which entry, to which wave?");
+        if (!w) return no("Which wave?");
         if (w.format !== e.format) return no(`Wave ${w.n} is ${FORMAT_WORD[w.format].toLowerCase()}; this is a ${e.format}.`);
         const taken = rows.filter((x) => x.wave === w.n && !x.withdrewAt && x.id !== e.id).length;
         if (taken >= placesIn(w)) return no(`Wave ${w.n} is full.`, 409);
         await db.rowRaceEntry.update({ where: { id: e.id }, data: { wave: w.n, slot: null } });
+        return answer();
+      }
+      case "plan": {
+        const f = body.format === "double" ? "double" : body.format === "single" ? "single" : null;
+        if (!f) return no("Plan which, singles or doubles?");
+        if (body.confirm !== true) return no("Confirm first.");
+        const live = rows.filter((e) => e.format === f && !e.withdrewAt);
+        const plan = planWaves(
+          f,
+          live.map((e) => ({ id: e.id, gender: e.gender, createdAt: e.createdAt.getTime() })),
+        );
+        await db.$transaction(live.map((e) => db.rowRaceEntry.update({ where: { id: e.id }, data: { wave: plan.get(e.id) ?? UNSET, slot: null } })));
         return answer();
       }
       case "withdraw":
@@ -106,9 +127,14 @@ export async function POST(req: Request) {
         const e = byId(body.id);
         if (!e) return no("No such entry.", 404);
         if (body.action === "restore") {
+          const inKind = rows.filter((x) => x.format === e.format && !x.withdrewAt).length;
+          if (inKind >= capacityOf(e.format)) return no(`${FORMAT_WORD[e.format]} is full; take somebody out first.`, 409);
           const w = waveOf(e.wave);
           const taken = rows.filter((x) => x.wave === e.wave && !x.withdrewAt).length;
-          if (!w || taken >= placesIn(w)) return no(`Wave ${e.wave} is full; move somebody first.`, 409);
+          if (w && taken >= placesIn(w)) {
+            await db.rowRaceEntry.update({ where: { id: e.id }, data: { withdrewAt: null, wave: UNSET, slot: null } });
+            return answer();
+          }
         }
         await db.rowRaceEntry.update({ where: { id: e.id }, data: body.action === "withdraw" ? { withdrewAt: new Date(), slot: null } : { withdrewAt: null } });
         return answer();
@@ -123,7 +149,7 @@ export async function POST(req: Request) {
         if (list.length === 0) return no("Nobody to send to.", 409);
         if (body.action === "preview") {
           const first = list[0];
-          const w = waveOf(first.wave);
+
           return NextResponse.json(
             {
               ok: true,
@@ -131,7 +157,7 @@ export async function POST(req: Request) {
                 people: list.length,
                 withEmail: list.filter((p) => /.+@.+\..+/.test(p.email)).length,
                 withAccount: list.filter((p) => p.userId).length,
-                sample: { to: first.name, subject: `Race day: wave ${first.wave}${w ? ` at ${clock(w.at)}` : ""}`, body: fillMessage(text, first) },
+                sample: { to: first.name, subject: waveOf(first.wave) ? `Race day 2: wave ${first.wave} at ${clock(waveOf(first.wave)!.at)}` : "Race day 2", body: fillMessage(text, first) },
               },
             },
             { headers: NO_STORE },
