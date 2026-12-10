@@ -93,8 +93,19 @@ html,body{background:#000}
 .r2-facts a,.r2-tick a,.r2-entry a{color:var(--w);text-underline-offset:3px}
 .r2-tick{display:flex;align-items:center;gap:12px;margin:20px 0 0;font-size:15px;cursor:pointer}
 .r2-tick input{width:22px;height:22px;accent-color:#F5F5F5;margin:0;flex:none}
-.r2-card{margin:0 auto;width:min(100%,300px);aspect-ratio:9/16;border-radius:16px;overflow:hidden;border:1px solid var(--l);background:#000}
-.r2-card img{width:100%;height:100%;display:block;object-fit:cover}
+.r2-cards{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch;margin:0 -22px}
+.r2-cards::-webkit-scrollbar{display:none}
+.r2-cards>.r2-card{flex:0 0 100%;scroll-snap-align:center;display:flex;justify-content:center;padding:0 22px}
+.r2-card img{width:min(100%,300px);aspect-ratio:9/16;border-radius:16px;border:1px solid var(--l);background:#000;object-fit:cover;display:block}
+.r2-dots{display:flex;justify-content:center;gap:8px;margin-top:14px}
+.r2-dots button{width:8px;height:8px;padding:0;border-radius:50%;border:0;background:var(--g2);cursor:pointer}
+.r2-dots button.on{background:var(--w)}
+.r2-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.r2-big.ghost{background:transparent;color:var(--w);border:1px solid var(--w)}
+.r2-eye.sub{margin-top:8px;color:#bdbdbd}
+.r2-hero-row{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+.r2-hero-iris{width:min(34vw,140px);height:auto;flex:none;margin-bottom:-4px}
+
 .r2-entry{border:1px solid var(--l);border-radius:18px;padding:20px;margin:0 0 12px;background:var(--card)}
 .r2-entry-kind{font-family:var(--row-archivo-black),sans-serif;font-size:28px;text-transform:uppercase;margin:10px 0 0;line-height:1}
 .r2-entry-time{font-family:var(--row-archivo-black),sans-serif;font-size:clamp(28px,8.5vw,36px);margin:14px 0 0;line-height:1.05;letter-spacing:.01em}

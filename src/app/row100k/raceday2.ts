@@ -219,8 +219,19 @@ export function parseBirthday(v: unknown, r: Race2 = RACE2): string | null {
   const t = Date.UTC(y, mo - 1, d);
   const back = new Date(t);
   if (back.getUTCFullYear() !== y || back.getUTCMonth() !== mo - 1 || back.getUTCDate() !== d) return null;
-  if (y < 1920 || y > r.year - 14) return null;
+  if (y < 1920 || t > Date.now()) return null;
   return v.trim();
+}
+
+/* Every racer is 18 by the night (owner, 2026-12-10: "Let's make it 18.
+ * You got to be 18"). */
+export const MIN_AGE = 18;
+
+export function oldEnough(birthday: string, r: Race2 = RACE2): boolean {
+  const [y, mo, d] = birthday.split("-").map(Number);
+  const night = new Date(r.opensAt - 8 * 3_600_000);
+  const age = night.getUTCFullYear() - y - (night.getUTCMonth() + 1 < mo || (night.getUTCMonth() + 1 === mo && night.getUTCDate() < d) ? 1 : 0);
+  return age >= MIN_AGE;
 }
 
 /* What is missing from a racer, as the form says it; null when whole. */
@@ -228,7 +239,9 @@ export function racerProblem(p: Racer, who: "you" | "partner"): string | null {
   const your = who === "you" ? "your" : "your partner's";
   if (p.name.trim().length < 2) return `Add ${your} name.`;
   if (!isEmail(p.email.trim())) return `Add ${your} email.`;
-  if (!parseBirthday(p.birthday)) return `Add ${your} birthday.`;
+  const day = parseBirthday(p.birthday);
+  if (!day) return p.birthday.trim() ? `That birthday doesn't look right.` : `Add ${your} birthday.`;
+  if (!oldEnough(day)) return who === "you" ? `Racers must be ${MIN_AGE} by race day.` : `Your partner must be ${MIN_AGE} by race day.`;
   if (!isGender(p.gender)) return who === "you" ? "Pick women or men." : "Pick women or men for your partner.";
   if (!isShirt(p.shirt)) return `Pick ${your} shirt size.`;
   return null;

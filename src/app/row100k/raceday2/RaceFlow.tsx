@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { GENDERS, SHIRTS, racerProblem, type RaceFormat, type Racer } from "../raceday2";
 import type { Mine2, Race2State } from "../raceday2Data";
 import { lockup, MARK_BOX, MARK_PATH, WORD_PATH, WORDMARK_INK } from "@/lib/rowWordmark";
@@ -37,6 +37,7 @@ type Reply = Partial<Race2State> & { ok?: boolean; error?: string };
 const API = "/api/row100k/raceday2";
 const signIn = (f: RaceFormat) => `/sign-in?callbackUrl=${encodeURIComponent(`/raceday2?step=you&format=${f}`)}`;
 const STRIP = "/row100k/partners/bw/strip-barbell-white.png";
+const DRAFT = "raceday2-draft";
 
 const ORDER: Step[] = ["home", "you", "partner", "night", "done"];
 
@@ -53,6 +54,36 @@ export function RaceFlow({ initial, start }: { initial: Race2State; start: RaceF
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [shareOf, setShareOf] = useState<RaceFormat>("single");
+
+  /* A refresh in the middle of the form comes back to the same page with
+   * what was typed (owner, 2026-12-10: "when I refreshed the page, it
+   * didn't save any of the info"). Kept in this tab only, and dropped once
+   * the spot is confirmed. */
+  const restored = useRef(false);
+  useEffect(() => {
+    if (restored.current) return;
+    restored.current = true;
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(DRAFT) ?? "null") as { step: Step; format: RaceFormat; me: Racer; partner: Racer } | null;
+      if (saved && (saved.step === "you" || saved.step === "partner" || saved.step === "night")) {
+        setFormat(saved.format);
+        setMe(saved.me);
+        setPartner(saved.partner);
+        setStep(saved.step);
+      }
+    } catch {
+      /* nothing kept */
+    }
+  }, []);
+  useEffect(() => {
+    if (!restored.current) return;
+    try {
+      if (step === "you" || step === "partner" || step === "night") sessionStorage.setItem(DRAFT, JSON.stringify({ step, format, me, partner }));
+      else sessionStorage.removeItem(DRAFT);
+    } catch {
+      /* private mode: nothing kept */
+    }
+  }, [step, format, me, partner]);
 
   const go = (to: Step) => {
     setErr("");
@@ -126,7 +157,7 @@ export function RaceFlow({ initial, start }: { initial: Race2State; start: RaceF
   } else if (step === "partner") {
     page = (
       <>
-        <Head eye="Doubles · Step 2" title="Your partner" sub="They row with you on the night: one erg, the two of you, the 5,000 split any way you like." />
+        <Head eye="Doubles · Step 2" title="Your partner" sub="5,000 meters on one erg, split any way you like." />
         <RacerForm p={partner} set={setPartner} who="partner" />
         <Bottom>
           <Big
@@ -251,11 +282,19 @@ function Home({ s, busy, onShare, onEdit, onAlso, onWithdraw }: { s: Race2State;
     <>
       <div className="r2-hero small">
         <p className="r2-eye">{r.when}</p>
-        <h1 className="r2-h1">
-          Race
-          <br />
-          day 2
-        </h1>
+        <p className="r2-eye sub">
+          {r.venue} · {r.hours}
+        </p>
+        <div className="r2-hero-row">
+          <h1 className="r2-h1">
+            Race
+            <br />
+            day 2
+          </h1>
+          {/* Their own iris (owner, 2026-12-10: "On the right, maybe we
+              should put an iris there"). */}
+          <img className="r2-hero-iris" src={`${API}/card?style=mark&format=${s.mine[0].format}`} alt="" width={480} height={480} />
+        </div>
       </div>
       {s.mine.map((m) => (
         <section key={m.id} className="r2-entry">
@@ -284,7 +323,6 @@ function Home({ s, busy, onShare, onEdit, onAlso, onWithdraw }: { s: Race2State;
               </>
             ) : null}
           </div>
-          {!m.waiver ? <Waiver url={r.waiver} /> : null}
         </section>
       ))}
       {other && s.open && otherLeft > 0 ? (
@@ -296,9 +334,7 @@ function Home({ s, busy, onShare, onEdit, onAlso, onWithdraw }: { s: Race2State;
           <span aria-hidden>→</span>
         </button>
       ) : null}
-      <p className="r2-fine center">
-        {r.venue} · {r.hours}
-      </p>
+      {s.mine.some((m) => !m.waiver) ? <Waiver url={r.waiver} center /> : null}
     </>
   );
 }
@@ -314,7 +350,7 @@ function WaveLine({ m, wavesBy }: { m: Mine2; wavesBy: string }) {
   ) : (
     <>
       <p className="r2-entry-time">{m.choices}</p>
-      <p className="r2-entry-line">Your wave is one of these. You&rsquo;ll have your time by {wavesBy}.</p>
+      <p className="r2-entry-line">Start times sent out by {wavesBy}.</p>
     </>
   );
 }
@@ -325,9 +361,9 @@ function Night({ s, format }: { s: Race2State; format: RaceFormat }) {
   return (
     <>
       <div className="r2-wavebox">
-        <p className="r2-eye">Your wave</p>
+        <p className="r2-eye">Start times</p>
         <p className="r2-wave-big">{k.choices}</p>
-        <p className="r2-wave-sub">We set the waves once they fill. You&rsquo;ll have your time by {r.wavesBy}.</p>
+        <p className="r2-wave-sub">Start times sent out by {r.wavesBy}.</p>
       </div>
       <ol className="r2-time">
         {r.timeline.map((t) => (
@@ -353,15 +389,35 @@ function Night({ s, format }: { s: Race2State; format: RaceFormat }) {
   );
 }
 
+const STYLES = [
+  ["plain", "Plain"],
+  ["iris", "Iris"],
+] as const;
+
+/* OPTED IN, and the cards: swiped left and right between the two (owner,
+ * 2026-12-10: "the shareables should be swipeable"), COPY to put the one
+ * showing on the clipboard and SHARE for the phone's share sheet ("Copy
+ * button copies to the clipboard. Share brings up that share menu"). */
 function Done({ s, m, format, onHome }: { s: Race2State; m: Mine2 | null; format: RaceFormat; onHome: () => void }) {
-  const [style, setStyle] = useState<"plain" | "iris">("plain");
+  const [at, setAt] = useState(0);
   const [note, setNote] = useState("");
-  const src = `${API}/card?style=${style}&format=${format}`;
-  const name = `race-day-2-${format === "double" ? "doubles" : "singles"}.png`;
+  const strip = useRef<HTMLDivElement>(null);
+  const style = STYLES[at][0];
+  const src = (v: string) => `${API}/card?style=${v}&format=${format}`;
+  const name = `race-day-2-${format === "double" ? "doubles" : "singles"}-${style}.png`;
+  const png = async () => {
+    const res = await fetch(src(style));
+    if (!res.ok) throw new Error("card");
+    return res.blob();
+  };
+  const to = (i: number) => {
+    const el = strip.current;
+    if (el) el.scrollTo({ left: i * el.clientWidth, behavior: "smooth" });
+  };
   const share = async () => {
     setNote("");
     try {
-      const blob = await (await fetch(src)).blob();
+      const blob = await png();
       const file = new File([blob], name, { type: "image/png" });
       const nav = navigator as Navigator & { canShare?: (d: unknown) => boolean };
       if (nav.share && nav.canShare?.({ files: [file] })) {
@@ -377,31 +433,50 @@ function Done({ s, m, format, onHome }: { s: Race2State; m: Mine2 | null; format
       if (!(e instanceof DOMException && e.name === "AbortError")) setNote("That did not work. Hold the picture to save it.");
     }
   };
-  const both = format === "double";
+  const copy = async () => {
+    setNote("");
+    try {
+      /* The promise goes in as it is, so Safari still counts the tap. */
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": png() })]);
+      setNote("Copied.");
+    } catch {
+      setNote("This browser can't copy a picture. Use Share, or hold the picture.");
+    }
+  };
   return (
     <>
-      <Head eye={m && m.wave ? `Wave ${m.wave} · ${m.time}` : `Waves set by ${s.race.wavesBy.split(", ")[1]}`} title="Opted in." sub="Post it. Bring somebody." />
-      <div className="r2-card">
-        <img src={src} alt={`Race day 2, ${both ? "doubles" : "singles"}: the card to share`} />
+      <Head eye={m && m.wave ? `Wave ${m.wave} · ${m.time}` : `Start times by ${s.race.wavesBy.split(", ")[1]}`} title="Opted in." sub="Post it. Bring somebody." />
+      <div
+        className="r2-cards"
+        ref={strip}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          const i = Math.round(el.scrollLeft / Math.max(1, el.clientWidth));
+          if (i !== at) setAt(Math.max(0, Math.min(STYLES.length - 1, i)));
+        }}
+      >
+        {STYLES.map(([v, l]) => (
+          <div key={v} className="r2-card">
+            <img src={src(v)} alt={`Race day 2, ${format === "double" ? "doubles" : "singles"}: the ${l.toLowerCase()} card`} />
+          </div>
+        ))}
       </div>
-      <div className="r2-seg small" role="radiogroup" aria-label="The card">
-        {(
-          [
-            ["plain", "Plain"],
-            ["iris", "Iris"],
-          ] as const
-        ).map(([v, l]) => (
-          <button key={v} type="button" role="radio" aria-checked={style === v} className={style === v ? "on" : ""} onClick={() => setStyle(v)}>
-            {l}
-          </button>
+      <div className="r2-dots" role="tablist" aria-label="The card">
+        {STYLES.map(([v, l], i) => (
+          <button key={v} type="button" role="tab" aria-selected={at === i} aria-label={l} className={at === i ? "on" : ""} onClick={() => to(i)} />
         ))}
       </div>
       <Bottom>
-        <Big label="Share" onClick={share} />
+        <div className="r2-two">
+          <button type="button" className="r2-big ghost" onClick={copy}>
+            Copy
+          </button>
+          <Big label="Share" onClick={share} />
+        </div>
+        {note ? <p className="r2-fine center">{note}</p> : null}
         <button type="button" className="r2-link" onClick={onHome}>
           Done
         </button>
-        {note ? <p className="r2-fine center">{note}</p> : null}
         {m && !m.waiver ? <Waiver url={s.race.waiver} center /> : null}
       </Bottom>
     </>

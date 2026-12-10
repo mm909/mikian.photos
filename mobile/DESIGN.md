@@ -1691,3 +1691,11 @@ Built: all of it, on the site and in the app; the iris is drawn from a made-up 5
 
 Open: an animation of race day 1's boats and times when OPT IN is pressed (owner: "let's maybe get the flow first").
 
+
+## Round 115 · Race day 2, round three (2026-12-10)
+
+Asked, going through it on the live site: the two cards swiped left and right, with COPY (to the clipboard) and SHARE; the logos above RACE DAY 2 and close to it ("there's a lot of space between my name and where the logos are"); "Start times sent out by" the 23rd instead of "your wave is one of these"; on the entry page the venue and hours under the date, the rower's own iris beside RACE DAY 2, and the waiver link at the bottom; the partner page's line cut to "5,000 meters on one erg, split any way you like"; a refresh keeps the half-filled form (on the site); racers 18 by race day, said as such ("it just said add your birthday. I did add a birthday, but it wasn't right").
+
+Built: all of it, site and app. The iris beside the heading is the site's `/card?style=mark`.
+
+Open: the animation of race day 1 (held: "let's hold off on that until we get the flow going").
