@@ -1699,3 +1699,11 @@ Asked, going through it on the live site: the two cards swiped left and right, w
 Built: all of it, site and app. The iris beside the heading is the site's `/card?style=mark`.
 
 Open: the animation of race day 1 (held: "let's hold off on that until we get the flow going").
+
+## Round 116 · Race day 2, round four, the first ad, and the console (2026-12-10)
+
+Asked, on his iPhone: SHARE on the left and COPY on the right; COPIED said in the button for a couple of seconds and nowhere else ("I don't like text jittering ... I like single screen pages"); no "Post it. Bring somebody."; no waiver on the card page, it goes on the page DONE leads to; three cards, the plain one in the middle and first, the iris on the right, the logos and RACE DAY 2 alone on the left; the cards centred on the phone (they sat right, the second far right); the card reads "MIKIAN OPTED IN" / "MIKIAN & JACOB OPTED IN", then SINGLES or DOUBLES; no "Hyrox style"; the birthday picked on a calendar, not typed; the two names on the doubles confirm page; an ad for race day 2 in the home feed, "the very top, and then ... every 5 or every 10". And: the Race day console under Developer crashed every time; a sign-up's push should open it.
+
+Built: all of it, site and app. The birthday is the app's month, day and year wheels (`BirthdaySheet` in `pickers.tsx`), under a line in the sign-up's own look. The ad (`RaceDayAd`) is black, the sign-up's look, over the first row and again every 8 rows while the rower is not in; once in, the top one reads YOU'RE IN and opens their entry. Two names too long for one line go on two ("MIKIAN & JACOB" / "OPTED IN"). The crash: the phone kept the console's answer from December 9, from before the no-wave lists, and drew it first; the console now reads every list with a default and is wrapped so a fault shows on the page, not as a closed app. A race day push opens the console.
+
+Open: whether the ad's cadence of 8 is right.

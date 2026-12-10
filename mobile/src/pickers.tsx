@@ -365,6 +365,15 @@ export function BirthdayPicker({ value, onChange, titleStyle }: { value: string 
   );
 }
 
+/* The sheet alone, for a page that draws its own line: race day 2's
+ * white-on-black sign-up (screens/RaceDay.tsx; owner, 2026-12-10: "we used
+ * to have like a calendar that was brought up whenever we put in our
+ * birthday ... Let's have a calendar entry"). */
+export function BirthdaySheet({ value, onChange, onClose }: { value: string | null; onChange: (v: string | null) => void; onClose: () => void }) {
+  return <Pick<string> title="Birthday" value={ymd(value) ? value : null} start={() => "1995-01-01"} show={showBirthday} onChange={onChange} onClose={onClose} wheels={(v, set) => <BirthdayWheels value={v} onChange={set} />} />;
+}
+export { showBirthday };
+
 function BirthdayWheels({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const thisYear = new Date().getFullYear();
   const years = useRef<string[]>([]);

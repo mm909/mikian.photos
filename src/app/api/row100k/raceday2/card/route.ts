@@ -5,7 +5,7 @@ import { listEntries, minesOf } from "@/app/row100k/raceday2Data";
 import { renderRace2Card, renderRace2Iris } from "@/app/row100k/share/raceday2Card";
 
 /* RACE DAY 2, THE SHAREABLE AS A PNG (share/raceday2Card.ts): GET
- * ?style=plain|iris&format=single|double, or ?style=mark for the viewer's
+ * ?style=logos|plain|iris&format=single|double, or ?style=mark for the viewer's
  * own iris alone, square (the page that shows their entry). The names on it are the viewer's
  * own entry in that kind (theirs and their partner's for a double); with no
  * entry, the card carries none. The site's last page and the app's both
@@ -18,7 +18,7 @@ export async function GET(req: Request) {
   const viewer = await resolveViewer();
   if (race2ClosedTo(viewer.isAdmin)) return new Response("Not found.", { status: 404 });
   const q = new URL(req.url).searchParams;
-  const style = q.get("style") === "iris" ? "iris" : "plain";
+  const style = q.get("style") === "iris" ? "iris" : q.get("style") === "logos" ? "logos" : "plain";
   const mark = q.get("style") === "mark";
   const format = q.get("format") === "double" ? "double" : "single";
   const who = viewer.actor?.photographerId ?? "anon";

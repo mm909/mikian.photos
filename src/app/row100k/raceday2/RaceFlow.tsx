@@ -177,6 +177,18 @@ export function RaceFlow({ initial, start }: { initial: Race2State; start: RaceF
     page = (
       <>
         <Head eye={`${kind.word} · ${format === "double" ? "Step 3" : "Step 2"}`} title="The night" />
+        {/* Who is being signed up, before CONFIRM (owner, 2026-12-10: "on
+            step 3 for doubles, we should probably put their names on the
+            screen ... Just the 2 names"). */}
+        {format === "double" ? (
+          <div className="r2-team">
+            <p className="r2-eye">Your team</p>
+            <p className="r2-team-names">
+              {me.name.trim()}
+              <br />& {partner.name.trim()}
+            </p>
+          </div>
+        ) : null}
         <Night s={s} format={format} />
         <Bottom>
           <Big
@@ -379,7 +391,7 @@ function Night({ s, format }: { s: Race2State; format: RaceFormat }) {
           <b>{r.arriveMin} minutes early.</b> Be there {r.arriveMin} minutes before your wave.
         </li>
         <li>
-          <b>{r.meters.toLocaleString("en-US")} meters.</b> {format === "double" ? "Split it any way you like, Hyrox style." : "Just you, start to finish."}
+          <b>{r.meters.toLocaleString("en-US")} meters.</b> {format === "double" ? "Split it any way you like." : "Just you, start to finish."}
         </li>
         <li>
           <b>{r.venue}.</b> Inside the Engine Room, Las Vegas.
@@ -389,19 +401,41 @@ function Night({ s, format }: { s: Race2State; format: RaceFormat }) {
   );
 }
 
+/* Three cards, the plain one in the middle and showing first (owner,
+ * 2026-12-10: "the main sticker be the current main one ... the one on the
+ * right can be the one with the iris ... on the left should just be the
+ * logos and race day 2"). */
 const STYLES = [
+  ["logos", "Logos"],
   ["plain", "Plain"],
   ["iris", "Iris"],
 ] as const;
+const FIRST = 1;
 
-/* OPTED IN, and the cards: swiped left and right between the two (owner,
- * 2026-12-10: "the shareables should be swipeable"), COPY to put the one
- * showing on the clipboard and SHARE for the phone's share sheet ("Copy
- * button copies to the clipboard. Share brings up that share menu"). */
+/* OPTED IN, and the cards: swiped left and right (owner, 2026-12-10: "the
+ * shareables should be swipeable"), SHARE on the left for the phone's share
+ * sheet and COPY on the right for the clipboard ("let's put the copy button
+ * on the right-hand side and share button on the left-hand side"). What a
+ * press did shows in the button's own words for two seconds and nowhere
+ * else, so nothing on the page moves ("You can just put copied in the
+ * button text and then change it back to copy ... I don't like text
+ * jittering"). The gym's waiver is on the page DONE goes to, not here. */
 function Done({ s, m, format, onHome }: { s: Race2State; m: Mine2 | null; format: RaceFormat; onHome: () => void }) {
-  const [at, setAt] = useState(0);
-  const [note, setNote] = useState("");
+  const [at, setAt] = useState(FIRST);
+  const [said, setSaid] = useState<{ copy?: string; share?: string }>({});
   const strip = useRef<HTMLDivElement>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const say = (k: "copy" | "share", v: string) => {
+    if (timer.current) clearTimeout(timer.current);
+    setSaid({ [k]: v });
+    timer.current = setTimeout(() => setSaid({}), 2000);
+  };
+  useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
+  /* Opens on the middle card. */
+  useEffect(() => {
+    const el = strip.current;
+    if (el) el.scrollLeft = FIRST * el.clientWidth;
+  }, [format]);
   const style = STYLES[at][0];
   const src = (v: string) => `${API}/card?style=${v}&format=${format}`;
   const name = `race-day-2-${format === "double" ? "doubles" : "singles"}-${style}.png`;
@@ -415,7 +449,6 @@ function Done({ s, m, format, onHome }: { s: Race2State; m: Mine2 | null; format
     if (el) el.scrollTo({ left: i * el.clientWidth, behavior: "smooth" });
   };
   const share = async () => {
-    setNote("");
     try {
       const blob = await png();
       const file = new File([blob], name, { type: "image/png" });
@@ -428,24 +461,23 @@ function Done({ s, m, format, onHome }: { s: Race2State; m: Mine2 | null; format
       a.href = URL.createObjectURL(blob);
       a.download = name;
       a.click();
-      setNote("Saved to your downloads.");
+      say("share", "Saved");
     } catch (e) {
-      if (!(e instanceof DOMException && e.name === "AbortError")) setNote("That did not work. Hold the picture to save it.");
+      if (!(e instanceof DOMException && e.name === "AbortError")) say("share", "Try again");
     }
   };
   const copy = async () => {
-    setNote("");
     try {
       /* The promise goes in as it is, so Safari still counts the tap. */
       await navigator.clipboard.write([new ClipboardItem({ "image/png": png() })]);
-      setNote("Copied.");
+      say("copy", "Copied");
     } catch {
-      setNote("This browser can't copy a picture. Use Share, or hold the picture.");
+      say("copy", "Can't copy");
     }
   };
   return (
     <>
-      <Head eye={m && m.wave ? `Wave ${m.wave} · ${m.time}` : `Start times by ${s.race.wavesBy.split(", ")[1]}`} title="Opted in." sub="Post it. Bring somebody." />
+      <Head eye={m && m.wave ? `Wave ${m.wave} · ${m.time}` : `Start times by ${s.race.wavesBy.split(", ")[1]}`} title="Opted in." />
       <div
         className="r2-cards"
         ref={strip}
@@ -468,16 +500,14 @@ function Done({ s, m, format, onHome }: { s: Race2State; m: Mine2 | null; format
       </div>
       <Bottom>
         <div className="r2-two">
+          <Big label={said.share ?? "Share"} onClick={share} />
           <button type="button" className="r2-big ghost" onClick={copy}>
-            Copy
+            {said.copy ?? "Copy"}
           </button>
-          <Big label="Share" onClick={share} />
         </div>
-        {note ? <p className="r2-fine center">{note}</p> : null}
         <button type="button" className="r2-link" onClick={onHome}>
           Done
         </button>
-        {m && !m.waiver ? <Waiver url={s.race.waiver} center /> : null}
       </Bottom>
     </>
   );

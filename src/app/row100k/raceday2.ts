@@ -130,10 +130,11 @@ export function hours(r: Race2 = RACE2): string {
 export const FORMAT_WORD: Record<RaceFormat, string> = { single: "Singles", double: "Doubles" };
 
 /* What each kind is, in a line (owner, 2026-12-10: "single, just you.
- * Doubles, split with a partner any way you want. Hyrox style"). */
+ * Doubles, split with a partner any way you want"; later that day: "we
+ * can remove Hyrox style"). */
 export const FORMAT_LINE: Record<RaceFormat, string> = {
   single: "Just you. All 5,000 meters.",
-  double: "Two of you, one erg. Split the 5,000 any way you like, Hyrox style.",
+  double: "Two of you, one erg. Split the 5,000 any way you like.",
 };
 
 /* ---- the sign-up, from 2026-12-10 --------------------------------------

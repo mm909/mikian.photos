@@ -96,7 +96,9 @@ html,body{background:#000}
 .r2-cards{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch;margin:0 -22px}
 .r2-cards::-webkit-scrollbar{display:none}
 .r2-cards>.r2-card{flex:0 0 100%;scroll-snap-align:center;display:flex;justify-content:center;padding:0 22px}
-.r2-card img{width:min(100%,300px);aspect-ratio:9/16;border-radius:16px;border:1px solid var(--l);background:#000;object-fit:cover;display:block}
+.r2-team{margin:0 0 14px}
+.r2-team-names{font-family:var(--row-archivo-black),sans-serif;font-size:clamp(24px,7vw,30px);line-height:1.1;text-transform:uppercase;color:var(--w);margin:8px 0 0}
+.r2-card img{width:min(100%,300px,max(190px,calc((100dvh - 400px) * 9 / 16)));aspect-ratio:9/16;border-radius:16px;border:1px solid var(--l);background:#000;object-fit:cover;display:block}
 .r2-dots{display:flex;justify-content:center;gap:8px;margin-top:14px}
 .r2-dots button{width:8px;height:8px;padding:0;border-radius:50%;border:0;background:var(--g2);cursor:pointer}
 .r2-dots button.on{background:var(--w)}
@@ -119,6 +121,6 @@ html,body{background:#000}
 .r2-also b{font-family:var(--row-archivo-black),sans-serif;font-weight:400;font-size:20px;text-transform:uppercase}
 .r2-also span span{font-size:14px;color:var(--g)}
 .r2-waiver{display:inline-block;margin-top:16px;color:var(--w);font-family:var(--row-mono),monospace;font-size:12px;letter-spacing:.12em;text-transform:uppercase;text-underline-offset:4px}
-.r2-waiver.center{align-self:center;margin-top:4px}
+.r2-waiver.center{align-self:center;margin-top:4px;padding:8px 0;line-height:1.6}
 .r2-err{font-family:var(--row-mono),monospace;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#ff8a80;margin:14px 0 0;text-align:center}
 `;

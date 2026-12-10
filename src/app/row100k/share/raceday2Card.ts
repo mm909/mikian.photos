@@ -37,7 +37,16 @@ import type { RaceFormat } from "../raceday2";
  * signed ROW. No address, no handle (CLAUDE.md: "No
  * address on a sticker"). SERVER ONLY. */
 
-export type Race2CardStyle = "plain" | "iris";
+/* The third round, the same day: three cards, swiped in this order, the
+ * plain one in the middle and showing first ("the main sticker be the
+ * current main one ... the one on the right can be the one with the iris.
+ * And then on the left should just be the logo or the logos and race day
+ * 2"); and the words read as a sentence, the names first ("this person
+ * opted in, or these people opted in, and then singles or doubles"):
+ *
+ *   logos  ROW | THE STRIP BARBELL over RACE DAY 2, and nothing else. */
+export type Race2CardStyle = "logos" | "plain" | "iris";
+export const RACE2_CARDS: Race2CardStyle[] = ["logos", "plain", "iris"];
 export type Race2CardOpts = { style: Race2CardStyle; format: RaceFormat; names: string[]; meters: number };
 
 type Ctx = SKRSContext2D;
@@ -132,7 +141,8 @@ function fitFont(ctx: Ctx, text: string, face: string, size: number, maxW: numbe
 }
 
 function centred(ctx: Ctx, text: string, y: number, face: string, size: number, color: string, maxW = W - 160, spacing = 0, weight = "") {
-  const s = fitFont(ctx, text, `${face}`, size, maxW);
+  /* The tracking takes room too, a space after every letter. */
+  const s = fitFont(ctx, text, `${weight ? `${weight} ` : ""}${face}`, size, maxW - spacing * text.length);
   ctx.font = `${weight ? `${weight} ` : ""}${s}px ${face}`;
   ctx.fillStyle = color;
   ctx.textAlign = "center";
@@ -197,38 +207,54 @@ function whoLine(o: Race2CardOpts): string {
   return (f[0] ?? "").toUpperCase();
 }
 
-/* The words under the title, from `y` down: OPTED IN, the kind, the first
- * names. Bold and large enough to read on a phone in a story. */
+/* The words under the title, from `y` down, read as a sentence: MIKIAN
+ * OPTED IN (or MIKIAN & JACOB OPTED IN), then the kind. With no entry to
+ * name, OPTED IN alone. Bold and large enough to read on a phone in a
+ * story. */
 function words(ctx: Ctx, o: Race2CardOpts, y: number) {
-  centred(ctx, "OPTED IN", y, MONO, 60, "#BDBDBD", W - 160, 14, "bold");
-  centred(ctx, o.format === "double" ? "DOUBLES" : "SINGLES", y + 170, BIG, 120, WHITE);
   const who = whoLine(o);
-  if (who) centred(ctx, who, y + 290, MONO, 64, WHITE, W - 140, 8, "bold");
+  const line = who ? `${who} OPTED IN` : "OPTED IN";
+  /* Two names on one line would come out small: the names, then OPTED IN
+   * under them, still read as one sentence. */
+  ctx.font = `bold 64px ${MONO}`;
+  const fits = ctx.measureText(line).width + 8 * line.length <= W - 140;
+  if (fits || !who) centred(ctx, line, y, MONO, 64, WHITE, W - 140, 8, "bold");
+  else {
+    centred(ctx, who, y - 40, MONO, 64, WHITE, W - 140, 8, "bold");
+    centred(ctx, "OPTED IN", y + 40, MONO, 64, WHITE, W - 140, 8, "bold");
+  }
+  centred(ctx, o.format === "double" ? "DOUBLES" : "SINGLES", y + (fits || !who ? 170 : 200), BIG, 120, WHITE);
+}
+
+/* ================= LOGOS ================= */
+async function drawLogosCard(ctx: Ctx) {
+  await marks(ctx, 870);
+  centred(ctx, "RACE DAY 2", 1090, BIG, 150, WHITE, W - 140);
 }
 
 /* ================= PLAIN ================= */
 async function drawPlainCard(ctx: Ctx, o: Race2CardOpts) {
-  await marks(ctx, 640);
-  centred(ctx, "RACE DAY 2", 860, BIG, 150, WHITE, W - 140);
+  await marks(ctx, 700);
+  centred(ctx, "RACE DAY 2", 920, BIG, 150, WHITE, W - 140);
   ctx.fillStyle = "#3a3a3a";
-  ctx.fillRect(W / 2 - 60, 940, 120, 2);
-  words(ctx, o, 1060);
+  ctx.fillRect(W / 2 - 60, 1000, 120, 2);
+  words(ctx, o, 1120);
 }
 
 /* ================= IRIS ================= */
 async function drawIrisCard(ctx: Ctx, o: Race2CardOpts) {
-  await marks(ctx, o.format === "double" ? 330 : 250);
-  centred(ctx, "RACE DAY 2", o.format === "double" ? 550 : 470, BIG, 150, WHITE, W - 140);
+  await marks(ctx, o.format === "double" ? 390 : 310);
+  centred(ctx, "RACE DAY 2", o.format === "double" ? 610 : 530, BIG, 150, WHITE, W - 140);
   const seeds = o.names.length ? o.names.map(seedOf) : [11, 29];
   if (o.format === "double") {
     /* Two rowers, two irises, each their own, meeting at the middle. */
     const k = 0.5;
-    ctx.drawImage(iris(W / 2 - 238, 900, k, seeds[0]), 0, 0);
-    ctx.drawImage(iris(W / 2 + 238, 900, k, seeds[1] ?? seeds[0] + 1), 0, 0);
-    words(ctx, o, 1290);
+    ctx.drawImage(iris(W / 2 - 238, 960, k, seeds[0]), 0, 0);
+    ctx.drawImage(iris(W / 2 + 238, 960, k, seeds[1] ?? seeds[0] + 1), 0, 0);
+    words(ctx, o, 1350);
   } else {
-    ctx.drawImage(iris(W / 2, 880, 0.66, seeds[0]), 0, 0);
-    words(ctx, o, 1340);
+    ctx.drawImage(iris(W / 2, 940, 0.66, seeds[0]), 0, 0);
+    words(ctx, o, 1400);
   }
 }
 
@@ -239,6 +265,7 @@ export async function renderRace2Card(o: Race2CardOpts): Promise<Buffer> {
   ctx.fillStyle = BLACK;
   ctx.fillRect(0, 0, W, H);
   if (o.style === "iris") await drawIrisCard(ctx, o);
+  else if (o.style === "logos") await drawLogosCard(ctx);
   else await drawPlainCard(ctx, o);
   return c.toBuffer("image/png");
 }

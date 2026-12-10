@@ -661,6 +661,12 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
     if (kind === "m2d") {
       setM2dOn(true);
       goTab("board");
+    } else if (kind === "raceday") {
+      /* A RACE DAY 2 SIGN-UP opens the owner's race day console, who is
+       * in and in which wave (owner, 2026-12-10: "When I click on a
+       * notification of someone signing up, it should bring me to the race
+       * day ... for me to see who's signed up"). */
+      push({ kind: "settings", page: "raceday" });
     } else if (typeof d.row === "string" && d.row) {
       push({ kind: "row", id: d.row, talk: kind === "commented" || kind === "replied" || kind === "mentioned" || kind === "likedComment" });
     } else if (kind === "signup" && Number(d.rower) >= 0 && d.rower !== "") {

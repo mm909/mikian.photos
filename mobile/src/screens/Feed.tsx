@@ -11,6 +11,7 @@ import { LiftMenu, whereOnScreen, type Rect, type Spot } from "../lift";
 import Svg, { Circle, Line, Path, Rect as SvgRect } from "react-native-svg";
 import { Avatar, Blocks, Btn, HOLD_MS, PhotoSwap, TelemetryMark, Thumb, Waiting, useScrollDir, type Gallery, type Held, type HoldItem, Skel, SkelCards } from "../ui";
 import { CommentsSheet, PostActions } from "./Comments";
+import { AD_EVERY, RaceDayAd, useRaceDay } from "./RaceDay";
 import { RecapStrip } from "./Recap";
 import { deck } from "../stickers";
 import { ShareModal } from "./ShareMenu";
@@ -285,6 +286,7 @@ export function FeedScreen({ onRower, onRow, onLog, stamp, again = 0, onScrollDi
   const { items, older, error, refreshing, first, next } = rows;
   const { card, overlays } = useCards(rows, onRower, onRow);
   const dir = useScrollDir(onScrollDir);
+  const race = useRaceDay();
   /* Counts the pulls down, so the story recap over the cards reads again
    * with the feed (Recap.tsx; owner, 2026-11-23). */
   const [pulls, setPulls] = useState(0);
@@ -306,6 +308,9 @@ export function FeedScreen({ onRower, onRow, onLog, stamp, again = 0, onScrollDi
   }, [again, first]);
 
   if (!items) return error ? <Waiting error={error} onRetry={() => first()} /> : <SkelCards n={3} pad={12} />;
+  /* RACE DAY 2, the first ad (screens/RaceDay.tsx RaceDayAd): over the
+     first row, and every AD_EVERY rows after while the rower is not in. */
+  const adAgain = !!race.s && race.s.open && !race.s.mine.length;
   /* A signed-in rower with no row of their own yet: their count says so,
      or none of the cards is theirs and the count is not there to ask. */
   const none = !!me.me && (me.totals ? me.totals.sessions === 0 : true) && !items.some((it) => it.mine);
@@ -345,9 +350,15 @@ export function FeedScreen({ onRower, onRow, onLog, stamp, again = 0, onScrollDi
           <>
             <RecapStrip again={`${stamp}:${pulls}:${me.me?.rowerNumber ?? ""}:${edits.n}`} onRow={onRow} onRower={onRower} onWatch={onWatch} live={inView} onLog={onLog} />
             {callout ? <FirstRow onLog={onLog} /> : null}
+            <RaceDayAd s={race.s} onClosed={() => void race.reload()} />
           </>
         }
-        renderItem={({ item }) => <>{card(item)}</>}
+        renderItem={({ item, index }) => (
+          <>
+            {adAgain && index > 0 && index % AD_EVERY === 0 ? <RaceDayAd s={race.s} onClosed={() => void race.reload()} /> : null}
+            {card(item)}
+          </>
+        )}
         ListEmptyComponent={me.me ? <FirstRow onLog={onLog} empty /> : <Text style={[mono(11, false, C.gray, 0.12), { paddingVertical: 24, paddingHorizontal: 14, lineHeight: 18 }]}>No rows yet.</Text>}
         ListFooterComponent={older ? <ActivityIndicator color={C.ink} style={{ marginVertical: 24 }} /> : items.length ? <Text style={[mono(11, false, C.gray), { textAlign: "center", marginVertical: 24 }]}>The first row</Text> : undefined}
       />
