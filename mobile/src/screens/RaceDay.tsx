@@ -101,7 +101,11 @@ function problem(p: Racer, typed: string, who: "you" | "partner"): string | null
   return null;
 }
 
-export function RaceDaySignup({ onClose }: { onClose: () => void }) {
+/* `start`: singles or doubles already picked in the feed's ad (owner, 2026-12-11: "pick singles or
+ * doubles right in the ad, then tap Opt in to go straight to the next step"), so the sign-up opens
+ * on that kind's first step, or on the sign-in before it; a kind they are already in opens their
+ * entry. Without it, the sign-up's own first page. */
+export function RaceDaySignup({ onClose, start }: { onClose: () => void; start?: Format | null }) {
   const { data, error, reload } = useLoad(() => api<State>(PATH), [], PATH);
   const [s, setS] = useState<State | null>(data);
   const cur = s;
@@ -189,6 +193,15 @@ export function RaceDaySignup({ onClose }: { onClose: () => void }) {
       .catch((e) => setBad(errOf(e)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signedIn, step]);
+
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current || !start || !s) return;
+    started.current = true;
+    if (s.mine.some((m) => m.format === start) || s.kinds[start].places - s.kinds[start].taken <= 0) return;
+    begin(start);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s, start]);
 
   const steps: Step[] = format === "double" ? ["you", "partner", "night"] : ["you", "night"];
   const at = steps.indexOf(step);
@@ -338,7 +351,6 @@ export function RaceDayBanner() {
     AsyncStorage.getItem(BANNER_KEY).then((v) => setClosed(v === "1"), () => setClosed(false));
   }, []);
   if (closed !== false || !s || !s.open || s.mine.length) return null;
-  const left = (["single", "double"] as Format[]).reduce((n, f) => n + Math.max(0, s.kinds[f].places - s.kinds[f].taken), 0);
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: K.bg, borderRadius: 14, borderCurve: "continuous", paddingLeft: 16, paddingRight: 6, paddingVertical: 10, marginBottom: 12 }}>
       {open ? (
@@ -352,7 +364,8 @@ export function RaceDayBanner() {
       <Pressable accessibilityRole="button" accessibilityLabel="Race day 2: opt in" onPress={() => setOpen(true)} style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 12 }}>
         <View style={{ flex: 1 }}>
           <Text style={{ fontFamily: F.black, fontSize: 17, color: K.ink, textTransform: "uppercase" }}>Race day 2</Text>
-          <Text style={[kmono(9.5, K.gray, 0.12), { marginTop: 3 }]}>{`${s.race.when} · ${left} places left`}</Text>
+          {/* No places left on it (owner, 2026-12-11: "remove the number of spots left"). */}
+          <Text style={[kmono(9.5, K.gray, 0.12), { marginTop: 3 }]}>{s.race.when}</Text>
         </View>
         <View style={{ backgroundColor: K.ink, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 }}>
           <Text style={kmono(10.5, K.bg, 0.14)}>Opt in</Text>
@@ -374,51 +387,65 @@ export function RaceDayBanner() {
   );
 }
 
+/* THE AD AS THE SIGN-UP'S FIRST PAGE (owner, 2026-12-11: "make the ad look closer to the Race Day
+ * sign-up page: its spacing, the singles or doubles choice and copy, and the Engine Room at The Strip
+ * Barbell callout"; "let people pick singles or doubles right in the ad, then tap Opt in to go
+ * straight to the next step ... If they tap Opt in without picking, go to the normal sign-up page";
+ * "remove the Opt in text in the top right"). The same date, title, venue and picker as Intro, a
+ * size down for the feed. */
 export function RaceDayAd({ s, onClosed }: { s: State | null; onClosed: () => void }) {
   const [open, setOpen] = useState(false);
+  const [pick, setPick] = useState<Format | null>(null);
   if (!s || (!s.open && !s.mine.length)) return null;
   const r = s.race;
   const inn = s.mine.length > 0;
   return (
-    <View style={{ backgroundColor: K.bg, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 18, borderBottomWidth: 6, borderColor: C.tint }}>
+    <View style={{ backgroundColor: K.bg, paddingHorizontal: 22, paddingTop: 18, paddingBottom: 24, borderBottomWidth: 6, borderColor: C.tint }}>
       {open ? (
         <RaceDaySignup
+          start={inn ? null : pick}
           onClose={() => {
             setOpen(false);
+            setPick(null);
             onClosed();
           }}
         />
       ) : null}
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-        <Wordmark cap={13} markColor="#2b9ad6" color={K.ink} />
-        <Text style={kmono(10, K.gray, 0.14)}>{inn ? "You're in" : "Opt in now"}</Text>
+      <Wordmark cap={13} markColor="#2b9ad6" color={K.ink} />
+      <View style={{ paddingTop: 22, paddingBottom: 22 }}>
+        <Text style={kmono(12)}>{r.when}</Text>
+        <Text style={{ fontFamily: F.black, fontSize: 72, lineHeight: 64, color: K.ink, textTransform: "uppercase", letterSpacing: -2, marginTop: 14, paddingTop: 6 }}>{"Race\nday 2"}</Text>
+        <Text style={[kmono(13, K.ink, 0.12), { marginTop: 14 }]}>{`${r.hours} · ${r.meters.toLocaleString("en-US")} m`}</Text>
       </View>
-      <Text style={{ fontFamily: F.black, fontSize: 44, lineHeight: 42, color: K.ink, textTransform: "uppercase", letterSpacing: -1, marginTop: 18, paddingTop: 4 }}>Race day 2</Text>
-      <Text style={[kmono(12, K.ink, 0.12), { marginTop: 12 }]}>{`${r.when} · ${r.hours}`}</Text>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: 14 }}>
-        <Image source={{ uri: STRIP }} accessibilityLabel="The Strip Barbell" resizeMode="contain" style={{ width: 120, height: (120 * 466) / 1170 }} />
-        <Text style={[kmono(10), { flex: 1 }]}>{"Inside the Engine Room\nLas Vegas"}</Text>
-      </View>
-      <Text style={{ fontFamily: F.sans, fontSize: 15, lineHeight: 21, color: K.soft, marginTop: 14 }}>{`${r.meters.toLocaleString("en-US")} meters. Singles, or doubles with a partner.`}</Text>
-      {/* The places left in each kind (owner, 2026-12-11: "a Race Day
-          callout like the home page's, with spots left", on search). */}
-      {s.open ? (
-        <View style={{ flexDirection: "row", gap: 10, marginTop: 14 }}>
-          {(["single", "double"] as Format[]).map((f) => {
-            const k = s.kinds[f];
-            const left = Math.max(0, k.places - k.taken);
-            return (
-              <View key={f} style={{ flex: 1, borderWidth: 1, borderColor: K.line, borderRadius: 12, borderCurve: "continuous", paddingVertical: 10, paddingHorizontal: 12, gap: 4 }}>
-                <Text style={{ fontFamily: F.black, fontSize: 15, color: K.ink, textTransform: "uppercase" }}>{k.word}</Text>
-                <Text style={kmono(10, left <= 0 ? K.gray : K.ink, 0.12)}>{left <= 0 ? "Full" : `${left} of ${k.places} left`}</Text>
-              </View>
-            );
-          })}
-        </View>
-      ) : null}
-      <View style={{ marginTop: 16 }}>
+      <Venue />
+      {!inn && s.open ? <Kinds s={s} pick={pick} setPick={setPick} /> : null}
+      <View style={{ marginTop: 22 }}>
         <Big label={inn ? "See your entry" : "Opt in"} onPress={() => setOpen(true)} />
       </View>
+    </View>
+  );
+}
+
+/* Singles or doubles side by side, with the places left (the sign-up's first page and the feed's ad). */
+function Kinds({ s, pick, setPick }: { s: State; pick: Format | null; setPick: (f: Format) => void }) {
+  return (
+    <View style={{ flexDirection: "row", gap: 10, marginTop: 22 }}>
+      {(["single", "double"] as Format[]).map((f) => {
+        const k = s.kinds[f];
+        const left = Math.max(0, k.places - k.taken);
+        const on = pick === f;
+        const off = left <= 0 || !s.open;
+        return (
+          <Pressable key={f} accessibilityRole="radio" accessibilityState={{ checked: on, disabled: off }} disabled={off} onPress={() => setPick(f)} style={{ flex: 1, borderWidth: 1, borderColor: on ? K.ink : K.line, backgroundColor: on ? K.ink : K.card, borderRadius: 14, borderCurve: "continuous", padding: 14, gap: 6, opacity: off ? 0.45 : 1 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <Text style={{ fontFamily: F.black, fontSize: 17, color: on ? K.bg : K.ink, textTransform: "uppercase" }}>{k.word}</Text>
+              {f === "double" ? <New dark={on} /> : null}
+            </View>
+            <Text style={{ fontFamily: F.sans, fontSize: 15, color: on ? "#3a3a3a" : K.gray }}>{f === "double" ? "Bring a partner." : "Just you."}</Text>
+            <Text style={[kmono(10, on ? "#3a3a3a" : K.gray, 0.12), { marginTop: 4 }]}>{left <= 0 ? "Full" : `${left} of ${k.places} left`}</Text>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
@@ -435,28 +462,15 @@ function Intro({ s, onOptIn }: { s: State; onOptIn: (f: Format) => void }) {
       </View>
       <Venue />
       {/* Singles or doubles, picked here, then OPT IN (owner, 2026-12-10). */}
-      <View style={{ flexDirection: "row", gap: 10, marginTop: 22 }}>
-        {(["single", "double"] as Format[]).map((f) => {
-          const k = s.kinds[f];
-          const left = Math.max(0, k.places - k.taken);
-          const on = pick === f;
-          const off = left <= 0 || !s.open;
-          return (
-            <Pressable key={f} accessibilityRole="radio" accessibilityState={{ checked: on, disabled: off }} disabled={off} onPress={() => setPick(f)} style={{ flex: 1, borderWidth: 1, borderColor: on ? K.ink : K.line, backgroundColor: on ? K.ink : K.card, borderRadius: 14, borderCurve: "continuous", padding: 14, gap: 6, opacity: off ? 0.45 : 1 }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                <Text style={{ fontFamily: F.black, fontSize: 17, color: on ? K.bg : K.ink, textTransform: "uppercase" }}>{k.word}</Text>
-                {f === "double" ? <New dark={on} /> : null}
-              </View>
-              <Text style={{ fontFamily: F.sans, fontSize: 15, color: on ? "#3a3a3a" : K.gray }}>{f === "double" ? "Bring a partner." : "Just you."}</Text>
-              <Text style={[kmono(10, on ? "#3a3a3a" : K.gray, 0.12), { marginTop: 4 }]}>{left <= 0 ? "Full" : `${left} of ${k.places} left`}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
+      <Kinds s={s} pick={pick} setPick={setPick} />
       <Bottom>{s.open ? <Big label="Opt in" disabled={!pick} onPress={() => pick && onOptIn(pick)} /> : <Text style={{ fontFamily: F.sans, fontSize: 14, color: K.gray, textAlign: "center" }}>Sign-up is closed.</Text>}</Bottom>
     </>
   );
 }
+
+/* The Strip Barbell over "Inside the Engine Room", for the search's race day page too. */
+export const STRIP_LOGO = STRIP;
+export const STRIP_RATIO = 466 / 1170;
 
 function Venue() {
   return (

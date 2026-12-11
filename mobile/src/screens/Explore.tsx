@@ -14,7 +14,9 @@ import { shareRowLink } from "../files";
 import { gridCols } from "../layout";
 import { pacificToday } from "../pacific";
 import { useLiveNow } from "../live/watch";
-import { RaceDayAd, useRaceDay } from "./RaceDay";
+import { RaceDaySignup, STRIP_LOGO, STRIP_RATIO, useRaceDay } from "./RaceDay";
+
+type Race = ReturnType<typeof useRaceDay>;
 
 /* THE EXPLORE PAGE, under the search field when nothing is typed (owner,
  * 2026-11-29: "What would it look like if we copied Instagram's search
@@ -190,7 +192,7 @@ function useClimbing(total: number | null, monthKey: string, monthMeters: number
   return n;
 }
 
-function CommunityCard({ c, w, h, latest, onRow, onRower, onM2d }: { c: Community; w: number; h: number; latest: Latest | null; onRow: (id: string) => void; onRower: (n: number) => void; onM2d?: () => void }) {
+function CommunityCard({ c, w, h, latest, race, onRow, onRower, onM2d }: { c: Community; w: number; h: number; latest: Latest | null; race: Race; onRow: (id: string) => void; onRower: (n: number) => void; onM2d?: () => void }) {
   /* WHO ROWED LAST, AND HOW MANY ARE ROWING (owner, 2026-11-30: "let's add
    * one of those stats for the last person that rowed. And also the number
    * of people that are rowing"): ROWING NOW is everyone on a monitor this
@@ -209,9 +211,18 @@ function CommunityCard({ c, w, h, latest, onRow, onRower, onM2d }: { c: Communit
     api<M2dView>(M2D_PATH).then((v) => setM2d(v.window.started && !v.window.over ? v : null), () => null);
   }, []);
   const climbing = useClimbing(allTime, c.monthKey, c.monthMeters);
+  /* RACE DAY 2, ONE MORE PAGE OF THESE (owner, 2026-12-11: "remove the separate Race Day callout
+   * above the search highlights ... make Race Day one more page inside the search highlights").
+   * Black, the sign-up's own look, the gym under the words; OPT IN opens the sign-up. Second, after
+   * the month, while sign-up is open or the rower is in. */
+  const rs = race.s;
+  const raceOn = !!rs && (rs.open || rs.mine.length > 0);
+  const raceIn = !!rs && rs.mine.length > 0;
+  const [signup, setSignup] = useState(false);
   const left = daysLeftIn(c.monthKey);
   const figures: Figure[] = [
     { key: "month", eyebrow: `${c.month.toUpperCase()}${left !== null ? ` · ${left} ${left === 1 ? "DAY" : "DAYS"} LEFT` : ""}`, big: fmtInt(c.monthMeters), unit: "meters", stats: [[c.todayRowers, "ROWERS TODAY"], [c.todayMeters, "METERS TODAY"]] },
+    ...(raceOn && rs ? [{ key: "race", eyebrow: rs.race.when.toUpperCase(), big: "RACE DAY 2", unit: `${rs.race.hours} · ${rs.race.meters.toLocaleString("en-US")} m`, stats: [] as [number | string, string][] }] : []),
     ...(rowingNow > 0 ? [{ key: "now", eyebrow: "ROWING NOW", big: fmtInt(rowingNow), unit: rowingNow === 1 ? "rower" : "rowers", stats: [] as [number | string, string][] }] : []),
     /* THE LAST ROW, A CARD OF ITS OWN (owner, 2026-12-01, a screenshot of the
      * month's card with the last row under its stats: "puts the total meters
@@ -258,10 +269,13 @@ function CommunityCard({ c, w, h, latest, onRow, onRower, onM2d }: { c: Communit
       ? { label: "OPEN ROW ›", a11y: `Open ${latest.name}'s last row`, go: () => (latest.entryId ? onRow(latest.entryId) : onRower(latest.rowerNumber)) }
       : f.key === "m2d" && onM2d
         ? { label: "OPEN M2D ›", a11y: "Open M2D", go: onM2d }
-        : null;
+        : f.key === "race"
+          ? { label: raceIn ? "YOUR ENTRY ›" : "OPT IN ›", a11y: raceIn ? "See your race day entry" : "Race day 2: opt in", go: () => setSignup(true) }
+          : null;
   /* The figure fits across the card whatever its length (14,405,966 is ten
      wide): a black digit is about 0.62 of its size across. */
-  const bigSize = Math.min(64, Math.floor((w - 40) / (f.big.length * 0.62)));
+  /* Letters run wider than digits: RACE DAY 2 at about 0.8 of its size each. */
+  const bigSize = Math.min(64, Math.floor((w - 40) / (f.big.length * (f.key === "race" ? 0.8 : 0.62))));
   const shadow = { textShadowColor: "rgba(0,0,0,0.5)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 8 } as const;
   /* THE LAST ROW ACROSS, THE NAME FIRST (owner, 2026-12-01: "we can make this last row more
    * horizontal than vertical ... my name should be a little more present, and then the meters,
@@ -300,12 +314,26 @@ function CommunityCard({ c, w, h, latest, onRow, onRower, onM2d }: { c: Communit
           ))}
         </View>
       ) : null}
+      {f.key === "race" ? (
+        <View style={{ alignItems: "center", marginTop: 16, gap: 8 }}>
+          <Image source={{ uri: STRIP_LOGO }} accessibilityLabel="The Strip Barbell" resizeMode="contain" style={{ width: 170, height: 170 * STRIP_RATIO }} />
+          <Text style={{ fontFamily: F.monoBold, fontSize: 10, letterSpacing: 1.4, color: "rgba(255,255,255,0.7)" }}>INSIDE THE ENGINE ROOM · LAS VEGAS</Text>
+        </View>
+      ) : null}
     </>
   );
   const foot = { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingBottom: 34, alignItems: "center" } as const;
   return (
-    <View style={{ width: w, height: h, backgroundColor: C.pale, overflow: "hidden" }}>
-      <Image source={pic} resizeMode="cover" accessibilityIgnoresInvertColors style={{ position: "absolute", left: 0, top: 0, width: w, height: h }} />
+    <View style={{ width: w, height: h, backgroundColor: f.key === "race" ? "#000000" : C.pale, overflow: "hidden" }}>
+      {signup ? (
+        <RaceDaySignup
+          onClose={() => {
+            setSignup(false);
+            void race.reload();
+          }}
+        />
+      ) : null}
+      {f.key === "race" ? null : <Image source={pic} resizeMode="cover" accessibilityIgnoresInvertColors style={{ position: "absolute", left: 0, top: 0, width: w, height: h }} />}
       {/* A shade only where the words are, at the foot. */}
       <Svg width={w} height={h} style={{ position: "absolute", left: 0, top: 0 }} pointerEvents="none">
         <Defs>
@@ -316,7 +344,7 @@ function CommunityCard({ c, w, h, latest, onRow, onRower, onM2d }: { c: Communit
         </Defs>
         <SvgRect x="0" y="0" width={w} height={h} fill="url(#shade)" />
       </Svg>
-      <View pointerEvents="none" style={[foot, open ? { paddingBottom: 34 + 48 } : null]}>
+      <View pointerEvents="none" style={[foot, open ? { paddingBottom: 34 + 48 } : null, f.key === "race" ? { top: 0, justifyContent: "center" } : null]}>
         {words}
       </View>
       {/* The two halves, over everything: left the one before, right the next. */}
@@ -354,14 +382,14 @@ function TilePic({ photo, w, h }: { photo: Photo; w: number; h: number }) {
 
 /* The cards in one frame, crossfading every few seconds (one card today: the
  * month's, whose figures turn under the finger). */
-function Hero({ data, width, onRow, onRower, onM2d }: { data: ExploreData; width: number; onRow: (id: string) => void; onRower: (n: number) => void; onM2d?: () => void }) {
+function Hero({ data, width, race, onRow, onRower, onM2d }: { data: ExploreData; width: number; race: Race; onRow: (id: string) => void; onRower: (n: number) => void; onM2d?: () => void }) {
   const cards: ReactElement[] = [];
   /* THE MONTH IN NUMBERS ALONE (owner, 2026-11-29: "let's just do the stats
    * page on the search and not the blown up profile"): the last row's card
    * is kept below, unused, should he want it back. */
   void LatestCard;
   const tallH = Math.min(640, Math.round(width * 1.25));
-  cards.push(<CommunityCard key="community" c={data.community} w={width} h={tallH} latest={data.latest} onRow={onRow} onRower={onRower} onM2d={onM2d} />);
+  cards.push(<CommunityCard key="community" c={data.community} w={width} h={tallH} latest={data.latest} race={race} onRow={onRow} onRower={onRower} onM2d={onM2d} />);
   const [at, setAt] = useState(0);
   const fade = useRef(new Animated.Value(1)).current;
   const n = cards.length;
@@ -411,8 +439,7 @@ export function ExploreView({ onRower, onRow, onScrollDir, onM2d }: { onRower: (
   };
   /* Read again for whoever is signed in: who may be shown is theirs. */
   const { data, error, loading, reload } = useLoad(() => api<ExploreData & { ok: true }>(EXPLORE), [me.me?.rowerNumber], EXPLORE);
-  /* RACE DAY 2 at the head of search too, its places left on it (owner,
-   * 2026-12-11), the home feed's callout (RaceDay.tsx RaceDayAd). */
+  /* RACE DAY 2 is a page of the highlights (CommunityCard), not a callout over them. */
   const race = useRaceDay();
   const [width, setWidth] = useState(0);
   const told = useRef<string>("");
@@ -501,10 +528,7 @@ export function ExploreView({ onRower, onRow, onScrollDir, onM2d }: { onRower: (
              pressing/opening"): a tile does not fade under a finger; the hold lifts its card, a
              tap opens it. */
           ListHeaderComponent={
-            <>
-              <RaceDayAd s={race.s} onClosed={() => void race.reload()} />
-              <Hero data={data} width={width} onRow={onRow} onRower={onRower} onM2d={onM2d} />
-            </>
+<Hero data={data} width={width} race={race} onRow={onRow} onRower={onRower} onM2d={onM2d} />
           }
           renderItem={({ item, index }) => (
             <Pressable accessibilityRole="button" accessibilityLabel={item.kind === "row" ? `A row by ${item.name}` : item.name} onPress={() => press(item, index)} delayLongPress={HOLD_MS} onLongPress={item.kind === "row" && item.entryId ? () => lift(item) : undefined} style={{ width: side, height: tall, backgroundColor: C.pale }}>
