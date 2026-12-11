@@ -159,11 +159,50 @@ Expect something above the lowest rating because of the user content. The privac
 4. **Upload**: `npx eas-cli@latest submit --platform ios`, then try the build in TestFlight before pressing Submit for Review.
 5. After the review: nothing to clean up. The Developer account puts itself back the next day, and nobody else ever saw it.
 
-## Version 1.1 (prepared 2026-12-11; nothing built or sent to Apple)
+## Version 1.1, which goes to Apple as 1.5.0 (prepared 2026-12-11; nothing built or sent to Apple)
 
 Asked, the day Apple approved the first version (build 8, app version 1.4.0): new store screenshots and a banner that match the app page on the site, and 1.1 ready; ask before building or submitting, since that is a new review.
 
 **Screenshots**: `store/1.1/iphone-01-together.png` to `iphone-08-friends.png`, 1290 by 2796 (Apple's 6.9 inch size, which it scales down for the smaller phones). They are the site's app page (`src/app/row100k/app`): its heads and lines, its type (Archivo Black, Archivo, Space Mono), the water blue, its phone frames and its screenshots (`public/row100k/app-landing/`), the telemetry and race pages white on black as the page's telemetry band is. In order: Row together (the stats tab), Every stroke, live (the PM5 pace), See all the work you have done (how steady), A coach after every row (the numbers and coaching), No more digging for your best 5K (the bests), Race yourself and others (the race), Row 100K in a month (the board), Row with your friends (the feed). No address or handle on any of them. Drawn by `store/shots.html`, rendered by `node store/render.mjs`; change the words there and render again.
+
+**No "no advertising"** (owner, 2026-12-11: "The App Store description says 'no ads', but ROW is going to run ads. Take that out of the 1.5.0 store text ... It goes to Apple with the 1.5.0 version, together with the new screenshots, not before"). The one place it was said is the description's YOUR DATA line, "No location. No advertising."; the promotional text, the keywords and the screenshots never said it. The live listing above stays as Apple has it until 1.5.0 goes in.
+
+**Promotional text**: unchanged from the listing above. **Keywords**: unchanged.
+
+**Description** (4,000), for 1.5.0: the listing's above with the YOUR DATA line cut to `No location. Delete your account, and everything in it, from Settings at any time.` Whole, to paste:
+
+```
+ROW is where indoor rowers log their meters, read their rows, and row the 100K.
+
+LOG EVERY ROW
+Log a row by hand, or connect a Concept2 PM5 monitor over Bluetooth and let the app read the piece as you row it. Every row takes two photos: you, and the monitor. Your meters add up on your profile for the month and for all time.
+
+ROW WITH THE MONITOR IN YOUR HAND
+While you row, the app shows your average pace, your pace now, your meters and your time, and the finish you are on pace for. Set a distance on the monitor and you can race it: your own past rows and the rowers you follow start beside you, and you watch yourself pass them or get passed.
+
+READ THE ROW AFTERWARD
+A row recorded from the monitor gets a full read, in plain English and in pictures:
+- How steady: two scores out of 100 that are not about speed, one for holding your split and one for repeating the same stroke.
+- Pace along the piece, rate and length, the force curve of your average stroke, and the work in every stroke.
+- Coaching: up to four things to do on the next row, each one worked out from this row's own numbers.
+
+SEE WHERE YOU STAND
+Swipe any chart to lay your row over everyone else's. Is your split steadier than most? Does your push peak earlier or later? Do you take more strokes, or longer ones? Each chart says where you stand and which way is better, and opens a page of questions about what that says about you and how to move it.
+
+THE 100K
+Every month, rowers opt in to row 100,000 meters. The board shows who is on pace and who has made it. Stats show the whole field: how far a typical row is, how long a 5K takes, when people row.
+
+FOLLOW ROWERS
+A feed of every row, the rowers you follow first. Like, comment, reply and tag. Share a row as a sticker for your story. Keep your account private if you would rather approve who follows you. Block, mute and report are on every rower and every row.
+
+ROWTEMBER
+ROW is the home of Rowtember, the September 100K, and of its race day.
+
+YOUR DATA
+No location. Delete your account, and everything in it, from Settings at any time.
+
+Works with the Concept2 PM5 monitor. Concept2 and PM5 are trademarks of Concept2, Inc.; ROW is not affiliated with Concept2.
+```
 
 **Banner**: `store/1.1/banner.png`, 1920 by 1080 (an in-app event card or any wide spot), and `store/1.1/feature.png`, 1024 by 500 (Google Play's feature graphic). The fold of the site's page: ROW TOGETHER and three phones.
 
