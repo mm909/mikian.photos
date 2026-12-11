@@ -134,15 +134,17 @@ function iris(cx: number, cy: number, k: number, seed: number) {
   return c;
 }
 
-function fitFont(ctx: Ctx, text: string, face: string, size: number, maxW: number): number {
-  ctx.font = `${size}px ${face}`;
+function fitFont(ctx: Ctx, text: string, face: string, size: number, maxW: number, weight = ""): number {
+  /* The weight goes before the size: "46px bold ..." is not a font, and the canvas would measure
+     with whatever font it had last. */
+  ctx.font = `${weight ? `${weight} ` : ""}${size}px ${face}`;
   const w = ctx.measureText(text).width;
   return w > maxW ? Math.floor((size * maxW) / w) : size;
 }
 
 function centred(ctx: Ctx, text: string, y: number, face: string, size: number, color: string, maxW = W - 160, spacing = 0, weight = "") {
   /* The tracking takes room too, a space after every letter. */
-  const s = fitFont(ctx, text, `${weight ? `${weight} ` : ""}${face}`, size, maxW - spacing * text.length);
+  const s = fitFont(ctx, text, face, size, maxW - spacing * text.length, weight);
   ctx.font = `${weight ? `${weight} ` : ""}${s}px ${face}`;
   ctx.fillStyle = color;
   ctx.textAlign = "center";
@@ -295,5 +297,154 @@ export function renderRace2Iris(name: string): Buffer {
   ctx.fillStyle = BLACK;
   ctx.fillRect(0, 0, out, out);
   ctx.drawImage(big, cx - side / 2, cy - side / 2, side, side, 0, 0, out, out);
+  return c.toBuffer("image/png");
+}
+
+/* ================= THE BOARD'S CARDS =================
+ * Owner, 2026-12-11: "I'm going to need some for number of spots left for singles and doubles. I
+ * can imagine using that for reels. And I'll also want one for the board ... showing spots filled
+ * up as boxes ... 60 total slots, but 20 of them are going to be solos and 40 of them are going to
+ * be doubles ... Maybe shows some urgency to sign up. And I also want just a list, like ... a
+ * roster." Three stories, black, signed ROW and THE STRIP BARBELL as the entry cards are, no
+ * address:
+ *
+ *   left    RACE DAY 2, then the places left in each kind, large.
+ *   seats   the 60 seats as boxes, the taken ones filled: 20 singles, 40 doubles (a team's two
+ *           side by side), and how many are taken.
+ *   roster  the names who are in, singles then doubles. */
+export type Race2BoardStyle = "left" | "seats" | "roster";
+export const RACE2_BOARD_CARDS: Race2BoardStyle[] = ["left", "seats", "roster"];
+export type Race2BoardOpts = {
+  style: Race2BoardStyle;
+  singles: string[];
+  doubles: [string, string][];
+  places: Record<RaceFormat, number>;
+};
+
+const GREY = "#8C8C8C";
+const LINE = "#3a3a3a";
+
+function leftOf(o: Race2BoardOpts, f: RaceFormat): number {
+  const taken = f === "double" ? o.doubles.length : o.singles.length;
+  return Math.max(0, o.places[f] - taken);
+}
+
+async function drawLeftCard(ctx: Ctx, o: Race2BoardOpts) {
+  await marks(ctx, 380);
+  centred(ctx, "RACE DAY 2", 600, BIG, 150, WHITE, W - 140);
+  centred(ctx, "PLACES LEFT", 720, MONO, 48, GREY, W - 140, 8, "bold");
+  const block = (f: RaceFormat, top: number) => {
+    const n = leftOf(o, f);
+    centred(ctx, n > 0 ? String(n) : "FULL", top + 300, BIG, n > 0 ? 340 : 220, WHITE, W - 140);
+    centred(ctx, `OF ${o.places[f]} ${f === "double" ? "DOUBLES" : "SINGLES"}`, top + 400, MONO, 46, WHITE, W - 140, 6, "bold");
+  };
+  block("single", 760);
+  ctx.fillStyle = LINE;
+  ctx.fillRect(W / 2 - 60, 1250, 120, 2);
+  block("double", 1270);
+}
+
+/* One box, `s` on a side, filled white when taken, a white outline when open. */
+function box(ctx: Ctx, x: number, y: number, s: number, taken: boolean) {
+  if (taken) {
+    ctx.fillStyle = WHITE;
+    ctx.fillRect(x, y, s, s);
+  } else {
+    ctx.strokeStyle = "#5c5c5c";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(x + 2, y + 2, s - 4, s - 4);
+  }
+}
+
+async function drawSeatsCard(ctx: Ctx, o: Race2BoardOpts) {
+  await marks(ctx, 330);
+  centred(ctx, "RACE DAY 2", 540, BIG, 150, WHITE, W - 140);
+  const seatsAll = o.places.single + o.places.double * 2;
+  const taken = Math.min(o.singles.length, o.places.single) + Math.min(o.doubles.length, o.places.double) * 2;
+  centred(ctx, `${taken} OF ${seatsAll} TAKEN`, 650, MONO, 52, WHITE, W - 140, 8, "bold");
+  const s = 72;
+  const g = 18;
+  const cols = 10;
+  const gridW = cols * s + (cols - 1) * g;
+  const x0 = (W - gridW) / 2;
+  /* Singles: one box a place, ten to a row. */
+  let y = 820;
+  ctx.font = `bold 34px ${MONO}`;
+  ctx.fillStyle = GREY;
+  ctx.textAlign = "left";
+  (ctx as unknown as { letterSpacing: string }).letterSpacing = "5px";
+  ctx.fillText(`SINGLES · ${leftOf(o, "single")} LEFT`, x0, y);
+  (ctx as unknown as { letterSpacing: string }).letterSpacing = "0px";
+  y += 30;
+  for (let i = 0; i < o.places.single; i++) box(ctx, x0 + (i % cols) * (s + g), y + Math.floor(i / cols) * (s + g), s, i < o.singles.length);
+  y += Math.ceil(o.places.single / cols) * (s + g) + 90;
+  /* Doubles: a team is two boxes touching, five teams to a row. */
+  ctx.font = `bold 34px ${MONO}`;
+  ctx.fillStyle = GREY;
+  (ctx as unknown as { letterSpacing: string }).letterSpacing = "5px";
+  ctx.fillText(`DOUBLES · ${leftOf(o, "double")} LEFT`, x0, y);
+  (ctx as unknown as { letterSpacing: string }).letterSpacing = "0px";
+  y += 30;
+  const teamW = 2 * s + 4;
+  const tg = (gridW - 5 * teamW) / 4;
+  for (let i = 0; i < o.places.double; i++) {
+    const tx = x0 + (i % 5) * (teamW + tg);
+    const ty = y + Math.floor(i / 5) * (s + g);
+    box(ctx, tx, ty, s, i < o.doubles.length);
+    box(ctx, tx + s + 4, ty, s, i < o.doubles.length);
+  }
+}
+
+async function drawRosterCard(ctx: Ctx, o: Race2BoardOpts) {
+  await marks(ctx, 200);
+  centred(ctx, "RACE DAY 2", 400, BIG, 130, WHITE, W - 140);
+  centred(ctx, "WHO'S RACING", 500, MONO, 48, GREY, W - 140, 8, "bold");
+  const lines: { head?: string; text?: string }[] = [];
+  if (o.singles.length) lines.push({ head: `SINGLES · ${o.singles.length}` }, ...o.singles.map((t) => ({ text: t.toUpperCase() })));
+  if (o.doubles.length) lines.push({ head: `DOUBLES · ${o.doubles.length}` }, ...o.doubles.map(([a, b]) => ({ text: `${a} & ${b}`.toUpperCase() })));
+  if (!lines.length) {
+    centred(ctx, "BE THE FIRST", 1000, BIG, 110, WHITE, W - 140);
+    return;
+  }
+  /* Two columns when the list is long; the type shrinks to fit, and past what fits, +N MORE. */
+  const top = 600;
+  const bottom = H - 120;
+  const twoCols = lines.length > 18;
+  const cols = twoCols ? 2 : 1;
+  const per = Math.ceil(lines.length / cols);
+  const lh = Math.max(34, Math.min(64, Math.floor((bottom - top) / Math.max(per, 1))));
+  const fit = Math.floor((bottom - top) / lh) * cols;
+  const shown = lines.length > fit ? lines.slice(0, fit - 1) : lines;
+  const more = lines.length - shown.length;
+  const colW = (W - 160) / cols;
+  shown.forEach((l, i) => {
+    const c = Math.floor(i / Math.ceil(shown.length / cols));
+    const r = i % Math.ceil(shown.length / cols);
+    const x = 80 + c * colW;
+    const y = top + r * lh + lh * 0.75;
+    ctx.textAlign = "left";
+    if (l.head) {
+      ctx.font = `bold ${Math.round(lh * 0.5)}px ${MONO}`;
+      ctx.fillStyle = GREY;
+      ctx.fillText(l.head, x, y);
+    } else {
+      const size = fitFont(ctx, l.text ?? "", BIG, Math.round(lh * 0.66), colW - 24);
+      ctx.font = `${size}px ${BIG}`;
+      ctx.fillStyle = WHITE;
+      ctx.fillText(l.text ?? "", x, y);
+    }
+  });
+  if (more > 0) centred(ctx, `+${more} MORE`, bottom + 50, MONO, 40, GREY, W - 140, 6, "bold");
+}
+
+export async function renderRace2BoardCard(o: Race2BoardOpts): Promise<Buffer> {
+  loadFaces();
+  const c = createCanvas(W, H);
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = BLACK;
+  ctx.fillRect(0, 0, W, H);
+  if (o.style === "seats") await drawSeatsCard(ctx, o);
+  else if (o.style === "roster") await drawRosterCard(ctx, o);
+  else await drawLeftCard(ctx, o);
   return c.toBuffer("image/png");
 }

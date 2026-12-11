@@ -126,4 +126,23 @@ html,body{background:#000}
 .r2-waiver{display:inline-block;margin-top:16px;color:var(--w);font-family:var(--row-mono),monospace;font-size:12px;letter-spacing:.12em;text-transform:uppercase;text-underline-offset:4px}
 .r2-waiver.center{align-self:center;margin-top:4px;padding:8px 0;line-height:1.6}
 .r2-err{font-family:var(--row-mono),monospace;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#ff8a80;margin:14px 0 0;text-align:center}
+/* Who's racing (racers/page.tsx). */
+.r2-left{flex:1;border:1px solid var(--l);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:6px}
+.r2-left b{font-family:var(--row-archivo-black),sans-serif;font-weight:400;font-size:44px;line-height:1;color:var(--w)}
+.r2-left span{font-family:var(--row-mono),monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--g)}
+.r2-seats-h{margin-top:26px}
+.r2-seats{display:grid;grid-template-columns:repeat(10,1fr);gap:6px;margin-top:12px}
+.r2-seats i{display:block;aspect-ratio:1;border:1.5px solid #5c5c5c}
+.r2-seats i.on{background:var(--w);border-color:var(--w)}
+.r2-seats.two{grid-template-columns:repeat(5,1fr);gap:6px 12px;margin-top:16px}
+.r2-seats.two span{display:grid;grid-template-columns:1fr 1fr;gap:2px}
+.r2-roster{margin-top:30px;display:flex;flex-direction:column;gap:10px}
+.r2-roster ol{margin:0 0 14px;padding:0;list-style:none;display:flex;flex-direction:column;gap:2px}
+.r2-roster li{font-family:var(--row-archivo-black),sans-serif;font-size:20px;line-height:1.35;text-transform:uppercase;color:var(--w)}
+.r2-cards{margin-top:20px}
+.r2-cards-row{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+.r2-cards figure{margin:0;display:flex;flex-direction:column;gap:8px}
+.r2-cards img{display:block;width:100%;height:auto;border-radius:10px;border:1px solid var(--l)}
+.r2-cards .r2-ghost{width:100%;padding:0}
+.r2-whos{display:block;text-align:center;margin-top:16px;color:var(--w);font-family:var(--row-mono),monospace;font-size:12px;letter-spacing:.14em;text-transform:uppercase;text-underline-offset:4px}
 `;

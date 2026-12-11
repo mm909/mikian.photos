@@ -274,6 +274,9 @@ function Gate({ s, onWeb }: { s: Race2State; onWeb: () => void }) {
         <span>Inside the Engine Room · Las Vegas</span>
       </div>
       {s.open ? <p className="r2-fine">{`Singles or doubles. ${left} places left.`}</p> : null}
+      <a className="r2-whos" href="/raceday2/racers">
+        See who&rsquo;s racing
+      </a>
       <Bottom>
         {s.open ? (
           <div className="r2-gate">
@@ -328,6 +331,9 @@ function Intro({ s, onOptIn }: { s: Race2State; onOptIn: (f: RaceFormat) => void
           );
         })}
       </div>
+      <a className="r2-whos" href="/raceday2/racers">
+        See who&rsquo;s racing
+      </a>
       <Bottom>{s.open ? <Big label="Opt in" disabled={!pick} onClick={() => pick && onOptIn(pick)} /> : <p className="r2-fine center">Sign-up is closed.</p>}</Bottom>
     </>
   );
@@ -394,6 +400,9 @@ function Home({ s, busy, onShare, onEdit, onAlso, onWithdraw }: { s: Race2State;
           <span aria-hidden>→</span>
         </button>
       ) : null}
+      <a className="r2-whos" href="/raceday2/racers">
+        See who&rsquo;s racing
+      </a>
       {s.mine.some((m) => !m.waiver) ? <Waiver url={r.waiver} center /> : null}
     </>
   );
@@ -629,7 +638,7 @@ function Big({ label, onClick, disabled }: { label: string; onClick: () => void;
 
 /* ROW on black: the curve in the lighter blue, the word white (CLAUDE.md,
  * "The logo is ROW"). */
-function RowLogo() {
+export function RowLogo() {
   const l = lockup(20);
   return (
     <svg className="r2-logo" viewBox={`0 0 ${l.width.toFixed(2)} ${l.height.toFixed(2)}`} role="img" aria-label="Row">
