@@ -742,8 +742,8 @@ function RowerNumber({ n, rows, landed, naming, taken, name, setName, onSubmit }
 
 /* THE REST, ON ONE SCREEN, AFTER THE NAME (owner, 2026-12-01: "after I put in my name is where
  * we'll ask for ... gender, age, height, weight, all on that page"). The
- * board (Men or Women) is what is needed; birthday, height, weight and Instagram are asked here
- * and may be left. DONE saves them (the join for the board and the handle, the app's settings
+ * board (Men or Women) and the birthday are needed (owner, 2026-12-11: "birthday and gender
+ * required; Instagram, weight and height optional"); height, weight and Instagram may be left. DONE saves them (the join for the board and the handle, the app's settings
  * for the rest) and goes into the app. A replay sends nothing. No field says it is optional
  * (owner, 2026-12-03: "Don't say that it's optional for the Instagram handle ... everything is
  * optional there, so I don't think we need to say optional"). */
@@ -758,7 +758,7 @@ function Details({ preview, onDone }: { preview?: boolean; onDone: () => void })
   const [bad, setBad] = useState("");
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const done = async () => {
-    if (!div) return;
+    if (!div || !born) return;
     if (preview || !me.me) return onDone();
     const cleanIg = ig.trim().replace(/^@+/, "");
     if (cleanIg && !/^[a-zA-Z0-9._]{1,30}$/.test(cleanIg)) return setBad("That Instagram handle does not look right.");
@@ -767,7 +767,7 @@ function Details({ preview, onDone }: { preview?: boolean; onDone: () => void })
     try {
       await api("/api/row100k/join", { body: { displayName: me.me.displayName, instagram: cleanIg, division: div } });
       const body: Record<string, unknown> = {};
-      if (born) body.birthday = born;
+      body.birthday = born;
       if (cm) body.heightCm = Math.round(cm);
       if (kg) body.weightKg = Math.round(kg * 10) / 10;
       if (Object.keys(body).length) await api("/api/row100k/app/settings", { body });
@@ -790,6 +790,11 @@ function Details({ preview, onDone }: { preview?: boolean; onDone: () => void })
   return (
     <View style={{ flex: 1 }}>
       <ScrollView ref={scroller} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: "flex-end", padding: 24, paddingTop: 8, width: "100%", maxWidth: 440, alignSelf: "center" }} keyboardShouldPersistTaps="handled">
+        {/* THE LOGO AND THE METERS IN THE ROOM OVER THE FIELDS (owner, 2026-12-11: "the logo and
+            total meters rowed in the empty space at the top"): the splash's mark and count. */}
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingVertical: 16 }}>
+          <DrawnMark />
+        </View>
         {head("YOUR BOARD", 0)}
         <View style={{ flexDirection: "row", gap: 10 }}>
           {board("M", "Men")}
@@ -797,8 +802,15 @@ function Details({ preview, onDone }: { preview?: boolean; onDone: () => void })
         </View>
         <View style={{ height: 14 }} />
         <BirthdayPicker value={born} onChange={setBorn} />
-        <HeightPicker value={cm} onChange={setCm} />
-        <WeightPicker value={kg} onChange={setKg} />
+        {/* height and weight side by side, and left if they like (owner, 2026-12-11) */}
+        <View style={{ flexDirection: "row", gap: 18 }}>
+          <View style={{ flex: 1 }}>
+            <HeightPicker value={cm} onChange={setCm} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <WeightPicker value={kg} onChange={setKg} />
+          </View>
+        </View>
         {head("INSTAGRAM")}
         <TextInput
           value={ig}
@@ -814,7 +826,7 @@ function Details({ preview, onDone }: { preview?: boolean; onDone: () => void })
         {bad ? <Text style={{ fontFamily: F.bold, fontSize: 15, color: C.accent, marginTop: 12 }}>{bad}</Text> : null}
       </ScrollView>
       <View style={{ paddingHorizontal: 20, paddingTop: 8 }}>
-        <BigBtn label="Done" busy={busy} disabled={!div} onPress={() => void done()} />
+        <BigBtn label="Done" busy={busy} disabled={!div || !born} onPress={() => void done()} />
       </View>
     </View>
   );

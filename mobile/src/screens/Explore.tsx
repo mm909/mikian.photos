@@ -14,6 +14,7 @@ import { shareRowLink } from "../files";
 import { gridCols } from "../layout";
 import { pacificToday } from "../pacific";
 import { useLiveNow } from "../live/watch";
+import { RaceDayAd, useRaceDay } from "./RaceDay";
 
 /* THE EXPLORE PAGE, under the search field when nothing is typed (owner,
  * 2026-11-29: "What would it look like if we copied Instagram's search
@@ -410,6 +411,9 @@ export function ExploreView({ onRower, onRow, onScrollDir, onM2d }: { onRower: (
   };
   /* Read again for whoever is signed in: who may be shown is theirs. */
   const { data, error, loading, reload } = useLoad(() => api<ExploreData & { ok: true }>(EXPLORE), [me.me?.rowerNumber], EXPLORE);
+  /* RACE DAY 2 at the head of search too, its places left on it (owner,
+   * 2026-12-11), the home feed's callout (RaceDay.tsx RaceDayAd). */
+  const race = useRaceDay();
   const [width, setWidth] = useState(0);
   const told = useRef<string>("");
   /* MORE UNDER THE GRID (owner, 2026-11-30: "Let the search page free
@@ -496,7 +500,12 @@ export function ExploreView({ onRower, onRow, onScrollDir, onM2d }: { onRower: (
              highlights even if we don't intend on clicking on it ... only do that if we are hard
              pressing/opening"): a tile does not fade under a finger; the hold lifts its card, a
              tap opens it. */
-          ListHeaderComponent={<Hero data={data} width={width} onRow={onRow} onRower={onRower} onM2d={onM2d} />}
+          ListHeaderComponent={
+            <>
+              <RaceDayAd s={race.s} onClosed={() => void race.reload()} />
+              <Hero data={data} width={width} onRow={onRow} onRower={onRower} onM2d={onM2d} />
+            </>
+          }
           renderItem={({ item, index }) => (
             <Pressable accessibilityRole="button" accessibilityLabel={item.kind === "row" ? `A row by ${item.name}` : item.name} onPress={() => press(item, index)} delayLongPress={HOLD_MS} onLongPress={item.kind === "row" && item.entryId ? () => lift(item) : undefined} style={{ width: side, height: tall, backgroundColor: C.pale }}>
               <View
