@@ -131,8 +131,11 @@ export const metadata: Metadata = {
 
 /* THE STORE ADDRESSES. iPhone is in App Store review and Android in a
  * closed test (2026-11-28), so both are null and both buttons show, dimmed
- * and dead. Put each one in the day its store approves it. */
-const APP_STORE_URL: string | null = null;
+ * and dead. Put each one in the day its store approves it.
+ * THE APP STORE IS LIVE (owner, 2026-12-11: "now that we have our app on the App Store, let's make
+ * sure we update the button ... to work"): the listing's address with no country in it, so Apple
+ * opens each visitor's own store. Google Play is still a closed test. */
+const APP_STORE_URL: string | null = "https://apps.apple.com/app/id6838906689";
 const PLAY_URL: string | null = null;
 
 /* THE CONCEPT2 LOGBOOK, WRITTEN BACK TO. Not live on ROW yet; its section
