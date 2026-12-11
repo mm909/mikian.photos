@@ -392,7 +392,11 @@ export function RaceDayBanner() {
  * Barbell callout"; "let people pick singles or doubles right in the ad, then tap Opt in to go
  * straight to the next step ... If they tap Opt in without picking, go to the normal sign-up page";
  * "remove the Opt in text in the top right"). The same date, title, venue and picker as Intro, a
- * size down for the feed. */
+ * size down for the feed.
+ * A MIDDLE GROUND (owner, 2026-12-11, of it on his iPhone: "It shouldn't take up the whole screen
+ * ... takes much less space, so the whole ad, Opt in included, fits well above the tab bar"):
+ * RACE DAY 2 on one line, the gym's logo small beside its words, the picker and the button a size
+ * down; about 370 points in all, under the stories. */
 export function RaceDayAd({ s, onClosed }: { s: State | null; onClosed: () => void }) {
   const [open, setOpen] = useState(false);
   const [pick, setPick] = useState<Format | null>(null);
@@ -400,7 +404,7 @@ export function RaceDayAd({ s, onClosed }: { s: State | null; onClosed: () => vo
   const r = s.race;
   const inn = s.mine.length > 0;
   return (
-    <View style={{ backgroundColor: K.bg, paddingHorizontal: 22, paddingTop: 18, paddingBottom: 24, borderBottomWidth: 6, borderColor: C.tint }}>
+    <View style={{ backgroundColor: K.bg, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 18, borderBottomWidth: 6, borderColor: C.tint }}>
       {open ? (
         <RaceDaySignup
           start={inn ? null : pick}
@@ -411,38 +415,40 @@ export function RaceDayAd({ s, onClosed }: { s: State | null; onClosed: () => vo
           }}
         />
       ) : null}
-      <Wordmark cap={13} markColor="#2b9ad6" color={K.ink} />
-      <View style={{ paddingTop: 22, paddingBottom: 22 }}>
-        <Text style={kmono(12)}>{r.when}</Text>
-        <Text style={{ fontFamily: F.black, fontSize: 72, lineHeight: 64, color: K.ink, textTransform: "uppercase", letterSpacing: -2, marginTop: 14, paddingTop: 6 }}>{"Race\nday 2"}</Text>
-        <Text style={[kmono(13, K.ink, 0.12), { marginTop: 14 }]}>{`${r.hours} · ${r.meters.toLocaleString("en-US")} m`}</Text>
+      <Text numberOfLines={1} style={kmono(11, K.gray, 0.12)}>{r.when}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 40, lineHeight: 46, color: K.ink, textTransform: "uppercase", letterSpacing: -0.5, marginTop: 4 }}>
+        Race day 2
+      </Text>
+      <Text numberOfLines={1} style={[kmono(12, K.ink, 0.1), { marginTop: 2 }]}>{`${r.hours} · ${r.meters.toLocaleString("en-US")} m`}</Text>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: 12, paddingVertical: 10, borderTopWidth: 1, borderBottomWidth: 1, borderColor: K.line }}>
+        <Image source={{ uri: STRIP }} accessibilityLabel="The Strip Barbell" resizeMode="contain" style={{ width: 96, height: 96 * (466 / 1170) }} />
+        <Text style={[kmono(10, K.gray, 0.12), { flex: 1, lineHeight: 15 }]}>{"Inside the Engine Room\nLas Vegas"}</Text>
       </View>
-      <Venue />
-      {!inn && s.open ? <Kinds s={s} pick={pick} setPick={setPick} /> : null}
-      <View style={{ marginTop: 22 }}>
-        <Big label={inn ? "See your entry" : "Opt in"} onPress={() => setOpen(true)} />
+      {!inn && s.open ? <Kinds s={s} pick={pick} setPick={setPick} compact /> : null}
+      <View style={{ marginTop: 12 }}>
+        <Big label={inn ? "See your entry" : "Opt in"} onPress={() => setOpen(true)} compact />
       </View>
     </View>
   );
 }
 
 /* Singles or doubles side by side, with the places left (the sign-up's first page and the feed's ad). */
-function Kinds({ s, pick, setPick }: { s: State; pick: Format | null; setPick: (f: Format) => void }) {
+function Kinds({ s, pick, setPick, compact }: { s: State; pick: Format | null; setPick: (f: Format) => void; compact?: boolean }) {
   return (
-    <View style={{ flexDirection: "row", gap: 10, marginTop: 22 }}>
+    <View style={{ flexDirection: "row", gap: compact ? 8 : 10, marginTop: compact ? 12 : 22 }}>
       {(["single", "double"] as Format[]).map((f) => {
         const k = s.kinds[f];
         const left = Math.max(0, k.places - k.taken);
         const on = pick === f;
         const off = left <= 0 || !s.open;
         return (
-          <Pressable key={f} accessibilityRole="radio" accessibilityState={{ checked: on, disabled: off }} disabled={off} onPress={() => setPick(f)} style={{ flex: 1, borderWidth: 1, borderColor: on ? K.ink : K.line, backgroundColor: on ? K.ink : K.card, borderRadius: 14, borderCurve: "continuous", padding: 14, gap: 6, opacity: off ? 0.45 : 1 }}>
+          <Pressable key={f} accessibilityRole="radio" accessibilityState={{ checked: on, disabled: off }} disabled={off} onPress={() => setPick(f)} style={{ flex: 1, borderWidth: 1, borderColor: on ? K.ink : K.line, backgroundColor: on ? K.ink : K.card, borderRadius: compact ? 12 : 14, borderCurve: "continuous", padding: compact ? 11 : 14, gap: compact ? 3 : 6, opacity: off ? 0.45 : 1 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-              <Text style={{ fontFamily: F.black, fontSize: 17, color: on ? K.bg : K.ink, textTransform: "uppercase" }}>{k.word}</Text>
+              <Text style={{ fontFamily: F.black, fontSize: compact ? 15 : 17, color: on ? K.bg : K.ink, textTransform: "uppercase" }}>{k.word}</Text>
               {f === "double" ? <New dark={on} /> : null}
             </View>
-            <Text style={{ fontFamily: F.sans, fontSize: 15, color: on ? "#3a3a3a" : K.gray }}>{f === "double" ? "Bring a partner." : "Just you."}</Text>
-            <Text style={[kmono(10, on ? "#3a3a3a" : K.gray, 0.12), { marginTop: 4 }]}>{left <= 0 ? "Full" : `${left} of ${k.places} left`}</Text>
+            <Text style={{ fontFamily: F.sans, fontSize: compact ? 14 : 15, color: on ? "#3a3a3a" : K.gray }}>{f === "double" ? "Bring a partner." : "Just you."}</Text>
+            <Text style={[kmono(compact ? 9.5 : 10, on ? "#3a3a3a" : K.gray, 0.12), { marginTop: compact ? 2 : 4 }]}>{left <= 0 ? "Full" : `${left} of ${k.places} left`}</Text>
           </Pressable>
         );
       })}
@@ -787,11 +793,11 @@ function Bottom({ children }: { children: ReactNode }) {
   return <View style={{ marginTop: "auto", paddingTop: 28, gap: 12 }}>{children}</View>;
 }
 
-function Big({ label: l, onPress, busy, disabled, ghost }: { label: string; onPress: () => void; busy?: boolean; disabled?: boolean; ghost?: boolean }) {
+function Big({ label: l, onPress, busy, disabled, ghost, compact }: { label: string; onPress: () => void; busy?: boolean; disabled?: boolean; ghost?: boolean; compact?: boolean }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!(disabled || busy), busy: !!busy }} disabled={disabled || busy} onPress={onPress} style={({ pressed }) => ({ height: 60, borderRadius: 14, borderCurve: "continuous", backgroundColor: ghost ? "transparent" : K.ink, borderWidth: ghost ? 1 : 0, borderColor: K.ink, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 10, opacity: disabled ? 0.4 : pressed ? 0.8 : 1, transform: [{ scale: pressed ? 0.985 : 1 }] })}>
+    <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!(disabled || busy), busy: !!busy }} disabled={disabled || busy} onPress={onPress} style={({ pressed }) => ({ height: compact ? 48 : 60, borderRadius: compact ? 12 : 14, borderCurve: "continuous", backgroundColor: ghost ? "transparent" : K.ink, borderWidth: ghost ? 1 : 0, borderColor: K.ink, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 10, opacity: disabled ? 0.4 : pressed ? 0.8 : 1, transform: [{ scale: pressed ? 0.985 : 1 }] })}>
       {busy ? <ActivityIndicator color={K.bg} /> : null}
-      <Text maxFontSizeMultiplier={1.3} style={{ fontFamily: F.black, fontSize: 19, color: ghost ? K.ink : K.bg, textTransform: "uppercase", letterSpacing: 0.4 }}>{l}</Text>
+      <Text maxFontSizeMultiplier={1.3} style={{ fontFamily: F.black, fontSize: compact ? 17 : 19, color: ghost ? K.ink : K.bg, textTransform: "uppercase", letterSpacing: 0.4 }}>{l}</Text>
     </Pressable>
   );
 }

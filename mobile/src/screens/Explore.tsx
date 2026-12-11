@@ -140,6 +140,9 @@ const MONTH_PICS: ImageSourcePropType[] = [
   require("../../assets/months/m09.jpg"),
   require("../../assets/months/m10.jpg"),
 ];
+/* Behind the race day page: a rower racing, a coach shouting, the crowd behind (no Race Day 1
+ * photo without words on it is in the repo yet; og.jpg has RACE DAY printed over its picture). */
+const RACE_PIC = MONTH_PICS[5];
 const dayIndex = () => Math.floor(Date.parse(`${pacificToday()}T00:00:00Z`) / 86_400_000);
 
 /* THE PHOTO, ALL OF IT, AND THE WORDS ON IT (owner, 2026-11-30, of the
@@ -333,7 +336,10 @@ function CommunityCard({ c, w, h, latest, race, onRow, onRower, onM2d }: { c: Co
           }}
         />
       ) : null}
-      {f.key === "race" ? null : <Image source={pic} resizeMode="cover" accessibilityIgnoresInvertColors style={{ position: "absolute", left: 0, top: 0, width: w, height: h }} />}
+      <Image source={f.key === "race" ? RACE_PIC : pic} resizeMode="cover" accessibilityIgnoresInvertColors style={{ position: "absolute", left: 0, top: 0, width: w, height: h }} />
+      {/* RACE DAY OVER A RACE (owner, 2026-12-11: "It should have an image behind it, darkened enough
+          that the text stays readable"): the whole photo darkened, since its words sit in the middle. */}
+      {f.key === "race" ? <View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, width: w, height: h, backgroundColor: "rgba(0,0,0,0.62)" }} /> : null}
       {/* A shade only where the words are, at the foot. */}
       <Svg width={w} height={h} style={{ position: "absolute", left: 0, top: 0 }} pointerEvents="none">
         <Defs>
