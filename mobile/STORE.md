@@ -176,3 +176,22 @@ A shorter sign-up: your board and birthday, with height and weight side by side.
 ```
 
 **The version number.** Apple's next version must be higher than the one it has, and build 8 went in as 1.4.0, so the next one cannot be 1.1.0; it can be 1.5.0. Raising `version` in `app.json` also changes the runtime the over-the-air updates are stamped for (`runtimeVersion` follows the app version), so build 8 would stop taking updates published after it. Raise it in the commit that goes with the build, after the last update meant for build 8 is published, never before.
+
+## Builds, versions and updates: what needs Apple (2026-12-11)
+
+- **Version** (`version` in `app.json`, now 1.4.0): the number the App Store shows. It is also the app's *runtime version*: an over-the-air update reaches only installed builds of the same version.
+- **Build number** (8, 10, …): EAS counts every build it makes. Build 8 is the App Store app (production channel). Build 10 is the owner's test build (preview channel). Both are version 1.4.0.
+- **Over the air, no Apple review**: any change to the JavaScript, the screens and the images they load. Publish to `production` and every store install gets it on its next two opens. Everything in this repo so far is that kind of change.
+- **Needs a new build, and for the store app a new App Store review**: a native module added, removed or upgraded, a permission, the icon, anything else in `app.json`, an Expo SDK bump. Raise `version` in the same commit, so the old builds do not take code they cannot run.
+
+**ROW Dev**: a build of the `preview` (or `development`) profile is ROW Dev (`app.config.js`, `APP_VARIANT=dev`): its own bundle id (`com.rowtember.app.dev`), the name ROW Dev and an icon with a DEV band, so it installs next to the store app. It listens on `preview`. The flow: publish to `preview`, try it in ROW Dev, then publish the same commit to `production`.
+
+```
+# once, to make ROW Dev (then install it from the link EAS prints)
+npx eas-cli@latest build --profile preview --platform ios
+# every change: try it
+npx eas-cli@latest update --channel preview --environment preview --platform ios --non-interactive --message "<subject>"
+# then ship it to the store app
+npx eas-cli@latest update --channel production --environment production --platform ios --non-interactive --message "<subject>"
+```
+The first ROW Dev build asks EAS to register the new bundle id with Apple and make its signing and push credentials; that needs no App Store review. Internal distribution means the phone has to be registered with EAS (`eas device:create`), as it was for build 10.
