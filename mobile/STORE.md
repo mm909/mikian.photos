@@ -158,3 +158,21 @@ Expect something above the lowest rating because of the user content. The privac
 3. **The store build must carry today's code.** It takes updates from the `production` channel: `npx eas-cli@latest update --channel production --environment production --platform ios --non-interactive --message "<what changed>"` from `mobile/`, or a fresh `build --profile production`.
 4. **Upload**: `npx eas-cli@latest submit --platform ios`, then try the build in TestFlight before pressing Submit for Review.
 5. After the review: nothing to clean up. The Developer account puts itself back the next day, and nobody else ever saw it.
+
+## Version 1.1 (prepared 2026-12-11; nothing built or sent to Apple)
+
+Asked, the day Apple approved the first version (build 8, app version 1.4.0): new store screenshots and a banner that match the app page on the site, and 1.1 ready; ask before building or submitting, since that is a new review.
+
+**Screenshots**: `store/1.1/iphone-01-together.png` to `iphone-08-friends.png`, 1290 by 2796 (Apple's 6.9 inch size, which it scales down for the smaller phones). They are the site's app page (`src/app/row100k/app`): its heads and lines, its type (Archivo Black, Archivo, Space Mono), the water blue, its phone frames and its screenshots (`public/row100k/app-landing/`), the telemetry and race pages white on black as the page's telemetry band is. In order: Row together (the stats tab), Every stroke, live (the PM5 pace), See all the work you have done (how steady), A coach after every row (the numbers and coaching), No more digging for your best 5K (the bests), Race yourself and others (the race), Row 100K in a month (the board), Row with your friends (the feed). No address or handle on any of them. Drawn by `store/shots.html`, rendered by `node store/render.mjs`; change the words there and render again.
+
+**Banner**: `store/1.1/banner.png`, 1920 by 1080 (an in-app event card or any wide spot), and `store/1.1/feature.png`, 1024 by 500 (Google Play's feature graphic). The fold of the site's page: ROW TOGETHER and three phones.
+
+**What's new** (4,000): 
+```
+The race day 2 sign-up, in the app: singles or doubles, the places left, and a card to share.
+Search opens on race day while sign-up is open.
+Scrub the all-time meters graph on your profile to see your meters on any day.
+A shorter sign-up: your board and birthday, with height and weight side by side.
+```
+
+**The version number.** Apple's next version must be higher than the one it has, and build 8 went in as 1.4.0, so the next one cannot be 1.1.0; it can be 1.5.0. Raising `version` in `app.json` also changes the runtime the over-the-air updates are stamped for (`runtimeVersion` follows the app version), so build 8 would stop taking updates published after it. Raise it in the commit that goes with the build, after the last update meant for build 8 is published, never before.

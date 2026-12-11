@@ -1,0 +1,62 @@
+<!doctype html>
+<!-- The 1.1 App Store screenshots and banner, in the look of the site's app page
+     (src/app/row100k/app: Archivo Black heads, Space Mono eyebrows, the water blue, the phones
+     in ink frames, the telemetry band white on black). Rendered by render.mjs. -->
+<html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;700&family=Archivo+Black&family=Space+Mono:wght@400;700&display=block" rel="stylesheet">
+<style>
+:root{--ink:#15171a;--water:#0077B6;--gray:#6b6e73;--line:#E6E6E6}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#fff}
+.slide{width:1290px;height:2796px;overflow:hidden;position:relative;background:#fff;color:var(--ink);display:flex;flex-direction:column;align-items:center;padding-top:190px}
+.slide.ink{background:#000;color:#fff}
+.eye{font-family:'Space Mono',monospace;font-weight:700;font-size:34px;letter-spacing:.16em;text-transform:uppercase;color:var(--water);display:flex;align-items:center;gap:18px}
+.ink .eye{color:#fff}
+.eye i{width:18px;height:18px;border-radius:50%;background:var(--water)}
+h1{margin-top:34px;font-family:'Archivo Black',sans-serif;font-weight:400;font-size:118px;line-height:.95;letter-spacing:-.025em;text-transform:uppercase;text-align:center;max-width:1120px;text-wrap:balance}
+.pre{display:block;margin-bottom:18px;font-family:'Archivo',sans-serif;font-weight:700;font-size:52px;letter-spacing:0;text-transform:none;color:var(--gray);line-height:1.15}
+p{margin-top:30px;font-family:'Archivo',sans-serif;font-weight:600;font-size:46px;line-height:1.3;color:var(--gray);text-align:center;max-width:1040px;text-wrap:balance}
+.ink p{color:#d6d6d6}
+.phone{margin-top:110px;flex:none;width:880px;padding:20px;border-radius:118px;background:var(--ink);box-shadow:0 40px 90px rgba(0,0,0,.16)}
+.ink .phone{background:#2a2c30;box-shadow:none}
+.scr{width:100%;aspect-ratio:390/899;padding-top:9%;padding-bottom:5%;border-radius:98px;overflow:hidden;background:#fff}
+.scr img{display:block;width:100%;height:auto}
+.scr.live{background:#000;padding-top:9%}
+.mark{display:flex;align-items:center;gap:22px}
+/* banner: one layout in em, sized by the section's font-size */
+.banner{position:relative;overflow:hidden;background:#fff;display:flex;align-items:center}
+.banner.big{width:1920px;height:1080px;font-size:10px}
+.banner.wide{width:1024px;height:500px;font-size:5px}
+.banner .words{width:78em;padding-left:12em;flex:none}
+.banner .eye{font-size:3.2em}
+.banner h1{text-align:left;font-size:10.4em;margin-top:.32em;max-width:none}
+.banner .pre{font-size:.44em;margin-bottom:.3em}
+.banner p{text-align:left;font-size:4em;margin-top:.8em;max-width:none}
+.banner .phones{position:absolute;right:6em;top:22em;display:flex;align-items:flex-start;gap:3.6em}
+.banner .phone{margin:0;width:30em;padding:1em;border-radius:5.4em;box-shadow:0 3em 6em rgba(0,0,0,.14)}
+.banner .scr{border-radius:4.5em}
+.banner .phone:nth-child(2){margin-top:-8em}
+</style></head><body>
+<script>
+const IMG = "../../public/row100k/app-landing/";
+const MARK = "M12 70C13.28 44.31 20.07 28.57 29.94 28.57C41.31 28.57 59.69 70 90 70";
+const slides = [
+  // [id, eyebrow, head html, line, shot, ink]
+  ["01-together", "", '<span class="pre">If you want to row far,</span>row together.', "Every stroke recorded. A coach after every row.", "p-stats.webp"],
+  ["02-live", "<i></i>Telemetry", "Every stroke, live.", "Connect your PM5. Pace, meters and the finish you are on for, as you row.", "live-pace.webp", true],
+  ["03-analytics", "Analytics", "See all the work you have done.", "Splits, pace, rate, force and how steady your stroke is.", "a-steady.webp"],
+  ["04-coach", "Coaching", "A coach after every row.", "It reads the whole row and tells you what to change next time.", "a-numbers.webp"],
+  ["05-bests", "Progress", "No more digging for your best 5K.", "Every best you set, with the day you set it.", "bests.webp"],
+  ["06-race", "<i></i>Race", "Race yourself and others.", "Your past rows and the rowers you follow, in the lanes beside you.", "live-race.webp", true],
+  ["07-board", "The 100K", "Row 100K in a month.", "Every month starts again. Every rower is on the board.", "board.webp"],
+  ["08-friends", "Community", "Row with your friends.", "Follow rowers. See their rows and their photos.", "feed.webp"],
+];
+const phone = (src, live) => `<div class="phone"><div class="scr${live ? " live" : ""}"><img src="${IMG}${src}"></div></div>`;
+for (const [id, eye, h, line, shot, ink] of slides) {
+  document.write(`<section class="slide${ink ? " ink" : ""}" id="s-${id}">${eye ? `<div class="eye">${eye}</div>` : ""}<h1>${h}</h1><p>${line}</p>${phone(shot, ink)}</section>`);
+}
+const banner = (id, cls) => `<section class="banner ${cls}" id="${id}"><div class="words"><div class="eye">The ROW app</div><h1><span class="pre">If you want to row far,</span>row together.</h1><p>Every stroke recorded. A coach after every row.</p></div><div class="phones">${phone("p-stats.webp")}${phone("a-steady.webp")}${phone("feed.webp")}</div></section>`;
+document.write(banner("b-banner", "big"));
+document.write(banner("b-feature", "wide"));
+</script>
+</body></html>
