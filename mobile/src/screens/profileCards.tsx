@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { useMemo, useRef, useState, type ReactNode } from "react";
+import { PanResponder, Pressable, ScrollView, Text, View } from "react-native";
 import Svg, { Circle, G, Line, Path, Rect } from "react-native-svg";
 import { api, type Best, type ErgRow, type Profile, type TelemetryPiece } from "../api";
 import { Eye, mono } from "../site";
@@ -99,6 +99,37 @@ export function StatsHead({ menu, reading, meters, sessions, seconds, pick, onPi
  * month's 1st; all time, the first day rowed) to today or the month's last day. The line is the
  * running total, the area under it pale, the total at its end. */
 export function MetersClimb({ byDay, month, w }: { byDay: Record<string, number>; month: { key: string; days: number } | null; w: number }) {
+  /* A FINGER ON THE LINE READS IT (owner, 2026-12-11: "make the all-time meters graph scrubbable,
+     to see the meters and date at any point"). Touch or drag across it: a rule at that day, the
+     meters to that day and its date over it; let go and it goes back to the total. A drag that
+     starts sideways keeps the graph; one that goes up or down is the page's scroll. */
+  const [hold, setHold] = useState<number | null>(null);
+  const geo = useRef({ l: 4, pw: 1, n: 1 });
+  const sideways = useRef(false);
+  const pick = (x: number) => {
+    const { l, pw, n } = geo.current;
+    setHold(Math.max(1, Math.min(n, Math.round(((x - l) / pw) * n))));
+  };
+  const pan = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > Math.abs(g.dy),
+        onPanResponderGrant: (e) => {
+          sideways.current = false;
+          pick(e.nativeEvent.locationX);
+        },
+        onPanResponderMove: (e, g) => {
+          if (Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy)) sideways.current = true;
+          pick(e.nativeEvent.locationX);
+        },
+        onPanResponderTerminationRequest: () => !sideways.current,
+        onPanResponderRelease: () => setHold(null),
+        onPanResponderTerminate: () => setHold(null),
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
   const DAY = 86_400_000;
   const at = (d: string) => Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10)));
   const rowed = Object.keys(byDay).filter((d) => (byDay[d] ?? 0) > 0).sort();
@@ -128,6 +159,10 @@ export function MetersClimb({ byDay, month, w }: { byDay: Record<string, number>
     return `${MONTHS[d.getUTCMonth()].slice(0, 3)} ${d.getUTCDate()}`.toUpperCase();
   };
   const [lx, ly] = [X(span + 1), Y(total)];
+  geo.current = { l: pad.l, pw, n: span + 1 };
+  const k = hold != null ? Math.min(hold, span + 1) : null;
+  const held = k != null ? { x: X(k), y: Y(pts[k][1]), m: pts[k][1], day: first + (k - 1) * DAY } : null;
+  const dated = (t: number) => (month ? word(t) : `${word(t)}, ${new Date(t).getUTCFullYear()}`);
   /* ALL TIME IS MARKED BY THE MONTH (owner, 2026-12-09: "the all-time meters rowed graph ... should
      probably have some more x-axis marks, probably just at the months ... give me some vertical
      lines or ... some indicator for this is September, this is October"). A faint line at each
@@ -154,16 +189,30 @@ export function MetersClimb({ byDay, month, w }: { byDay: Record<string, number>
     });
   }
   return (
-    <View accessible accessibilityLabel={`${fmtInt(total)} meters, ${word(first)} to ${word(end)}`}>
-      <Svg width={w} height={h}>
+    <View accessible accessibilityLabel={`${fmtInt(total)} meters, ${word(first)} to ${word(end)}`} {...pan.panHandlers}>
+      <Svg width={w} height={h} pointerEvents="none">
         {ticks.slice(1).map((t) => (
           <Line key={t.x} x1={t.x} y1={pad.t - 6} x2={t.x} y2={h - pad.b} stroke={C.line} strokeWidth={1} />
         ))}
         <Path d={area} fill={C.accent} opacity={0.12} />
         <Path d={line} stroke={C.accent} strokeWidth={3} fill="none" strokeLinejoin="round" strokeLinecap="round" />
-        <Circle cx={lx} cy={ly} r={5} fill={C.accent} />
+        {held ? (
+          <>
+            <Line x1={held.x} y1={pad.t} x2={held.x} y2={h - pad.b} stroke={C.ink} strokeWidth={1} />
+            <Circle cx={held.x} cy={held.y} r={5} fill={C.accent} stroke={C.paper} strokeWidth={2} />
+          </>
+        ) : (
+          <Circle cx={lx} cy={ly} r={5} fill={C.accent} />
+        )}
       </Svg>
-      <Text style={[mono(11, true, C.accent, 0.04), { position: "absolute", right: 4, top: Math.max(0, ly - 24) }]}>{`${fmtInt(total)} m`}</Text>
+      {held ? (
+        <View pointerEvents="none" style={{ position: "absolute", top: 0, left: Math.max(0, Math.min(w - 150, held.x - 75)), width: 150, alignItems: "center" }}>
+          <Text numberOfLines={1} style={mono(11, true, C.accent, 0.04)}>{`${fmtInt(held.m)} m`}</Text>
+          <Text numberOfLines={1} style={[mono(9, false, C.gray, 0.08), { marginTop: 1 }]}>{dated(held.day)}</Text>
+        </View>
+      ) : (
+        <Text style={[mono(11, true, C.accent, 0.04), { position: "absolute", right: 4, top: Math.max(0, ly - 24) }]}>{`${fmtInt(total)} m`}</Text>
+      )}
       {month ? (
         <>
           <Text style={[mono(9, false, C.gray, 0.08), { position: "absolute", left: 4, bottom: 0 }]}>{word(first)}</Text>

@@ -309,6 +309,22 @@ export function RaceDayAd({ s, onClosed }: { s: State | null; onClosed: () => vo
         <Text style={[kmono(10), { flex: 1 }]}>{"Inside the Engine Room\nLas Vegas"}</Text>
       </View>
       <Text style={{ fontFamily: F.sans, fontSize: 15, lineHeight: 21, color: K.soft, marginTop: 14 }}>{`${r.meters.toLocaleString("en-US")} meters. Singles, or doubles with a partner.`}</Text>
+      {/* The places left in each kind (owner, 2026-12-11: "a Race Day
+          callout like the home page's, with spots left", on search). */}
+      {s.open ? (
+        <View style={{ flexDirection: "row", gap: 10, marginTop: 14 }}>
+          {(["single", "double"] as Format[]).map((f) => {
+            const k = s.kinds[f];
+            const left = Math.max(0, k.places - k.taken);
+            return (
+              <View key={f} style={{ flex: 1, borderWidth: 1, borderColor: K.line, borderRadius: 12, borderCurve: "continuous", paddingVertical: 10, paddingHorizontal: 12, gap: 4 }}>
+                <Text style={{ fontFamily: F.black, fontSize: 15, color: K.ink, textTransform: "uppercase" }}>{k.word}</Text>
+                <Text style={kmono(10, left <= 0 ? K.gray : K.ink, 0.12)}>{left <= 0 ? "Full" : `${left} of ${k.places} left`}</Text>
+              </View>
+            );
+          })}
+        </View>
+      ) : null}
       <View style={{ marginTop: 16 }}>
         <Big label={inn ? "See your entry" : "Opt in"} onPress={() => setOpen(true)} />
       </View>

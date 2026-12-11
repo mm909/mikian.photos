@@ -1707,3 +1707,11 @@ Asked, on his iPhone: SHARE on the left and COPY on the right; COPIED said in th
 Built: all of it, site and app. The birthday is the app's month, day and year wheels (`BirthdaySheet` in `pickers.tsx`), under a line in the sign-up's own look. The ad (`RaceDayAd`) is black, the sign-up's look, over the first row and again every 8 rows while the rower is not in; once in, the top one reads YOU'RE IN and opens their entry. Two names too long for one line go on two ("MIKIAN & JACOB" / "OPTED IN"). The crash: the phone kept the console's answer from December 9, from before the no-wave lists, and drew it first; the console now reads every list with a default and is wrapped so a fault shows on the page, not as a closed app. A race day push opens the console.
 
 Open: whether the ad's cadence of 8 is right.
+
+## Round 117 · Before the freeze: search's race day, the sign-up, a graph to scrub (2026-12-11)
+
+Asked, the day Apple approved 1.0: the search page gets the race day callout the home feed has, with the places left; the first touch's empty top gets the logo and the meters rowed; on the sign-up, birthday and board (gender) are needed, Instagram, height and weight are not, and height and weight sit side by side; the profile's all-time meters graph can be scrubbed for the meters and the date at any point. Then a code freeze: no new features before 1.1.
+
+Built: `RaceDayAd` heads the search page (`Explore.tsx`) and, while sign-up is open, shows Singles and Doubles with "N of 20 left" (on the home feed too). The About-you screen (`Details` in `Intro.tsx`) draws the splash's mark and count in the room over the fields; DONE waits for the board and the birthday; height and weight share a row. `MetersClimb` takes a finger: a rule at the day, the meters to it and its date (with the year on all time) over it; a sideways drag holds the graph, an up-and-down one scrolls the page.
+
+Open: whether the sign-in page wants the count under its mark too.
