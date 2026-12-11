@@ -400,6 +400,7 @@ export function RaceDayBanner() {
 export function RaceDayAd({ s, onClosed }: { s: State | null; onClosed: () => void }) {
   const [open, setOpen] = useState(false);
   const [pick, setPick] = useState<Format | null>(null);
+  const [board, setBoard] = useState(false);
   if (!s || (!s.open && !s.mine.length)) return null;
   const r = s.race;
   const inn = s.mine.length > 0;
@@ -415,7 +416,26 @@ export function RaceDayAd({ s, onClosed }: { s: State | null; onClosed: () => vo
           }}
         />
       ) : null}
-      <Text numberOfLines={1} style={kmono(11, K.gray, 0.12)}>{r.when}</Text>
+      {board ? (
+        <RaceBoard
+          onClose={() => setBoard(false)}
+          onOptIn={
+            inn
+              ? undefined
+              : () => {
+                  setBoard(false);
+                  setOpen(true);
+                }
+          }
+        />
+      ) : null}
+      {/* WHO'S RACING at the top right (owner, 2026-12-11: "a 'see who's racing' link at the top right"). */}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <Text numberOfLines={1} style={[kmono(11, K.gray, 0.12), { flex: 1 }]}>{r.when}</Text>
+        <Pressable accessibilityRole="link" accessibilityLabel="See who's racing" onPress={() => setBoard(true)} hitSlop={10}>
+          <Text style={[kmono(11, K.ink, 0.12), { textDecorationLine: "underline" }]}>{"Who's racing ›"}</Text>
+        </Pressable>
+      </View>
       <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 40, lineHeight: 46, color: K.ink, textTransform: "uppercase", letterSpacing: -0.5, marginTop: 4 }}>
         Race day 2
       </Text>
@@ -429,6 +449,225 @@ export function RaceDayAd({ s, onClosed }: { s: State | null; onClosed: () => vo
         <Big label={inn ? "See your entry" : "Opt in"} onPress={() => setOpen(true)} compact />
       </View>
     </View>
+  );
+}
+
+/* WHO'S RACING (owner, 2026-12-11: "a 'see who's racing' link at the top right" of the ad; "a page
+ * where everyone can see who's signed up for Race Day 2 (singles, doubles, spots left) ... Put a
+ * link to the shareables (spots left, the 60 slots as filling dots, the roster) on that board").
+ * The site's /raceday2/racers in the sign-up's black: the places left of each kind, the sixty
+ * seats as boxes filling (twenty singles, twenty doubles pairs), the names (first name and the
+ * last initial), and SHAREABLES, the three cards the site draws (/api/row100k/raceday2/board/card)
+ * swiped as the entry's are, with SHARE and COPY. Open to everyone, signed in or not. */
+type BoardData = { ok: boolean; race: { when: string; venue: string; hours: string; meters: number }; open: boolean; singles: string[]; doubles: [string, string][]; seats: { places: number; taken: number }; kinds: Record<Format, { places: number; taken: number }> };
+const BOARD = "/api/row100k/raceday2/board";
+const BOARD_CARDS = [
+  ["left", "Places left"],
+  ["seats", "The sixty"],
+  ["roster", "Roster"],
+] as const;
+
+export function RaceBoard({ onClose, onOptIn }: { onClose: () => void; onOptIn?: () => void }) {
+  const { data, error, reload } = useLoad(() => api<BoardData>(BOARD), [], BOARD);
+  const [cards, setCards] = useState(false);
+  const b = data && data.ok && data.kinds ? data : null;
+  const back = () => (cards ? setCards(false) : onClose());
+  return (
+    <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={back} statusBarTranslucent={false}>
+      <StatusBar barStyle="light-content" />
+      <SafeAreaView style={{ flex: 1, backgroundColor: K.bg }}>
+        <View style={{ height: 56, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 12 }}>
+          <Pressable accessibilityRole="button" accessibilityLabel={cards ? "Back" : "Close"} onPress={back} hitSlop={10} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+            <Text style={{ fontSize: 22, color: K.ink }}>{cards ? "←" : "×"}</Text>
+          </Pressable>
+          <Wordmark cap={18} markColor="#2b9ad6" color={K.ink} />
+          <View style={{ width: 44 }} />
+        </View>
+        <ScrollView contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 22, paddingBottom: 30 }}>
+          {!b ? (
+            <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 14 }}>
+              {data || error ? (
+                <>
+                  <Text style={kmono(11)}>{"Couldn't read the board."}</Text>
+                  <Ghost label="Try again" onPress={() => void reload()} />
+                </>
+              ) : (
+                <ActivityIndicator color={K.ink} />
+              )}
+            </View>
+          ) : cards ? (
+            <BoardCards />
+          ) : (
+            <>
+              <Head eye={b.race.when} title={"Who's racing"} sub={`${b.race.hours} · ${b.race.venue}`} />
+              <View style={{ flexDirection: "row", gap: 10 }}>
+                {(["single", "double"] as Format[]).map((f) => {
+                  const k = b.kinds[f];
+                  const left = Math.max(0, k.places - k.taken);
+                  return (
+                    <View key={f} style={{ flex: 1, borderWidth: 1, borderColor: K.line, backgroundColor: K.card, borderRadius: 14, borderCurve: "continuous", padding: 14 }}>
+                      <Text style={{ fontFamily: F.black, fontSize: 40, lineHeight: 44, color: K.ink, fontVariant: ["tabular-nums"] }}>{left}</Text>
+                      <Text style={[kmono(10, K.gray, 0.12), { marginTop: 4 }]}>{left <= 0 ? (f === "double" ? "Doubles full" : "Singles full") : `of ${k.places} ${f === "double" ? "doubles" : "singles"} left`}</Text>
+                    </View>
+                  );
+                })}
+              </View>
+              <Text style={[kmono(11), { marginTop: 26 }]}>{`${b.seats.taken} of ${b.seats.places} seats taken`}</Text>
+              <Seats n={b.kinds.single.places} taken={Math.min(b.kinds.single.taken, b.kinds.single.places)} />
+              <Seats n={b.kinds.double.places} taken={Math.min(b.kinds.double.taken, b.kinds.double.places)} pairs />
+              <Roster title="Singles" names={b.singles} />
+              <Roster title="Doubles" names={b.doubles.map(([a, c]) => `${a} & ${c}`)} />
+              <Bottom>
+                <Big label="Shareables" ghost onPress={() => setCards(true)} />
+                {onOptIn && b.open ? <Big label="Opt in" onPress={onOptIn} /> : null}
+              </Bottom>
+            </>
+          )}
+        </ScrollView>
+      </SafeAreaView>
+    </Modal>
+  );
+}
+
+/* The seats as boxes, a filled box a taken seat: singles ten to a row, doubles a pair of boxes a team. */
+function Seats({ n, taken, pairs }: { n: number; taken: number; pairs?: boolean }) {
+  const box = { width: 22, height: 22, borderRadius: 5, borderCurve: "continuous" } as const;
+  const on = (i: number) => (i < taken ? { backgroundColor: K.ink } : { borderWidth: 1.5, borderColor: K.dim });
+  return (
+    <View style={{ marginTop: 12 }}>
+      <Text style={[kmono(10, K.gray, 0.12), { marginBottom: 8 }]}>{pairs ? "Doubles" : "Singles"}</Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: pairs ? 10 : 8 }}>
+        {Array.from({ length: n }, (_, i) =>
+          pairs ? (
+            <View key={i} style={{ flexDirection: "row", gap: 2 }}>
+              <View style={[box, on(i)]} />
+              <View style={[box, on(i)]} />
+            </View>
+          ) : (
+            <View key={i} style={[box, on(i)]} />
+          ),
+        )}
+      </View>
+    </View>
+  );
+}
+
+function Roster({ title, names }: { title: string; names: string[] }) {
+  return (
+    <View style={{ marginTop: 26 }}>
+      <Text style={kmono(11)}>{`${title} · ${names.length}`}</Text>
+      {names.length ? (
+        names.map((x, i) => (
+          <View key={`${i}-${x}`} style={{ flexDirection: "row", gap: 12, paddingVertical: 9, borderBottomWidth: 1, borderColor: K.line }}>
+            <Text style={[kmono(11, K.dim, 0.08), { width: 22, paddingTop: 3 }]}>{i + 1}</Text>
+            <Text style={{ flex: 1, fontFamily: F.bold, fontSize: 16, color: K.ink }}>{x}</Text>
+          </View>
+        ))
+      ) : (
+        <Text style={{ fontFamily: F.sans, fontSize: 15, color: K.gray, marginTop: 8 }}>No one yet.</Text>
+      )}
+    </View>
+  );
+}
+
+/* The board's three cards, swiped, SHARE left and COPY right, as the entry's cards are (Done). */
+function BoardCards() {
+  const [at, setAt] = useState(0);
+  const [pics, setPics] = useState<Record<string, Fetched>>({});
+  const [fail, setFail] = useState("");
+  const [said, setSaid] = useState<{ copy?: string; share?: string }>({});
+  const [busy, setBusy] = useState(false);
+  const [w, setW] = useState(0);
+  const strip = useRef<ScrollViewInstance>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { height } = useWindowDimensions();
+  const cardW = Math.round(Math.max(170, Math.min(280, ((height - 400) * 9) / 16)));
+  useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
+  const say = (k: "copy" | "share", v: string) => {
+    if (timer.current) clearTimeout(timer.current);
+    setSaid({ [k]: v });
+    timer.current = setTimeout(() => setSaid({}), 2000);
+  };
+  const nameOf = (v: string) => `race-day-2-${v}.png`;
+  useEffect(() => {
+    let live = true;
+    for (const [v] of BOARD_CARDS)
+      fetchFile(`${API}${BOARD}/card?style=${v}`, nameOf(v), 60_000)
+        .then((f) => live && setPics((o) => ({ ...o, [v]: f })))
+        .catch((e) => live && setFail(errOf(e)));
+    return () => {
+      live = false;
+    };
+  }, []);
+  const style = BOARD_CARDS[at][0];
+  const pic = pics[style];
+  const run = async (k: "copy" | "share", fn: () => Promise<string | null>, failed: string) => {
+    setBusy(true);
+    try {
+      const v = await fn();
+      if (v) say(k, v);
+    } catch {
+      say(k, failed);
+    }
+    setBusy(false);
+  };
+  return (
+    <>
+      <Head eye="Race day 2" title="Shareables" />
+      <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ marginHorizontal: -22 }}>
+        {w ? (
+          <ScrollView
+            ref={strip}
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            onScroll={(e) => {
+              const i = Math.round(e.nativeEvent.contentOffset.x / w);
+              if (i !== at && i >= 0 && i < BOARD_CARDS.length) setAt(i);
+            }}
+            scrollEventThrottle={32}
+          >
+            {BOARD_CARDS.map(([v, l]) => (
+              <View key={v} style={{ width: w, alignItems: "center" }}>
+                <View style={{ width: cardW, aspectRatio: 9 / 16, borderRadius: 16, borderCurve: "continuous", overflow: "hidden", borderWidth: 1, borderColor: K.line, alignItems: "center", justifyContent: "center" }}>
+                  {pics[v] ? <Image source={{ uri: pics[v].uri }} accessibilityLabel={`Race day 2, ${l.toLowerCase()}`} resizeMode="cover" style={{ width: "100%", height: "100%" }} /> : fail ? <Text style={[kmono(11), { textAlign: "center", padding: 16 }]}>{fail}</Text> : <ActivityIndicator color={K.ink} />}
+                </View>
+              </View>
+            ))}
+          </ScrollView>
+        ) : null}
+      </View>
+      <View style={{ flexDirection: "row", justifyContent: "center", gap: 8, marginTop: 14 }}>
+        {BOARD_CARDS.map(([v, l], i) => (
+          <Pressable key={v} accessibilityRole="tab" accessibilityLabel={l} accessibilityState={{ selected: at === i }} hitSlop={8} onPress={() => strip.current?.scrollTo({ x: i * w, animated: true })} style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: at === i ? K.ink : K.dim }} />
+        ))}
+      </View>
+      <Bottom>
+        <View style={{ flexDirection: "row", gap: 10 }}>
+          <View style={{ flex: 1 }}>
+            <Big label={said.share ?? "Share"} disabled={!pic || busy} onPress={() => void run("share", async () => (pic && (await shareFile(pic, nameOf(style), "image/png", "public.png")) === "download" ? "Saved" : null), "Try again")} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Big
+              label={said.copy ?? "Copy"}
+              ghost
+              disabled={!pic || busy}
+              onPress={() =>
+                void run(
+                  "copy",
+                  async () => {
+                    if (!pic) return null;
+                    await copyImage(pic);
+                    return "Copied";
+                  },
+                  "Can't copy",
+                )
+              }
+            />
+          </View>
+        </View>
+      </Bottom>
+    </>
   );
 }
 

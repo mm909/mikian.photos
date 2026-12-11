@@ -419,3 +419,31 @@ export async function sendToField(o: { text: string; wave: number | null; by: st
   }
   return { people: list.length, pushed, emailed, dryRun: !live };
 }
+
+/* ---- who's racing ------------------------------------------------------ */
+
+/* WHO'S RACING, FOR EVERYONE (owner, 2026-12-11: "We need a place to show who's racing and how
+ * many slots are taken ... here are the single racers, here are the double racers. Here's how
+ * many spots are left"; "a kind of like a roster, right, for who's coming"). Public, so a name
+ * is the first name and the initial of the last (Mikian M.); no email, birthday, shirt or wave.
+ * In the order they opted in. A doubles team is its two names. */
+export type Board2 = { singles: string[]; doubles: [string, string][]; seats: { places: number; taken: number }; kinds: Record<RaceFormat, KindOpen> };
+
+export function publicName(full: string): string {
+  const parts = full.trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "";
+  const first = parts[0][0].toUpperCase() + parts[0].slice(1);
+  return parts.length > 1 ? `${first} ${parts[parts.length - 1][0].toUpperCase()}.` : first;
+}
+
+export function boardOf(rows: Entry2[], r: Race2 = RACE2): Board2 {
+  const live = rows.filter((e) => !e.withdrewAt);
+  const kinds = kindsOpen(rows, r);
+  const singles = live.filter((e) => e.format === "single").map((e) => publicName(e.name) || "Rower");
+  const doubles = live.filter((e) => e.format === "double").map((e) => [publicName(e.name) || "Rower", publicName(e.partnerName) || "Partner"] as [string, string]);
+  /* Seats, not places: a doubles place is two rowers (owner: "60 total slots ... 20 of them are
+     going to be solos and 40 of them are going to be doubles"). */
+  const places = kinds.single.places + kinds.double.places * 2;
+  const taken = Math.min(kinds.single.taken, kinds.single.places) + Math.min(kinds.double.taken, kinds.double.places) * 2;
+  return { singles, doubles, seats: { places, taken }, kinds };
+}

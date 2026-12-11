@@ -14,7 +14,7 @@ import { shareRowLink } from "../files";
 import { gridCols } from "../layout";
 import { pacificToday } from "../pacific";
 import { useLiveNow } from "../live/watch";
-import { RaceDaySignup, STRIP_LOGO, STRIP_RATIO, useRaceDay } from "./RaceDay";
+import { RaceBoard, RaceDaySignup, STRIP_LOGO, STRIP_RATIO, useRaceDay } from "./RaceDay";
 
 type Race = ReturnType<typeof useRaceDay>;
 
@@ -222,6 +222,7 @@ function CommunityCard({ c, w, h, latest, race, onRow, onRower, onM2d }: { c: Co
   const raceOn = !!rs && (rs.open || rs.mine.length > 0);
   const raceIn = !!rs && rs.mine.length > 0;
   const [signup, setSignup] = useState(false);
+  const [board, setBoard] = useState(false);
   const left = daysLeftIn(c.monthKey);
   const figures: Figure[] = [
     { key: "month", eyebrow: `${c.month.toUpperCase()}${left !== null ? ` · ${left} ${left === 1 ? "DAY" : "DAYS"} LEFT` : ""}`, big: fmtInt(c.monthMeters), unit: "meters", stats: [[c.todayRowers, "ROWERS TODAY"], [c.todayMeters, "METERS TODAY"]] },
@@ -328,6 +329,19 @@ function CommunityCard({ c, w, h, latest, race, onRow, onRower, onM2d }: { c: Co
   const foot = { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingBottom: 34, alignItems: "center" } as const;
   return (
     <View style={{ width: w, height: h, backgroundColor: f.key === "race" ? "#000000" : C.pale, overflow: "hidden" }}>
+      {board ? (
+        <RaceBoard
+          onClose={() => setBoard(false)}
+          onOptIn={
+            raceIn
+              ? undefined
+              : () => {
+                  setBoard(false);
+                  setSignup(true);
+                }
+          }
+        />
+      ) : null}
       {signup ? (
         <RaceDaySignup
           onClose={() => {
@@ -360,7 +374,13 @@ function CommunityCard({ c, w, h, latest, race, onRow, onRower, onM2d }: { c: Co
       </View>
       {/* The one button, over the halves. */}
       {open ? (
-        <View pointerEvents="box-none" style={foot}>
+        <View pointerEvents="box-none" style={[foot, { flexDirection: "row", justifyContent: "center", gap: 10 }]}>
+          {/* WHO'S RACING beside it on the race day page (owner, 2026-12-11). */}
+          {f.key === "race" ? (
+            <Pressable accessibilityRole="link" accessibilityLabel="See who's racing" onPress={() => setBoard(true)} hitSlop={6} style={({ pressed }) => ({ paddingHorizontal: 18, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: "#FFFFFF", opacity: pressed ? 0.7 : 1 })}>
+              <Text style={{ fontFamily: F.monoBold, fontSize: 12, letterSpacing: 1.4, color: "#FFFFFF" }}>{"WHO'S RACING ›"}</Text>
+            </Pressable>
+          ) : null}
           <Pressable accessibilityRole="link" accessibilityLabel={open.a11y} onPress={open.go} hitSlop={6} style={({ pressed }) => ({ paddingHorizontal: 18, paddingVertical: 9, borderRadius: 999, backgroundColor: "#FFFFFF", opacity: pressed ? 0.7 : 1 })}>
             <Text style={{ fontFamily: F.monoBold, fontSize: 12, letterSpacing: 1.4, color: "#000000" }}>{open.label}</Text>
           </Pressable>
