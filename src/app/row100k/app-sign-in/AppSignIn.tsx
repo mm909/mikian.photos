@@ -9,7 +9,8 @@ import { lockup, MARK_BOX, MARK_PATH, WORD_PATH } from "@/lib/rowWordmark";
  * here, not the site's look or palette: it is the app's splash on the
  * website's cream, whatever the site is wearing. */
 
-const PAPER = "#F4F3EE";
+/* White, the app's own look since 2026-11-22 (owner: "we need the black and white"). */
+const PAPER = "#FFFFFF";
 const INK = "#16181b";
 const WATER = "#0077B6";
 

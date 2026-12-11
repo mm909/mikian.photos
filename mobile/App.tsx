@@ -228,7 +228,9 @@ function Root({ dark }: { dark: boolean }) {
   /* Where this rower is, for whoever is watching them (src/live/watch.ts). */
   const { me } = useSession();
   useLiveBeat(erg, !!me.me);
-  const [first] = useState<Nav>(() => shotNav() ?? { tab: "board", stack: [] });
+  /* THE APP OPENS ON THE PROFILE (owner, 2026-12-11: "The app also needs to default open to the
+     profile page, because that's the page that they can sign in on"). */
+  const [first] = useState<Nav>(() => shotNav() ?? { tab: "profile", stack: [] });
   const nav = useRef<Nav>(first);
   const keep = useRef((n: Nav) => {
     nav.current = n;

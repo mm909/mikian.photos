@@ -1715,3 +1715,11 @@ Asked, the day Apple approved 1.0: the search page gets the race day callout the
 Built: `RaceDayAd` heads the search page (`Explore.tsx`) and, while sign-up is open, shows Singles and Doubles with "N of 20 left" (on the home feed too). The About-you screen (`Details` in `Intro.tsx`) draws the splash's mark and count in the room over the fields; DONE waits for the board and the birthday; height and weight share a row. `MetersClimb` takes a finger: a rule at the day, the meters to it and its date (with the year on all time) over it; a sideways drag holds the graph, an up-and-down one scrolls the page.
 
 Open: whether the sign-in page wants the count under its mark too.
+
+## Round 118 · Race day for everyone, signed in or not (2026-12-11)
+
+Asked, the evening the race day 2 video goes out: people not logged in still see the race day prompts, and only OPT IN (or log in) asks them to sign in; the app opens on the profile, the page they sign in on; a race day 2 banner at the top of the profile that they can close for good (the feed's ad is not closable; they scroll past it); the site's race day link starts with "download the app (iPhone only for now) or sign up online"; the app's Google sign-in page stripped to what signing in needs, in the app's look.
+
+Built: OPT IN signed out opens a "Sign in to opt in" page inside the sign-up (`RaceDay.tsx`, step `signin`, the app's own `SignIn` on a white card); once signed in, the race is read again as theirs and the form opens on the kind they picked (or their entry, if they already hold it). The app's first tab is the profile (`App.tsx`). `RaceDayBanner` sits at the top of their own profile, and over the sign-in when signed out: RACE DAY 2, the date and the places left, OPT IN; the × keeps it closed on that phone (`row.raceday2.banner.closed`); not shown once they are in or while sign-up is closed. On the site, `/raceday2` opens on SIGN UP IN THE APP (the App Store) or SIGN UP ONLINE for a visitor with no entry (`RaceFlow.tsx` `Gate`). `/app-sign-in` was already the ROW lockup, the meters and one Google button with no links; it is now white, as the app is.
+
+Open: the "who's racing" board (singles, doubles, places left) from the ad's top right; its shareables (places left, the 60 places as boxes filling, a roster).

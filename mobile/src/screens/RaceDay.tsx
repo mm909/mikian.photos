@@ -8,6 +8,9 @@ import { C, F } from "../theme";
 import { Waiting, useLoad } from "../ui";
 import { Wordmark } from "../wordmark";
 import { Small } from "./Social";
+import { SignIn } from "./Account";
+import { useSession } from "../session";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 /* RACE DAY 2 IN THE APP (owner, 2026-12-09). Two pages under Settings:
  *
@@ -72,8 +75,8 @@ const NO_RACER: Racer = { name: "", email: "", birthday: "", gender: "", shirt: 
 const STRIP = `${SITE}/row100k/partners/bw/strip-barbell-white.png`;
 const kmono = (size: number, color = K.gray, track = 0.14) => ({ fontFamily: F.mono, fontSize: size, letterSpacing: size * track, color, textTransform: "uppercase" as const });
 
-type Step = "home" | "you" | "partner" | "night" | "done";
-const ORDER: Step[] = ["home", "you", "partner", "night", "done"];
+type Step = "home" | "signin" | "you" | "partner" | "night" | "done";
+const ORDER: Step[] = ["home", "signin", "you", "partner", "night", "done"];
 
 /* The birthday is picked on the wheels (pickers.tsx BirthdaySheet; owner,
  * 2026-12-10: "Let's have a calendar entry"), so it is always "1995-03-07"
@@ -101,6 +104,7 @@ function problem(p: Racer, typed: string, who: "you" | "partner"): string | null
 export function RaceDaySignup({ onClose }: { onClose: () => void }) {
   const { data, error, reload } = useLoad(() => api<State>(PATH), [], PATH);
   const [s, setS] = useState<State | null>(data);
+  const cur = s;
   const [step, setStep] = useState<Step>("home");
   const [format, setFormat] = useState<Format>("single");
   const [me, setMe] = useState<Racer>(NO_RACER);
@@ -113,6 +117,14 @@ export function RaceDaySignup({ onClose }: { onClose: () => void }) {
   const slide = useRef(new Animated.Value(1)).current;
   const dir = useRef(1);
   const scroll = useRef<ScrollViewInstance>(null);
+  /* SIGNED OUT, THE RACE IS STILL THERE TO SEE (owner, 2026-12-11: "make sure that users still see
+     the prompts to register for race day, even if they aren't logged in. And then ... when they go
+     click to sign up for race day, then they're prompted to log in"). OPT IN signed out asks for
+     the sign-in here, in the sign-up; signed in, the race is read again as theirs and the form
+     opens on the kind they picked. */
+  const session = useSession();
+  const signedIn = session.me.signedIn;
+  const waiting = useRef<Format | null>(null);
 
   useEffect(() => {
     if (data) setS(data);
@@ -128,7 +140,7 @@ export function RaceDaySignup({ onClose }: { onClose: () => void }) {
   };
   const back = () => {
     if (step === "home") return onClose();
-    if (step === "you" || step === "done") return go("home");
+    if (step === "you" || step === "done" || step === "signin") return go("home");
     if (step === "partner") return go("you");
     if (step === "night") return go(format === "double" ? "partner" : "you");
   };
@@ -147,8 +159,13 @@ export function RaceDaySignup({ onClose }: { onClose: () => void }) {
     }
   };
 
-  const begin = (f: Format) => {
+  const begin = (f: Format, fresh?: State) => {
+    const s = fresh ?? cur;
     if (!s) return;
+    if (!signedIn && !fresh) {
+      waiting.current = f;
+      return go("signin");
+    }
     const had = s.mine.find((m) => m.format === f && !m.asPartner);
     const base = had ? had.me : s.mine[0] && !s.mine[0].asPartner ? s.mine[0].me : s.prefill;
     setFormat(f);
@@ -159,12 +176,35 @@ export function RaceDaySignup({ onClose }: { onClose: () => void }) {
     go("you");
   };
 
+  useEffect(() => {
+    if (!signedIn || step !== "signin" || !waiting.current) return;
+    const f = waiting.current;
+    waiting.current = null;
+    api<State>(PATH)
+      .then((fresh) => {
+        setS(fresh);
+        if (fresh.mine.some((m) => m.format === f)) return go("home");
+        begin(f, fresh);
+      })
+      .catch((e) => setBad(errOf(e)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signedIn, step]);
+
   const steps: Step[] = format === "double" ? ["you", "partner", "night"] : ["you", "night"];
   const at = steps.indexOf(step);
 
   let page: ReactNode = null;
   if (!s) page = <Waiting error={error} onRetry={reload} />;
   else if (step === "home") page = s.mine.length ? <Home s={s} busy={busy} onShare={(f) => { setShareOf(f); go("done"); }} onEdit={begin} onWithdraw={(f) => void send({ action: "withdraw", format: f })} /> : <Intro s={s} onOptIn={begin} />;
+  else if (step === "signin")
+    page = (
+      <>
+        <Head eye={`${s.kinds[waiting.current ?? format].word}`} title="Sign in to opt in" sub="Your entry is kept on your ROW account." />
+        <View style={{ height: 520, borderRadius: 18, borderCurve: "continuous", overflow: "hidden", backgroundColor: C.paper }}>
+          <SignIn why="" bare />
+        </View>
+      </>
+    );
   else if (step === "you")
     page = (
       <>
@@ -283,6 +323,57 @@ export function useRaceDay() {
   const s = data && data.race && Array.isArray(data.mine) && data.kinds ? data : null;
   return { s, reload };
 }
+/* THE BANNER ON THE PROFILE (owner, 2026-12-11: "a banner ad at the top, underneath the like plus
+ * sign in the row logo. And then as soon as they close it out, then it's closed out"; "especially if
+ * they download the app specifically to sign up for race day"). One black line at the top of the
+ * rower's own page, signed in or not: RACE DAY 2 and OPT IN, which opens the sign-up; the × puts it
+ * away on this phone for good. Not there once they are in, or while sign-up is closed. The feed's
+ * ad is not closable; people scroll past it. */
+const BANNER_KEY = "row.raceday2.banner.closed";
+export function RaceDayBanner() {
+  const { s, reload } = useRaceDay();
+  const [closed, setClosed] = useState<boolean | null>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    AsyncStorage.getItem(BANNER_KEY).then((v) => setClosed(v === "1"), () => setClosed(false));
+  }, []);
+  if (closed !== false || !s || !s.open || s.mine.length) return null;
+  const left = (["single", "double"] as Format[]).reduce((n, f) => n + Math.max(0, s.kinds[f].places - s.kinds[f].taken), 0);
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: K.bg, borderRadius: 14, borderCurve: "continuous", paddingLeft: 16, paddingRight: 6, paddingVertical: 10, marginBottom: 12 }}>
+      {open ? (
+        <RaceDaySignup
+          onClose={() => {
+            setOpen(false);
+            void reload();
+          }}
+        />
+      ) : null}
+      <Pressable accessibilityRole="button" accessibilityLabel="Race day 2: opt in" onPress={() => setOpen(true)} style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontFamily: F.black, fontSize: 17, color: K.ink, textTransform: "uppercase" }}>Race day 2</Text>
+          <Text style={[kmono(9.5, K.gray, 0.12), { marginTop: 3 }]}>{`${s.race.when} · ${left} places left`}</Text>
+        </View>
+        <View style={{ backgroundColor: K.ink, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 }}>
+          <Text style={kmono(10.5, K.bg, 0.14)}>Opt in</Text>
+        </View>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Close the race day banner"
+        hitSlop={8}
+        onPress={() => {
+          setClosed(true);
+          AsyncStorage.setItem(BANNER_KEY, "1").catch(() => null);
+        }}
+        style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}
+      >
+        <Text style={{ fontSize: 20, color: K.gray }}>×</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 export function RaceDayAd({ s, onClosed }: { s: State | null; onClosed: () => void }) {
   const [open, setOpen] = useState(false);
   if (!s || (!s.open && !s.mine.length)) return null;
