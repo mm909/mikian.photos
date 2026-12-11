@@ -31,7 +31,7 @@ import { lockup, MARK_BOX, MARK_PATH, WORD_PATH, WORDMARK_INK } from "@/lib/rowW
  *
  * Every write goes through /api/row100k/raceday2, the app's route too. */
 
-type Step = "home" | "you" | "partner" | "night" | "done";
+type Step = "gate" | "home" | "you" | "partner" | "night" | "done";
 type Reply = Partial<Race2State> & { ok?: boolean; error?: string };
 
 const API = "/api/row100k/raceday2";
@@ -39,14 +39,19 @@ const signIn = (f: RaceFormat) => `/sign-in?callbackUrl=${encodeURIComponent(`/r
 const STRIP = "/row100k/partners/bw/strip-barbell-white.png";
 const DRAFT = "raceday2-draft";
 
-const ORDER: Step[] = ["home", "you", "partner", "night", "done"];
+const ORDER: Step[] = ["gate", "home", "you", "partner", "night", "done"];
+/* The ROW app on the App Store (approved 2026-12-11; iPhone only for now). */
+const APP_STORE = "https://apps.apple.com/app/id6838906689";
 
 /* Back from signing in after OPT IN: on to "about you", in the kind they
  * picked, unless they already hold that kind. */
 export function RaceFlow({ initial, start }: { initial: Race2State; start: RaceFormat | null }) {
   const resume = start && !initial.mine.some((m) => m.format === start && !m.asPartner) ? start : null;
   const [s, setS] = useState(initial);
-  const [step, setStep] = useState<Step>(resume ? "you" : "home");
+  /* THE APP OR THE WEB, FIRST (owner, 2026-12-11: "the first page that they go to sign up for race
+     day should have a prompt to download app or sign up online ... the app is only for iOS at the
+     moment"): a visitor with no entry starts on that choice; one already in starts on their entry. */
+  const [step, setStep] = useState<Step>(resume ? "you" : initial.mine.length ? "home" : "gate");
   const [dir, setDir] = useState<1 | -1>(1);
   const [format, setFormat] = useState<RaceFormat>(resume ?? "single");
   const [me, setMe] = useState<Racer>(initial.prefill);
@@ -92,6 +97,7 @@ export function RaceFlow({ initial, start }: { initial: Race2State; start: RaceF
     if (typeof window !== "undefined") window.scrollTo({ top: 0 });
   };
   const back = () => {
+    if (step === "home" && !s.mine.length) return go("gate");
     if (step === "you" || step === "done") return go("home");
     if (step === "partner") return go("you");
     if (step === "night") return go(format === "double" ? "partner" : "you");
@@ -131,7 +137,9 @@ export function RaceFlow({ initial, start }: { initial: Race2State; start: RaceF
   const own = (f: RaceFormat) => s.mine.find((m) => m.format === f) ?? null;
 
   let page: ReactNode = null;
-  if (step === "home") {
+  if (step === "gate") {
+    page = <Gate s={s} onWeb={() => go("home")} />;
+  } else if (step === "home") {
     page = s.mine.length ? (
       <Home s={s} busy={busy} onShare={(f) => { setShareOf(f); go("done"); }} onEdit={begin} onAlso={begin} onWithdraw={(f) => send({ action: "withdraw", format: f })} />
     ) : (
@@ -216,7 +224,7 @@ export function RaceFlow({ initial, start }: { initial: Race2State; start: RaceF
   return (
     <div className="r2-app">
       <header className="r2-bar">
-        {step !== "home" ? (
+        {step !== "gate" && !(step === "home" && s.mine.length) ? (
           <button type="button" className="r2-back" onClick={back} aria-label="Back">
             ←
           </button>
@@ -244,6 +252,46 @@ export function RaceFlow({ initial, start }: { initial: Race2State; start: RaceF
 }
 
 /* ------------------------------------------------------------- the pages */
+
+function Gate({ s, onWeb }: { s: Race2State; onWeb: () => void }) {
+  const r = s.race;
+  const left = (["single", "double"] as RaceFormat[]).reduce((n, f) => n + Math.max(0, s.kinds[f].places - s.kinds[f].taken), 0);
+  return (
+    <>
+      <div className="r2-hero">
+        <p className="r2-eye">{r.when}</p>
+        <h1 className="r2-h1">
+          Race
+          <br />
+          day 2
+        </h1>
+        <p className="r2-meta">
+          {r.hours} · {r.meters.toLocaleString("en-US")} m
+        </p>
+      </div>
+      <div className="r2-venue">
+        <img src={STRIP} alt={r.venue} width={1170} height={466} />
+        <span>Inside the Engine Room · Las Vegas</span>
+      </div>
+      {s.open ? <p className="r2-fine">{`Singles or doubles. ${left} places left.`}</p> : null}
+      <Bottom>
+        {s.open ? (
+          <div className="r2-gate">
+            <a className="r2-big r2-store" href={APP_STORE}>
+              Sign up in the app
+            </a>
+            <p className="r2-fine center">The ROW app, for iPhone</p>
+            <button type="button" className="r2-big ghost" onClick={onWeb}>
+              Sign up online
+            </button>
+          </div>
+        ) : (
+          <p className="r2-fine center">Sign-up is closed.</p>
+        )}
+      </Bottom>
+    </>
+  );
+}
 
 function Intro({ s, onOptIn }: { s: Race2State; onOptIn: (f: RaceFormat) => void }) {
   const r = s.race;

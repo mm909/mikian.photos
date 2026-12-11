@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export const viewport: Viewport = { themeColor: "#F4F3EE" };
+export const viewport: Viewport = { themeColor: "#FFFFFF" };
 
 /* THE PHONE APP'S GOOGLE SIGN-IN (owner, 2026-12-01: "let's have it take it
  * to a special page for us specifically to log in for the app, so that

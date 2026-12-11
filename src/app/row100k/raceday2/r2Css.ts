@@ -103,6 +103,9 @@ html,body{background:#000}
 .r2-dots button{width:8px;height:8px;padding:0;border-radius:50%;border:0;background:var(--g2);cursor:pointer}
 .r2-dots button.on{background:var(--w)}
 .r2-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.r2-gate{display:flex;flex-direction:column;gap:10px}
+.r2-gate .r2-fine{margin:0 0 6px}
+.r2-store{display:flex;align-items:center;justify-content:center;text-decoration:none}
 .r2-big.ghost{background:transparent;color:var(--w);border:1px solid var(--w)}
 .r2-eye.sub{margin-top:8px;color:#bdbdbd}
 .r2-hero-row{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}

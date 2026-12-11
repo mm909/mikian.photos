@@ -17,6 +17,7 @@ import { Avatar, Blocks, Btn, FigTiles, LinkChip, PhotoViewer, RevealCtx, Waitin
 import { colW } from "../layout";
 import { RowGrid } from "./Feed";
 import { Join, SignIn } from "./Account";
+import { RaceDayBanner } from "./RaceDay";
 import { ShareModal } from "./ShareMenu";
 import { FieldCards, YearHeat } from "./Stats";
 import { Lab } from "./reviewBits";
@@ -466,7 +467,15 @@ export function ProfileScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown?.rower.rowerNumber, shown?.plus]);
 
-  if (own && ready && !me.signedIn) return <SignIn why="Your profile, your rows and logging a row need your account. The feed, the board and the stats are open to everyone." />;
+  if (own && ready && !me.signedIn)
+    return (
+      <View style={{ flex: 1 }}>
+        <View style={{ paddingHorizontal: 16, paddingTop: 10 }}>
+          <RaceDayBanner />
+        </View>
+        <SignIn why="Your profile, your rows and logging a row need your account. The feed, the board and the stats are open to everyone." />
+      </View>
+    );
   if (own && ready && me.signedIn && !me.me) return <Join />;
   if (!held) return <Waiting error={error} onRetry={reload} />;
   if (held.blocked) return <BlockedPage b={held.blocked} onChange={reload} />;
@@ -624,6 +633,7 @@ export function ProfileScreen({
         setNear((x) => x + 1);
       }}
       contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 140 }} refreshControl={<RefreshControl refreshing={loading} onRefresh={pulled(reload)} tintColor={C.ink} />}>
+      {own && p.isMe ? <RaceDayBanner /> : null}
       <SocialLine
         p={p}
         rel={rel}
