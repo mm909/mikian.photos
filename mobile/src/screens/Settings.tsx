@@ -162,7 +162,8 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
             {me.isAdmin ? <Go label="Utilities" sub="The meters planner" onPress={() => onPage("utilities")} /> : null}
             {me.isAdmin ? <Go label="All telemetry" sub="With the recordings no row is tied to" onPress={() => onPage("telemetry")} /> : null}
             <Go label="Developer" sub={me.isAdmin ? "Row Club, analytics, the wiki" : "Reset this account"} onPress={() => onPage("developer")} />
-            {me.isAdmin ? (
+            {/* The arcade's rows in ROW Dev only (arcade/gate.ts; owner, 2026-12-12: retired from the store app). */}
+            {arcadeFor(me) ? (
               <>
                 <View style={{ height: 26 }} />
                 <Eye style={{ marginTop: 0, marginBottom: 0 }} left="Arcade" />
@@ -276,7 +277,7 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
             {/* THE TELEMETRY DEMO (owner, 2026-12-01: "Get the telemetry demo
                 in the app ... horizontally as well as vertically"): the
                 prototype page, in the phone's browser sheet, free to turn. */}
-            <Go label="Telemetry demo" sub="The rowing MMO prototype. Turn the phone either way. Keys 0–3 or DEMO." onPress={() => void openTelemetry()} />
+            {arcadeFor(me) ? <Go label="Telemetry demo" sub="The rowing MMO prototype. Turn the phone either way. Keys 0–3 or DEMO." onPress={() => void openTelemetry()} /> : null}
           </>
         ) : null}
         {me.isDev || me.isAdmin ? <DeveloperRows isDev={!!me.isDev} onPassword={() => onPage("password")} onReset={() => refresh()} /> : null}

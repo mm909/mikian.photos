@@ -1,3 +1,4 @@
+import * as Updates from "expo-updates";
 import type { Me } from "../api";
 
 /* WHO SEES THE ARCADE: the owner, and nobody else until he opens it
@@ -11,4 +12,8 @@ import type { Me } from "../api";
 export const ARCADE_OPEN = false;
 
 /* Admin is the owner's accounts (src/lib/row100k.ts ADMIN_EMAILS). */
-export const arcadeFor = (me: Pick<Me, "isAdmin">): boolean => ARCADE_OPEN || !!me.isAdmin;
+/* RETIRED FROM THE STORE APP (owner, 2026-12-12: "let's retire any of the arcade stuff from the
+ * production version ... We can keep that on dev for now"): the owner sees it in ROW Dev (the
+ * preview channel) and in local development, never in the App Store app. */
+const inDevApp = (): boolean => Updates.channel !== "production";
+export const arcadeFor = (me: Pick<Me, "isAdmin">): boolean => ARCADE_OPEN || (!!me.isAdmin && inDevApp());
