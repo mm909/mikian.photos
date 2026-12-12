@@ -412,24 +412,19 @@ export function RaceDayBanner() {
 export function RaceDayAd({ s, onClosed }: { s: State | null; onClosed: () => void }) {
   const [open, setOpen] = useState(false);
   const [pick, setPick] = useState<Format | null>(null);
-  const [board, setBoard] = useState(false);
   if (!s || (!s.open && !s.mine.length)) return null;
   const r = s.race;
-  const inn = s.mine.length > 0;
-  /* IN ONE KIND, THE OTHER STILL ON OFFER (owner, 2026-12-11: "once we have opted in ... the ad ...
-     reverts to like the old one, and we should still have the opt-in ... it should show that, hey,
-     we're opted in for whatever one we're opted in for, but we could still opt in for doubles").
-     The kinds they are in say YOU'RE IN; while the other has places, the picker and OPT IN stay,
-     and SEE YOUR ENTRY is a link under them. In every kind, or nothing left to pick: the button
-     is SEE YOUR ENTRY, as before. */
   const inKinds = s.mine.map((m) => m.format);
-  const canAdd = s.open && (["single", "double"] as Format[]).some((f) => !inKinds.includes(f) && s.kinds[f].places - s.kinds[f].taken > 0);
-  const picking = s.open && (!inn || canAdd);
+  /* What is picked: the tap, else the kind they are in, else nothing. */
+  const sel: Format | null = pick ?? (inKinds[0] ?? null);
+  const selIn = !!sel && inKinds.includes(sel);
+  const selLeft = sel ? s.kinds[sel].places - s.kinds[sel].taken : 1;
+  const btn = !s.open || selIn ? "See your entry" : selLeft <= 0 ? "Full" : "Opt in";
   return (
     <View style={{ backgroundColor: K.bg, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 18, borderBottomWidth: 6, borderColor: C.tint }}>
       {open ? (
         <RaceDaySignup
-          start={picking ? pick : null}
+          start={s.open && sel && !selIn ? sel : null}
           onClose={() => {
             setOpen(false);
             setPick(null);
@@ -437,26 +432,9 @@ export function RaceDayAd({ s, onClosed }: { s: State | null; onClosed: () => vo
           }}
         />
       ) : null}
-      {board ? (
-        <RaceBoard
-          onClose={() => setBoard(false)}
-          onOptIn={
-            inn
-              ? undefined
-              : () => {
-                  setBoard(false);
-                  setOpen(true);
-                }
-          }
-        />
-      ) : null}
-      {/* WHO'S RACING at the top right (owner, 2026-12-11: "a 'see who's racing' link at the top right"). */}
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-        <Text numberOfLines={1} style={[kmono(11, K.gray, 0.12), { flex: 1 }]}>{r.when}</Text>
-        <Pressable accessibilityRole="link" accessibilityLabel="See who's racing" onPress={() => setBoard(true)} hitSlop={10}>
-          <Text style={[kmono(11, K.ink, 0.12), { textDecorationLine: "underline" }]}>{"Who's racing ›"}</Text>
-        </Pressable>
-      </View>
+      {/* No WHO'S RACING here: the list is for those who are in (owner, 2026-12-11: "the see who's
+          racing should only happen after you have opted in ... let's not have it on the ad"). */}
+      <Text numberOfLines={1} style={kmono(11, K.gray, 0.12)}>{r.when}</Text>
       <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 40, lineHeight: 46, color: K.ink, textTransform: "uppercase", letterSpacing: -0.5, marginTop: 4 }}>
         Race day 2
       </Text>
@@ -465,42 +443,15 @@ export function RaceDayAd({ s, onClosed }: { s: State | null; onClosed: () => vo
         <Image source={{ uri: STRIP }} accessibilityLabel="The Strip Barbell" resizeMode="contain" style={{ width: 96, height: 96 * (466 / 1170) }} />
         <Text style={[kmono(10, K.gray, 0.12), { flex: 1, lineHeight: 15 }]}>{"Inside the Engine Room\nLas Vegas"}</Text>
       </View>
-      {/* IN ONE KIND, A BUTTON UNDER EACH (owner, 2026-12-11: "under the one that you've opted in for,
-          it can be a button that says see your entry, and under the one that you still need to opt in
-          for, it can be the opt-in button. That way we don't have a button and then text below it"). */}
-      {picking && inn ? (
-        <View style={{ flexDirection: "row", gap: 8, marginTop: 12 }}>
-          {(["single", "double"] as Format[]).map((f) => {
-            const k = s.kinds[f];
-            const mine = inKinds.includes(f);
-            const left = Math.max(0, k.places - k.taken);
-            return (
-              <View key={f} style={{ flex: 1, gap: 8 }}>
-                <View style={{ borderWidth: 1, borderColor: K.line, backgroundColor: K.card, borderRadius: 12, borderCurve: "continuous", padding: 11, gap: 3, opacity: !mine && left <= 0 ? 0.45 : 1 }}>
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                    <Text style={{ fontFamily: F.black, fontSize: 15, color: K.ink, textTransform: "uppercase" }}>{k.word}</Text>
-                    {f === "double" ? <New /> : null}
-                  </View>
-                  <Text style={{ fontFamily: F.sans, fontSize: 14, color: K.gray }}>{f === "double" ? "Bring a partner." : "Just you."}</Text>
-                  <Text style={[kmono(9.5, mine ? K.ink : K.gray, 0.12), { marginTop: 2 }]}>{mine ? "You're in" : left <= 0 ? "Full" : `${left} of ${k.places} left`}</Text>
-                </View>
-                {mine ? (
-                  <Big label="See your entry" ghost compact half onPress={() => { setPick(null); setOpen(true); }} />
-                ) : left > 0 ? (
-                  <Big label="Opt in" compact half onPress={() => { setPick(f); setOpen(true); }} />
-                ) : null}
-              </View>
-            );
-          })}
-        </View>
-      ) : (
-        <>
-          {picking ? <Kinds s={s} pick={pick} setPick={setPick} compact /> : null}
-          <View style={{ marginTop: 12 }}>
-            <Big label={picking ? "Opt in" : "See your entry"} onPress={() => setOpen(true)} compact />
-          </View>
-        </>
-      )}
+      {/* ONE BUTTON, AS THE PICK SAYS (owner, 2026-12-11: "just one button that's see your entry or opt
+          in based on whatever we're selecting. But allow me to select the singles and doubles, like
+          allow me to click back and forth"). Both kinds are always pickable while sign-up is open;
+          the kind they are in starts picked. A kind they are in: SEE YOUR ENTRY; one with places
+          left: OPT IN; a full one: FULL. */}
+      {s.open ? <Kinds s={s} pick={sel} setPick={setPick} compact inKinds={inKinds} pickMine /> : null}
+      <View style={{ marginTop: 12 }}>
+        <Big label={btn} disabled={btn === "Full"} onPress={() => setOpen(true)} compact />
+      </View>
     </View>
   );
 }
@@ -773,7 +724,7 @@ function Invite() {
 }
 
 /* Singles or doubles side by side, with the places left (the sign-up's first page and the feed's ad). */
-function Kinds({ s, pick, setPick, compact, inKinds = [] }: { s: State; pick: Format | null; setPick: (f: Format) => void; compact?: boolean; inKinds?: Format[] }) {
+function Kinds({ s, pick, setPick, compact, inKinds = [], pickMine }: { s: State; pick: Format | null; setPick: (f: Format) => void; compact?: boolean; inKinds?: Format[]; pickMine?: boolean }) {
   return (
     <View style={{ flexDirection: "row", gap: compact ? 8 : 10, marginTop: compact ? 12 : 22 }}>
       {(["single", "double"] as Format[]).map((f) => {
@@ -781,7 +732,8 @@ function Kinds({ s, pick, setPick, compact, inKinds = [] }: { s: State; pick: Fo
         const left = Math.max(0, k.places - k.taken);
         const on = pick === f;
         const mine = inKinds.includes(f);
-        const off = left <= 0 || !s.open || mine;
+        /* pickMine (the ad): every kind can be picked, the button says what it does. */
+        const off = pickMine ? !s.open : left <= 0 || !s.open || mine;
         return (
           <Pressable key={f} accessibilityRole="radio" accessibilityState={{ checked: on, disabled: off }} disabled={off} onPress={() => setPick(f)} style={{ flex: 1, borderWidth: 1, borderColor: on ? K.ink : K.line, backgroundColor: on ? K.ink : K.card, borderRadius: compact ? 12 : 14, borderCurve: "continuous", padding: compact ? 11 : 14, gap: compact ? 3 : 6, opacity: off ? 0.45 : 1 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
@@ -800,10 +752,8 @@ function Kinds({ s, pick, setPick, compact, inKinds = [] }: { s: State; pick: Fo
 function Intro({ s, onOptIn }: { s: State; onOptIn: (f: Format) => void }) {
   const r = s.race;
   const [pick, setPick] = useState<Format | null>(null);
-  const [board, setBoard] = useState(false);
   return (
     <>
-      {board ? <RaceBoard onClose={() => setBoard(false)} onOptIn={s.open ? () => setBoard(false) : undefined} /> : null}
       <View style={{ paddingTop: 26, paddingBottom: 24 }}>
         <Text style={kmono(12)}>{r.when}</Text>
         <Text style={{ fontFamily: F.black, fontSize: 96, lineHeight: 84, color: K.ink, textTransform: "uppercase", letterSpacing: -3, marginTop: 18, paddingTop: 8 }}>{"Race\nday 2"}</Text>
@@ -812,12 +762,8 @@ function Intro({ s, onOptIn }: { s: State; onOptIn: (f: Format) => void }) {
       <Venue />
       {/* Singles or doubles, picked here, then OPT IN (owner, 2026-12-10). */}
       <Kinds s={s} pick={pick} setPick={setPick} />
-      {/* WHO'S RACING, under the two kinds (owner, 2026-12-11: "that very first screen where we
-          select singles or doubles ... I feel like there is a place for the see who's racing").
-          The board opens over the sign-up; its OPT IN comes back here to pick. */}
-      <Pressable accessibilityRole="link" accessibilityLabel="See who's racing" onPress={() => setBoard(true)} hitSlop={8} style={({ pressed }) => ({ alignSelf: "center", marginTop: 18, paddingVertical: 6, opacity: pressed ? 0.6 : 1 })}>
-        <Text style={[kmono(12, K.ink, 0.12), { textDecorationLine: "underline" }]}>{"See who's racing ›"}</Text>
-      </Pressable>
+      {/* No WHO'S RACING before they are in (owner, 2026-12-11: "the see who's racing should only
+          happen after you have opted in"); their entry page has it. */}
       <Bottom>{s.open ? <Big label="Opt in" disabled={!pick} onPress={() => pick && onOptIn(pick)} /> : <Text style={{ fontFamily: F.sans, fontSize: 14, color: K.gray, textAlign: "center" }}>Sign-up is closed.</Text>}</Bottom>
     </>
   );
@@ -1330,10 +1276,7 @@ function RaceDayConsole() {
         <>
           <Eye left="Withdrawn" right={String(b.withdrawn.length)} />
           {b.withdrawn.map((l) => (
-            <View key={l.id} style={{ flexDirection: "row", alignItems: "center", paddingVertical: 10, borderBottomWidth: 1, borderColor: C.line, gap: 10 }}>
-              <Text style={{ flex: 1, fontFamily: F.sans, fontSize: 15, color: C.gray }}>{`${l.rower.name}${l.partner ? ` & ${l.partner.name}` : ""} · wave ${l.wave}`}</Text>
-              <Small label="Put back" disabled={busy} onPress={() => void act({ action: "restore", id: l.id })} />
-            </View>
+            <Gone key={l.id} l={l} busy={busy} act={act} />
           ))}
         </>
       ) : null}
@@ -1451,6 +1394,24 @@ function PoolBlock({ p, waves, busy, act }: { p: Pool; waves: WaveOpen[]; busy: 
       </View>
       {sure ? <Text style={{ fontFamily: F.sans, fontSize: 13, lineHeight: 18, color: C.gray, marginTop: 8 }}>{`Every ${kind.toLowerCase()} entry is placed afresh, ${p.format === "single" ? "women and men spread evenly, " : ""}in as few waves as hold them. Nobody is told until you send.`}</Text> : null}
     </>
+  );
+}
+
+/* A WITHDRAWN ENTRY: PUT BACK, or DELETE for good (owner, 2026-12-11: "let me delete people from
+ * the withdrawn section of race day 2"). Delete asks once more on the button itself. */
+function Gone({ l, busy, act }: { l: Line & { wave: number }; busy: boolean; act: (b: Record<string, unknown>) => Promise<unknown> }) {
+  const [sure, setSure] = useState(false);
+  useEffect(() => {
+    if (!sure) return;
+    const t = setTimeout(() => setSure(false), 4000);
+    return () => clearTimeout(t);
+  }, [sure]);
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", paddingVertical: 10, borderBottomWidth: 1, borderColor: C.line, gap: 10 }}>
+      <Text style={{ flex: 1, fontFamily: F.sans, fontSize: 15, color: C.gray }}>{`${l.rower.name}${l.partner ? ` & ${l.partner.name}` : ""} · wave ${l.wave}`}</Text>
+      <Small label="Put back" disabled={busy} onPress={() => void act({ action: "restore", id: l.id })} />
+      <Small label={sure ? "Sure? Delete" : "Delete"} disabled={busy} onPress={() => (sure ? void act({ action: "delete", id: l.id, confirm: true }).then(() => setSure(false)) : setSure(true))} />
+    </View>
   );
 }
 

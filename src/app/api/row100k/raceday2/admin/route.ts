@@ -22,6 +22,10 @@ import { adminBoard, listEntries, recipients, sendToField } from "@/app/row100k/
  *                                           (raceday2.ts planWaves: fill,
  *                                           then balance), ergs cleared
  *       { action: "withdraw" | "restore", id }
+ *       { action: "delete", id, confirm: true }  a WITHDRAWN entry gone for good
+ *                                           (owner, 2026-12-11: "let me delete
+ *                                           people from the withdrawn section");
+ *                                           a live entry is refused
  *       { action: "preview", text, wave }   who it would reach, nothing sent
  *       { action: "send", text, wave, people, confirm: true }
  *                                           sent; `people` must match the
@@ -137,6 +141,15 @@ export async function POST(req: Request) {
           }
         }
         await db.rowRaceEntry.update({ where: { id: e.id }, data: body.action === "withdraw" ? { withdrewAt: new Date(), slot: null } : { withdrewAt: null } });
+        return answer();
+      }
+      case "delete": {
+        const e = byId(body.id);
+        if (!e) return no("No such entry.", 404);
+        if (!e.withdrewAt) return no("Withdraw them first.", 409);
+        if (body.confirm !== true) return no("Confirm the delete.");
+        await db.rowRaceEntry.delete({ where: { id: e.id } });
+        console.info(`raceday2 admin: ${by} deleted withdrawn entry ${e.id}`);
         return answer();
       }
       case "preview":

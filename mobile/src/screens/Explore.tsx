@@ -375,8 +375,9 @@ function CommunityCard({ c, w, h, latest, race, onRow, onRower, onM2d }: { c: Co
       {/* The one button, over the halves. */}
       {open ? (
         <View pointerEvents="box-none" style={[foot, { flexDirection: "row", justifyContent: "center", gap: 10 }]}>
-          {/* WHO'S RACING beside it on the race day page (owner, 2026-12-11). */}
-          {f.key === "race" ? (
+          {/* WHO'S RACING beside it on the race day page, once they are in (owner, 2026-12-11: "the
+              see who's racing should only happen after you have opted in"). */}
+          {f.key === "race" && raceIn ? (
             <Pressable accessibilityRole="link" accessibilityLabel="See who's racing" onPress={() => setBoard(true)} hitSlop={6} style={({ pressed }) => ({ paddingHorizontal: 18, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: "#FFFFFF", opacity: pressed ? 0.7 : 1 })}>
               <Text style={{ fontFamily: F.monoBold, fontSize: 12, letterSpacing: 1.4, color: "#FFFFFF" }}>{"WHO'S RACING ›"}</Text>
             </Pressable>
