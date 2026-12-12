@@ -151,6 +151,16 @@ Proposed, not built: a short checklist card on the feed for a new account (opt i
 - **Official?** Whether a Concept2 verification code or official race can count.
 - **The race day email:** drafted (scripts/email/raceday2-invite.html, not sent). Needs a one-click unsubscribe and a postal address first; the opt-in/out setting is shown to him before it ships.
 - **Doubles remote:** built (a pair on one erg, the doubles waves). 5K only this time.
+- **Watching at home (Dec 12):** in the app, everyone in the wave live; tap a racer for their numbers and strokes ("a coach view, but we don't present it as one"). About 2–4 s behind. Same data as the TV and the stream overlay. Stream on rowtember.com too (the Twitch player beside the board).
+- **Racing off the screen:** a racer watching YouTube keeps reporting (fixed in ROW Dev, Dec 12).
+- **Testing:** gate to a tester list of accounts instead of owner-only, so the store app works for chosen testers.
+- **His by-hand list:** wave cards and Sharpies; a videographer (needed) and a photographer (wanted); an MC.
+- **The week:** Monday Dec 14 film the announcement, Tuesday Dec 15 announce it; shout it out on every row after.
+
+### 6b. Open lobbies (Dec 12, his Row Club idea as a feature)
+
+- Make one: a title ("6:15 Tuesday row club"), a start time, public or private. Invite rowers in the app; invites live on the events tab and expire when the row starts or is cancelled. Move the time or cancel (cancel removes it and its invites). Join a public one freely, a private one by invite. Wall-clock start, same countdown everywhere; no ready check yet. Turn invites off and block. No singles/doubles in the lobby.
+- **A double's meters count once** in every total (month, meters for dollars), shown on both profiles "with" the partner; never 5,000 each.
 
 ### 7. The events tab, made over (Dec 12)
 

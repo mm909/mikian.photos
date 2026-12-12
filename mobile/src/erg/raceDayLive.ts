@@ -63,6 +63,8 @@ const SIM_MS = 1000;
 export function useRaceDayFeed(erg: Erg): void {
   const now = useRef(erg);
   now.current = erg;
+  const kick = useRef<(() => void) | null>(null);
+  const lastKick = useRef(0);
   const s = useRaceLive();
   /* The race screen's PM5 button and what the monitor is set to. */
   useEffect(() => {
@@ -75,7 +77,11 @@ export function useRaceDayFeed(erg: Erg): void {
     let alive = true;
     let busy = false;
     const tick = async () => {
-      if (!alive || busy || AppState.currentState !== "active") return;
+      /* RACING GOES ON OFF THE SCREEN (owner, 2026-12-12: "if they connect to the thing and they're
+         instead watching YouTube, do we still pull their data? Hopefully"): the app keeps the PM5
+         in the background (app.json, ble-plx isBackgroundEnabled), and a racing phone keeps telling
+         the race; only watching stops while the app is away. */
+      if (!alive || busy || (AppState.currentState !== "active" && !(st.racing && !st.sim))) return;
       busy = true;
       const sentAt = Date.now();
       try {
@@ -99,12 +105,25 @@ export function useRaceDayFeed(erg: Erg): void {
     };
     void tick();
     const timer = setInterval(tick, st.sim ? SIM_MS : SAY_MS);
+    kick.current = () => {
+      if (Date.now() - lastKick.current >= SAY_MS) {
+        lastKick.current = Date.now();
+        void tick();
+      }
+    };
     return () => {
       alive = false;
+      kick.current = null;
       clearInterval(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
+  /* In the background the phone's timers may sleep, but each word from the PM5 still wakes the
+     app: while racing, every word from the monitor can carry the word to the race (no faster than
+     one every two seconds). */
+  useEffect(() => {
+    if (st.racing && !st.sim && AppState.currentState !== "active") kick.current?.();
+  }, [erg.live]);
 }
 
 /* Where a boat is this instant: its last word carried on at its pace, never past the line and
