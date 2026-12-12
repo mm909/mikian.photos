@@ -147,6 +147,11 @@ export function BarAccount({
                 Join the challenge →
               </Link>
             )}
+            {/* THE APP'S PAGE, FOR EVERYONE (owner, 2026-12-11: "Yes, make it public"), out of the
+             * DEVELOPMENT group below: the App Store button on it works. */}
+            <Link className="acct-item" href="/app" onClick={close}>
+              Get the app →
+            </Link>
             {admin && (
               <>
                 {/* Eyebrowed groups (owner call, 2026-09-08): the things an
@@ -233,13 +238,6 @@ export function BarAccount({
                 <a className="acct-item" href="/row100k/app/index.html" onClick={close}>
                   App preview →
                 </a>
-                {/* The app's sales page (owner, 2026-11-22, brought up to
-                 * date 11-28: "the page that sells it"). In development
-                 * (CLAUDE.md): admin-only in production, this is its one
-                 * door until he says it goes live (src/app/row100k/app). */}
-                <Link className="acct-item" href="/app" onClick={close}>
-                  App landing →
-                </Link>
                 {/* The results board on sample data (owner, 2026-09-11:
                  * "push the sample race day board with sample data so I can
                  * take a look at it"). Mid-race, finished, and the frame a

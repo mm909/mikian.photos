@@ -1,11 +1,9 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { CHALLENGE, GOAL_METERS, nowMs } from "@/lib/row100k";
 import { monthName, monthOf } from "@/lib/rowPeriod";
 import { MARK_BOX, MARK_PATH } from "@/lib/rowWordmark";
-import { resolveViewer } from "@/lib/row100kViewer";
 import { meterSnapshot } from "@/lib/homeStats";
 import { archivo, archivoBlack, spaceMono, css } from "../theme";
 import { RowFooter } from "../RowFooter";
@@ -23,9 +21,8 @@ import { ForceVsCard, LengthVsCard, LifetimeCard, PacingVsCard, RateLengthCard, 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: `${APP_NAME}, the rowing app (dev)`,
+  title: `${APP_NAME}, the rowing app`,
   description: "Row together. Connect your phone to the rower: ROW records every stroke, coaches you after every row and keeps every best.",
-  robots: { index: false, follow: false },
 };
 
 /* THE LANDING PAGE OF ROW, THE APP. First built 2026-11-22; rewritten
@@ -93,7 +90,7 @@ export const metadata: Metadata = {
  * STANDING: no price, never the word for no charge, no disclaimers, no
  * handle or address on any picture, nothing about M2D (owner, 2026-11-28).
  *
- * IN DEVELOPMENT (CLAUDE.md, a new page starts there): admin-only in
+ * LIVE SINCE 2026-12-11 (see the page function). It was IN DEVELOPMENT: admin-only in
  * production, a 404 for everyone else, open in local dev, no index, and
  * reached from the DEVELOPMENT group of the account menu (BarAccount.tsx,
  * App landing). It serves at www.rowtember.com/app (rowSegments.ts). When
@@ -396,9 +393,10 @@ function TeleMark() {
   );
 }
 
+/* LIVE (owner, 2026-12-11, the App Store button working: "Yes, make it public"): the gate is off,
+ * the (dev) tag and the noindex with it, and the link is in the account menu for everyone
+ * (BarAccount.tsx, Get the app). */
 export default async function AppLandingPage() {
-  const viewer = await resolveViewer();
-  if (process.env.NODE_ENV === "production" && !viewer.isAdmin) notFound();
   const [snapshot, next, strokes, month] = await Promise.all([meterSnapshot(), nextRowerNumber(), strokesOnRecord(), hundredKMonth()]);
 
   return (
