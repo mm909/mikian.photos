@@ -153,6 +153,11 @@ Proposed, not built: a short checklist card on the feed for a new account (opt i
 
 - The critiques he gave the other graphs probably apply to the FAQ pages too. He has not checked them in a while.
 
+### 7. Shareables: fewer, clearer (Dec 11)
+
+- "Right now I'm kind of just throwing all the ones at the wall." Go through every shareable (posters, stickers, race day cards, who's racing cards, reels), cut and condense, and settle the look.
+- Sort each one: **his alone** (like the who's racing cards, owner-only since Dec 11) or **public**.
+
 ### Also on his mind
 
 - **The race boat moves:** right now his boat sits fixed in the centre of the race screen. Let it move up and down with speed. That is a first test of pace as a control.
