@@ -143,7 +143,7 @@ html,body{background:#000}
 .r2-cards{margin-top:20px}
 .r2-cards-row{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
 .r2-cards figure{margin:0;display:flex;flex-direction:column;gap:8px}
-.r2-cards img{display:block;width:100%;height:auto;border-radius:10px;border:1px solid var(--l)}
+.r2-cards img{display:block;width:100%;height:auto;border-radius:10px;border:1px solid var(--l);background:#000}
 .r2-cards .r2-ghost{width:100%;padding:0}
 .r2-whos{display:block;text-align:center;margin-top:16px;color:var(--w);font-family:var(--row-mono),monospace;font-size:12px;letter-spacing:.14em;text-transform:uppercase;text-underline-offset:4px}
 `;

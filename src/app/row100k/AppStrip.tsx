@@ -14,6 +14,7 @@ const asCss = `
 .row100k .asb-in{display:flex;align-items:center;gap:14px;padding:10px 20px;max-width:1040px;margin:0 auto}
 .row100k .asb-k{font-family:var(--row-archivo-black),sans-serif;font-size:15px;letter-spacing:.02em;white-space:nowrap;flex:none}
 .row100k .asb-t{font-size:13px;line-height:1.45;flex:1 1 auto;min-width:0}
+.row100k .asb-t b{font-weight:800}
 .row100k .asb-cta{flex:none;font-family:var(--row-mono),monospace;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--water);background:#fff;border:2px solid #fff;padding:6px 12px;text-decoration:none;white-space:nowrap;line-height:16px}
 .row100k .asb-cta:hover,.row100k .asb-cta:focus-visible{background:transparent;color:#fff}
 @media (max-width:640px){
@@ -29,7 +30,12 @@ export function AppStrip() {
       <style>{asCss}</style>
       <div className="asb-in">
         <span className="asb-k">ROW is on the App Store</span>
-        <span className="asb-t">{`Log on the site through ${LAST_SITE_LOG_DAY}. After that, rows are logged in the app. Android is coming.`}</span>
+        {/* Plain about the end (owner, 2026-12-11: "make it clear that the logging on the site is
+            getting deprecated. Like you will no longer be able to log on the site after January 31st"). */}
+        <span className="asb-t">
+          <b>{`Logging on the site ends ${LAST_SITE_LOG_DAY}.`}</b>
+          {` After that you can only log rows in the app. Android is coming.`}
+        </span>
         <a className="asb-cta" href="/app">
           Get the app →
         </a>

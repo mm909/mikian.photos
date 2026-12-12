@@ -142,7 +142,30 @@ export async function copyLink(url: string, words = ""): Promise<"share" | "copy
     return shareLink(words, url).catch(() => "none" as const);
   }
 }
+/* With no words, the link alone (owner, 2026-12-11: "let's not have the text. Let's just have the
+   link"). */
 export async function shareLink(words: string, url: string): Promise<"share" | "copy" | "none"> {
+  if (!words) {
+    if (Platform.OS !== "web") {
+      try {
+        await Share.share(Platform.OS === "ios" ? { url } : { message: url });
+        return "share";
+      } catch {
+        return "none";
+      }
+    }
+    const nav = navigator as Navigator & { share?: (d: ShareData) => Promise<void> };
+    if (nav.share) {
+      try {
+        await nav.share({ url });
+        return "share";
+      } catch {
+        return "none";
+      }
+    }
+    await Clipboard.setStringAsync(url);
+    return "copy";
+  }
   if (Platform.OS !== "web") {
     try {
       await Share.share(Platform.OS === "ios" ? { message: words, url } : { message: `${words} ${url}` });
@@ -162,4 +185,9 @@ export async function shareLink(words: string, url: string): Promise<"share" | "
   }
   await Clipboard.setStringAsync(`${words} ${url}`);
   return "copy";
+}
+
+/* A link on the clipboard, as it is. */
+export async function copyText(text: string): Promise<void> {
+  await Clipboard.setStringAsync(text);
 }

@@ -6,18 +6,22 @@ import { renderRace2BoardCard, type Race2BoardStyle } from "@/app/row100k/share/
 
 /* THE BOARD'S CARDS AS PNGs (share/raceday2Card.ts renderRace2BoardCard): GET
  * ?style=logos|singles|doubles|seats|roster (and left, both kinds on one, for an older app).
- * An admin's alone (owner, 2026-12-11: "I only want those to be available to me"): anybody else
- * gets a 404, and the picture is never kept by a shared cache. */
+ * The invite's cards, logos, singles, doubles and seats, are anybody's (owner, 2026-12-11: "a
+ * share that says like invite to race day ... a page where we can show the shareables that they
+ * can share"); the roster, the names, stays an admin's (owner, earlier the same day: "I only want
+ * those to be available to me"). The picture is never kept by a shared cache. */
+const OPEN: Race2BoardStyle[] = ["logos", "singles", "doubles", "seats"];
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
 export async function GET(req: Request) {
   const viewer = await resolveViewer();
-  if (race2ClosedTo(viewer.isAdmin) || !viewer.isAdmin) return new Response("Not found.", { status: 404 });
+  if (race2ClosedTo(viewer.isAdmin)) return new Response("Not found.", { status: 404 });
   const q = new URL(req.url).searchParams.get("style");
   const named: Race2BoardStyle[] = ["logos", "singles", "doubles", "seats", "roster"];
   const style: Race2BoardStyle = named.find((s) => s === q) ?? "left";
+  if (!viewer.isAdmin && !OPEN.includes(style)) return new Response("Not found.", { status: 404 });
   const who = viewer.actor?.photographerId ?? req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "anon";
   const rl = await rateLimit({ key: `raceday2-board-card:${who}`, limit: 120, windowSec: 3600 });
   if (!rl.ok) return new Response("Too many at once. Try again in a bit.", { status: 429 });

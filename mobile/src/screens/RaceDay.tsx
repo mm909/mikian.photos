@@ -1,7 +1,7 @@
 import { Component, useEffect, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Animated, Easing, Image, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, SafeAreaView, ScrollView, type ScrollViewInstance, StatusBar, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { API, SITE, api } from "../api";
-import { copyImage, fetchFile, shareFile, shareLink, type Fetched } from "../files";
+import { copyImage, copyText, fetchFile, shareFile, shareLink, type Fetched } from "../files";
 import { BirthdaySheet, showBirthday } from "../pickers";
 import { Eye, mono } from "../site";
 import { C, F } from "../theme";
@@ -76,7 +76,7 @@ const NO_RACER: Racer = { name: "", email: "", birthday: "", gender: "", shirt: 
 const STRIP = `${SITE}/row100k/partners/bw/strip-barbell-white.png`;
 const kmono = (size: number, color = K.gray, track = 0.14) => ({ fontFamily: F.mono, fontSize: size, letterSpacing: size * track, color, textTransform: "uppercase" as const });
 
-type Step = "home" | "signin" | "you" | "partner" | "night" | "done";
+type Step = "home" | "signin" | "you" | "partner" | "night" | "done" | "invite";
 const ORDER: Step[] = ["home", "signin", "you", "partner", "night", "done"];
 
 /* The birthday is picked on the wheels (pickers.tsx BirthdaySheet; owner,
@@ -145,7 +145,7 @@ export function RaceDaySignup({ onClose, start }: { onClose: () => void; start?:
   };
   const back = () => {
     if (step === "home") return onClose();
-    if (step === "you" || step === "done" || step === "signin") return go("home");
+    if (step === "you" || step === "done" || step === "signin" || step === "invite") return go("home");
     if (step === "partner") return go("you");
     if (step === "night") return go(format === "double" ? "partner" : "you");
   };
@@ -287,6 +287,7 @@ export function RaceDaySignup({ onClose, start }: { onClose: () => void; start?:
       </>
     );
   } else if (step === "done") page = <Done s={s} format={shareOf} onHome={() => go("home")} />;
+  else if (step === "invite") page = <Invite />;
 
   const shift = slide.interpolate({ inputRange: [0, 1], outputRange: [44 * dir.current, 0] });
   return (
@@ -299,11 +300,12 @@ export function RaceDaySignup({ onClose, start }: { onClose: () => void; start?:
               <Text style={{ fontSize: 22, color: K.ink }}>{step === "home" ? "×" : "←"}</Text>
             </Pressable>
             <Wordmark cap={18} markColor="#2b9ad6" color={K.ink} />
-            {/* SEND TO A FRIEND IS THE SHARE ICON (owner, 2026-12-11: "we have 3 links down at the
-                bottom ... kind of like stacked ... maybe in the top right, there's just a share icon,
-                and that's how we can send to a friend"). */}
-            {cur?.open ? (
-              <Pressable accessibilityRole="button" accessibilityLabel="Send the race day 2 sign-up to a friend" onPress={() => void shareLink(`Race day 2, ${cur.race.when}. Sign up here:`, SIGNUP_URL)} hitSlop={10} style={({ pressed }) => ({ width: 44, height: 44, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.6 : 1 })}>
+            {/* SEND TO A FRIEND IS THE SHARE ICON (owner, 2026-12-11: "maybe in the top right, there's
+                just a share icon, and that's how we can send to a friend"); it opens INVITE, the
+                cards and the link ("a share that says like invite to race day ... bring up a page
+                where we can show the shareables ... and a button that allows them to copy the link"). */}
+            {cur?.open && step !== "invite" ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="Invite to race day 2" onPress={() => go("invite")} hitSlop={10} style={({ pressed }) => ({ width: 44, height: 44, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.6 : 1 })}>
                 <ShareIcon color={K.ink} size={22} />
               </Pressable>
             ) : (
@@ -631,7 +633,8 @@ function Roster({ title, names, times }: { title: string; names: string[]; times
 }
 
 /* The board's three cards, swiped, SHARE left and COPY right, as the entry's cards are (Done). */
-function BoardCards() {
+type CardList = readonly (readonly [string, string])[];
+function BoardCards({ list = BOARD_CARDS, title = "Shareables", eye = "Race day 2", extra }: { list?: CardList; title?: string; eye?: string; extra?: ReactNode }) {
   const [at, setAt] = useState(0);
   const [pics, setPics] = useState<Record<string, Fetched>>({});
   const [fail, setFail] = useState("");
@@ -641,7 +644,7 @@ function BoardCards() {
   const strip = useRef<ScrollViewInstance>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { height } = useWindowDimensions();
-  const cardW = Math.round(Math.max(170, Math.min(280, ((height - 400) * 9) / 16)));
+  const cardW = Math.round(Math.max(170, Math.min(280, ((height - (extra ? 470 : 400)) * 9) / 16)));
   useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
   const say = (k: "copy" | "share", v: string) => {
     if (timer.current) clearTimeout(timer.current);
@@ -651,7 +654,7 @@ function BoardCards() {
   const nameOf = (v: string) => `race-day-2-${v}.png`;
   useEffect(() => {
     let live = true;
-    for (const [v] of BOARD_CARDS)
+    for (const [v] of list)
       fetchFile(`${API}${BOARD}/card?style=${v}`, nameOf(v), 60_000)
         .then((f) => live && setPics((o) => ({ ...o, [v]: f })))
         .catch((e) => live && setFail(errOf(e)));
@@ -659,7 +662,7 @@ function BoardCards() {
       live = false;
     };
   }, []);
-  const style = BOARD_CARDS[at][0];
+  const style = list[at][0];
   const pic = pics[style];
   const run = async (k: "copy" | "share", fn: () => Promise<string | null>, failed: string) => {
     setBusy(true);
@@ -673,7 +676,7 @@ function BoardCards() {
   };
   return (
     <>
-      <Head eye="Race day 2" title="Shareables" />
+      <Head eye={eye} title={title} />
       <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ marginHorizontal: -22 }}>
         {w ? (
           <ScrollView
@@ -683,11 +686,11 @@ function BoardCards() {
             showsHorizontalScrollIndicator={false}
             onScroll={(e) => {
               const i = Math.round(e.nativeEvent.contentOffset.x / w);
-              if (i !== at && i >= 0 && i < BOARD_CARDS.length) setAt(i);
+              if (i !== at && i >= 0 && i < list.length) setAt(i);
             }}
             scrollEventThrottle={32}
           >
-            {BOARD_CARDS.map(([v, l]) => (
+            {list.map(([v, l]) => (
               <View key={v} style={{ width: w, alignItems: "center" }}>
                 <View style={{ width: cardW, aspectRatio: 9 / 16, borderRadius: 16, borderCurve: "continuous", overflow: "hidden", borderWidth: 1, borderColor: K.line, alignItems: "center", justifyContent: "center" }}>
                   {pics[v] ? <Image source={{ uri: pics[v].uri }} accessibilityLabel={`Race day 2, ${l.toLowerCase()}`} resizeMode="cover" style={{ width: "100%", height: "100%" }} /> : fail ? <Text style={[kmono(11), { textAlign: "center", padding: 16 }]}>{fail}</Text> : <ActivityIndicator color={K.ink} />}
@@ -698,7 +701,7 @@ function BoardCards() {
         ) : null}
       </View>
       <View style={{ flexDirection: "row", justifyContent: "center", gap: 8, marginTop: 14 }}>
-        {BOARD_CARDS.map(([v, l], i) => (
+        {list.map(([v, l], i) => (
           <Pressable key={v} accessibilityRole="tab" accessibilityLabel={l} accessibilityState={{ selected: at === i }} hitSlop={8} onPress={() => strip.current?.scrollTo({ x: i * w, animated: true })} style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: at === i ? K.ink : K.dim }} />
         ))}
       </View>
@@ -726,8 +729,46 @@ function BoardCards() {
             />
           </View>
         </View>
+        {extra}
       </Bottom>
     </>
+  );
+}
+
+/* INVITE TO RACE DAY 2: the cards anyone may post (no names on them; the roster stays the
+ * owner's), SHARE and COPY as everywhere, and COPY LINK, the sign-up's address alone. */
+const INVITE_CARDS = [
+  ["logos", "Race day 2"],
+  ["singles", "Singles left"],
+  ["doubles", "Doubles left"],
+  ["seats", "The sixty"],
+] as const;
+
+function Invite() {
+  const [said, setSaid] = useState("");
+  const t = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => void (t.current && clearTimeout(t.current)), []);
+  const flash = (v: string) => {
+    if (t.current) clearTimeout(t.current);
+    setSaid(v);
+    t.current = setTimeout(() => setSaid(""), 2000);
+  };
+  return (
+    <BoardCards
+      list={INVITE_CARDS}
+      title="Invite to race day 2"
+      eye="Send it to a friend"
+      extra={
+        <View style={{ flexDirection: "row", gap: 10, marginTop: 10 }}>
+          <View style={{ flex: 1 }}>
+            <Big label={said || "Copy link"} ghost onPress={() => void copyText(SIGNUP_URL).then(() => flash("Copied"), () => flash("Can't copy"))} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Big label="Share link" ghost onPress={() => void shareLink("", SIGNUP_URL)} />
+          </View>
+        </View>
+      }
+    />
   );
 }
 

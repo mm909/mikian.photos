@@ -21,7 +21,7 @@ import type { RaceFormat } from "../raceday2";
  * little bigger"; "I just worry that text is a little too small or a
  * little too thin", so OPTED IN and the names are bold and larger; "a
  * different iris for everyone. They shouldn't look the same", so each
- * name turns its own. Two, both a 1080 x 1920 story, black:
+ * name turns its own. Two, both a 1080 x 1920 story, clear (no ground; was black to 12-11):
  *
  *   plain  RACE DAY 2 on one line, OPTED IN under it, the kind, the first
  *          names. The default.
@@ -196,7 +196,7 @@ async function marks(ctx: Ctx, mid: number) {
   const total = lw + gap * 2 + 2 + sw;
   const x0 = (W - total) / 2;
   rowLogo(ctx, x0, mid - lh / 2, cap);
-  ctx.fillStyle = "#3a3a3a";
+  ctx.fillStyle = LINE;
   ctx.fillRect(x0 + lw + gap, mid - 52, 2, 104);
   ctx.drawImage(strip, x0 + lw + gap * 2 + 2, mid - sh / 2, sw, sh);
 }
@@ -238,7 +238,7 @@ async function drawLogosCard(ctx: Ctx) {
 async function drawPlainCard(ctx: Ctx, o: Race2CardOpts) {
   await marks(ctx, 700);
   centred(ctx, "RACE DAY 2", 920, BIG, 150, WHITE, W - 140);
-  ctx.fillStyle = "#3a3a3a";
+  ctx.fillStyle = LINE;
   ctx.fillRect(W / 2 - 60, 1000, 120, 2);
   words(ctx, o, 1120);
 }
@@ -264,8 +264,8 @@ export async function renderRace2Card(o: Race2CardOpts): Promise<Buffer> {
   loadFaces();
   const c = createCanvas(W, H);
   const ctx = c.getContext("2d");
-  ctx.fillStyle = BLACK;
-  ctx.fillRect(0, 0, W, H);
+  /* CLEAR, NOT BLACK (owner, 2026-12-11: "we need to have a transparent background for the
+     shareables"): the white words lie on whatever the story is over. */
   if (o.style === "iris") await drawIrisCard(ctx, o);
   else if (o.style === "logos") await drawLogosCard(ctx);
   else await drawPlainCard(ctx, o);
@@ -330,7 +330,7 @@ export type Race2BoardOpts = {
 };
 
 const GREY = "#8C8C8C";
-const LINE = "#3a3a3a";
+const LINE = "rgba(245,245,245,0.55)";
 
 function leftOf(o: Race2BoardOpts, f: RaceFormat): number {
   const taken = f === "double" ? o.doubles.length : o.singles.length;
@@ -368,7 +368,7 @@ function box(ctx: Ctx, x: number, y: number, s: number, taken: boolean) {
     ctx.fillStyle = WHITE;
     ctx.fillRect(x, y, s, s);
   } else {
-    ctx.strokeStyle = "#5c5c5c";
+    ctx.strokeStyle = "rgba(245,245,245,0.6)";
     ctx.lineWidth = 4;
     ctx.strokeRect(x + 2, y + 2, s - 4, s - 4);
   }
@@ -459,8 +459,7 @@ export async function renderRace2BoardCard(o: Race2BoardOpts): Promise<Buffer> {
   loadFaces();
   const c = createCanvas(W, H);
   const ctx = c.getContext("2d");
-  ctx.fillStyle = BLACK;
-  ctx.fillRect(0, 0, W, H);
+  /* Clear, as the entry cards are. */
   if (o.style === "logos") await drawLogosCard(ctx);
   else if (o.style === "singles") await drawLeftOneCard(ctx, o, "single");
   else if (o.style === "doubles") await drawLeftOneCard(ctx, o, "double");
