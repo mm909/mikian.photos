@@ -7,7 +7,7 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "icon": "./assets/ROW.icon",
+      "icon": "./assets/icon.png",
       "supportsTablet": false,
       "requireFullScreen": false,
       "bundleIdentifier": "com.rowtember.app",

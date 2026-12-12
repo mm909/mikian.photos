@@ -214,6 +214,8 @@ Scrub the all-time meters graph on your profile to see your meters on any day.
 A shorter sign-up: your board and birthday, with height and weight side by side.
 ```
 
+**The icon** (owner, 2026-12-11, of the two side by side on his home screen: "the dev app icon looks so much more crispy ... Let's just make sure it's included in the 1.5 update"). Build 8's iPhone icon came from `assets/ROW.icon` (an Icon Composer file, which iOS draws in its own style; the curve came out thin). ROW Dev's is a flat picture, `assets/icon-dev.png`. `app.json` `ios.icon` is now `assets/icon.png`, the same flat mark without the DEV band, so the 1.5.0 build has ROW Dev's icon. An icon is part of the build: it changes on phones only with 1.5.0, never over the air. `ROW.icon` is kept in the repo, unused.
+
 **The version number.** Apple's next version must be higher than the one it has, and build 8 went in as 1.4.0, so the next one cannot be 1.1.0; it can be 1.5.0. Raising `version` in `app.json` also changes the runtime the over-the-air updates are stamped for (`runtimeVersion` follows the app version), so build 8 would stop taking updates published after it. Raise it in the commit that goes with the build, after the last update meant for build 8 is published, never before.
 
 ## Builds, versions and updates: what needs Apple (2026-12-11)
