@@ -7,6 +7,7 @@ import { Eye, mono } from "../site";
 import { C, F } from "../theme";
 import { Waiting, useLoad } from "../ui";
 import { Wordmark } from "../wordmark";
+import { ShareIcon } from "../icons";
 import { Small } from "./Social";
 import { SignIn } from "./Account";
 import { useSession } from "../session";
@@ -298,7 +299,16 @@ export function RaceDaySignup({ onClose, start }: { onClose: () => void; start?:
               <Text style={{ fontSize: 22, color: K.ink }}>{step === "home" ? "×" : "←"}</Text>
             </Pressable>
             <Wordmark cap={18} markColor="#2b9ad6" color={K.ink} />
-            <View style={{ width: 44 }} />
+            {/* SEND TO A FRIEND IS THE SHARE ICON (owner, 2026-12-11: "we have 3 links down at the
+                bottom ... kind of like stacked ... maybe in the top right, there's just a share icon,
+                and that's how we can send to a friend"). */}
+            {cur?.open ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="Send the race day 2 sign-up to a friend" onPress={() => void shareLink(`Race day 2, ${cur.race.when}. Sign up here:`, SIGNUP_URL)} hitSlop={10} style={({ pressed }) => ({ width: 44, height: 44, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.6 : 1 })}>
+                <ShareIcon color={K.ink} size={22} />
+              </Pressable>
+            ) : (
+              <View style={{ width: 44 }} />
+            )}
           </View>
           {at >= 0 ? (
             <View style={{ flexDirection: "row", gap: 6, paddingHorizontal: 22, marginBottom: 6 }}>
@@ -453,15 +463,42 @@ export function RaceDayAd({ s, onClosed }: { s: State | null; onClosed: () => vo
         <Image source={{ uri: STRIP }} accessibilityLabel="The Strip Barbell" resizeMode="contain" style={{ width: 96, height: 96 * (466 / 1170) }} />
         <Text style={[kmono(10, K.gray, 0.12), { flex: 1, lineHeight: 15 }]}>{"Inside the Engine Room\nLas Vegas"}</Text>
       </View>
-      {picking ? <Kinds s={s} pick={pick} setPick={setPick} compact inKinds={inKinds} /> : null}
-      <View style={{ marginTop: 12 }}>
-        <Big label={picking ? "Opt in" : "See your entry"} onPress={() => setOpen(true)} compact />
-      </View>
+      {/* IN ONE KIND, A BUTTON UNDER EACH (owner, 2026-12-11: "under the one that you've opted in for,
+          it can be a button that says see your entry, and under the one that you still need to opt in
+          for, it can be the opt-in button. That way we don't have a button and then text below it"). */}
       {picking && inn ? (
-        <Pressable accessibilityRole="link" accessibilityLabel="See your entry" onPress={() => { setPick(null); setOpen(true); }} hitSlop={8} style={({ pressed }) => ({ alignSelf: "center", marginTop: 10, opacity: pressed ? 0.6 : 1 })}>
-          <Text style={[kmono(11, K.ink, 0.12), { textDecorationLine: "underline" }]}>{"See your entry ›"}</Text>
-        </Pressable>
-      ) : null}
+        <View style={{ flexDirection: "row", gap: 8, marginTop: 12 }}>
+          {(["single", "double"] as Format[]).map((f) => {
+            const k = s.kinds[f];
+            const mine = inKinds.includes(f);
+            const left = Math.max(0, k.places - k.taken);
+            return (
+              <View key={f} style={{ flex: 1, gap: 8 }}>
+                <View style={{ borderWidth: 1, borderColor: K.line, backgroundColor: K.card, borderRadius: 12, borderCurve: "continuous", padding: 11, gap: 3, opacity: !mine && left <= 0 ? 0.45 : 1 }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <Text style={{ fontFamily: F.black, fontSize: 15, color: K.ink, textTransform: "uppercase" }}>{k.word}</Text>
+                    {f === "double" ? <New /> : null}
+                  </View>
+                  <Text style={{ fontFamily: F.sans, fontSize: 14, color: K.gray }}>{f === "double" ? "Bring a partner." : "Just you."}</Text>
+                  <Text style={[kmono(9.5, mine ? K.ink : K.gray, 0.12), { marginTop: 2 }]}>{mine ? "You're in" : left <= 0 ? "Full" : `${left} of ${k.places} left`}</Text>
+                </View>
+                {mine ? (
+                  <Big label="See your entry" ghost compact half onPress={() => { setPick(null); setOpen(true); }} />
+                ) : left > 0 ? (
+                  <Big label="Opt in" compact half onPress={() => { setPick(f); setOpen(true); }} />
+                ) : null}
+              </View>
+            );
+          })}
+        </View>
+      ) : (
+        <>
+          {picking ? <Kinds s={s} pick={pick} setPick={setPick} compact /> : null}
+          <View style={{ marginTop: 12 }}>
+            <Big label={picking ? "Opt in" : "See your entry"} onPress={() => setOpen(true)} compact />
+          </View>
+        </>
+      )}
     </View>
   );
 }
@@ -740,7 +777,6 @@ function Intro({ s, onOptIn }: { s: State; onOptIn: (f: Format) => void }) {
       <Pressable accessibilityRole="link" accessibilityLabel="See who's racing" onPress={() => setBoard(true)} hitSlop={8} style={({ pressed }) => ({ alignSelf: "center", marginTop: 18, paddingVertical: 6, opacity: pressed ? 0.6 : 1 })}>
         <Text style={[kmono(12, K.ink, 0.12), { textDecorationLine: "underline" }]}>{"See who's racing ›"}</Text>
       </Pressable>
-      {s.open ? <SendFriend when={r.when} /> : null}
       <Bottom>{s.open ? <Big label="Opt in" disabled={!pick} onPress={() => pick && onOptIn(pick)} /> : <Text style={{ fontFamily: F.sans, fontSize: 14, color: K.gray, textAlign: "center" }}>Sign-up is closed.</Text>}</Bottom>
     </>
   );
@@ -749,16 +785,9 @@ function Intro({ s, onOptIn }: { s: State; onOptIn: (f: Format) => void }) {
 /* SEND TO A FRIEND (owner, 2026-12-11: "somewhere in the race day 2 signup process, we need a like
  * send link to a friend ... people say, oh, how do I sign up? And then me just be able to send them
  * a link"). The phone's share sheet with the site's sign-up page, which works for anybody with or
- * without the app; on the sign-up's first page and on the page of an entry. A link to send, not a
+ * without the app; the share icon at the top right of every sign-up page. A link to send, not a
  * sticker (CLAUDE.md "No address on a sticker" is about pictures). */
 const SIGNUP_URL = "https://www.rowtember.com/raceday2";
-function SendFriend({ when }: { when: string }) {
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel="Send the race day 2 sign-up to a friend" onPress={() => void shareLink(`Race day 2, ${when}. Sign up here:`, SIGNUP_URL)} hitSlop={8} style={({ pressed }) => ({ alignSelf: "center", marginTop: 10, paddingVertical: 6, opacity: pressed ? 0.6 : 1 })}>
-      <Text style={[kmono(12, K.ink, 0.12), { textDecorationLine: "underline" }]}>{"Send to a friend ›"}</Text>
-    </Pressable>
-  );
-}
 
 /* The Strip Barbell over "Inside the Engine Room", for the search's race day page too. */
 export const STRIP_LOGO = STRIP;
@@ -832,7 +861,6 @@ function Home({ s, busy, onShare, onEdit, onWithdraw }: { s: State; busy: boolea
       <Pressable accessibilityRole="link" accessibilityLabel="See who's racing" onPress={() => setBoard(true)} hitSlop={8} style={({ pressed }) => ({ alignSelf: "center", marginTop: 4, paddingVertical: 10, opacity: pressed ? 0.6 : 1 })}>
         <Text style={[kmono(12, K.ink, 0.12), { textDecorationLine: "underline" }]}>{"See who's racing ›"}</Text>
       </Pressable>
-      {s.open ? <SendFriend when={r.when} /> : null}
     </>
   );
 }
@@ -1087,11 +1115,11 @@ function Bottom({ children }: { children: ReactNode }) {
   return <View style={{ marginTop: "auto", paddingTop: 28, gap: 12 }}>{children}</View>;
 }
 
-function Big({ label: l, onPress, busy, disabled, ghost, compact }: { label: string; onPress: () => void; busy?: boolean; disabled?: boolean; ghost?: boolean; compact?: boolean }) {
+function Big({ label: l, onPress, busy, disabled, ghost, compact, half }: { label: string; onPress: () => void; busy?: boolean; disabled?: boolean; ghost?: boolean; compact?: boolean; half?: boolean }) {
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!(disabled || busy), busy: !!busy }} disabled={disabled || busy} onPress={onPress} style={({ pressed }) => ({ height: compact ? 48 : 60, borderRadius: compact ? 12 : 14, borderCurve: "continuous", backgroundColor: ghost ? "transparent" : K.ink, borderWidth: ghost ? 1 : 0, borderColor: K.ink, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 10, opacity: disabled ? 0.4 : pressed ? 0.8 : 1, transform: [{ scale: pressed ? 0.985 : 1 }] })}>
       {busy ? <ActivityIndicator color={K.bg} /> : null}
-      <Text maxFontSizeMultiplier={1.3} style={{ fontFamily: F.black, fontSize: compact ? 17 : 19, color: ghost ? K.ink : K.bg, textTransform: "uppercase", letterSpacing: 0.4 }}>{l}</Text>
+      <Text maxFontSizeMultiplier={1.2} numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: half ? 14 : compact ? 17 : 19, color: ghost ? K.ink : K.bg, textTransform: "uppercase", letterSpacing: 0.4 }}>{l}</Text>
     </Pressable>
   );
 }

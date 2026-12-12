@@ -114,47 +114,31 @@ Testing the app and giving UX notes all day is work too. That happens anyway, so
 - The feed is never empty: following nobody, they see everyone's rows.
 Proposed, not built: a short checklist card on the feed for a new account (opt in to the month, connect your PM5 or log one by hand, follow three rowers, add your photos), Join with a date picker and the month's opt-in in it, and a one-screen welcome. Walk it with a fresh Google account first.
 
-## The queue (in his order, not started; reordered Dec 11, the meters version dropped)
+## The queue (his backlog, in his order; Dec 11: stories, the poster maker, the arcade and the FAQs dropped)
 
-### 1. Stories show both photos
-
-- When stepping through stories, a row shows its first photo, then its second, one right after the other.
-
-### 2. The poster utility, in the app, piece by piece
-
-- **Two posters:** one for a single rower, and one for Rowtember (or the edition) as a whole.
-- **Choose a date range.**
-- **Search for a rower:** pick one row, or make a poster for one rower.
-- **Copy or download.**
-- **Change the color scheme.**
-- **Leave out** the parts of the site version that are no longer needed.
-- **The site's versions to start from:**
-  - `src/app/row100k/posters/page.tsx`
-  - `src/app/row100k/r/[num]/poster/page.tsx`
-  - `src/app/row100k/post/page.tsx`
-  - `src/app/row100k/shareables/page.tsx`
-- **Careful:** he does not want the public app to get "too utility heavy". He said "maybe I do"; the priority is that it works.
-
-### 3. The arcade (the big one; see below)
-
-### 4. Re-read the FAQs
-
-- The critiques he gave the other graphs probably apply to the FAQ pages too. He has not checked them in a while.
-
-### 5. The planner (site: `src/app/row100k/plan/page.tsx`)
+### 1. The planner (site: `src/app/row100k/plan/page.tsx`)
 
 - **Two dials:** the meters goal (for example 200,000 m) and the average pace goal (for example 2:00).
 - **From the dials:** a rower assigns meters to days and is told what pace each row needs.
 - **During the row:** the director knows the plan, so it can cue "your average needs to be X". A **red boundary boat** at the required pace chases you in a single lane. If it passes you before the finish, you lost the game (nothing is actually taken away).
 
-### 6. Shareables: fewer, clearer (Dec 11)
+### 2. Shareables: fewer, clearer (Dec 11)
 
 - "Right now I'm kind of just throwing all the ones at the wall." Go through every shareable (posters, stickers, race day cards, who's racing cards, reels), cut and condense, and settle the look.
 - Sort each one: **his alone** (like the who's racing cards, owner-only since Dec 11) or **public**.
 
-### 7. Version 1.5.0 (the App Store, this weekend)
+### 3. Version 1.5.0 (the App Store, this weekend)
 
 - Screenshots (store/1.1, shot 1 now "Log it, race it, analyze it."), the crisper icon, the description without "No advertising", a one-line What's New; version 1.5.0 in the commit with the build; the build; he submits. See STORE.md.
+- Screenshot 4 (A coach after every row): a new phone shot scrolled to the coaching, so the coaching is what shows (owner, Dec 11: "the coaching part should be up"). Screenshot 5 now says PRs.
+
+### 4. A better race screen (Dec 11)
+
+- Race yourself and others works, but the screen is ugly (owner: "It's just a ugly screen ... add that as a backlog item to have a better racing UI").
+
+### 5. Race day on the middle tab, after M2D (Dec 11, an idea)
+
+- The middle tab is the event: the 100K month, or M2D. Once M2D is over, race day could live there, and the Who's racing link would have a home.
 
 ### Also on his mind
 
