@@ -59,6 +59,16 @@ export function RaceFlow({ initial, start }: { initial: Race2State; start: RaceF
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [shareOf, setShareOf] = useState<RaceFormat>("single");
+  /* NO × INSIDE INSTAGRAM'S BROWSER (owner, 2026-12-11: from his Instagram bio, × went to the main
+   * site, and after closing the browser and tapping the link again he landed on the main site, not
+   * here). Instagram's browser seems to bring back the last page it showed rather than load the
+   * link again, so the page is never left from inside it: its own close button is right there.
+   * Instagram and Facebook name themselves in the user agent. Read after the first draw, so the
+   * server's page and the browser's agree. */
+  const [inApp, setInApp] = useState(false);
+  useEffect(() => {
+    setInApp(/Instagram|FBAN|FBAV|FB_IAB/i.test(navigator.userAgent));
+  }, []);
 
   /* A refresh in the middle of the form comes back to the same page with
    * what was typed (owner, 2026-12-10: "when I refreshed the page, it
@@ -228,6 +238,8 @@ export function RaceFlow({ initial, start }: { initial: Race2State; start: RaceF
           <button type="button" className="r2-back" onClick={back} aria-label="Back">
             ←
           </button>
+        ) : inApp ? (
+          <span className="r2-back" aria-hidden />
         ) : (
           <a className="r2-back" href="/" aria-label="Home">
             ×

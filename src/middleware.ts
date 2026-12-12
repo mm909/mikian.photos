@@ -263,6 +263,20 @@ export function middleware(req: NextRequest) {
    * domain and SANTA_PATH_PREFIX to "" (src/lib/santa.ts) so the emailed
    * links read https://<domain>/<token>. Links already sent keep working
    * on mikianmusser.com/santa/<token>. */
+  /* A ROWTEMBER ADDRESS TYPED WITH CAPITALS (2026-12-11, from the owner's Instagram bio link): a
+   * first segment that is a Rowtember page in lower case (/RaceDay2, /Board) goes to that page in
+   * lower case, its query kept, instead of falling to the home page. Only the first segment: what
+   * follows (a token, a number) is left as it is. */
+  {
+    const p = req.nextUrl.pathname;
+    const seg = p.split("/")[1] ?? "";
+    const low = seg.toLowerCase();
+    if (seg !== low && (ROW_SEGMENTS.has(low) || low === "row100k")) {
+      const to = req.nextUrl.clone();
+      to.pathname = `/${low}${p.slice(1 + seg.length)}`;
+      return NextResponse.redirect(to, 308);
+    }
+  }
   const moved = toRowtember(req) ?? stripPrefix(req);
   if (moved) return moved;
   const row = rowRewrite(req);
