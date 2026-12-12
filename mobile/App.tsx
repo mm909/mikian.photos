@@ -8,6 +8,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { ActivityIndicator, Animated, Easing, PanResponder, Platform, Pressable, SafeAreaView, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { api, warm } from "./src/api";
 import { useLiveRaceFeed } from "./src/erg/liveRace";
+import { useRaceDayFeed } from "./src/erg/raceDayLive";
 import { useLiveBeat } from "./src/live/watch";
 import { WatchScreen } from "./src/screens/Watch";
 import { useClub, useClubFeed, useClubWarmFeed } from "./src/club";
@@ -223,6 +224,8 @@ function Root({ dark }: { dark: boolean }) {
   /* Who else is rowing the same distance this minute, for the race page
    * (erg/liveRace.ts). It asks once a piece and is told it is not on. */
   useLiveRaceFeed(erg);
+  /* Race day 2, live: where this rower is in their wave, while the race screen is open (erg/raceDayLive.ts). */
+  useRaceDayFeed(erg);
   /* Row Club's lobby: whether this PM5 is warming up, for its boat (src/club.ts). */
   useClubWarmFeed(erg);
   /* Where this rower is, for whoever is watching them (src/live/watch.ts). */

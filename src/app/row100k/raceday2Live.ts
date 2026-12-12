@@ -1,0 +1,251 @@
+import { db } from "@/lib/db";
+import { CHALLENGE, CHALLENGE_LIVE } from "@/lib/row100k";
+import { notifyOwner } from "@/lib/rowNotify";
+import { sendOwnerNotification } from "@/lib/email";
+import { RACE2, clock, waveOf, FORMAT_WORD, type Race2, type RaceFormat } from "./raceday2";
+import { keyFor, publicName } from "./raceday2Data";
+
+/* RACE DAY 2, REMOTE AND LIVE (owner, 2026-12-11: "allow people the option to participate in the
+ * race remotely ... row at home on their rower, and they will race live against everyone in the
+ * same room ... everyone connects to it with telemetry ... we'll denote like who's in the room
+ * still ... they can pick which one they want to go to, or both ... let's have it be 5Ks ... a
+ * global leaderboard"). SERVER ONLY.
+ *
+ *   REMOTE   who rows from home, and which waves (RowRaceRemote). No erg, no slot, no waiver.
+ *   LIVE     where every racer of a wave is this second: the phone on their PM5 says it every
+ *            two seconds (api/row100k/raceday2/live), kept in Upstash Redis when the host has it,
+ *            else in Postgres (RowRaceLive). Everyone reads ONE snapshot of the wave, made at
+ *            most once a second, not each their own pass over the field.
+ *   SIM      a made-up field for a wave, the owner's, to walk the race screen with no one rowing
+ *            (owner, 2026-12-12: "I don't know how to simulate one of those ... let's push it to
+ *            dev first and simulate it and walk through what that UI looks like").
+ *
+ * THE SOFT CAP (owner, 2026-12-12: "put a soft cap on the number of remote racers. I don't think
+ * we need to show it anywhere, but internally we can put a soft cap on anything that would
+ * outgrow the Redis"): REMOTE_CAP remote racers a wave with Redis, fewer on Postgres alone. Past
+ * it a wave takes no more remote sign-ups ("That wave is full") and the live feed takes no new
+ * boats; nothing anywhere says there is a number. */
+
+/* IN DEVELOPMENT (CLAUDE.md, new pages start in development): the owner's alone in production
+ * until he says it is live. */
+export const REMOTE_LIVE = false;
+export function remoteClosedTo(isAdmin: boolean): boolean {
+  return !REMOTE_LIVE && process.env.NODE_ENV === "production" && !isAdmin;
+}
+
+function redisEnv(): { url: string; token: string } | null {
+  const url = process.env.UPSTASH_REDIS_REST_URL?.trim();
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
+  return url && token ? { url, token } : null;
+}
+export const liveBackend = (): "redis" | "postgres" => (redisEnv() ? "redis" : "postgres");
+/* About a thousand boats on Redis before a wave wants a push service (Ably, Pusher); Postgres
+ * takes a few hundred writes a second at most, so it stops well short. */
+export const remoteCap = (): number => (redisEnv() ? 1000 : 300);
+
+/* The wave is on the water from a quarter hour before its gun (warming up, the boats on the
+ * line) to an hour and a quarter after (the slowest 5K home). */
+const BEFORE_MS = 15 * 60_000;
+const AFTER_MS = 75 * 60_000;
+export function waveWindow(n: number, r: Race2 = RACE2): { open: boolean; at: number } | null {
+  const w = waveOf(n, r);
+  if (!w) return null;
+  const now = Date.now();
+  return { open: now >= w.at - BEFORE_MS && now <= w.at + AFTER_MS, at: w.at };
+}
+
+/* ---------------------------------------------------------------- remote */
+
+export type Remote2 = { id: string; userId: string; name: string; email: string; gender: string; waves: number[]; withdrewAt: Date | null; createdAt: Date };
+
+export async function listRemote(r: Race2 = RACE2): Promise<Remote2[]> {
+  return db.rowRaceRemote.findMany({ where: { race: r.slug }, select: { id: true, userId: true, name: true, email: true, gender: true, waves: true, withdrewAt: true, createdAt: true }, orderBy: { createdAt: "asc" } });
+}
+
+export type RemoteWave = { n: number; format: RaceFormat; at: number; time: string; remote: number; full: boolean };
+export function remoteWaves(rows: Remote2[], r: Race2 = RACE2): RemoteWave[] {
+  const cap = remoteCap();
+  return r.waves.map((w) => {
+    const remote = rows.filter((x) => !x.withdrewAt && x.waves.includes(w.n)).length;
+    return { n: w.n, format: w.format, at: w.at, time: clock(w.at), remote, full: remote >= cap };
+  });
+}
+
+/* A note to the owner on every save (CLAUDE.md, every sign-up tells the owner): the push, and the
+ * email only when the push could not go, as the room's entries do (raceday2Data tellOwner). */
+export async function tellOwnerRemote(what: "new" | "changed" | "withdrew", e: { name: string; email: string; waves: number[] }, r: Race2 = RACE2): Promise<void> {
+  if (CHALLENGE !== CHALLENGE_LIVE) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const rows = await listRemote(r);
+    const total = rows.filter((x) => !x.withdrewAt).length;
+    const verb = what === "new" ? "signed up to race race day 2 remote" : what === "changed" ? "changed their remote entry" : "backed out of racing remote";
+    const waves = e.waves.length ? ` Waves ${e.waves.join(" and ")}.` : "";
+    const line = `${e.name} ${verb}.${what === "withdrew" ? "" : waves} ${total} remote in all.`;
+    const capped = new Promise<false>((resolve) => {
+      timer = setTimeout(() => resolve(false), 4000);
+    });
+    const pushed = await Promise.race([notifyOwner(line, { kind: "raceday" }), capped]);
+    if (pushed) return;
+    const sent = await sendOwnerNotification(`Race day 2 remote: ${e.name}`, `${line}\nAddress: ${e.email || "none given"}`, e.email || undefined);
+    if (!sent.ok) console.error(`raceday2 remote: owner note not sent — ${sent.error}`);
+  } catch (err) {
+    console.error("raceday2 remote: owner note blew up (the save stands)", err);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+/* ---------------------------------------------------------------- live */
+
+/* One racer's word: m meters rowed, t seconds on the monitor, spm, pace a 500 m in seconds,
+ * ended when their 5K is done; `at` when the site heard it (ms). */
+export type LiveLine = { k: string; name: string; room: boolean; m: number; t: number; spm: number; pace: number; ended: boolean; at: number };
+
+/* Who may say where they are in wave n: a room entry in it (either of a double; the boat is the
+ * pair's), a remote entry that picked it, or the owner (testing on his own phone). */
+export async function racerFor(n: number, v: { userId: string | null; email: string | null; isAdmin: boolean; name: string }, r: Race2 = RACE2): Promise<{ k: string; name: string; room: boolean } | null> {
+  if (!v.userId) return null;
+  const email = (v.email ?? "").toLowerCase();
+  const room = await db.rowRaceEntry.findFirst({
+    where: {
+      race: { in: [r.slug, keyFor("double", r)] },
+      wave: n,
+      withdrewAt: null,
+      OR: [{ userId: v.userId }, ...(email ? [{ partnerEmail: email }] : [])],
+    },
+    select: { id: true, name: true, partnerName: true, format: true },
+  });
+  if (room) return { k: `e:${room.id}`, name: room.format === "double" && room.partnerName ? `${publicName(room.name)} & ${publicName(room.partnerName)}` : publicName(room.name), room: true };
+  const rem = await db.rowRaceRemote.findFirst({ where: { race: r.slug, userId: v.userId, withdrewAt: null }, select: { id: true, name: true, waves: true } });
+  if (rem && rem.waves.includes(n)) return { k: `r:${rem.id}`, name: publicName(rem.name), room: false };
+  if (v.isAdmin) return { k: `a:${v.userId}`, name: publicName(v.name || "Owner"), room: false };
+  return null;
+}
+
+const KEEP_S = 3 * 3600;
+const rkey = (n: number, r: Race2) => `r2live:${r.slug}:${n}`;
+
+async function redis(cmds: (string | number)[][]): Promise<{ result?: unknown; error?: string }[]> {
+  const env = redisEnv()!;
+  const res = await fetch(`${env.url}/pipeline`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${env.token}`, "Content-Type": "application/json" },
+    body: JSON.stringify(cmds.map((c) => c.map(String))),
+    cache: "no-store",
+    signal: AbortSignal.timeout(2000),
+  });
+  if (!res.ok) throw new Error(`upstash ${res.status}`);
+  return res.json();
+}
+
+/* Keep one racer's word. Refused ("full") only for a remote boat new to the wave once the wave
+ * holds the cap; a room boat, and a boat already on the water, always go on. */
+export async function putLine(n: number, line: LiveLine, r: Race2 = RACE2): Promise<"ok" | "full"> {
+  const cap = remoteCap();
+  if (redisEnv()) {
+    const key = rkey(n, r);
+    if (!line.room) {
+      const [has, len] = await redis([
+        ["HEXISTS", key, line.k],
+        ["HLEN", key],
+      ]);
+      if (!Number(has.result) && Number(len.result) >= cap + r.slots) return "full";
+    }
+    await redis([
+      ["HSET", key, line.k, JSON.stringify(line)],
+      ["EXPIRE", key, KEEP_S],
+    ]);
+    return "ok";
+  }
+  if (!line.room) {
+    const had = await db.rowRaceLive.findUnique({ where: { wave_key: { wave: n, key: line.k } }, select: { key: true } });
+    if (!had && (await db.rowRaceLive.count({ where: { wave: n } })) >= cap + r.slots) return "full";
+  }
+  const data = line as unknown as object;
+  await db.rowRaceLive.upsert({ where: { wave_key: { wave: n, key: line.k } }, create: { wave: n, key: line.k, data, updatedAt: new Date() }, update: { data, updatedAt: new Date() } });
+  return "ok";
+}
+
+async function readLines(n: number, r: Race2): Promise<LiveLine[]> {
+  if (redisEnv()) {
+    const [all] = await redis([["HGETALL", rkey(n, r)]]);
+    const flat = (all.result ?? []) as string[];
+    const out: LiveLine[] = [];
+    for (let i = 1; i < flat.length; i += 2) {
+      try {
+        out.push(JSON.parse(flat[i]) as LiveLine);
+      } catch {
+        /* a bad line is skipped */
+      }
+    }
+    return out;
+  }
+  const rows = await db.rowRaceLive.findMany({ where: { wave: n }, select: { data: true } });
+  return rows.map((x) => x.data as unknown as LiveLine);
+}
+
+export type LiveBoat = { k: string; name: string; room: boolean; m: number; t: number; spm: number; pace: number; ended: boolean; age: number };
+export type LiveSnap = { wave: number; format: RaceFormat; title: string; startsAt: number; now: number; meters: number; boats: LiveBoat[]; room: number; remote: number; sim: boolean };
+
+/* The order: finished boats first by their time, then the rest by meters. */
+const order = (a: LiveBoat, b: LiveBoat) => (a.ended && b.ended ? a.t - b.t : a.ended ? -1 : b.ended ? 1 : b.m - a.m);
+
+const memo = new Map<number, { at: number; snap: LiveSnap }>();
+/* The wave as everyone sees it, made at most once a second on this server. A word older than a
+ * minute from a boat not finished is a boat that left: kept off. */
+export async function snapshot(n: number, r: Race2 = RACE2): Promise<LiveSnap | null> {
+  const w = waveOf(n, r);
+  if (!w) return null;
+  const now = Date.now();
+  const kept = memo.get(n);
+  if (kept && now - kept.at < 1000) return { ...kept.snap, now };
+  const lines = await readLines(n, r);
+  const boats = lines
+    .map((l) => ({ k: l.k, name: l.name, room: l.room, m: Math.min(r.meters, Math.max(0, l.m)), t: l.t, spm: l.spm, pace: l.pace, ended: l.ended, age: Math.max(0, (now - l.at) / 1000) }))
+    .filter((b) => b.ended || b.age < 60)
+    .sort(order);
+  const snap: LiveSnap = { wave: n, format: w.format, title: `Wave ${n} · ${FORMAT_WORD[w.format]}`, startsAt: w.at, now, meters: r.meters, boats, room: boats.filter((b) => b.room).length, remote: boats.filter((b) => !b.room).length, sim: false };
+  memo.set(n, { at: now, snap });
+  return snap;
+}
+
+/* ---------------------------------------------------------------- sim */
+
+const FIRST = ["Ava", "Ben", "Cleo", "Dan", "Eli", "Faye", "Gus", "Hana", "Ivan", "Jade", "Kai", "Lena", "Milo", "Nia", "Owen", "Pia", "Quinn", "Rosa", "Sam", "Tess", "Uma", "Vic", "Wes", "Xena", "Yuri", "Zoe"];
+const seeded = (s: number) => () => {
+  s = (s + 0x6d2b79f5) >>> 0;
+  let t = s;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+
+/* A field of `count` made-up racers, the first ten in the room, the gun `startMs` (the owner's
+ * phone picks it, a few seconds ahead). Each has a 5K time between about 17:30 and 27:00, a fast
+ * start, a middle that wanders and a sprint; `speed` runs the clock faster to see the finish. */
+export function simSnapshot(n: number, count: number, startMs: number, speed = 1, r: Race2 = RACE2): LiveSnap | null {
+  const w = waveOf(n, r);
+  if (!w) return null;
+  const now = Date.now();
+  const el = Math.max(0, ((now - startMs) / 1000) * speed);
+  const boats: LiveBoat[] = [];
+  for (let i = 0; i < count; i++) {
+    const rnd = seeded(i * 7919 + n * 104729);
+    const finish = 1050 + rnd() * 570 + (i < 10 ? -60 : 0);
+    const wobble = rnd() * 6.28;
+    /* Meters at second s: a little quick off the line, a wander, a kick in the last 10%. */
+    const at = (s: number) => {
+      const u = Math.min(1, s / finish);
+      const m = r.meters * (u + 0.02 * Math.sin(u * 3.14) + 0.006 * Math.sin(u * 19 + wobble) - 0.012 * Math.max(0, u - 0.9) * 10 * (1 - u));
+      return Math.max(0, Math.min(r.meters, m));
+    };
+    const ended = el >= finish;
+    const m = ended ? r.meters : at(el);
+    const pace = ended ? (finish / r.meters) * 500 : Math.max(85, Math.min(200, 500 / Math.max(0.1, (at(el + 1) - at(Math.max(0, el - 1))) / 2)));
+    const name = `${FIRST[Math.floor(rnd() * FIRST.length)]} ${String.fromCharCode(65 + Math.floor(rnd() * 26))}.`;
+    boats.push({ k: `sim:${i}`, name, room: i < 10, m: el <= 0 ? 0 : m, t: ended ? Math.round(finish * 10) / 10 : el, spm: el <= 0 ? 0 : Math.round(26 + rnd() * 8), pace: el <= 0 ? 0 : ended ? pace : Math.round(pace * 10) / 10, ended, age: 0 });
+  }
+  boats.sort(order);
+  return { wave: n, format: w.format, title: `Wave ${n} · ${FORMAT_WORD[w.format]}`, startsAt: startMs, now, meters: r.meters, boats, room: boats.filter((b) => b.room).length, remote: boats.filter((b) => !b.room).length, sim: true };
+}

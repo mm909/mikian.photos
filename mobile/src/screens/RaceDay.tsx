@@ -11,6 +11,7 @@ import { ShareIcon } from "../icons";
 import { Small } from "./Social";
 import { SignIn } from "./Account";
 import { useSession } from "../session";
+import { RaceLive, RemoteSignup } from "./RaceLive";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 /* RACE DAY 2 IN THE APP (owner, 2026-12-09). Two pages under Settings:
@@ -753,8 +754,12 @@ function Kinds({ s, pick, setPick, compact, inKinds = [], pickMine }: { s: State
 function Intro({ s, onOptIn }: { s: State; onOptIn: (f: Format) => void }) {
   const r = s.race;
   const [pick, setPick] = useState<Format | null>(null);
+  /* RACE FROM ANYWHERE, in development: the owner's alone until he opens it (RaceLive.tsx). */
+  const admin = !!useSession().me.isAdmin;
+  const [remote, setRemote] = useState(false);
   return (
     <>
+      {remote ? <RemoteSignup onClose={() => setRemote(false)} /> : null}
       <View style={{ paddingTop: 26, paddingBottom: 24 }}>
         <Text style={kmono(12)}>{r.when}</Text>
         <Text style={{ fontFamily: F.black, fontSize: 96, lineHeight: 84, color: K.ink, textTransform: "uppercase", letterSpacing: -3, marginTop: 18, paddingTop: 8 }}>{"Race\nday 2"}</Text>
@@ -765,6 +770,12 @@ function Intro({ s, onOptIn }: { s: State; onOptIn: (f: Format) => void }) {
       <Kinds s={s} pick={pick} setPick={setPick} />
       {/* No WHO'S RACING before they are in (owner, 2026-12-11: "the see who's racing should only
           happen after you have opted in"); their entry page has it. */}
+      {admin && s.open ? (
+        <Pressable accessibilityRole="link" onPress={() => setRemote(true)} hitSlop={8} style={({ pressed }) => ({ marginTop: 12, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: K.line, backgroundColor: K.card, opacity: pressed ? 0.7 : 1 })}>
+          <Text style={{ fontFamily: F.black, fontSize: 17, color: K.ink, textTransform: "uppercase" }}>Remote · dev</Text>
+          <Text style={{ fontFamily: F.sans, fontSize: 15, color: K.gray, marginTop: 4 }}>Row from anywhere. Race the room live.</Text>
+        </Pressable>
+      ) : null}
       <Bottom>{s.open ? <Big label="Opt in" disabled={!pick} onPress={() => pick && onOptIn(pick)} /> : <Text style={{ fontFamily: F.sans, fontSize: 14, color: K.gray, textAlign: "center" }}>Sign-up is closed.</Text>}</Bottom>
     </>
   );
@@ -1164,8 +1175,16 @@ type Preview = { people: number; withEmail: number; withAccount: number; sample:
  * TRY AGAIN draws it afresh, where a release build would close the app. */
 export function RaceDayAdmin() {
   const [tries, setTries] = useState(0);
+  /* REMOTE AND THE RACE SCREEN, IN DEVELOPMENT (RaceLive.tsx): the owner's way in. */
+  const [dev, setDev] = useState<"race" | "remote" | null>(null);
   return (
     <ConsoleCatch key={tries} onRetry={() => setTries((n) => n + 1)}>
+      {dev === "race" ? <RaceLive onClose={() => setDev(null)} /> : null}
+      {dev === "remote" ? <RemoteSignup onClose={() => setDev(null)} /> : null}
+      <View style={{ flexDirection: "row", gap: 8, marginBottom: 14 }}>
+        <Small label="Race screen (dev)" onPress={() => setDev("race")} />
+        <Small label="Remote sign-up (dev)" onPress={() => setDev("remote")} />
+      </View>
       <RaceDayConsole />
     </ConsoleCatch>
   );

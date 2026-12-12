@@ -1,0 +1,115 @@
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import { AppState } from "react-native";
+import { api } from "../api";
+import type { Erg, ErgPhase } from "./useErg";
+
+/* RACE DAY 2, LIVE, ON THE PHONE (owner, 2026-12-11: "everyone connects to it with telemetry ...
+ * we have their exact like stuff live ... you can see them going there live"). The site keeps
+ * the wave (api/row100k/raceday2/live, src/app/row100k/raceday2Live.ts); this file is the one loop
+ * that talks to it, held at the app's root beside the row in progress (App.tsx), so the word
+ * keeps going out while the rower looks at another screen.
+ *
+ *   RACING   the race screen said "I'm racing wave N" and the PM5 is on: every two seconds the
+ *            phone says where its rower is, and the answer is the wave.
+ *   WATCHING the race screen is open and the phone is not racing: the wave is read every two
+ *            seconds.
+ *   SIM      the owner's made-up field (raceday2Live.ts simSnapshot), read every second.
+ *
+ * Nothing is asked while no race screen is open. */
+
+export type LiveBoat = { k: string; name: string; room: boolean; m: number; t: number; spm: number; pace: number; ended: boolean; age: number };
+export type LiveSnap = { ok: boolean; wave: number; format: "single" | "double"; title: string; startsAt: number; now: number; meters: number; boats: LiveBoat[]; room: number; remote: number; sim: boolean; me?: string; kept?: boolean; backend?: string; cap?: number };
+export type Sim = { count: number; start: number; speed: number };
+
+type State = {
+  wave: number;
+  watching: boolean;
+  racing: boolean;
+  sim: Sim | null;
+  snap: LiveSnap | null;
+  /* When the snapshot came, on this phone's clock, and how far the site's clock is off it. */
+  got: number;
+  skew: number;
+  error: string;
+  phase: ErgPhase;
+  connect: (() => void) | null;
+  targetM: number;
+};
+
+let st: State = { wave: 1, watching: false, racing: false, sim: null, snap: null, got: 0, skew: 0, error: "", phase: "idle", connect: null, targetM: 0 };
+const subs = new Set<() => void>();
+function put(next: Partial<State>): void {
+  st = { ...st, ...next };
+  subs.forEach((f) => f());
+}
+const listen = (f: () => void) => {
+  subs.add(f);
+  return () => {
+    subs.delete(f);
+  };
+};
+const get = () => st;
+export const useRaceLive = (): State => useSyncExternalStore(listen, get, get);
+
+export const setWave = (n: number) => put({ wave: n, snap: st.snap?.wave === n ? st.snap : null, error: "" });
+export const setWatching = (v: boolean) => put({ watching: v });
+export const setRacing = (v: boolean) => put({ racing: v });
+export const setSim = (s: Sim | null) => put({ sim: s, snap: null });
+
+const SAY_MS = 2000;
+const SIM_MS = 1000;
+
+/* Held at the app's root (App.tsx). */
+export function useRaceDayFeed(erg: Erg): void {
+  const now = useRef(erg);
+  now.current = erg;
+  const s = useRaceLive();
+  /* The race screen's PM5 button and what the monitor is set to. */
+  useEffect(() => {
+    if (st.phase !== erg.phase || st.targetM !== erg.live.targetM || !st.connect) put({ phase: erg.phase, targetM: erg.live.targetM, connect: () => now.current.connect() });
+  });
+  const on = s.watching || s.racing;
+  const key = `${on}|${s.wave}|${s.racing}|${s.sim ? `${s.sim.count}:${s.sim.start}:${s.sim.speed}` : ""}`;
+  useEffect(() => {
+    if (!on) return;
+    let alive = true;
+    let busy = false;
+    const tick = async () => {
+      if (!alive || busy || AppState.currentState !== "active") return;
+      busy = true;
+      const sentAt = Date.now();
+      try {
+        const e = now.current;
+        const v = e.live;
+        let r: LiveSnap;
+        if (st.sim) r = await api<LiveSnap>(`/api/row100k/raceday2/live?wave=${st.wave}&sim=${st.sim.count}&start=${st.sim.start}&speed=${st.sim.speed}`);
+        else if (st.racing && e.phase === "live" && v.awake && !e.demo)
+          r = await api<LiveSnap>("/api/row100k/raceday2/live", { body: { wave: st.wave, m: v.meters, t: v.elapsedS, spm: v.spm, pace: v.pace, ended: v.ended } });
+        else r = await api<LiveSnap>(`/api/row100k/raceday2/live?wave=${st.wave}`);
+        if (!alive) return;
+        const got = Date.now();
+        /* The site's clock against this phone's, from the middle of the round trip. */
+        const skew = r.now - (sentAt + got) / 2;
+        put({ snap: r, got, skew, error: "" });
+      } catch (err) {
+        if (alive) put({ error: err instanceof Error ? err.message : "No connection." });
+      } finally {
+        busy = false;
+      }
+    };
+    void tick();
+    const timer = setInterval(tick, st.sim ? SIM_MS : SAY_MS);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+}
+
+/* Where a boat is this instant: its last word carried on at its pace, never past the line and
+ * never more than five seconds on. */
+export function carried(b: LiveBoat, sinceS: number, meters: number): number {
+  if (b.ended || b.pace <= 0 || b.m <= 0) return b.m;
+  return Math.min(meters, b.m + (500 / b.pace) * Math.min(5, Math.max(0, sinceS + b.age)));
+}

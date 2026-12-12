@@ -1,0 +1,77 @@
+import { NextResponse } from "next/server";
+import { rateLimit } from "@/lib/rateLimit";
+import { resolveViewer } from "@/lib/row100kViewer";
+import { RACE2, waveOf } from "@/app/row100k/raceday2";
+import { liveBackend, putLine, racerFor, remoteCap, remoteClosedTo, simSnapshot, snapshot, waveWindow } from "@/app/row100k/raceday2Live";
+
+/* RACE DAY 2, LIVE (raceday2Live.ts). In development: the owner's alone in production.
+ *
+ * GET  ?wave=N                    the wave as everyone sees it: the gun, the boats in order
+ *      ?wave=N&sim=200&start=MS&speed=K   the owner's made-up field of 200, gun at MS
+ * POST { wave, m, t, spm, pace, ended }    from the phone on a racer's PM5, every two seconds
+ *                                          while their wave is on the water; answered with
+ *                                          the snapshot, so one call does both
+ * A racer is anyone with a room entry in that wave or a remote entry that picked it; the owner
+ * may say where he is in any wave at any hour (testing). */
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const NO_STORE = { "Cache-Control": "private, no-store" };
+const no = (error: string, status = 400) => NextResponse.json({ ok: false, error }, { status, headers: NO_STORE });
+const num = (v: unknown, lo: number, hi: number) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : lo;
+};
+
+export async function GET(req: Request) {
+  const viewer = await resolveViewer();
+  if (remoteClosedTo(viewer.isAdmin)) return no("Not found.", 404);
+  const q = new URL(req.url).searchParams;
+  const n = Number(q.get("wave"));
+  if (!waveOf(n)) return no("No such wave.", 404);
+  if (q.get("sim") && (viewer.isAdmin || process.env.NODE_ENV !== "production")) {
+    const snap = simSnapshot(n, Math.round(num(q.get("sim"), 1, 2000)), Number(q.get("start")) || Date.now() + 10_000, num(q.get("speed") ?? 1, 1, 60));
+    return NextResponse.json({ ok: true, ...snap, backend: liveBackend(), cap: remoteCap() }, { headers: NO_STORE });
+  }
+  try {
+    const snap = await snapshot(n);
+    return NextResponse.json({ ok: true, ...snap, ...(viewer.isAdmin ? { backend: liveBackend(), cap: remoteCap() } : {}) }, { headers: NO_STORE });
+  } catch (err) {
+    console.error("raceday2 live: read failed", err);
+    return no("The race could not be read just now.", 503);
+  }
+}
+
+export async function POST(req: Request) {
+  const viewer = await resolveViewer();
+  if (remoteClosedTo(viewer.isAdmin)) return no("Not found.", 404);
+  const actor = viewer.actor;
+  if (!actor) return no("Sign in first.", 401);
+  const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!body) return no("Send JSON.");
+  const n = Number(body.wave);
+  const win = waveWindow(n);
+  if (!win) return no("No such wave.", 404);
+  if (!win.open && !viewer.isAdmin) return no("That wave is not on the water.", 409);
+  /* Two seconds a word; a phone that says it faster is answered, not kept. */
+  const rl = await rateLimit({ key: `raceday2-live:${actor.photographerId}`, limit: 90, windowSec: 60 });
+  if (!rl.ok) return no("Slow down.", 429);
+  try {
+    const who = await racerFor(n, { userId: actor.photographerId, email: actor.email, isAdmin: viewer.isAdmin, name: viewer.me?.displayName ?? actor.name ?? "" });
+    if (!who) return no("You are not in that wave.", 403);
+    const put = await putLine(n, {
+      ...who,
+      m: num(body.m, 0, RACE2.meters),
+      t: num(body.t, 0, 3 * 3600),
+      spm: Math.round(num(body.spm, 0, 80)),
+      pace: num(body.pace, 0, 600),
+      ended: body.ended === true,
+      at: Date.now(),
+    });
+    const snap = await snapshot(n);
+    return NextResponse.json({ ok: true, me: who.k, kept: put === "ok", ...snap }, { headers: NO_STORE });
+  } catch (err) {
+    console.error("raceday2 live: write failed", err);
+    return no("That didn't reach the race. Rowing on.", 503);
+  }
+}

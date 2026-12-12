@@ -2142,3 +2142,37 @@ model RowIgFollowed {
   handle        String
   createdAt     DateTime @default(now())
 }
+
+/// RACE DAY 2, REMOTE (owner, 2026-12-11: "allow people the option to participate in the race
+/// remotely ... they can row at home on their rower, and they will race live against everyone in
+/// the same room ... they can pick which one they want to go to, or both"). One line a rower a
+/// race: the waves they will row (1-based, RACE2.waves), no slot and no erg. Additive.
+model RowRaceRemote {
+  id            String    @id @default(cuid())
+  race          String
+  userId        String
+  participantId String?
+  name          String
+  email         String    @default("")
+  gender        String    @default("")
+  waves         Int[]     @default([])
+  withdrewAt    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([race, userId])
+  @@index([race])
+}
+
+/// RACE DAY 2, WHERE EVERY RACER IS THIS SECOND, when Upstash Redis is not set on the host
+/// (raceday2Live.ts keeps it in Redis when it is). One line a racer a wave, rewritten every two
+/// seconds while they row. Nothing here outlives the night that matters; additive.
+model RowRaceLive {
+  wave      Int
+  key       String
+  data      Json
+  updatedAt DateTime @default(now())
+
+  @@id([wave, key])
+  @@index([wave, updatedAt])
+}
