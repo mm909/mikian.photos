@@ -42,7 +42,7 @@ const IMG = "../../public/row100k/app-landing/";
 const MARK = "M12 70C13.28 44.31 20.07 28.57 29.94 28.57C41.31 28.57 59.69 70 90 70";
 const slides = [
   // [id, eyebrow, head html, line, shot, ink]
-  ["01-together", "", '<span class="pre">If you want to row far,</span>row together.', "Every stroke recorded. A coach after every row.", "p-stats.webp"],
+  ["01-together", "", '<span class="pre">If you want to row far,</span>row together.', "Log it, race it, analyze it.", "p-stats.webp"],
   ["02-live", "<i></i>Telemetry", "Every stroke, live.", "Connect your PM5. Pace, meters and the finish you are on for, as you row.", "live-pace.webp", true],
   ["03-analytics", "Analytics", "See all the work you have done.", "Splits, pace, rate, force and how steady your stroke is.", "a-steady.webp"],
   ["04-coach", "Coaching", "A coach after every row.", "It reads the whole row and tells you what to change next time.", "a-numbers.webp"],
@@ -55,7 +55,7 @@ const phone = (src, live) => `<div class="phone"><div class="scr${live ? " live"
 for (const [id, eye, h, line, shot, ink] of slides) {
   document.write(`<section class="slide${ink ? " ink" : ""}" id="s-${id}">${eye ? `<div class="eye">${eye}</div>` : ""}<h1>${h}</h1><p>${line}</p>${phone(shot, ink)}</section>`);
 }
-const banner = (id, cls) => `<section class="banner ${cls}" id="${id}"><div class="words"><div class="eye">The ROW app</div><h1><span class="pre">If you want to row far,</span>row together.</h1><p>Every stroke recorded. A coach after every row.</p></div><div class="phones">${phone("p-stats.webp")}${phone("a-steady.webp")}${phone("feed.webp")}</div></section>`;
+const banner = (id, cls) => `<section class="banner ${cls}" id="${id}"><div class="words"><div class="eye">The ROW app</div><h1><span class="pre">If you want to row far,</span>row together.</h1><p>Log it, race it, analyze it.</p></div><div class="phones">${phone("p-stats.webp")}${phone("a-steady.webp")}${phone("feed.webp")}</div></section>`;
 document.write(banner("b-banner", "big"));
 document.write(banner("b-feature", "wide"));
 </script>

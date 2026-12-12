@@ -228,6 +228,11 @@ function TopTen({ rows, month }: { rows: TopRow[]; month: string }) {
             <span className="al-top-n">{r.n}</span>
             <span className="al-top-name">{r.name}</span>
             <span className={r.meters >= GOAL_METERS ? "al-top-m club" : "al-top-m"}>{r.meters.toLocaleString("en-US")}</span>
+            {/* On the way to 100K (owner, 2026-12-11: "We should have those bars ... on the chart
+                for 100K, like showing on their way to 100K"): full, in the water blue, at 100K. */}
+            <span className="al-top-bar" aria-hidden>
+              <i className={r.meters >= GOAL_METERS ? "club" : ""} style={{ width: `${Math.min(100, (r.meters / GOAL_METERS) * 100).toFixed(1)}%` }} />
+            </span>
           </li>
         ))}
       </ol>
@@ -466,7 +471,8 @@ export default async function AppLandingPage() {
             <h1 className="al-h">
               <span className="al-h-pre">If you want to row far,</span> row together.
             </h1>
-            <p className="al-lede">Every stroke recorded. A coach after every row.</p>
+            {/* THE LINE (owner, 2026-12-11, of five offered: "I like log it, race it, analyze it"). */}
+            <p className="al-lede">Log it, race it, analyze it.</p>
             <LiveMeters snapshot={snapshot} />
           </div>
           {/* THE STATS FIRST (owner, 2026-12-09: "the first page that we should drop them onto is maybe

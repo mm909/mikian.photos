@@ -278,6 +278,27 @@ async function participantsByEmail(emails: string[]): Promise<Map<string, { part
   return out;
 }
 
+/* THE BEST 5Ks ON WHO'S RACING (owner, 2026-12-11: "if we have a best 5K for that person in our
+ * data, then we should show their best 5K on the who's racing section"). Beside each name of the
+ * board, in the board's own order (boardOf): the console's rule (bestFives), as a clock, or null
+ * when the rower has no 5K on ROW. A doubles partner is found by their address, as the console
+ * finds them. */
+export type BoardFives = { singles: (string | null)[]; doubles: [string | null, string | null][] };
+export async function boardFives(rows: Entry2[]): Promise<BoardFives> {
+  const live = rows.filter((e) => !e.withdrewAt);
+  const partners = await participantsByEmail(live.filter((e) => e.format === "double").map((e) => e.partnerEmail));
+  const pidOfPartner = (e: Entry2) => (e.partnerEmail ? partners.get(e.partnerEmail.toLowerCase())?.participantId : undefined) || undefined;
+  const fives = await bestFives([...live.map((e) => e.participantId ?? ""), ...live.map((e) => pidOfPartner(e) ?? "")]);
+  const five = (pid: string | null | undefined) => {
+    const s = pid ? fives.get(pid) : undefined;
+    return s === undefined ? null : fmtRaceSeconds(s);
+  };
+  return {
+    singles: live.filter((e) => e.format === "single").map((e) => five(e.participantId)),
+    doubles: live.filter((e) => e.format === "double").map((e) => [five(e.participantId), five(pidOfPartner(e))] as [string | null, string | null]),
+  };
+}
+
 /* ---- the owner's console ---------------------------------------------- */
 
 export type Person2 = { name: string; email: string; waiver: boolean; best5k: string | null; rowerNumber: number | null; gender: string; shirt: string; birthday: string };

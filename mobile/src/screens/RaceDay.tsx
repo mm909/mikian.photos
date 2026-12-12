@@ -1,7 +1,7 @@
 import { Component, useEffect, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Animated, Easing, Image, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, SafeAreaView, ScrollView, type ScrollViewInstance, StatusBar, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { API, SITE, api } from "../api";
-import { copyImage, fetchFile, shareFile, type Fetched } from "../files";
+import { copyImage, fetchFile, shareFile, shareLink, type Fetched } from "../files";
 import { BirthdaySheet, showBirthday } from "../pickers";
 import { Eye, mono } from "../site";
 import { C, F } from "../theme";
@@ -404,11 +404,20 @@ export function RaceDayAd({ s, onClosed }: { s: State | null; onClosed: () => vo
   if (!s || (!s.open && !s.mine.length)) return null;
   const r = s.race;
   const inn = s.mine.length > 0;
+  /* IN ONE KIND, THE OTHER STILL ON OFFER (owner, 2026-12-11: "once we have opted in ... the ad ...
+     reverts to like the old one, and we should still have the opt-in ... it should show that, hey,
+     we're opted in for whatever one we're opted in for, but we could still opt in for doubles").
+     The kinds they are in say YOU'RE IN; while the other has places, the picker and OPT IN stay,
+     and SEE YOUR ENTRY is a link under them. In every kind, or nothing left to pick: the button
+     is SEE YOUR ENTRY, as before. */
+  const inKinds = s.mine.map((m) => m.format);
+  const canAdd = s.open && (["single", "double"] as Format[]).some((f) => !inKinds.includes(f) && s.kinds[f].places - s.kinds[f].taken > 0);
+  const picking = s.open && (!inn || canAdd);
   return (
     <View style={{ backgroundColor: K.bg, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 18, borderBottomWidth: 6, borderColor: C.tint }}>
       {open ? (
         <RaceDaySignup
-          start={inn ? null : pick}
+          start={picking ? pick : null}
           onClose={() => {
             setOpen(false);
             setPick(null);
@@ -444,10 +453,15 @@ export function RaceDayAd({ s, onClosed }: { s: State | null; onClosed: () => vo
         <Image source={{ uri: STRIP }} accessibilityLabel="The Strip Barbell" resizeMode="contain" style={{ width: 96, height: 96 * (466 / 1170) }} />
         <Text style={[kmono(10, K.gray, 0.12), { flex: 1, lineHeight: 15 }]}>{"Inside the Engine Room\nLas Vegas"}</Text>
       </View>
-      {!inn && s.open ? <Kinds s={s} pick={pick} setPick={setPick} compact /> : null}
+      {picking ? <Kinds s={s} pick={pick} setPick={setPick} compact inKinds={inKinds} /> : null}
       <View style={{ marginTop: 12 }}>
-        <Big label={inn ? "See your entry" : "Opt in"} onPress={() => setOpen(true)} compact />
+        <Big label={picking ? "Opt in" : "See your entry"} onPress={() => setOpen(true)} compact />
       </View>
+      {picking && inn ? (
+        <Pressable accessibilityRole="link" accessibilityLabel="See your entry" onPress={() => { setPick(null); setOpen(true); }} hitSlop={8} style={({ pressed }) => ({ alignSelf: "center", marginTop: 10, opacity: pressed ? 0.6 : 1 })}>
+          <Text style={[kmono(11, K.ink, 0.12), { textDecorationLine: "underline" }]}>{"See your entry ›"}</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -459,7 +473,7 @@ export function RaceDayAd({ s, onClosed }: { s: State | null; onClosed: () => vo
  * seats as boxes filling (twenty singles, twenty doubles pairs), the names (first name and the
  * last initial), and SHAREABLES, the three cards the site draws (/api/row100k/raceday2/board/card)
  * swiped as the entry's are, with SHARE and COPY. Open to everyone, signed in or not. */
-type BoardData = { ok: boolean; race: { when: string; venue: string; hours: string; meters: number }; open: boolean; singles: string[]; doubles: [string, string][]; seats: { places: number; taken: number }; kinds: Record<Format, { places: number; taken: number }> };
+type BoardData = { ok: boolean; race: { when: string; venue: string; hours: string; meters: number }; open: boolean; singles: string[]; doubles: [string, string][]; seats: { places: number; taken: number }; kinds: Record<Format, { places: number; taken: number }>; fives?: { singles: (string | null)[]; doubles: [string | null, string | null][] } | null };
 const BOARD = "/api/row100k/raceday2/board";
 /* The logos card first (owner, 2026-12-11: "just row, the strip barbell, race day 2"). */
 const BOARD_CARDS = [
@@ -522,8 +536,9 @@ export function RaceBoard({ onClose, onOptIn }: { onClose: () => void; onOptIn?:
               <Text style={[kmono(11), { marginTop: 26 }]}>{`${b.seats.taken} of ${b.seats.places} seats taken`}</Text>
               <Seats n={b.kinds.single.places} taken={Math.min(b.kinds.single.taken, b.kinds.single.places)} />
               <Seats n={b.kinds.double.places} taken={Math.min(b.kinds.double.taken, b.kinds.double.places)} pairs />
-              <Roster title="Singles" names={b.singles} />
-              <Roster title="Doubles" names={b.doubles.map(([a, c]) => `${a} & ${c}`)} />
+              {/* Each racer's best 5K beside their name, where ROW has one (owner, 2026-12-11). */}
+              <Roster title="Singles" names={b.singles} times={b.fives?.singles.map((t) => t ?? "")} />
+              <Roster title="Doubles" names={b.doubles.map(([a, c]) => `${a} & ${c}`)} times={b.fives?.doubles.map(([x, y]) => (x || y ? `${x ?? "–"} · ${y ?? "–"}` : ""))} />
               <Bottom>
                 {admin ? <Big label="Shareables" ghost onPress={() => setCards(true)} /> : null}
                 {onOptIn && b.open ? <Big label="Opt in" onPress={onOptIn} /> : null}
@@ -559,7 +574,7 @@ function Seats({ n, taken, pairs }: { n: number; taken: number; pairs?: boolean 
   );
 }
 
-function Roster({ title, names }: { title: string; names: string[] }) {
+function Roster({ title, names, times }: { title: string; names: string[]; times?: string[] }) {
   return (
     <View style={{ marginTop: 26 }}>
       <Text style={kmono(11)}>{`${title} · ${names.length}`}</Text>
@@ -568,6 +583,7 @@ function Roster({ title, names }: { title: string; names: string[] }) {
           <View key={`${i}-${x}`} style={{ flexDirection: "row", gap: 12, paddingVertical: 9, borderBottomWidth: 1, borderColor: K.line }}>
             <Text style={[kmono(11, K.dim, 0.08), { width: 22, paddingTop: 3 }]}>{i + 1}</Text>
             <Text style={{ flex: 1, fontFamily: F.bold, fontSize: 16, color: K.ink }}>{x}</Text>
+            {times?.[i] ? <Text style={[kmono(11, K.gray, 0.06), { paddingTop: 3 }]}>{times[i]}</Text> : null}
           </View>
         ))
       ) : (
@@ -679,14 +695,15 @@ function BoardCards() {
 }
 
 /* Singles or doubles side by side, with the places left (the sign-up's first page and the feed's ad). */
-function Kinds({ s, pick, setPick, compact }: { s: State; pick: Format | null; setPick: (f: Format) => void; compact?: boolean }) {
+function Kinds({ s, pick, setPick, compact, inKinds = [] }: { s: State; pick: Format | null; setPick: (f: Format) => void; compact?: boolean; inKinds?: Format[] }) {
   return (
     <View style={{ flexDirection: "row", gap: compact ? 8 : 10, marginTop: compact ? 12 : 22 }}>
       {(["single", "double"] as Format[]).map((f) => {
         const k = s.kinds[f];
         const left = Math.max(0, k.places - k.taken);
         const on = pick === f;
-        const off = left <= 0 || !s.open;
+        const mine = inKinds.includes(f);
+        const off = left <= 0 || !s.open || mine;
         return (
           <Pressable key={f} accessibilityRole="radio" accessibilityState={{ checked: on, disabled: off }} disabled={off} onPress={() => setPick(f)} style={{ flex: 1, borderWidth: 1, borderColor: on ? K.ink : K.line, backgroundColor: on ? K.ink : K.card, borderRadius: compact ? 12 : 14, borderCurve: "continuous", padding: compact ? 11 : 14, gap: compact ? 3 : 6, opacity: off ? 0.45 : 1 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
@@ -694,7 +711,7 @@ function Kinds({ s, pick, setPick, compact }: { s: State; pick: Format | null; s
               {f === "double" ? <New dark={on} /> : null}
             </View>
             <Text style={{ fontFamily: F.sans, fontSize: compact ? 14 : 15, color: on ? "#3a3a3a" : K.gray }}>{f === "double" ? "Bring a partner." : "Just you."}</Text>
-            <Text style={[kmono(compact ? 9.5 : 10, on ? "#3a3a3a" : K.gray, 0.12), { marginTop: compact ? 2 : 4 }]}>{left <= 0 ? "Full" : `${left} of ${k.places} left`}</Text>
+            <Text style={[kmono(compact ? 9.5 : 10, on ? "#3a3a3a" : K.gray, 0.12), { marginTop: compact ? 2 : 4 }]}>{mine ? "You're in" : left <= 0 ? "Full" : `${left} of ${k.places} left`}</Text>
           </Pressable>
         );
       })}
@@ -723,8 +740,23 @@ function Intro({ s, onOptIn }: { s: State; onOptIn: (f: Format) => void }) {
       <Pressable accessibilityRole="link" accessibilityLabel="See who's racing" onPress={() => setBoard(true)} hitSlop={8} style={({ pressed }) => ({ alignSelf: "center", marginTop: 18, paddingVertical: 6, opacity: pressed ? 0.6 : 1 })}>
         <Text style={[kmono(12, K.ink, 0.12), { textDecorationLine: "underline" }]}>{"See who's racing ›"}</Text>
       </Pressable>
+      {s.open ? <SendFriend when={r.when} /> : null}
       <Bottom>{s.open ? <Big label="Opt in" disabled={!pick} onPress={() => pick && onOptIn(pick)} /> : <Text style={{ fontFamily: F.sans, fontSize: 14, color: K.gray, textAlign: "center" }}>Sign-up is closed.</Text>}</Bottom>
     </>
+  );
+}
+
+/* SEND TO A FRIEND (owner, 2026-12-11: "somewhere in the race day 2 signup process, we need a like
+ * send link to a friend ... people say, oh, how do I sign up? And then me just be able to send them
+ * a link"). The phone's share sheet with the site's sign-up page, which works for anybody with or
+ * without the app; on the sign-up's first page and on the page of an entry. A link to send, not a
+ * sticker (CLAUDE.md "No address on a sticker" is about pictures). */
+const SIGNUP_URL = "https://www.rowtember.com/raceday2";
+function SendFriend({ when }: { when: string }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel="Send the race day 2 sign-up to a friend" onPress={() => void shareLink(`Race day 2, ${when}. Sign up here:`, SIGNUP_URL)} hitSlop={8} style={({ pressed }) => ({ alignSelf: "center", marginTop: 10, paddingVertical: 6, opacity: pressed ? 0.6 : 1 })}>
+      <Text style={[kmono(12, K.ink, 0.12), { textDecorationLine: "underline" }]}>{"Send to a friend ›"}</Text>
+    </Pressable>
   );
 }
 
@@ -751,6 +783,7 @@ function New({ dark }: { dark?: boolean }) {
 
 function Home({ s, busy, onShare, onEdit, onWithdraw }: { s: State; busy: boolean; onShare: (f: Format) => void; onEdit: (f: Format) => void; onWithdraw: (f: Format) => void }) {
   const [leaving, setLeaving] = useState<Format | null>(null);
+  const [board, setBoard] = useState(false);
   const r = s.race;
   const other = (["single", "double"] as Format[]).find((f) => !s.mine.some((m) => m.format === f)) ?? null;
   const otherLeft = other ? s.kinds[other].places - s.kinds[other].taken : 0;
@@ -793,6 +826,13 @@ function Home({ s, busy, onShare, onEdit, onWithdraw }: { s: State; busy: boolea
         </Pressable>
       ) : null}
       {s.mine.some((m) => !m.waiver) ? <Waiver url={r.waiver} center /> : null}
+      {/* WHO'S RACING from an entry too (owner, 2026-12-11: "on the see my entry page ... There's no
+          see who's racing link here. There's just the sign the gyms waiver"). */}
+      {board ? <RaceBoard onClose={() => setBoard(false)} /> : null}
+      <Pressable accessibilityRole="link" accessibilityLabel="See who's racing" onPress={() => setBoard(true)} hitSlop={8} style={({ pressed }) => ({ alignSelf: "center", marginTop: 4, paddingVertical: 10, opacity: pressed ? 0.6 : 1 })}>
+        <Text style={[kmono(12, K.ink, 0.12), { textDecorationLine: "underline" }]}>{"See who's racing ›"}</Text>
+      </Pressable>
+      {s.open ? <SendFriend when={r.when} /> : null}
     </>
   );
 }

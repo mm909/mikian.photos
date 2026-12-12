@@ -305,5 +305,8 @@ export const appCss = `
 .row100k .al-top-name{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:700;font-size:16px;color:var(--ink)}
 .row100k .al-top-m{font-family:var(--row-archivo-black),sans-serif;font-size:16px;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
 .row100k .al-top-m.club{color:var(--water)}
+.row100k .al-top-bar{grid-column:2/4;display:block;height:6px;margin-top:-4px;border-radius:3px;background:#EDEDED;overflow:hidden}
+.row100k .al-top-bar i{display:block;height:100%;border-radius:3px;background:var(--ink)}
+.row100k .al-top-bar i.club{background:var(--water)}
 @media(min-width:900px){.row100k section.al-100k .al-show-media{margin-top:0;justify-content:center}}
 `;

@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { resolveViewer } from "@/lib/row100kViewer";
 import { archivo, archivoBlack, spaceMono } from "../../theme";
 import { RACE2, hours, race2ClosedTo, signupOpen } from "../../raceday2";
-import { boardOf, listEntries, type Board2 } from "../../raceday2Data";
+import { boardFives, boardOf, listEntries, type Board2, type BoardFives } from "../../raceday2Data";
 import { r2Css } from "../r2Css";
 import { RowLogo } from "../RaceFlow";
 import { Cards } from "./Cards";
@@ -26,8 +26,12 @@ export default async function RacersPage() {
   const viewer = await resolveViewer();
   if (race2ClosedTo(viewer.isAdmin)) notFound();
   let b: Board2 | null = null;
+  let fives: BoardFives | null = null;
   try {
-    b = boardOf(await listEntries());
+    const rows = await listEntries();
+    b = boardOf(rows);
+    /* Each racer's best 5K beside their name (owner, 2026-12-11), where ROW has one. */
+    fives = await boardFives(rows).catch(() => null);
   } catch (err) {
     console.error("raceday2 racers: read failed", err);
   }
@@ -84,7 +88,10 @@ export default async function RacersPage() {
                 {b.singles.length ? (
                   <ol>
                     {b.singles.map((n, i) => (
-                      <li key={i}>{n}</li>
+                      <li key={i}>
+                        {n}
+                        {fives?.singles[i] ? <span className="r2-five">{fives.singles[i]}</span> : null}
+                      </li>
                     ))}
                   </ol>
                 ) : (
@@ -96,6 +103,7 @@ export default async function RacersPage() {
                     {b.doubles.map(([x, y], i) => (
                       <li key={i}>
                         {x} &amp; {y}
+                        {fives?.doubles[i]?.[0] || fives?.doubles[i]?.[1] ? <span className="r2-five">{[fives.doubles[i][0], fives.doubles[i][1]].map((t) => t ?? "–").join(" · ")}</span> : null}
                       </li>
                     ))}
                   </ol>

@@ -139,6 +139,7 @@ html,body{background:#000}
 .r2-roster{margin-top:30px;display:flex;flex-direction:column;gap:10px}
 .r2-roster ol{margin:0 0 14px;padding:0;list-style:none;display:flex;flex-direction:column;gap:2px}
 .r2-roster li{font-family:var(--row-archivo-black),sans-serif;font-size:20px;line-height:1.35;text-transform:uppercase;color:var(--w)}
+.r2-five{margin-left:10px;font-family:var(--row-mono),monospace;font-size:13px;letter-spacing:.06em;color:#8C8C8C;white-space:nowrap}
 .r2-cards{margin-top:20px}
 .r2-cards-row{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
 .r2-cards figure{margin:0;display:flex;flex-direction:column;gap:8px}
