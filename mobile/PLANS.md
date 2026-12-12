@@ -176,6 +176,12 @@ Proposed, not built: a short checklist card on the feed for a new account (opt i
 - **Weekday index:** seven boxes, each day's activity against the average (Tuesday 1.7, Sunday 0.92), to time posts (a video on Monday before a busy Tuesday).
 - The usage page's "this week vs last 4-week average" columns: same data, clearer layout.
 
+### 9. The stats tab, folded in (Dec 12, thinking)
+
+- The monthly numbers (who rowed the most, the month's stats) are on both the events tab and the stats tab. Monthly goes with the event; the stats tab is for all-time, or goes away (an "All time" card at the foot of the events tab), or becomes utilities (the planner and other tools). His call after he sees options.
+- Name for a race anyone can open: a **lobby** ("Row Club" sounds like an organization, not one race).
+- Race day: YouTube over Twitch for the stream (easier for everyone). No ErgRace: the room's ergs on his own phone.
+
 ### Goals for 2027 (Dec 12)
 
 - 100 weekly active rowers (the real goal). 100 million meters in the year (the fun one; almost 10 million so far).
