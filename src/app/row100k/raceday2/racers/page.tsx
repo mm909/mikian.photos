@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { resolveViewer } from "@/lib/row100kViewer";
 import { archivo, archivoBlack, spaceMono } from "../../theme";
 import { RACE2, hours, race2ClosedTo, signupOpen } from "../../raceday2";
-import { boardFives, boardOf, listEntries, type Board2, type BoardFives } from "../../raceday2Data";
+import { boardFives, boardOf, listEntries, minesOf, type Board2, type BoardFives } from "../../raceday2Data";
 import { r2Css } from "../r2Css";
 import { RowLogo } from "../RaceFlow";
 import { Cards } from "./Cards";
@@ -27,8 +27,13 @@ export default async function RacersPage() {
   if (race2ClosedTo(viewer.isAdmin)) notFound();
   let b: Board2 | null = null;
   let fives: BoardFives | null = null;
+  /* IN, OR NOT YET (owner, 2026-12-11: "make sure that we can't see who's racing until we opt in"):
+     the list is for those with an entry (theirs or as a partner) and the owner. */
+  let inn = viewer.isAdmin;
   try {
     const rows = await listEntries();
+    inn ||= minesOf(rows, viewer.actor?.photographerId ?? null, viewer.actor?.email ?? null).length > 0;
+    if (!inn) return <OptInFirst />;
     b = boardOf(rows);
     /* Each racer's best 5K beside their name (owner, 2026-12-11), where ROW has one. */
     fives = await boardFives(rows).catch(() => null);
@@ -116,6 +121,35 @@ export default async function RacersPage() {
             </>
           )}
           <div className="r2-bottom">{open ? <a className="r2-big r2-store" href="/raceday2">Opt in</a> : <p className="r2-fine center">Sign-up is closed.</p>}</div>
+        </main>
+      </div>
+    </div>
+  );
+}
+
+function OptInFirst() {
+  return (
+    <div className={`r2x ${archivo.variable} ${archivoBlack.variable} ${spaceMono.variable}`}>
+      <style dangerouslySetInnerHTML={{ __html: r2Css }} />
+      <div className="r2-app">
+        <header className="r2-bar">
+          <a className="r2-back" href="/raceday2" aria-label="Back to race day 2">
+            ←
+          </a>
+          <RowLogo />
+          <span className="r2-back" aria-hidden />
+        </header>
+        <main className="r2-page">
+          <div className="r2-head">
+            <p className="r2-eye">
+              {RACE2.when} · {hours()}
+            </p>
+            <h1 className="r2-h2">Who&rsquo;s racing</h1>
+          </div>
+          <p className="r2-fine">Opt in to see who&rsquo;s racing.</p>
+          <a className="r2-whos" href="/raceday2">
+            Opt in
+          </a>
         </main>
       </div>
     </div>

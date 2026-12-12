@@ -289,9 +289,9 @@ function Gate({ s, onWeb }: { s: Race2State; onWeb: () => void }) {
         <span>Inside the Engine Room · Las Vegas</span>
       </div>
       {s.open ? <p className="r2-fine">{`Singles or doubles. ${left} places left.`}</p> : null}
-      <a className="r2-whos" href="/raceday2/racers">
-        See who&rsquo;s racing
-      </a>
+      {/* Who's racing is for those who are in (owner, 2026-12-11: "make sure that we can't see who's
+          racing until we opt in ... maybe say opt in to see who's racing"). */}
+      <p className="r2-fine center">Opt in to see who&rsquo;s racing.</p>
       <Bottom>
         {s.open ? (
           <div className="r2-gate">
@@ -346,9 +346,9 @@ function Intro({ s, onOptIn }: { s: Race2State; onOptIn: (f: RaceFormat) => void
           );
         })}
       </div>
-      <a className="r2-whos" href="/raceday2/racers">
-        See who&rsquo;s racing
-      </a>
+      {/* Who's racing is for those who are in (owner, 2026-12-11: "make sure that we can't see who's
+          racing until we opt in ... maybe say opt in to see who's racing"). */}
+      <p className="r2-fine center">Opt in to see who&rsquo;s racing.</p>
       <Bottom>{s.open ? <Big label="Opt in" disabled={!pick} onClick={() => pick && onOptIn(pick)} /> : <p className="r2-fine center">Sign-up is closed.</p>}</Bottom>
     </>
   );
