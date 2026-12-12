@@ -8,8 +8,9 @@ import { listRemote, remoteClosedTo, remoteWaves, tellOwnerRemote } from "@/app/
 /* RACE DAY 2, REMOTE (raceday2Live.ts). In development: the owner's alone in production.
  *
  * GET   { ok, open, waves: [{ n, format, at, time, full }], mine: { name, email, gender, waves } | null }
- * POST  { action: "enter", name, email, gender, waves: [1..4] }   one or more waves; a second
- *                                                                 save changes them
+ * POST  { action: "enter", kind, name, email, gender, partner?: { name, email }, waves: [1..4] }
+ *       one or more waves of that kind (singles rows the singles waves, a double the doubles
+ *       waves, the two of them on one erg at home); a second save changes them
  *       { action: "withdraw" }
  * Every save tells the owner (CLAUDE.md). A wave past the soft cap takes no one new and says
  * only that it is full; the number is never shown. */
@@ -29,7 +30,7 @@ async function answer(userId: string | null) {
       open: signupOpen(),
       meters: RACE2.meters,
       waves: remoteWaves(rows).map(({ remote: _r, ...w }) => w),
-      mine: mine ? { name: mine.name, email: mine.email, gender: mine.gender, waves: mine.waves } : null,
+      mine: mine ? { kind: mine.kind, name: mine.name, email: mine.email, gender: mine.gender, partnerName: mine.partnerName, partnerEmail: mine.partnerEmail, waves: mine.waves } : null,
     },
     { headers: NO_STORE },
   );
@@ -72,15 +73,22 @@ export async function POST(req: Request) {
     if (name.split(" ").length < 2) return no("Your first and last name.");
     if (!isEmail(email)) return no("That email doesn't look right.");
     if (!isGender(gender)) return no("Pick women or men.");
-    const picked = [...new Set((Array.isArray(body.waves) ? body.waves : []).map(Number))].filter((n) => RACE2.waves.some((w) => w.n === n)).sort();
+    const kind = body.kind === "double" ? "double" : "single";
+    const po = (body.partner && typeof body.partner === "object" ? body.partner : {}) as Record<string, unknown>;
+    const partnerName = kind === "double" ? str(po.name, 60) : "";
+    const partnerEmail = kind === "double" ? str(po.email, 120).toLowerCase() : "";
+    if (kind === "double" && partnerName.split(" ").length < 2) return no("Your partner's first and last name.");
+    if (kind === "double" && !isEmail(partnerEmail)) return no("Your partner's email doesn't look right.");
+    if (kind === "double" && partnerEmail === email) return no("Your partner's email is your own.");
+    const picked = [...new Set((Array.isArray(body.waves) ? body.waves : []).map(Number))].filter((n) => RACE2.waves.some((w) => w.n === n && w.format === kind)).sort();
     if (!picked.length) return no("Pick a wave.");
     /* The soft cap: a wave they are not already in that is full refuses them. */
     const had = own && !own.withdrewAt ? own.waves : [];
     const full = remoteWaves(rows.filter((x) => x.id !== own?.id)).filter((w) => w.full && picked.includes(w.n) && !had.includes(w.n));
     if (full.length) return no(`Wave ${full[0].n} is full. Pick another.`, 409);
-    const data = { participantId: viewer.myParticipantId, name, email, gender, waves: picked, withdrewAt: null };
+    const data = { participantId: viewer.myParticipantId, kind, name, email, gender, partnerName, partnerEmail, waves: picked, withdrewAt: null };
     await db.rowRaceRemote.upsert({ where: { race_userId: { race: RACE2.slug, userId: actor.photographerId } }, create: { race: RACE2.slug, userId: actor.photographerId, ...data }, update: data });
-    await tellOwnerRemote(own && !own.withdrewAt ? "changed" : "new", { name, email, waves: picked });
+    await tellOwnerRemote(own && !own.withdrewAt ? "changed" : "new", { name, email, waves: picked, partnerName });
     return await answer(actor.photographerId);
   } catch (err) {
     console.error("raceday2 remote: save failed", err);

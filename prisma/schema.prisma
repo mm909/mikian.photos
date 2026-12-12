@@ -2155,6 +2155,11 @@ model RowRaceRemote {
   name          String
   email         String    @default("")
   gender        String    @default("")
+  /// "single" | "double" (owner, 2026-12-12: "you can do doubles online as well ... if you're
+  /// racing doubles, then there's 2 of you there"); a double rows the doubles waves only.
+  kind          String    @default("single")
+  partnerName   String    @default("")
+  partnerEmail  String    @default("")
   waves         Int[]     @default([])
   withdrewAt    DateTime?
   createdAt     DateTime  @default(now())
