@@ -140,8 +140,39 @@ Proposed, not built: a short checklist card on the feed for a new account (opt i
 
 - The middle tab is the event: the 100K month, or M2D. Once M2D is over, race day could live there, and the Who's racing link would have a home.
 
+### 6. Race day 2 live, remote and streamed (Dec 11–12; remote + race screen + sim built in dev, 30433af0 / ea397da4)
+
+- **The lobby:** on race day the plus button turns white on black and offers "Join race day": what it is, when it starts, how many minutes away; not opted in, a prompt to opt in. Inside, who is waiting in the lobby, how many in the room, each one's best 5K or expected finish, then the boats.
+- **The start:** wall clock. The gun is a set time, a synced countdown on every phone and the TV; start 5 s late and you are 5 s behind ("on our marks"). Flag a monitor that starts early.
+- **Racing each other in general:** a host opens a lobby, invites, others join; keep who raced with whom. Row Club is the start of this.
+- **The room's ergs on one phone:** he connects all ten PM5s to his own phone and assigns each erg to a racer's account, so the room needs no one's phone. Fallback: a laptop (done before).
+- **Live results and the stream:** a Twitch stream with an overlay of the standings from the same live data; viewers follow the leaderboard. Needs a stream setup (see the answer of Dec 12).
+- **An MC for the night:** ask Joe, Johnny or Keith.
+- **Official?** Whether a Concept2 verification code or official race can count.
+- **The race day email:** drafted (scripts/email/raceday2-invite.html, not sent). Needs a one-click unsubscribe and a postal address first; the opt-in/out setting is shown to him before it ships.
+- **Doubles remote:** built (a pair on one erg, the doubles waves). 5K only this time.
+
+### 7. The events tab, made over (Dec 12)
+
+- Stacked cards, wider than tall, current events first, then past ones. Each shows days left and your progress (meters, sessions or time, whatever the challenge counts).
+- Race day 1 and race day 2 are events too: the results in the app (the podium, every time, how many raced); race day 2 shows places left and opt in.
+- The looks: race day white on black; a month by its four digits (0127 for January 2027).
+- The dropdown at the top is not findable; replace it.
+
+### 8. What rowers use (Dec 12)
+
+- Where people spend time in the app: feed, stats, photos, stories, events. One count per screen and per main action, not every tap.
+- **Dead sign-ups:** signed up and no row logged that week.
+- **Weekday index:** seven boxes, each day's activity against the average (Tuesday 1.7, Sunday 0.92), to time posts (a video on Monday before a busy Tuesday).
+- The usage page's "this week vs last 4-week average" columns: same data, clearer layout.
+
+### Goals for 2027 (Dec 12)
+
+- 100 weekly active rowers (the real goal). 100 million meters in the year (the fun one; almost 10 million so far).
+
 ### Also on his mind
 
+- **The App Store page:** five looks to choose from (panorama, premium dark, analytical, social, event-led).
 - **The race boat moves:** right now his boat sits fixed in the centre of the race screen. Let it move up and down with speed. That is a first test of pace as a control.
 
 ---
