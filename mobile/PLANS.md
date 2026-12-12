@@ -114,19 +114,13 @@ Testing the app and giving UX notes all day is work too. That happens anyway, so
 - The feed is never empty: following nobody, they see everyone's rows.
 Proposed, not built: a short checklist card on the feed for a new account (opt in to the month, connect your PM5 or log one by hand, follow three rowers, add your photos), Join with a date picker and the month's opt-in in it, and a one-screen welcome. Walk it with a fresh Google account first.
 
-## The queue (in his order, not started)
+## The queue (in his order, not started; reordered Dec 11, the meters version dropped)
 
-### 1. A version number made of meters
-
-- **The rule:** the first number of the version is the all-time meters in tens of millions. The total was 8,066,757 m on Nov 24, so it reads **0**.
-- **One way to write it:** tens of millions . millions . hundred-thousands, so **V0.8.0** today and **V1.0.0** at 10 million.
-- **Watch out:** the App Store version (1.3.0 now) can only ever go up, and the update channels are keyed to it. So the meters version is probably the splash's line ("· V0.8.0"), read live, and the store number stays as it is. To decide with him.
-
-### 2. Stories show both photos
+### 1. Stories show both photos
 
 - When stepping through stories, a row shows its first photo, then its second, one right after the other.
 
-### 3. The poster utility, in the app, piece by piece
+### 2. The poster utility, in the app, piece by piece
 
 - **Two posters:** one for a single rower, and one for Rowtember (or the edition) as a whole.
 - **Choose a date range.**
@@ -141,22 +135,26 @@ Proposed, not built: a short checklist card on the feed for a new account (opt i
   - `src/app/row100k/shareables/page.tsx`
 - **Careful:** he does not want the public app to get "too utility heavy". He said "maybe I do"; the priority is that it works.
 
-### 4. The planner (site: `src/app/row100k/plan/page.tsx`)
+### 3. The arcade (the big one; see below)
+
+### 4. Re-read the FAQs
+
+- The critiques he gave the other graphs probably apply to the FAQ pages too. He has not checked them in a while.
+
+### 5. The planner (site: `src/app/row100k/plan/page.tsx`)
 
 - **Two dials:** the meters goal (for example 200,000 m) and the average pace goal (for example 2:00).
 - **From the dials:** a rower assigns meters to days and is told what pace each row needs.
 - **During the row:** the director knows the plan, so it can cue "your average needs to be X". A **red boundary boat** at the required pace chases you in a single lane. If it passes you before the finish, you lost the game (nothing is actually taken away).
 
-### 5. The arcade (the big one; see below)
-
-### 6. Re-read the FAQs
-
-- The critiques he gave the other graphs probably apply to the FAQ pages too. He has not checked them in a while.
-
-### 7. Shareables: fewer, clearer (Dec 11)
+### 6. Shareables: fewer, clearer (Dec 11)
 
 - "Right now I'm kind of just throwing all the ones at the wall." Go through every shareable (posters, stickers, race day cards, who's racing cards, reels), cut and condense, and settle the look.
 - Sort each one: **his alone** (like the who's racing cards, owner-only since Dec 11) or **public**.
+
+### 7. Version 1.5.0 (the App Store, this weekend)
+
+- Screenshots (store/1.1, shot 1 now "Log it, race it, analyze it."), the crisper icon, the description without "No advertising", a one-line What's New; version 1.5.0 in the commit with the build; the build; he submits. See STORE.md.
 
 ### Also on his mind
 
