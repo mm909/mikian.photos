@@ -17,8 +17,8 @@ import type { Erg, ErgPhase } from "./useErg";
  *
  * Nothing is asked while no race screen is open. */
 
-export type LiveBoat = { k: string; name: string; room: boolean; m: number; t: number; spm: number; pace: number; ended: boolean; age: number };
-export type LiveSnap = { ok: boolean; wave: number; format: "single" | "double"; title: string; startsAt: number; now: number; meters: number; boats: LiveBoat[]; room: number; remote: number; sim: boolean; me?: string; kept?: boolean; backend?: string; cap?: number };
+export type LiveBoat = { k: string; name: string; room: boolean; m: number; t: number; spm: number; pace: number; ended: boolean; age: number; early?: boolean; best?: string | null };
+export type LiveSnap = { ok: boolean; wave: number; format: "single" | "double"; title: string; startsAt: number; now: number; meters: number; boats: LiveBoat[]; room: number; remote: number; sim: boolean; me?: string; kept?: boolean; backend?: string; cap?: number; overlay?: string };
 export type Sim = { count: number; start: number; speed: number };
 
 type State = {
@@ -90,7 +90,7 @@ export function useRaceDayFeed(erg: Erg): void {
         let r: LiveSnap;
         if (st.sim) r = await api<LiveSnap>(`/api/row100k/raceday2/live?wave=${st.wave}&sim=${st.sim.count}&start=${st.sim.start}&speed=${st.sim.speed}`);
         else if (st.racing && e.phase === "live" && v.awake && !e.demo)
-          r = await api<LiveSnap>("/api/row100k/raceday2/live", { body: { wave: st.wave, m: v.meters, t: v.elapsedS, spm: v.spm, pace: v.pace, ended: v.ended } });
+          r = await api<LiveSnap>("/api/row100k/raceday2/live", { body: { wave: st.wave, m: v.meters, t: v.elapsedS, spm: v.spm, pace: v.pace, ended: v.ended, watts: v.watts, hr: v.hr, curve: v.curve.slice(0, 48) } });
         else r = await api<LiveSnap>(`/api/row100k/raceday2/live?wave=${st.wave}`);
         if (!alive) return;
         const got = Date.now();

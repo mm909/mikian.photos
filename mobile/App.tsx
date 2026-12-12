@@ -9,6 +9,7 @@ import { ActivityIndicator, Animated, Easing, PanResponder, Platform, Pressable,
 import { api, warm } from "./src/api";
 import { useLiveRaceFeed } from "./src/erg/liveRace";
 import { useRaceDayFeed } from "./src/erg/raceDayLive";
+import { RaceDayEvent } from "./src/screens/RaceDayEvent";
 import { useLiveBeat } from "./src/live/watch";
 import { WatchScreen } from "./src/screens/Watch";
 import { useClub, useClubFeed, useClubWarmFeed } from "./src/club";
@@ -338,6 +339,8 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   /* Whether the middle tab shows M2D or a month's 100K board, picked from
    * its title's menu. M2D first. */
   const [m2dOn, setM2dOn] = useState(shotName !== "board");
+  /* RACE DAY 2 as the tab's event, the owner's while in development (screens/RaceDayEvent.tsx). */
+  const [raceOn, setRaceOn] = useState(false);
   /* What is typed in the search field, which sits in the bar on that tab. */
   const [find, setFind] = useState("");
   /* Whether the search field has the cursor: empty and focused, the search
@@ -745,12 +748,14 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   const searchPane = useMemo(() => <SearchScreen text={find} focused={findFocus} onRower={ev.openRower} onRow={ev.openRow} onScrollDir={setAway} onM2d={() => { setM2dOn(true); goTab("board"); }} />, [ev, find, findFocus, goTab]);
   const boardPane = useMemo(
     () =>
-      m2dOn ? (
+      raceOn ? (
+        <RaceDayEvent key={stamp} />
+      ) : m2dOn ? (
         <M2dScreen key={stamp} onRower={ev.openRower} onScrollDir={setAway} onShareables={() => setShareables({ cat: "m2d" })} onFaqPage={(focus) => ev.push({ kind: "m2dfaq", focus })} onConcept2={() => ev.push({ kind: "settings", page: "concept2" })} />
       ) : (
         <BoardScreen key={stamp} look={boardLook} onRower={ev.openRower} onScrollDir={setAway} onShareables={ev.monthShareables} />
       ),
-    [ev, m2dOn, stamp, boardLook],
+    [ev, m2dOn, raceOn, stamp, boardLook],
   );
   const statsPane = useMemo(() => <StatsScreen onRower={ev.openRower} onRow={ev.openRow} onRankings={(period, rec) => ev.push({ kind: "rankings", period, rec })} onScrollDir={setAway} onShareables={ev.monthShareables} />, [ev]);
   const profilePane = useMemo(
@@ -812,6 +817,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
     /* Every meter rowed is the stats tab's title again (owner, 2026-11-26:
      * "the title be the total meters rode. So let's revert that change"). */
     if (t === "stats" && total !== null) return { mark: `${fmtInt(total)}M`, kind: "meters" };
+    if (t === "board" && raceOn) return { mark: "RD2", kind: "word" };
     if (t === "board" && m2dOn) return { mark: "M2D", kind: "word" };
     /* The board's month, "11/26", with the month in the blue (owner,
      * 2026-11-23: "where the 100K is ... that's where we should put the
@@ -829,7 +835,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   else if (top.kind === "row") mark = rowOf ? num3(rowOf) : "ROW";
   const pageOf = logOn ? null : !top ? (tab === "profile" && mine != null ? mine : null) : top.kind === "rower" ? top.num : null;
   /* The board's head: the look being tried, and the months, off its title. */
-  const flip = !m2dOn && !!me.isAdmin;
+  const flip = !m2dOn && !raceOn && !!me.isAdmin;
   const monthsMenu = boardMonth.months.length > 0;
   /* Every screen's name is set in the mark's own face with one letter in
    * the blue (owner, 2026-11-22: "let's try and have that always have one
@@ -876,7 +882,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
       <Pressable accessibilityRole="button" accessibilityLabel="FAQs about the stats" onPress={() => push({ kind: "stories" })} hitSlop={8} style={press}>
         <QuestionIcon />
       </Pressable>
-    ) : t === "board" && m2dOn ? (
+    ) : t === "board" && m2dOn && !raceOn ? (
       /* On M2D, how it adds up (owner, 2026-11-25: "it should be a little
          question mark thing"). */
       <Pressable accessibilityRole="button" accessibilityLabel="M2D FAQ" onPress={() => push({ kind: "m2dfaq" })} hitSlop={8} style={press}>
@@ -1202,7 +1208,18 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
           ) : null}
         </View>
 
-        <MonthSheet open={monthsOpen} top={monthsTop} onClose={() => setMonthsOpen(false)} m2d={m2dOn} onM2d={setM2dOn} />
+        <MonthSheet
+          open={monthsOpen}
+          top={monthsTop}
+          onClose={() => setMonthsOpen(false)}
+          m2d={m2dOn && !raceOn}
+          onM2d={(v) => {
+            setRaceOn(false);
+            setM2dOn(v);
+          }}
+          race={raceOn}
+          onRace={me.isAdmin ? () => setRaceOn(true) : undefined}
+        />
         {shareables ? <ShareModal {...shareables} onClose={() => setShareables(null)} /> : null}
         {monitor ? null : (
           <TabBar

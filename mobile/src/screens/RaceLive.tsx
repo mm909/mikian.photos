@@ -1,6 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Modal, Pressable, SafeAreaView, ScrollView, StatusBar, Text, TextInput, View, useWindowDimensions } from "react-native";
-import { api } from "../api";
+import * as Haptics from "expo-haptics";
+import Svg, { Polyline } from "react-native-svg";
+import { SITE, api } from "../api";
+import { copyText } from "../files";
 import { F } from "../theme";
 import { useLoad } from "../ui";
 import { Wordmark } from "../wordmark";
@@ -46,6 +49,9 @@ export function RaceLive({ onClose, wave: first }: { onClose: () => void; wave?:
   const admin = !!useSession().me.isAdmin;
   const remote = useLoad(() => api<RemoteState>(REMOTE), [], REMOTE);
   const [all, setAll] = useState(false);
+  /* The boat tapped, for its numbers and strokes (RacerSheet). */
+  const [pick, setPick] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   const [, tick] = useState(0);
   const { width } = useWindowDimensions();
 
@@ -76,11 +82,23 @@ export function RaceLive({ onClose, wave: first }: { onClose: () => void; wave?:
   const meIdx = snap?.me ? boats.findIndex((b) => b.k === snap.me) : -1;
   const shown = all ? boats : boats.slice(0, LEAD);
   const pinned = !all && meIdx >= LEAD ? boats[meIdx] : null;
+  /* THE GUN (owner, 2026-12-12: "we're going to time it to start at exactly ... the start time"):
+     the last ten seconds big over the water, a tap at three, two, one and GO. */
+  const beat = toGun > 0 && toGun <= 10 ? Math.ceil(toGun) : toGun <= 0 && toGun > -1.5 ? 0 : null;
+  const lastBeat = useRef<number | null>(null);
+  useEffect(() => {
+    if (beat === lastBeat.current) return;
+    lastBeat.current = beat;
+    if (beat !== null && beat <= 3) void Haptics.impactAsync(beat === 0 ? Haptics.ImpactFeedbackStyle.Heavy : Haptics.ImpactFeedbackStyle.Light).catch(() => null);
+  }, [beat]);
   const mine = remote.data?.mine ?? null;
   const inWave = admin || !!mine?.waves.includes(s.wave);
 
   const gap = (b: LiveBoat & { at: number }): string => {
     if (b.ended) return whole(b.t);
+    /* THE LOBBY: before the gun, each boat's best 5K on ROW (owner, 2026-12-12: "the people's ...
+       fastest 5Ks, like expected performance"). */
+    if (b.at <= 0 && toGun > 0) return b.best ? `5K ${b.best}` : "";
     if (!leader || b === leader || b.at <= 0) return b.at > 0 ? "LEADS" : "";
     if (leader.ended) return `+${Math.round((snap?.meters ?? 5000) - b.at)} M`;
     /* At the leader's speed, so the gaps only grow down the list. */
@@ -94,12 +112,13 @@ export function RaceLive({ onClose, wave: first }: { onClose: () => void; wave?:
     const x = Math.max(0, Math.min(1, b.at / (snap?.meters ?? 5000))) * (trackW - 22);
     const tint = b.room ? K.room : K.ink;
     return (
-      <View key={b.k} style={{ height: 46, flexDirection: "row", alignItems: "center", borderBottomWidth: 1, borderColor: K.line, backgroundColor: me ? "#111a22" : "transparent" }}>
+      <Pressable key={b.k} accessibilityRole="button" accessibilityLabel={`${b.name}, see their numbers`} onPress={() => setPick(b.k)} style={({ pressed }) => ({ height: 46, flexDirection: "row", alignItems: "center", borderBottomWidth: 1, borderColor: K.line, backgroundColor: pressed ? "#161616" : me ? "#111a22" : "transparent" })}>
         <Text style={[kmono(11, me ? K.ink : K.gray, 0.04), { width: 26 }]}>{i + 1}</Text>
         <View style={{ width: trackW }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <Text numberOfLines={1} style={{ fontFamily: me ? F.black : F.bold, fontSize: 13, color: K.ink, flexShrink: 1, textTransform: me ? "uppercase" : "none" }}>{me ? "You" : b.name}</Text>
             {b.room ? <Text style={kmono(8.5, K.room, 0.14)}>Room</Text> : null}
+            {b.early ? <Text style={kmono(8.5, K.warn, 0.14)}>Early</Text> : null}
           </View>
           <View style={{ height: 14, justifyContent: "center", marginTop: 3 }}>
             <View style={{ position: "absolute", left: 0, right: 0, height: 1, backgroundColor: K.line }} />
@@ -109,8 +128,8 @@ export function RaceLive({ onClose, wave: first }: { onClose: () => void; wave?:
             {!b.ended && b.at > 0 ? <View style={{ position: "absolute", left: x + 9, width: 2, height: 14, backgroundColor: tint, opacity: 0.7 }} /> : null}
           </View>
         </View>
-        <Text style={[kmono(11, b.ended ? K.ink : K.gray, 0.02), { width: 64, textAlign: "right", fontVariant: ["tabular-nums"] }]}>{gap(b)}</Text>
-      </View>
+        <Text numberOfLines={1} adjustsFontSizeToFit style={[kmono(11, b.ended ? K.ink : K.gray, 0.02), { width: 64, textAlign: "right", fontVariant: ["tabular-nums"] }]}>{gap(b)}</Text>
+      </Pressable>
     );
   };
 
@@ -181,11 +200,14 @@ export function RaceLive({ onClose, wave: first }: { onClose: () => void; wave?:
                 <Chip label="10x" on={s.sim?.speed === 10} onPress={() => s.sim && setSim({ ...s.sim, start: Date.now() + 10_000, speed: s.sim.speed === 10 ? 1 : 10 })} />
                 <Chip label="Off" on={false} onPress={() => setSim(null)} />
               </View>
+              {/* The stream's overlay address, for the streaming software (raceday2/live?overlay=1). */}
+              {snap?.overlay ? <Chip label={copied ? "Copied" : "Copy the stream overlay link"} on={false} onPress={() => void copyText(`${SITE}${snap.overlay}`).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); })} /> : null}
             </View>
           ) : null}
 
-          {/* THE WATER. */}
-          <View style={{ marginTop: 18, borderTopWidth: 1, borderColor: K.line }}>
+          {/* THE WATER; before the gun, the lobby: who is waiting, with their best 5K. */}
+          {snap && toGun > 0 && boats.length ? <Text style={[kmono(10), { marginTop: 18 }]}>{`In the lobby · ${boats.length}`}</Text> : null}
+          <View style={{ marginTop: snap && toGun > 0 && boats.length ? 8 : 18, borderTopWidth: 1, borderColor: K.line }}>
             {!snap ? (
               <View style={{ paddingVertical: 40, alignItems: "center", gap: 10 }}>{s.error ? <Text style={kmono(11, K.warn, 0.08)}>{s.error}</Text> : <ActivityIndicator color={K.ink} />}</View>
             ) : boats.length === 0 ? (
@@ -208,7 +230,77 @@ export function RaceLive({ onClose, wave: first }: { onClose: () => void; wave?:
             )}
           </View>
         </ScrollView>
+        {beat !== null ? (
+          <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "30%", alignItems: "center" }}>
+            <Text style={{ fontFamily: F.black, fontSize: beat === 0 ? 120 : 160, color: K.ink, textShadowColor: "#000", textShadowRadius: 18 }}>{beat === 0 ? "GO" : beat}</Text>
+          </View>
+        ) : null}
       </SafeAreaView>
+      {pick && snap ? <RacerSheet wave={snap.wave} boat={boats.find((b) => b.k === pick) ?? null} meters={snap.meters} onClose={() => setPick(null)} /> : null}
+    </Modal>
+  );
+}
+
+/* ONE RACER, TAPPED (owner, 2026-12-12: "click on a racer and see special data from them, like their
+ * stroke data"): their pace, rate, watts, heart rate, where they will finish at this pace, and the
+ * last stroke's force curve, read every two seconds while it is open. A made-up boat has no
+ * strokes. */
+function RacerSheet({ wave, boat, meters, onClose }: { wave: number; boat: (LiveBoat & { at: number }) | null; meters: number; onClose: () => void }) {
+  const [line, setLine] = useState<{ watts?: number; hr?: number | null; curve?: number[] } | null>(null);
+  const k = boat?.k ?? "";
+  useEffect(() => {
+    if (!k || k.startsWith("sim:")) return;
+    let alive = true;
+    const read = () =>
+      api<{ ok: boolean; line: { watts?: number; hr?: number | null; curve?: number[] } }>(`/api/row100k/raceday2/live?wave=${wave}&k=${encodeURIComponent(k)}`)
+        .then((r) => alive && setLine(r.line))
+        .catch(() => null);
+    void read();
+    const t = setInterval(read, 2000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [wave, k]);
+  const { width } = useWindowDimensions();
+  if (!boat) return null;
+  const proj = boat.ended ? boat.t : boat.pace > 0 && boat.at > 0 ? boat.t + ((meters - boat.at) / 500) * boat.pace : 0;
+  const curve = line?.curve ?? [];
+  const cw = width - 44;
+  const ch = 120;
+  const top = Math.max(1, ...curve);
+  const pts = curve.map((v, i) => `${(i / Math.max(1, curve.length - 1)) * cw},${ch - (v / top) * (ch - 6)}`).join(" ");
+  const fig = (v: string, l: string) => (
+    <View style={{ flex: 1 }}>
+      <Text style={{ fontFamily: F.black, fontSize: 26, color: K.ink, fontVariant: ["tabular-nums"] }}>{v}</Text>
+      <Text style={kmono(9)}>{l}</Text>
+    </View>
+  );
+  return (
+    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+      <Pressable accessibilityLabel="Close" onPress={onClose} style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)" }} />
+      <View style={{ backgroundColor: "#0b0b0b", borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, borderColor: K.line, padding: 22, paddingBottom: 40 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Text style={{ fontFamily: F.black, fontSize: 24, color: K.ink, textTransform: "uppercase", flexShrink: 1 }} numberOfLines={1}>{boat.name}</Text>
+          {boat.room ? <Text style={kmono(10, K.room, 0.14)}>Room</Text> : null}
+        </View>
+        <Text style={[kmono(10), { marginTop: 4 }]}>{`${Math.round(boat.at).toLocaleString("en-US")} m${boat.best ? ` · best 5K ${boat.best}` : ""}`}</Text>
+        <View style={{ flexDirection: "row", marginTop: 18 }}>
+          {fig(boat.pace > 0 ? whole(boat.pace) : "—", "Pace /500")}
+          {fig(boat.spm ? String(boat.spm) : "—", "Rate")}
+          {fig(line?.watts ? String(line.watts) : "—", "Watts")}
+          {fig(line?.hr ? String(line.hr) : "—", "Heart")}
+        </View>
+        <Text style={[kmono(10), { marginTop: 18 }]}>{boat.ended ? `Finished ${whole(boat.t)}` : proj ? `On pace to finish ${whole(proj)}` : "Waiting for the gun"}</Text>
+        <Text style={[kmono(10), { marginTop: 18, marginBottom: 8 }]}>Last stroke</Text>
+        {curve.length > 2 ? (
+          <Svg width={cw} height={ch}>
+            <Polyline points={pts} fill="none" stroke={boat.room ? K.room : K.ink} strokeWidth={3} strokeLinejoin="round" />
+          </Svg>
+        ) : (
+          <Text style={{ fontFamily: F.sans, fontSize: 14, color: K.gray }}>{k.startsWith("sim:") ? "A made-up boat has no strokes." : "Strokes show once they row."}</Text>
+        )}
+      </View>
     </Modal>
   );
 }

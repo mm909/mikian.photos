@@ -93,13 +93,27 @@ export const monthMark = (key: string): string => (/^\d{4}-\d{2}$/.test(key) ? `
  * 2026-11-24: "If the selection box looks good with just 11/26, 10/26,
  * 09/26, then maybe we just do that"): no month or edition names, a box
  * only as wide as the dates. A reader still hears the month's name. */
-export function MonthSheet({ open, onClose, top, m2d, onM2d }: { open: boolean; onClose: () => void; /* The title's foot on the screen (App.tsx measures it): the box opens wholly under it, never over it (owner, 2026-11-24: "it's covered a little"). */ top?: number; /* M2D at the head of the list, and whether it is what the tab shows (2026-11-25). */ m2d?: boolean; onM2d?: (on: boolean) => void }) {
+export function MonthSheet({ open, onClose, top, m2d, onM2d, race, onRace }: { /* Race day 2 at the head, the owner's while in development (screens/RaceDayEvent.tsx). */ race?: boolean; onRace?: () => void; open: boolean; onClose: () => void; /* The title's foot on the screen (App.tsx measures it): the box opens wholly under it, never over it (owner, 2026-11-24: "it's covered a little"). */ top?: number; /* M2D at the head of the list, and whether it is what the tab shows (2026-11-25). */ m2d?: boolean; onM2d?: (on: boolean) => void }) {
   const { months, shown } = useBoardMonth();
   return (
     <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable {...holdTouches} accessibilityLabel="Close the months" onPress={onClose} style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.25)" }}>
         <View style={{ position: "absolute", top: top ?? 112, left: 0, right: 0, alignItems: "center" }}>
           <Pressable onPress={() => {}} style={{ width: 132, backgroundColor: C.paper, borderWidth: 2, borderColor: C.ink, borderCurve: "continuous", borderRadius: 8, paddingVertical: 6 }}>
+            {onRace ? (
+              <Pressable
+                accessibilityRole="menuitem"
+                accessibilityState={{ selected: !!race }}
+                accessibilityLabel="Race day 2"
+                onPress={() => {
+                  onRace();
+                  onClose();
+                }}
+                style={({ pressed }) => ({ alignItems: "center", paddingHorizontal: 16, paddingVertical: 12, opacity: pressed ? 0.5 : 1 })}
+              >
+                <Text style={{ fontFamily: F.black, fontSize: 18, color: race ? C.accent : C.ink }}>RD2</Text>
+              </Pressable>
+            ) : null}
             {onM2d ? (
               <Pressable
                 accessibilityRole="menuitem"

@@ -2,11 +2,13 @@ import { NextResponse } from "next/server";
 import { rateLimit } from "@/lib/rateLimit";
 import { resolveViewer } from "@/lib/row100kViewer";
 import { RACE2, waveOf } from "@/app/row100k/raceday2";
-import { liveBackend, putLine, racerFor, remoteCap, remoteClosedTo, simSnapshot, snapshot, waveWindow } from "@/app/row100k/raceday2Live";
+import { boatLine, liveBackend, overlayKey, putLine, racerFor, remoteCap, remoteClosedTo, simSnapshot, snapshot, waveWindow } from "@/app/row100k/raceday2Live";
 
 /* RACE DAY 2, LIVE (raceday2Live.ts). In development: the owner's alone in production.
  *
  * GET  ?wave=N                    the wave as everyone sees it: the gun, the boats in order
+ *      ?wave=N&k=KEY               one boat in full (watts, heart rate, the last force curve)
+ *      &key=OVERLAY                the stream's overlay, which is not signed in (overlayKey)
  *      ?wave=N&sim=200&start=MS&speed=K   the owner's made-up field of 200, gun at MS
  * POST { wave, m, t, spm, pace, ended }    from the phone on a racer's PM5, every two seconds
  *                                          while their wave is on the water; answered with
@@ -25,8 +27,8 @@ const num = (v: unknown, lo: number, hi: number) => {
 
 export async function GET(req: Request) {
   const viewer = await resolveViewer();
-  if (remoteClosedTo(viewer.isAdmin)) return no("Not found.", 404);
   const q = new URL(req.url).searchParams;
+  if (remoteClosedTo(viewer.isAdmin) && q.get("key") !== overlayKey()) return no("Not found.", 404);
   const n = Number(q.get("wave"));
   if (!waveOf(n)) return no("No such wave.", 404);
   if (q.get("sim") && (viewer.isAdmin || process.env.NODE_ENV !== "production")) {
@@ -34,8 +36,13 @@ export async function GET(req: Request) {
     return NextResponse.json({ ok: true, ...snap, backend: liveBackend(), cap: remoteCap() }, { headers: NO_STORE });
   }
   try {
+    const k = q.get("k");
+    if (k) {
+      const line = await boatLine(n, k);
+      return line ? NextResponse.json({ ok: true, line, now: Date.now() }, { headers: NO_STORE }) : no("Not on the water.", 404);
+    }
     const snap = await snapshot(n);
-    return NextResponse.json({ ok: true, ...snap, ...(viewer.isAdmin ? { backend: liveBackend(), cap: remoteCap() } : {}) }, { headers: NO_STORE });
+    return NextResponse.json({ ok: true, ...snap, ...(viewer.isAdmin ? { backend: liveBackend(), cap: remoteCap(), overlay: `/raceday2/live?overlay=1&wave=${n}&key=${overlayKey()}` } : {}) }, { headers: NO_STORE });
   } catch (err) {
     console.error("raceday2 live: read failed", err);
     return no("The race could not be read just now.", 503);
@@ -57,7 +64,7 @@ export async function POST(req: Request) {
   const rl = await rateLimit({ key: `raceday2-live:${actor.photographerId}`, limit: 90, windowSec: 60 });
   if (!rl.ok) return no("Slow down.", 429);
   try {
-    const who = await racerFor(n, { userId: actor.photographerId, email: actor.email, isAdmin: viewer.isAdmin, name: viewer.me?.displayName ?? actor.name ?? "" });
+    const who = await racerFor(n, { userId: actor.photographerId, email: actor.email, isAdmin: viewer.isAdmin, name: viewer.me?.displayName ?? actor.name ?? "", participantId: viewer.myParticipantId });
     if (!who) return no("You are not in that wave.", 403);
     const put = await putLine(n, {
       ...who,
@@ -67,6 +74,9 @@ export async function POST(req: Request) {
       pace: num(body.pace, 0, 600),
       ended: body.ended === true,
       at: Date.now(),
+      watts: Math.round(num(body.watts, 0, 2000)),
+      hr: body.hr == null ? null : Math.round(num(body.hr, 0, 250)),
+      curve: Array.isArray(body.curve) ? (body.curve as unknown[]).slice(0, 48).map((x) => Math.round(num(x, 0, 2000))) : [],
     });
     const snap = await snapshot(n);
     return NextResponse.json({ ok: true, me: who.k, kept: put === "ok", ...snap }, { headers: NO_STORE });

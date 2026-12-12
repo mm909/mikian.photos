@@ -3,7 +3,9 @@ import { CHALLENGE, CHALLENGE_LIVE } from "@/lib/row100k";
 import { notifyOwner } from "@/lib/rowNotify";
 import { sendOwnerNotification } from "@/lib/email";
 import { RACE2, clock, waveOf, FORMAT_WORD, type Race2, type RaceFormat } from "./raceday2";
-import { keyFor, publicName } from "./raceday2Data";
+import { createHash } from "node:crypto";
+import { bestFives, keyFor, publicName } from "./raceday2Data";
+import { fmtRaceSeconds } from "./raceday2";
 
 /* RACE DAY 2, REMOTE AND LIVE (owner, 2026-12-11: "allow people the option to participate in the
  * race remotely ... row at home on their rower, and they will race live against everyone in the
@@ -101,11 +103,30 @@ export async function tellOwnerRemote(what: "new" | "changed" | "withdrew", e: {
 
 /* One racer's word: m meters rowed, t seconds on the monitor, spm, pace a 500 m in seconds,
  * ended when their 5K is done; `at` when the site heard it (ms). */
-export type LiveLine = { k: string; name: string; room: boolean; m: number; t: number; spm: number; pace: number; ended: boolean; at: number };
+export type LiveLine = { k: string; name: string; room: boolean; m: number; t: number; spm: number; pace: number; ended: boolean; at: number; best?: string | null; watts?: number; hr?: number | null; curve?: number[] };
 
 /* Who may say where they are in wave n: a room entry in it (either of a double; the boat is the
  * pair's), a remote entry that picked it, or the owner (testing on his own phone). */
-export async function racerFor(n: number, v: { userId: string | null; email: string | null; isAdmin: boolean; name: string }, r: Race2 = RACE2): Promise<{ k: string; name: string; room: boolean } | null> {
+type Who = { k: string; name: string; room: boolean; best: string | null };
+/* Who a phone is, kept five minutes on this server, so a word every two seconds is not two
+   database reads every two seconds. */
+const whoMemo = new Map<string, { at: number; who: Who | null }>();
+export async function racerFor(n: number, v: { userId: string | null; email: string | null; isAdmin: boolean; name: string; participantId?: string | null }, r: Race2 = RACE2): Promise<Who | null> {
+  if (!v.userId) return null;
+  const mk = `${n}|${v.userId}`;
+  const kept = whoMemo.get(mk);
+  if (kept && Date.now() - kept.at < 5 * 60_000) return kept.who;
+  const base = await racerOf(n, v, r);
+  let best: string | null = null;
+  if (base && v.participantId) {
+    const s = (await bestFives([v.participantId]).catch(() => new Map<string, number>())).get(v.participantId);
+    best = s ? fmtRaceSeconds(s) : null;
+  }
+  const who = base ? { ...base, best } : null;
+  whoMemo.set(mk, { at: Date.now(), who });
+  return who;
+}
+async function racerOf(n: number, v: { userId: string | null; email: string | null; isAdmin: boolean; name: string }, r: Race2): Promise<{ k: string; name: string; room: boolean } | null> {
   if (!v.userId) return null;
   const email = (v.email ?? "").toLowerCase();
   const room = await db.rowRaceEntry.findFirst({
@@ -189,7 +210,10 @@ async function readLines(n: number, r: Race2): Promise<LiveLine[]> {
   return rows.map((x) => x.data as unknown as LiveLine);
 }
 
-export type LiveBoat = { k: string; name: string; room: boolean; m: number; t: number; spm: number; pace: number; ended: boolean; age: number };
+/* `early`: the monitor's clock is more than five seconds ahead of the race's, so the rower started
+   before the gun (owner, 2026-12-12: "it's just real wall clock time ... on our marks"). `best` is
+   their best 5K on ROW, for the lobby. */
+export type LiveBoat = { k: string; name: string; room: boolean; m: number; t: number; spm: number; pace: number; ended: boolean; age: number; early: boolean; best: string | null };
 export type LiveSnap = { wave: number; format: RaceFormat; title: string; startsAt: number; now: number; meters: number; boats: LiveBoat[]; room: number; remote: number; sim: boolean };
 
 /* The order: finished boats first by their time, then the rest by meters. */
@@ -206,7 +230,7 @@ export async function snapshot(n: number, r: Race2 = RACE2): Promise<LiveSnap | 
   if (kept && now - kept.at < 1000) return { ...kept.snap, now };
   const lines = await readLines(n, r);
   const boats = lines
-    .map((l) => ({ k: l.k, name: l.name, room: l.room, m: Math.min(r.meters, Math.max(0, l.m)), t: l.t, spm: l.spm, pace: l.pace, ended: l.ended, age: Math.max(0, (now - l.at) / 1000) }))
+    .map((l) => ({ k: l.k, name: l.name, room: l.room, m: Math.min(r.meters, Math.max(0, l.m)), t: l.t, spm: l.spm, pace: l.pace, ended: l.ended, age: Math.max(0, (now - l.at) / 1000), early: l.m > 10 && l.t - (l.at - w.at) / 1000 > 5, best: l.best ?? null }))
     .filter((b) => b.ended || b.age < 60)
     .sort(order);
   const snap: LiveSnap = { wave: n, format: w.format, title: `Wave ${n} · ${FORMAT_WORD[w.format]}`, startsAt: w.at, now, meters: r.meters, boats, room: boats.filter((b) => b.room).length, remote: boats.filter((b) => !b.room).length, sim: false };
@@ -248,8 +272,24 @@ export function simSnapshot(n: number, count: number, startMs: number, speed = 1
     const m = ended ? r.meters : at(el);
     const pace = ended ? (finish / r.meters) * 500 : Math.max(85, Math.min(200, 500 / Math.max(0.1, (at(el + 1) - at(Math.max(0, el - 1))) / 2)));
     const name = `${FIRST[Math.floor(rnd() * FIRST.length)]} ${String.fromCharCode(65 + Math.floor(rnd() * 26))}.`;
-    boats.push({ k: `sim:${i}`, name, room: i < 10, m: el <= 0 ? 0 : m, t: ended ? Math.round(finish * 10) / 10 : el, spm: el <= 0 ? 0 : Math.round(26 + rnd() * 8), pace: el <= 0 ? 0 : ended ? pace : Math.round(pace * 10) / 10, ended, age: 0 });
+    boats.push({ k: `sim:${i}`, name, room: i < 10, m: el <= 0 ? 0 : m, t: ended ? Math.round(finish * 10) / 10 : el, spm: el <= 0 ? 0 : Math.round(26 + rnd() * 8), pace: el <= 0 ? 0 : ended ? pace : Math.round(pace * 10) / 10, ended, age: 0, early: i === 13, best: fmtRaceSeconds(Math.round(finish - 20 + rnd() * 40)) });
   }
   boats.sort(order);
   return { wave: n, format: w.format, title: `Wave ${n} · ${FORMAT_WORD[w.format]}`, startsAt: startMs, now, meters: r.meters, boats, room: boats.filter((b) => b.room).length, remote: boats.filter((b) => !b.room).length, sim: true };
+}
+
+/* ONE BOAT IN FULL, for the watcher who taps it (owner, 2026-12-12: "click on a racer and see
+ * special data from them, like their stroke data"): the last word with its watts, heart rate and
+ * the last stroke's force curve. A made-up boat gets a made-up curve. */
+export async function boatLine(n: number, k: string, r: Race2 = RACE2): Promise<LiveLine | null> {
+  if (k.startsWith("sim:")) return null;
+  const lines = await readLines(n, r);
+  return lines.find((l) => l.k === k) ?? null;
+}
+
+/* THE STREAM'S OVERLAY KEY (owner, 2026-12-12: "whatever we need for the ... overlay"): the
+ * streaming software is not signed in, so the overlay's address carries a key made from the
+ * site's secret; the owner gets the address from the race screen. */
+export function overlayKey(): string {
+  return createHash("sha256").update(`${process.env.NEXTAUTH_SECRET ?? "dev"}|race2-overlay`).digest("hex").slice(0, 20);
 }
