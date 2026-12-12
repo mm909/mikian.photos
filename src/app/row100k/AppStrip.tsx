@@ -1,0 +1,39 @@
+/* THE APP, AND THE SITE'S LAST DAY OF LOGGING (owner, 2026-12-11: "we can soft launch the app ...
+ * I definitely don't want to remove any functionality ... but I do want to have a call out for hey,
+ * now you can use the app, especially if you have an iPhone ... iPhone now and then Android later
+ * ... a banner saying that logging meters online will be deprecated January 31st ... that'll be the
+ * last day to log online, and then after that ... you'll have to use the app"). One water-blue strip
+ * under the bar on every Rowtember page that shows strips, above any other; no ×, since it is a
+ * notice and not an ad. Nothing on the site changes yet: it only says what is coming. Links to the
+ * app's page (/app), which carries the App Store button. No address in it. */
+
+export const LAST_SITE_LOG_DAY = "January 31";
+
+const asCss = `
+.row100k .asb{background:var(--water);color:#fff}
+.row100k .asb-in{display:flex;align-items:center;gap:14px;padding:10px 20px;max-width:1040px;margin:0 auto}
+.row100k .asb-k{font-family:var(--row-archivo-black),sans-serif;font-size:15px;letter-spacing:.02em;white-space:nowrap;flex:none}
+.row100k .asb-t{font-size:13px;line-height:1.45;flex:1 1 auto;min-width:0}
+.row100k .asb-cta{flex:none;font-family:var(--row-mono),monospace;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--water);background:#fff;border:2px solid #fff;padding:6px 12px;text-decoration:none;white-space:nowrap;line-height:16px}
+.row100k .asb-cta:hover,.row100k .asb-cta:focus-visible{background:transparent;color:#fff}
+@media (max-width:640px){
+  .row100k .asb-in{flex-wrap:wrap;gap:8px 12px;padding:10px 16px 12px}
+  .row100k .asb-t{order:2;flex-basis:100%}
+  .row100k .asb-cta{order:1;margin-left:auto}
+}
+`;
+
+export function AppStrip() {
+  return (
+    <div className="asb" role="region" aria-label="The ROW app">
+      <style>{asCss}</style>
+      <div className="asb-in">
+        <span className="asb-k">ROW is on the App Store</span>
+        <span className="asb-t">{`Log on the site through ${LAST_SITE_LOG_DAY}. After that, rows are logged in the app. Android is coming.`}</span>
+        <a className="asb-cta" href="/app">
+          Get the app →
+        </a>
+      </div>
+    </div>
+  );
+}

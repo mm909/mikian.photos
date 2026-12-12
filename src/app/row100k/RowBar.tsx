@@ -13,6 +13,7 @@ import { currentRace, raceAnnounced, raceOpenFor, raceOver } from "./raceday";
 import { myRaffleRows } from "./raffleData";
 import { RaffleBanner } from "./RaffleBanner";
 import { M2dBanner } from "./M2dBanner";
+import { AppStrip } from "./AppStrip";
 import { M2D_BANNER_COOKIE, m2dTotals, m2dWindow } from "./m2d";
 import { openRaffle, raffleDismissCookie } from "./raffles";
 
@@ -190,6 +191,8 @@ export async function RowBar({
           />
         </span>
       </div>
+      {/* The app, and the site's last day of logging (AppStrip.tsx), above any other strip. */}
+      {banners ? <AppStrip /> : null}
       {banner}
     </>
   );
