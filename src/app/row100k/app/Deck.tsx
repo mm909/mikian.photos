@@ -49,7 +49,10 @@ export function Deck({ kind, label, start, dots = true, fit = false, children }:
       });
       setOn(best);
     };
-    const first = start ?? (kind !== "story" && window.innerWidth >= 900 && el.children.length > 2 ? 1 : 0);
+    /* EVERY CAROUSEL OPENS ON ITS SECOND (owner, 2026-12-11: "Let's start all of these carousels on
+       the second item, right? So that way it doesn't look like there's nothing to the left"), on
+       a phone and a desktop alike; one that names its own start keeps it. */
+    const first = start ?? (el.children.length > 1 ? 1 : 0);
     if (first > 0 && el.children.length > first) {
       const k = el.children[first] as HTMLElement;
       el.scrollLeft = k.offsetLeft + k.offsetWidth / 2 - el.clientWidth / 2;

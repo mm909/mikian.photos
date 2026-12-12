@@ -464,7 +464,8 @@ const BOARD = "/api/row100k/raceday2/board";
 /* The logos card first (owner, 2026-12-11: "just row, the strip barbell, race day 2"). */
 const BOARD_CARDS = [
   ["logos", "Race day 2"],
-  ["left", "Places left"],
+  ["singles", "Singles left"],
+  ["doubles", "Doubles left"],
   ["seats", "The sixty"],
   ["roster", "Roster"],
 ] as const;
@@ -472,6 +473,10 @@ const BOARD_CARDS = [
 export function RaceBoard({ onClose, onOptIn }: { onClose: () => void; onOptIn?: () => void }) {
   const { data, error, reload } = useLoad(() => api<BoardData>(BOARD), [], BOARD);
   const [cards, setCards] = useState(false);
+  /* SHAREABLES ARE THE OWNER'S (owner, 2026-12-11: "I only want those to be available to me ...
+     let's not have those be shared to everyone else"): the button is an admin's alone, and the
+     site's card route answers nobody else. */
+  const admin = !!useSession().me.isAdmin;
   const b = data && data.ok && data.kinds ? data : null;
   const back = () => (cards ? setCards(false) : onClose());
   return (
@@ -497,7 +502,7 @@ export function RaceBoard({ onClose, onOptIn }: { onClose: () => void; onOptIn?:
                 <ActivityIndicator color={K.ink} />
               )}
             </View>
-          ) : cards ? (
+          ) : cards && admin ? (
             <BoardCards />
           ) : (
             <>
@@ -520,7 +525,7 @@ export function RaceBoard({ onClose, onOptIn }: { onClose: () => void; onOptIn?:
               <Roster title="Singles" names={b.singles} />
               <Roster title="Doubles" names={b.doubles.map(([a, c]) => `${a} & ${c}`)} />
               <Bottom>
-                <Big label="Shareables" ghost onPress={() => setCards(true)} />
+                {admin ? <Big label="Shareables" ghost onPress={() => setCards(true)} /> : null}
                 {onOptIn && b.open ? <Big label="Opt in" onPress={onOptIn} /> : null}
               </Bottom>
             </>

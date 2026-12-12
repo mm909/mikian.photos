@@ -314,9 +314,14 @@ export function renderRace2Iris(name: string): Buffer {
  *   roster  the names who are in, singles then doubles.
  *   logos   ROW | THE STRIP BARBELL over RACE DAY 2 and nothing else, the entry cards' own logos
  *           card (owner, 2026-12-11: "give me a shareable that's just row, the strip barbell, race
- *           day 2, like just that top section"). First, as it is among the entry cards. */
-export type Race2BoardStyle = "logos" | "left" | "seats" | "roster";
-export const RACE2_BOARD_CARDS: Race2BoardStyle[] = ["logos", "left", "seats", "roster"];
+ *           day 2, like just that top section"). First, as it is among the entry cards.
+ *   singles, doubles   the places left in ONE kind, each its own card (owner, 2026-12-11: "the 20
+ *           spots left for singles and doubles should be separate"). They replace `left` in the
+ *           list; `left`, both on one card, still draws for an app that asks for it by name.
+ * The board's cards are the owner's alone (owner, 2026-12-11: "I only want those to be available
+ * to me ... let's not have those be shared to everyone else"): the route answers an admin only. */
+export type Race2BoardStyle = "logos" | "left" | "singles" | "doubles" | "seats" | "roster";
+export const RACE2_BOARD_CARDS: Race2BoardStyle[] = ["logos", "singles", "doubles", "seats", "roster"];
 export type Race2BoardOpts = {
   style: Race2BoardStyle;
   singles: string[];
@@ -345,6 +350,16 @@ async function drawLeftCard(ctx: Ctx, o: Race2BoardOpts) {
   ctx.fillStyle = LINE;
   ctx.fillRect(W / 2 - 60, 1250, 120, 2);
   block("double", 1270);
+}
+
+/* One kind's places left, alone and large. */
+async function drawLeftOneCard(ctx: Ctx, o: Race2BoardOpts, f: RaceFormat) {
+  await marks(ctx, 420);
+  centred(ctx, "RACE DAY 2", 640, BIG, 150, WHITE, W - 140);
+  centred(ctx, f === "double" ? "DOUBLES" : "SINGLES", 790, MONO, 60, GREY, W - 140, 10, "bold");
+  const n = leftOf(o, f);
+  centred(ctx, n > 0 ? String(n) : "FULL", 1240, BIG, n > 0 ? 460 : 260, WHITE, W - 140);
+  centred(ctx, n > 0 ? `OF ${o.places[f]} PLACES LEFT` : `ALL ${o.places[f]} PLACES TAKEN`, 1380, MONO, 50, WHITE, W - 140, 6, "bold");
 }
 
 /* One box, `s` on a side, filled white when taken, a white outline when open. */
@@ -447,6 +462,8 @@ export async function renderRace2BoardCard(o: Race2BoardOpts): Promise<Buffer> {
   ctx.fillStyle = BLACK;
   ctx.fillRect(0, 0, W, H);
   if (o.style === "logos") await drawLogosCard(ctx);
+  else if (o.style === "singles") await drawLeftOneCard(ctx, o, "single");
+  else if (o.style === "doubles") await drawLeftOneCard(ctx, o, "double");
   else if (o.style === "seats") await drawSeatsCard(ctx, o);
   else if (o.style === "roster") await drawRosterCard(ctx, o);
   else await drawLeftCard(ctx, o);

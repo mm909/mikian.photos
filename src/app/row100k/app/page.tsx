@@ -5,6 +5,7 @@ import { CHALLENGE, GOAL_METERS, nowMs } from "@/lib/row100k";
 import { monthName, monthOf } from "@/lib/rowPeriod";
 import { MARK_BOX, MARK_PATH } from "@/lib/rowWordmark";
 import { meterSnapshot } from "@/lib/homeStats";
+import { boardData } from "../boardData";
 import { archivo, archivoBlack, spaceMono, css } from "../theme";
 import { RowFooter } from "../RowFooter";
 import { WordmarkWord } from "../Mark";
@@ -197,13 +198,50 @@ async function hundredKMonth(): Promise<{ month: string; rowers: number; over: n
   }
 }
 
+/* THE TOP TEN OF THE MONTH (owner, 2026-12-11: "instead of showing a screenshot of what's in the
+ * app for the 100K meters ... Let's just show the board. We don't have to show the full board, but
+ * let's show the top 10 people"). The public board's own figures (boardData: the month, masked as
+ * the board is during a blackout), the first ten by meters. Null when it can't be read; the section
+ * then keeps the board's screenshot. */
+type TopRow = { n: number; name: string; meters: number };
+async function topTen(): Promise<TopRow[] | null> {
+  try {
+    const b = await boardData();
+    const rows = b.total.filter((r) => r.meters > 0).slice(0, 10);
+    return rows.length ? rows.map((r, i) => ({ n: i + 1, name: r.name, meters: r.meters })) : null;
+  } catch (err) {
+    console.error("app landing: no top ten", err);
+    return null;
+  }
+}
+
+function TopTen({ rows, month }: { rows: TopRow[]; month: string }) {
+  return (
+    <div className="al-top">
+      <div className="al-top-h">
+        <span>{month}</span>
+        <span>Meters</span>
+      </div>
+      <ol>
+        {rows.map((r) => (
+          <li key={r.n}>
+            <span className="al-top-n">{r.n}</span>
+            <span className="al-top-name">{r.name}</span>
+            <span className={r.meters >= GOAL_METERS ? "al-top-m club" : "al-top-m"}>{r.meters.toLocaleString("en-US")}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
 /* THE 100K, EVERY MONTH (owner, 2026-12-09: "there should be a section here around this community
  * 100K ... this is the goal ... every single month you try to row 100,000. What does that mean? It
  * means rowing this many a day ... instead of just saying climb the board ... we really want to
  * hammer this like 100K every single month"). The goal, then what it takes in plain figures (a
  * 30-day month: 3,333 m a day, said as about 3,300; that at a 2:15 split is 15 minutes; twenty
  * 5Ks), then who has done it, then the board it is kept on. */
-function HundredK({ month, finished }: { month: { month: string; rowers: number; over: number } | null; finished: number }) {
+function HundredK({ month, finished, top }: { month: { month: string; rowers: number; over: number } | null; finished: number; top: TopRow[] | null }) {
   return (
     <section className="al-100k">
       <div className="al-wrap al-split">
@@ -235,7 +273,7 @@ function HundredK({ month, finished }: { month: { month: string; rowers: number;
           ) : null}
         </div>
         <div className="al-show-media">
-          <Phone src={`${IMG}/board.webp`} alt="The board: meters rowed this month and the 100K club" />
+          {top ? <TopTen rows={top} month={month?.month ?? monthName(monthOf(nowMs()))} /> : <Phone src={`${IMG}/board.webp`} alt="The board: meters rowed this month and the 100K club" />}
         </div>
       </div>
     </section>
@@ -270,7 +308,9 @@ function Bar() {
     <header className="al-bar">
       <div className="al-wrap al-bar-in">
         <Lockup className="al-brand-bar" />
-        <a className="al-bar-get mono" href="#get">
+        {/* To the top, where the store buttons are (owner, 2026-12-11: "When I click Get the App, it can
+            just scroll to the top of the page ... because we have the links there up at the top"). */}
+        <a className="al-bar-get mono" href="#top">
           Get the app
         </a>
       </div>
@@ -397,10 +437,10 @@ function TeleMark() {
  * the (dev) tag and the noindex with it, and the link is in the account menu for everyone
  * (BarAccount.tsx, Get the app). */
 export default async function AppLandingPage() {
-  const [snapshot, next, strokes, month] = await Promise.all([meterSnapshot(), nextRowerNumber(), strokesOnRecord(), hundredKMonth()]);
+  const [snapshot, next, strokes, month, top] = await Promise.all([meterSnapshot(), nextRowerNumber(), strokesOnRecord(), hundredKMonth(), topTen()]);
 
   return (
-    <div className={`row100k al-page ${archivo.variable} ${archivoBlack.variable} ${spaceMono.variable}`}>
+    <div id="top" className={`row100k al-page ${archivo.variable} ${archivoBlack.variable} ${spaceMono.variable}`}>
       <style>{css}</style>
       <style>{appCss}</style>
 
@@ -519,7 +559,7 @@ export default async function AppLandingPage() {
           like the phrase"). The line says what is true of the number: they go out in order. */}
       <Ask bib next={next} h="Get your rower number." line="Numbers go out in order. The sooner you start, the lower yours." />
 
-      <HundredK month={month} finished={snapshot.finished} />
+      <HundredK month={month} finished={snapshot.finished} top={top} />
 
       <section>
         <div className="al-wrap">

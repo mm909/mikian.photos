@@ -4,10 +4,12 @@ import { useState } from "react";
 
 /* THE BOARD'S SHAREABLES (share/raceday2Card.ts renderRace2BoardCard): the places left, the sixty
  * seats as boxes, the roster. Each opens full size to save or post; SHARE hands the picture to the
- * phone's share sheet where it can. */
+ * phone's share sheet where it can. Drawn for an admin only (racers/page.tsx; owner, 2026-12-11:
+ * "I only want those to be available to me"). */
 const CARDS = [
   ["logos", "Race day 2"],
-  ["left", "Places left"],
+  ["singles", "Singles left"],
+  ["doubles", "Doubles left"],
   ["seats", "The 60 seats"],
   ["roster", "The roster"],
 ] as const;

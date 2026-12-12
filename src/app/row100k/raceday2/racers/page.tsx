@@ -103,7 +103,8 @@ export default async function RacersPage() {
                   <p className="r2-fine">Nobody yet.</p>
                 )}
               </section>
-              <Cards />
+              {/* The shareables are the owner's alone (owner, 2026-12-11). */}
+              {viewer.isAdmin ? <Cards /> : null}
             </>
           )}
           <div className="r2-bottom">{open ? <a className="r2-big r2-store" href="/raceday2">Opt in</a> : <p className="r2-fine center">Sign-up is closed.</p>}</div>

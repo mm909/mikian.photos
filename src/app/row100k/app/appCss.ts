@@ -295,5 +295,15 @@ export const appCss = `
 .row100k .al-100k-now{max-width:34em;margin-top:8px;font-size:17px;line-height:1.45;color:var(--ink-soft)}
 .row100k .al-100k-now b{font-family:var(--row-archivo-black),sans-serif;font-weight:400;color:var(--ink)}
 .row100k section.al-100k .al-show-media{margin-top:22px}
+/* THE TOP TEN, in place of the board's screenshot (owner, 2026-12-11). */
+.row100k .al-top{width:100%;max-width:440px;margin:0 auto;border:1px solid #DBDBDB;border-radius:18px;background:#fff;padding:16px 18px 10px}
+.row100k .al-top-h{display:flex;justify-content:space-between;gap:10px;padding-bottom:10px;border-bottom:2px solid var(--ink);font-size:10.5px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--gray)}
+.row100k .al-top ol{list-style:none;margin:0;padding:0}
+.row100k .al-top li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #EDEDED}
+.row100k .al-top li:last-child{border-bottom:0}
+.row100k .al-top-n{font-size:12px;font-weight:700;color:var(--gray);font-variant-numeric:tabular-nums}
+.row100k .al-top-name{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:700;font-size:16px;color:var(--ink)}
+.row100k .al-top-m{font-family:var(--row-archivo-black),sans-serif;font-size:16px;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.row100k .al-top-m.club{color:var(--water)}
 @media(min-width:900px){.row100k section.al-100k .al-show-media{margin-top:0;justify-content:center}}
 `;
