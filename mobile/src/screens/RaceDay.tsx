@@ -172,7 +172,8 @@ export function RaceDaySignup({ onClose, start }: { onClose: () => void; start?:
       return go("signin");
     }
     const had = s.mine.find((m) => m.format === f && !m.asPartner);
-    const base = had ? had.me : s.mine[0] && !s.mine[0].asPartner ? s.mine[0].me : s.prefill;
+    /* Blank for a new entry (owner, 2026-12-11: "We shouldn't be auto-filling anything"). */
+    const base = had ? had.me : NO_RACER;
     setFormat(f);
     setMe(base);
     setMeDay(toIso(base.birthday));
@@ -1054,9 +1055,9 @@ function RacerForm({ p, set, day, setDay, who }: { p: Racer; set: (p: Racer) => 
   return (
     <View>
       <Text style={[kmono(10), { marginBottom: 8 }]}>{who === "you" ? "Your name" : "Their name"}</Text>
-      <TextInput accessibilityLabel={who === "you" ? "Your name" : "Their name"} value={p.name} onChangeText={(t) => set({ ...p, name: t.slice(0, 60) })} placeholder="First and last" placeholderTextColor={K.dim} autoCorrect={false} autoComplete={who === "you" ? "name" : "off"} textContentType={who === "you" ? "name" : "none"} style={[input, WEB_NO_RING]} />
+      <TextInput accessibilityLabel={who === "you" ? "Your name" : "Their name"} value={p.name} onChangeText={(t) => set({ ...p, name: t.slice(0, 60) })} placeholder="First and last" placeholderTextColor={K.dim} autoCorrect={false} autoComplete="off" textContentType="none" style={[input, WEB_NO_RING]} />
       <Text style={[kmono(10), { marginTop: 18, marginBottom: 8 }]}>Email</Text>
-      <TextInput accessibilityLabel="Email" value={p.email} onChangeText={(t) => set({ ...p, email: t.slice(0, 120) })} placeholder={who === "you" ? "you@example.com" : "For their wave time"} placeholderTextColor={K.dim} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete={who === "you" ? "email" : "off"} style={[input, WEB_NO_RING]} />
+      <TextInput accessibilityLabel="Email" value={p.email} onChangeText={(t) => set({ ...p, email: t.slice(0, 120) })} placeholder={who === "you" ? "you@example.com" : "For their wave time"} placeholderTextColor={K.dim} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="off" style={[input, WEB_NO_RING]} />
       <Text style={[kmono(10), { marginTop: 18, marginBottom: 8 }]}>Birthday</Text>
       {/* Picked on the month, day and year wheels, not typed. */}
       <Pressable accessibilityRole="button" accessibilityLabel={`Birthday, ${day ? showBirthday(day) : "not set"}`} accessibilityHint="Opens the birthday picker" onPress={() => setPicking(true)} style={({ pressed }) => ({ borderBottomWidth: 1, borderColor: K.line, paddingTop: 6, paddingBottom: 12, opacity: pressed ? 0.6 : 1 })}>

@@ -54,7 +54,10 @@ export function RaceFlow({ initial, start }: { initial: Race2State; start: RaceF
   const [step, setStep] = useState<Step>(resume ? "you" : initial.mine.length ? "home" : "gate");
   const [dir, setDir] = useState<1 | -1>(1);
   const [format, setFormat] = useState<RaceFormat>(resume ?? "single");
-  const [me, setMe] = useState<Racer>(initial.prefill);
+  /* NOTHING FILLED IN (owner, 2026-12-11: "Everyone needs to be able to apply as if it's their own
+     thing. We shouldn't be auto-filling anything"): a new entry starts blank; only an entry of their
+     own, opened to change, shows what they gave. */
+  const [me, setMe] = useState<Racer>({ name: "", email: "", birthday: "", gender: "", shirt: "" });
   const [partner, setPartner] = useState<Racer>({ name: "", email: "", birthday: "", gender: "", shirt: "" });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -138,7 +141,7 @@ export function RaceFlow({ initial, start }: { initial: Race2State; start: RaceF
   const begin = (f: RaceFormat) => {
     const had = s.mine.find((m) => m.format === f && !m.asPartner);
     setFormat(f);
-    setMe(had ? had.me : { ...s.prefill, ...(s.mine[0] && !s.mine[0].asPartner ? { ...s.mine[0].me } : {}) });
+    setMe(had ? had.me : { name: "", email: "", birthday: "", gender: "", shirt: "" });
     setPartner(had?.partner ?? { name: "", email: "", birthday: "", gender: "", shirt: "" });
     go("you");
   };
@@ -590,11 +593,11 @@ function RacerForm({ p, set, who }: { p: Racer; set: (p: Racer) => void; who: "y
   return (
     <div className="r2-form">
       <label htmlFor={id("name")}>{who === "you" ? "Your name" : "Their name"}</label>
-      <input id={id("name")} value={p.name} onChange={(e) => up("name", e.target.value)} maxLength={60} autoComplete={who === "you" ? "name" : "off"} placeholder="First and last" />
+      <input id={id("name")} value={p.name} onChange={(e) => up("name", e.target.value)} maxLength={60} autoComplete="off" placeholder="First and last" />
       <label htmlFor={id("email")}>Email</label>
-      <input id={id("email")} type="email" inputMode="email" value={p.email} onChange={(e) => up("email", e.target.value)} maxLength={120} autoComplete={who === "you" ? "email" : "off"} placeholder={who === "you" ? "you@example.com" : "For their wave time"} />
+      <input id={id("email")} type="email" inputMode="email" value={p.email} onChange={(e) => up("email", e.target.value)} maxLength={120} autoComplete="off" placeholder={who === "you" ? "you@example.com" : "For their wave time"} />
       <label htmlFor={id("birthday")}>Birthday</label>
-      <input id={id("birthday")} type="date" value={p.birthday} onChange={(e) => up("birthday", e.target.value)} autoComplete={who === "you" ? "bday" : "off"} />
+      <input id={id("birthday")} type="date" value={p.birthday} onChange={(e) => up("birthday", e.target.value)} autoComplete="off" />
       <span className="r2-label">Gender</span>
       <div className="r2-seg" role="radiogroup" aria-label="Gender">
         {GENDERS.map((g) => (
