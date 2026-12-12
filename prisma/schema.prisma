@@ -2160,6 +2160,7 @@ model RowRaceRemote {
   kind          String    @default("single")
   partnerName   String    @default("")
   partnerEmail  String    @default("")
+  partnerGender String    @default("")
   waves         Int[]     @default([])
   withdrewAt    DateTime?
   createdAt     DateTime  @default(now())
@@ -2195,6 +2196,8 @@ model RowLobby {
   startsAt    DateTime
   meters      Int       @default(5000)
   private     Boolean   @default(false)
+  /// A private lobby's password, hashed (row100k/lobbies.ts passOf); null: invite only.
+  passHash    String?
   cancelledAt DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt

@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { rateLimit } from "@/lib/rateLimit";
 import { blockedIds } from "@/lib/rowSocial";
 import { notifyLobbyInvite } from "@/lib/rowNotify";
-import { LOBBY_METERS, OPEN_AFTER_MS, invitesOff, lobbiesClosedTo, lobbiesOut, mayView, setInvitesOff, type LobbyRow } from "@/app/row100k/lobbies";
+import { LOBBY_METERS, OPEN_AFTER_MS, inWithout, invitesOff, passOf, lobbiesClosedTo, lobbiesOut, mayView, setInvitesOff, type LobbyRow } from "@/app/row100k/lobbies";
 import { asRower, no, yes } from "../social";
 
 /* LOBBIES (row100k/lobbies.ts). In development: the owner's alone in production.
@@ -12,17 +12,18 @@ import { asRower, no, yes } from "../social";
  *                  mine: lobbies they host or joined, not done; history: done ones they rowed
  * GET ?id=         { lobby } one lobby, with results once it is done
  * POST { action }
- *   open    { title, startsAt (ms), meters, private }   a new lobby, its host in it
+ *   open    { title, startsAt (ms), meters, private, password? }   a new lobby, its host in it;
+ *                                                        a private one with a password is listed locked
  *   edit    { id, startsAt?, title?, private? }          the host: move it, rename it
  *   cancel  { id }                                       the host: gone, and its invites with it
- *   join    { id }   leave { id }   decline { id }
+ *   join    { id, password? }   leave { id }   decline { id }
  *   invite  { id, rowerNumbers: number[] }               anyone in the lobby; not across a block,
  *                                                        not one who turned invites off
  *   invitesOff { on } */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const SEL = { id: true, num: true, hostId: true, title: true, startsAt: true, meters: true, private: true, cancelledAt: true } as const;
+const SEL = { id: true, num: true, hostId: true, title: true, startsAt: true, meters: true, private: true, passHash: true, cancelledAt: true } as const;
 
 export async function GET(req: Request) {
   const got = await asRower();
@@ -39,7 +40,7 @@ export async function GET(req: Request) {
   const since = new Date(Date.now() - OPEN_AFTER_MS);
   const blocked = await blockedIds(me.id).catch(() => [] as string[]);
   const [open, myRows] = await Promise.all([
-    db.rowLobby.findMany({ where: { cancelledAt: null, private: false, startsAt: { gt: since }, hostId: { notIn: blocked } }, select: SEL, orderBy: { startsAt: "asc" }, take: 50 }),
+    db.rowLobby.findMany({ where: { cancelledAt: null, OR: [{ private: false }, { passHash: { not: null } }], startsAt: { gt: since }, hostId: { notIn: blocked } }, select: SEL, orderBy: { startsAt: "asc" }, take: 50 }),
     db.rowLobbyMember.findMany({ where: { participantId: me.id }, select: { lobbyId: true, joinedAt: true, invitedAt: true, declinedAt: true } }),
   ]);
   const hosted = await db.rowLobby.findMany({ where: { hostId: me.id, cancelledAt: null }, select: SEL, orderBy: { startsAt: "desc" }, take: 60 });
@@ -49,7 +50,7 @@ export async function GET(req: Request) {
   const done = (o: { startsAt: number }) => Date.now() >= o.startsAt + OPEN_AFTER_MS;
   const byStart = (a: { startsAt: number }, b: { startsAt: number }) => a.startsAt - b.startsAt;
   return yes({
-    open: outs.filter((o) => !done(o) && !o.private && o.mine === null).sort(byStart),
+    open: outs.filter((o) => !done(o) && (!o.private || o.locked) && o.mine === null).sort(byStart),
     invites: outs.filter((o) => !done(o) && o.mine === "invited" && o.startsAt > Date.now()).sort(byStart),
     mine: outs.filter((o) => !done(o) && (o.mine === "host" || o.mine === "joined")).sort(byStart),
     history: outs.filter((o) => done(o) && (o.mine === "host" || o.mine === "joined")).sort((a, b) => b.startsAt - a.startsAt),
@@ -78,7 +79,10 @@ export async function POST(req: Request) {
     const startsAt = Number(body.startsAt);
     if (!Number.isFinite(startsAt) || startsAt < Date.now() - 60_000 || startsAt > Date.now() + 14 * 86_400_000) return no("Pick a start in the next two weeks.", 400);
     const meters = LOBBY_METERS.includes(Number(body.meters)) ? Number(body.meters) : 5000;
-    const l = await db.rowLobby.create({ data: { hostId: me.id, title, startsAt: new Date(startsAt), meters, private: body.private === true } });
+    const priv = body.private === true;
+    const pw = priv ? str(body.password, 40) : "";
+    const l = await db.rowLobby.create({ data: { hostId: me.id, title, startsAt: new Date(startsAt), meters, private: priv } });
+    if (pw) await db.rowLobby.update({ where: { id: l.id }, data: { passHash: passOf(l.id, pw) } });
     await db.rowLobbyMember.create({ data: { lobbyId: l.id, participantId: me.id, joinedAt: new Date() } });
     return yes({ ok: true, id: l.id });
   }
@@ -110,6 +114,11 @@ export async function POST(req: Request) {
     }
     case "join": {
       if (!(await mayView(l, me.id))) return no("That lobby is private.", 403);
+      if (!(await inWithout(l, me.id))) {
+        const pw = str(body.password, 40);
+        if (!pw) return no("It needs the password.", 401);
+        if (!l.passHash || passOf(l.id, pw) !== l.passHash) return no("That's not the password.", 403);
+      }
       if (Date.now() >= l.startsAt.getTime() + OPEN_AFTER_MS) return no("That one is over.", 409);
       await db.rowLobbyMember.upsert({ where: key, create: { lobbyId: l.id, participantId: me.id, joinedAt: new Date() }, update: { joinedAt: new Date(), declinedAt: null } });
       return yes({ ok: true });

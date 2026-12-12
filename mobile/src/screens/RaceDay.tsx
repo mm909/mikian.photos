@@ -1,3 +1,4 @@
+import * as WebBrowser from "expo-web-browser";
 import { Component, useEffect, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Animated, Easing, Image, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, SafeAreaView, ScrollView, type ScrollViewInstance, StatusBar, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { API, SITE, api } from "../api";
@@ -1175,6 +1176,20 @@ type Preview = { people: number; withEmail: number; withAccount: number; sample:
  * board is read with every list defaulted, and anything that still throws
  * drawing it is caught here: the page shows what broke, to screenshot, and
  * TRY AGAIN draws it afresh, where a release build would close the app. */
+
+/* THE STREAM'S OVERLAY, PLAYING (owner, 2026-12-12: "I need a way to simulate that ... overlay"): the
+   overlay page with a simulated wave of 300 at twenty times speed, in the app's own browser. The
+   site gives the owner its address with the key (api/row100k/raceday2/live, `overlay`). */
+async function openOverlay(): Promise<void> {
+  try {
+    const r = await api<{ overlay?: string }>("/api/row100k/raceday2/live?wave=1");
+    if (!r.overlay) return;
+    await WebBrowser.openBrowserAsync(`${SITE}${r.overlay}&sim=300&speed=20`);
+  } catch {
+    /* nothing opens */
+  }
+}
+
 export function RaceDayAdmin() {
   const [tries, setTries] = useState(0);
   /* REMOTE AND THE RACE SCREEN, IN DEVELOPMENT (RaceLive.tsx): the owner's way in. */
@@ -1184,10 +1199,12 @@ export function RaceDayAdmin() {
       {dev === "race" ? <RaceLive onClose={() => setDev(null)} /> : null}
       {dev === "remote" ? <RemoteSignup onClose={() => setDev(null)} /> : null}
       {dev === "room" ? <RoomErgs onClose={() => setDev(null)} /> : null}
-      <View style={{ flexDirection: "row", gap: 8, marginBottom: 14 }}>
+      {/* Wrapped, so none is off the edge (owner, 2026-12-12: "the last one I can see is room ergs"). */}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 14 }}>
         <Small label="Race screen (dev)" onPress={() => setDev("race")} />
         <Small label="Remote sign-up (dev)" onPress={() => setDev("remote")} />
         <Small label="Room ergs (dev)" onPress={() => setDev("room")} />
+        <Small label="Stream overlay (dev)" onPress={() => void openOverlay()} />
       </View>
       <RaceDayConsole />
     </ConsoleCatch>

@@ -31,7 +31,8 @@ export async function GET(req: Request) {
   if (remoteClosedTo(viewer.isAdmin) && q.get("key") !== overlayKey()) return no("Not found.", 404);
   const n = Number(q.get("wave"));
   if (!waveOf(n)) return no("No such wave.", 404);
-  if (q.get("sim") && (viewer.isAdmin || process.env.NODE_ENV !== "production")) {
+  /* A made-up field: the owner, local dev, or the overlay's key (its preview from the app, 2026-12-12). */
+  if (q.get("sim") && (viewer.isAdmin || process.env.NODE_ENV !== "production" || q.get("key") === overlayKey())) {
     const snap = simSnapshot(n, Math.round(num(q.get("sim"), 1, 2000)), Number(q.get("start")) || Date.now() + 10_000, num(q.get("speed") ?? 1, 1, 60));
     return NextResponse.json({ ok: true, ...snap, backend: liveBackend(), cap: remoteCap() }, { headers: NO_STORE });
   }

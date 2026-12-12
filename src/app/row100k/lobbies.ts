@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { db } from "@/lib/db";
 import { blockedIds } from "@/lib/rowSocial";
 
@@ -12,7 +13,9 @@ import { blockedIds } from "@/lib/rowSocial";
  *   A lobby: a host, a title, a start time (the wall clock: start late and you are behind), a
  *   distance, public or private, and who is in it. The race itself is kept in the live store that
  *   race day uses (raceday2Live.ts) under LOBBY_BASE + num, read the same way.
- *   Public: anyone may join. Private: only those invited. An invite lasts until the gun, or until
+ *   Public: anyone may join. Private: those invited, and (owner, 2026-12-12: "if we do private, we
+ *   should have maybe a spot for a password") anyone who has its password; a private lobby with a
+ *   password is listed with a lock, one without stays invite only and unlisted. An invite lasts until the gun, or until
  *   the lobby is cancelled. A rower can turn invites off; nobody across a block is invited.
  *   Each rower's result is kept on their membership (meters, seconds) for their history.
  *
@@ -36,7 +39,10 @@ export async function setInvitesOff(pid: string, on: boolean): Promise<void> {
   await db.rowSetting.upsert({ where: { challenge_key: { challenge: OFF_SPACE, key: offKey(pid) } }, create: { challenge: OFF_SPACE, key: offKey(pid), value: on ? "1" : "0" }, update: { value: on ? "1" : "0" } });
 }
 
-export type LobbyRow = { id: string; num: number; hostId: string; title: string; startsAt: Date; meters: number; private: boolean; cancelledAt: Date | null };
+export type LobbyRow = { id: string; num: number; hostId: string; title: string; startsAt: Date; meters: number; private: boolean; passHash: string | null; cancelledAt: Date | null };
+
+/* A password, hashed with the lobby and the site's secret; case and spaces at the ends do not count. */
+export const passOf = (lobbyId: string, pw: string): string => createHash("sha256").update(`${process.env.NEXTAUTH_SECRET ?? ""}|lobby|${lobbyId}|${pw.trim().toLowerCase()}`).digest("hex");
 export type MemberRow = { lobbyId: string; participantId: string; invitedBy: string | null; invitedAt: Date | null; joinedAt: Date | null; declinedAt: Date | null; meters: number | null; seconds: number | null };
 
 export type LobbyOut = {
@@ -45,6 +51,8 @@ export type LobbyOut = {
   startsAt: number;
   meters: number;
   private: boolean;
+  /* Private with a password: listed, joined with the password. */
+  locked: boolean;
   host: { name: string; numStr: string };
   mine: "host" | "joined" | "invited" | null;
   joined: { name: string; numStr: string; me: boolean }[];
@@ -73,6 +81,7 @@ export async function lobbiesOut(rows: LobbyRow[], meId: string, withResults = f
       startsAt: at,
       meters: r.meters,
       private: r.private,
+      locked: r.private && !!r.passHash,
       host: who.get(r.hostId) ?? { name: "A rower", numStr: "" },
       mine: r.hostId === meId ? "host" : mineM?.joinedAt ? "joined" : mineM?.invitedAt && !mineM.declinedAt ? "invited" : null,
       joined,
@@ -88,13 +97,20 @@ export async function lobbiesOut(rows: LobbyRow[], meId: string, withResults = f
   });
 }
 
-/* Who may be shown a lobby: anyone if public, else its host, members and those invited; never
-   across a block. */
+/* Who may be shown a lobby: anyone if public or locked with a password, else its host, members and
+   those invited; never across a block. */
 export async function mayView(l: LobbyRow, meId: string): Promise<boolean> {
   if (l.hostId === meId) return true;
   const blocked = await blockedIds(meId).catch(() => [] as string[]);
   if (blocked.includes(l.hostId)) return false;
-  if (!l.private) return true;
+  if (!l.private || l.passHash) return true;
+  const m = await db.rowLobbyMember.findUnique({ where: { lobbyId_participantId: { lobbyId: l.id, participantId: meId } } });
+  return !!m && !m.declinedAt;
+}
+
+/* Whether this rower may join without a password: public, its host, or invited / already in. */
+export async function inWithout(l: LobbyRow, meId: string): Promise<boolean> {
+  if (!l.private || l.hostId === meId) return true;
   const m = await db.rowLobbyMember.findUnique({ where: { lobbyId_participantId: { lobbyId: l.id, participantId: meId } } });
   return !!m && !m.declinedAt;
 }

@@ -17,7 +17,7 @@ const num = (v: unknown, lo: number, hi: number) => {
   const n = Number(v);
   return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : lo;
 };
-const SEL = { id: true, num: true, hostId: true, title: true, startsAt: true, meters: true, private: true, cancelledAt: true } as const;
+const SEL = { id: true, num: true, hostId: true, title: true, startsAt: true, meters: true, private: true, passHash: true, cancelledAt: true } as const;
 
 export async function GET(req: Request) {
   const got = await asRower();

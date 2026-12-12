@@ -58,10 +58,10 @@ export function waveWindow(n: number, r: Race2 = RACE2): { open: boolean; at: nu
 
 /* ---------------------------------------------------------------- remote */
 
-export type Remote2 = { id: string; userId: string; name: string; email: string; gender: string; kind: string; partnerName: string; partnerEmail: string; waves: number[]; withdrewAt: Date | null; createdAt: Date };
+export type Remote2 = { id: string; userId: string; name: string; email: string; gender: string; kind: string; partnerName: string; partnerEmail: string; partnerGender: string; waves: number[]; withdrewAt: Date | null; createdAt: Date };
 
 export async function listRemote(r: Race2 = RACE2): Promise<Remote2[]> {
-  return db.rowRaceRemote.findMany({ where: { race: r.slug }, select: { id: true, userId: true, name: true, email: true, gender: true, kind: true, partnerName: true, partnerEmail: true, waves: true, withdrewAt: true, createdAt: true }, orderBy: { createdAt: "asc" } });
+  return db.rowRaceRemote.findMany({ where: { race: r.slug }, select: { id: true, userId: true, name: true, email: true, gender: true, kind: true, partnerName: true, partnerEmail: true, partnerGender: true, waves: true, withdrewAt: true, createdAt: true }, orderBy: { createdAt: "asc" } });
 }
 
 export type RemoteWave = { n: number; format: RaceFormat; at: number; time: string; remote: number; full: boolean };

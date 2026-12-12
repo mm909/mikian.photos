@@ -11,7 +11,9 @@ import { useLiveRaceFeed } from "./src/erg/liveRace";
 import { useRaceDayFeed } from "./src/erg/raceDayLive";
 import * as Updates from "expo-updates";
 import { RaceDayEvent } from "./src/screens/RaceDayEvent";
-import { LobbiesScreen } from "./src/screens/Lobbies";
+import { EventsScreen, type EventKey } from "./src/screens/Events";
+import { RaceDay1Results } from "./src/screens/RaceDay1";
+import { devFor } from "./src/arcade/gate";
 import { useLiveBeat } from "./src/live/watch";
 import { WatchScreen } from "./src/screens/Watch";
 import { useClub, useClubFeed, useClubWarmFeed } from "./src/club";
@@ -344,10 +346,11 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   /* Whether the middle tab shows M2D or a month's 100K board, picked from
    * its title's menu. M2D first. */
   const [m2dOn, setM2dOn] = useState(shotName !== "board");
-  /* RACE DAY 2 as the tab's event, the owner's while in development (screens/RaceDayEvent.tsx). */
-  const [raceOn, setRaceOn] = useState(false);
-  /* LOBBIES as the tab's page, the owner's while in development (screens/Lobbies.tsx). */
-  const [lobbyOn, setLobbyOn] = useState(false);
+  /* THE EVENTS TAB (owner, 2026-12-12; screens/Events.tsx): the middle tab is every event as a
+     card, a press opening one (`evt`); the title takes it back. In development: the owner's dev app.
+     Lobbies went under the plus (RowScreen.tsx). */
+  const events = devFor(me);
+  const [evt, setEvt] = useState<EventKey | null>(null);
   /* What is typed in the search field, which sits in the bar on that tab. */
   const [find, setFind] = useState("");
   /* Whether the search field has the cursor: empty and focused, the search
@@ -755,16 +758,25 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   const searchPane = useMemo(() => <SearchScreen text={find} focused={findFocus} onRower={ev.openRower} onRow={ev.openRow} onScrollDir={setAway} onM2d={() => { setM2dOn(true); goTab("board"); }} />, [ev, find, findFocus, goTab]);
   const boardPane = useMemo(
     () =>
-      lobbyOn ? (
-        <LobbiesScreen key={stamp} />
-      ) : raceOn ? (
+      events && !evt ? (
+        <EventsScreen
+          key={stamp}
+          onScrollDir={setAway}
+          onOpen={(e) => {
+            if (e.kind === "month") pickBoardMonth(e.key);
+            setEvt(e);
+          }}
+        />
+      ) : events && evt?.kind === "rd2" ? (
         <RaceDayEvent key={stamp} />
-      ) : m2dOn ? (
+      ) : events && evt?.kind === "rd1" ? (
+        <RaceDay1Results key={stamp} />
+      ) : (events ? evt?.kind === "m2d" : m2dOn) ? (
         <M2dScreen key={stamp} onRower={ev.openRower} onScrollDir={setAway} onShareables={() => setShareables({ cat: "m2d" })} onFaqPage={(focus) => ev.push({ kind: "m2dfaq", focus })} onConcept2={() => ev.push({ kind: "settings", page: "concept2" })} />
       ) : (
         <BoardScreen key={stamp} look={boardLook} onRower={ev.openRower} onScrollDir={setAway} onShareables={ev.monthShareables} />
       ),
-    [ev, m2dOn, raceOn, lobbyOn, stamp, boardLook],
+    [ev, m2dOn, events, evt, stamp, boardLook],
   );
   const statsPane = useMemo(() => <StatsScreen onRower={ev.openRower} onRow={ev.openRow} onRankings={(period, rec) => ev.push({ kind: "rankings", period, rec })} onScrollDir={setAway} onShareables={ev.monthShareables} />, [ev]);
   const profilePane = useMemo(
@@ -826,9 +838,10 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
     /* Every meter rowed is the stats tab's title again (owner, 2026-11-26:
      * "the title be the total meters rode. So let's revert that change"). */
     if (t === "stats" && total !== null) return { mark: `${fmtInt(total)}M`, kind: "meters" };
-    if (t === "board" && lobbyOn) return { mark: "LOBBY", kind: "word" };
-    if (t === "board" && raceOn) return { mark: "RD2", kind: "word" };
-    if (t === "board" && m2dOn) return { mark: "M2D", kind: "word" };
+    if (t === "board" && events && !evt) return { mark: "EVENTS", kind: "word" };
+    if (t === "board" && events && evt?.kind === "rd2") return { mark: "RACE DAY 2", kind: "word" };
+    if (t === "board" && events && evt?.kind === "rd1") return { mark: "RACE DAY 1", kind: "word" };
+    if (t === "board" && (events ? evt?.kind === "m2d" : m2dOn)) return { mark: "M2D", kind: "word" };
     /* The board's month, "11/26", with the month in the blue (owner,
      * 2026-11-23: "where the 100K is ... that's where we should put the
      * November 2026 ... I think I like the 11/26 ... we'll make the month
@@ -845,8 +858,8 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   else if (top.kind === "row") mark = rowOf ? num3(rowOf) : "ROW";
   const pageOf = logOn ? null : !top ? (tab === "profile" && mine != null ? mine : null) : top.kind === "rower" ? top.num : null;
   /* The board's head: the look being tried, and the months, off its title. */
-  const flip = !m2dOn && !raceOn && !lobbyOn && !!me.isAdmin;
-  const monthsMenu = boardMonth.months.length > 0;
+  const flip = !events && !m2dOn && !!me.isAdmin;
+  const monthsMenu = !events && boardMonth.months.length > 0;
   /* Every screen's name is set in the mark's own face with one letter in
    * the blue (owner, 2026-11-22: "let's try and have that always have one
    * item blue in it ... and we should also retain that same font"). */
@@ -873,9 +886,9 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
      row, as ever. */
   /* RACE DAY'S PLUS (owner, 2026-12-12: "It just needs to turn into a different color ... go onto
      the white on black aesthetic during race day, or ... right before"): white on a black square
-     from the evening before race day 2 to the night's end; in ROW Dev the owner sees it whenever
-     the middle tab is on RD2, to look at it now. */
-  const raceDayLook = (Date.now() >= RD2_LOOK_FROM && Date.now() <= RD2_LOOK_TO) || (!!me.isAdmin && Updates.channel !== "production" && raceOn);
+     from the evening before race day 2 to the night's end, and only then (owner, the same day:
+     "whenever it is race day, then that should be what the plus looks like"). */
+  const raceDayLook = Date.now() >= RD2_LOOK_FROM && Date.now() <= RD2_LOOK_TO;
   const plusButton = (
     <Pressable accessibilityRole="button" accessibilityLabel={rowing ? "Back to the row in progress" : clubOpen ? "Row Club is open" : "Log a row"} onPress={tapPlus} hitSlop={8} style={raceDayLook ? (st) => [typeof press === "function" ? press(st) : press, { backgroundColor: "#000", borderRadius: 9, padding: 3 }] : press}>
       <PlusIcon color={raceDayLook ? "#F5F5F5" : rowing || clubOpen ? C.accent : C.ink} />
@@ -897,7 +910,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
       <Pressable accessibilityRole="button" accessibilityLabel="FAQs about the stats" onPress={() => push({ kind: "stories" })} hitSlop={8} style={press}>
         <QuestionIcon />
       </Pressable>
-    ) : t === "board" && m2dOn && !raceOn && !lobbyOn ? (
+    ) : t === "board" && (events ? evt?.kind === "m2d" : m2dOn) ? (
       /* On M2D, how it adds up (owner, 2026-11-25: "it should be a little
          question mark thing"). */
       <Pressable accessibilityRole="button" accessibilityLabel="M2D FAQ" onPress={() => push({ kind: "m2dfaq" })} hitSlop={8} style={press}>
@@ -954,14 +967,15 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
           ) : t === "board" ? (
             <Pressable
               ref={titleRef}
-              accessibilityRole={monthsMenu ? "button" : undefined}
-              accessibilityLabel={monthsMenu ? "Which month" : flip ? "Swap the look being tried" : undefined}
-              disabled={!flip && !monthsMenu}
-              onPress={() => (monthsMenu ? openMonths() : setBoardLook((v) => (v === "bars" ? "sheet" : "bars")))}
+              accessibilityRole={monthsMenu || (events && evt) ? "button" : undefined}
+              accessibilityLabel={events && evt ? "Back to the events" : monthsMenu ? "Which month" : flip ? "Swap the look being tried" : undefined}
+              disabled={!flip && !monthsMenu && !(events && evt)}
+              onPress={() => (events && evt ? setEvt(null) : monthsMenu ? openMonths() : setBoardLook((v) => (v === "bars" ? "sheet" : "bars")))}
               onLongPress={flip ? () => setBoardLook((v) => (v === "bars" ? "sheet" : "bars")) : undefined}
               hitSlop={8}
               style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
             >
+              {events && evt ? <Text style={{ fontFamily: F.black, fontSize: 22, color: C.ink, marginRight: 2 }}>‹</Text> : null}
               <Mark label={m.mark} kind={m.kind} />
             </Pressable>
           ) : (
@@ -1227,30 +1241,8 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
           open={monthsOpen}
           top={monthsTop}
           onClose={() => setMonthsOpen(false)}
-          m2d={m2dOn && !raceOn && !lobbyOn}
-          onM2d={(v) => {
-            setRaceOn(false);
-            setLobbyOn(false);
-            setM2dOn(v);
-          }}
-          race={raceOn && !lobbyOn}
-          onRace={
-            me.isAdmin
-              ? () => {
-                  setLobbyOn(false);
-                  setRaceOn(true);
-                }
-              : undefined
-          }
-          lobby={lobbyOn}
-          onLobby={
-            me.isAdmin
-              ? () => {
-                  setRaceOn(false);
-                  setLobbyOn(true);
-                }
-              : undefined
-          }
+          m2d={m2dOn}
+          onM2d={setM2dOn}
         />
         {shareables ? <ShareModal {...shareables} onClose={() => setShareables(null)} /> : null}
         {monitor ? null : (
@@ -1275,6 +1267,8 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
             tab={tab}
             onTab={(t) => {
               setMenu(false);
+              /* The events tab pressed again: back to every event. */
+              if (t === "board" && tab === "board" && !stack.length) setEvt(null);
               setAway(false);
               /* THE PAGE SLIDES BACK (owner, 2026-11-26: "when I'm on the
                  profile and then I go to the poster screen and then I click

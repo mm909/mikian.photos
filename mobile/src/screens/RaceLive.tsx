@@ -30,7 +30,8 @@ const kmono = (size: number, color = K.gray, track = 0.14) => ({ fontFamily: F.m
 const LEAD = 10;
 
 type RemoteWave = { n: number; format: "single" | "double"; at: number; time: string; full: boolean };
-type RemoteState = { ok: boolean; open: boolean; meters: number; waves: RemoteWave[]; mine: { kind: string; name: string; email: string; gender: string; partnerName: string; partnerEmail: string; waves: number[] } | null };
+type RemoteState = { ok: boolean; open: boolean; meters: number; waves: RemoteWave[]; mine: { kind: string; name: string; email: string; gender: string; partnerName: string; partnerEmail: string; partnerGender?: string; waves: number[] } | null };
+const RD_PATH = "/api/row100k/raceday2";
 const REMOTE = "/api/row100k/raceday2/remote";
 
 const clockOf = (s: number) => {
@@ -364,6 +365,11 @@ function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () 
  * let's have it be 5Ks"). Name, email, women or men, and the waves: one or more. */
 export function RemoteSignup({ onClose }: { onClose: () => void }) {
   const { data, reload } = useLoad(() => api<RemoteState>(REMOTE), [], REMOTE);
+  /* The signed-in rower's own details to start from (owner, 2026-12-12: "We can bring the auto fill
+     back if they are signed in"): the race day sign-up's prefill, empty when signed out. */
+  const rd = useLoad(() => api<{ signedIn?: boolean; prefill?: { name: string; email: string; gender: string } }>(RD_PATH), [], RD_PATH);
+  const pre = rd.data?.signedIn ? rd.data.prefill : undefined;
+  const [pGender, setPGender] = useState<string | null>(null);
   const [name, setName] = useState<string | null>(null);
   const [email, setEmail] = useState<string | null>(null);
   const [gender, setGender] = useState<string | null>(null);
@@ -375,16 +381,16 @@ export function RemoteSignup({ onClose }: { onClose: () => void }) {
   const [bad, setBad] = useState("");
   const [race, setRace] = useState(false);
   const mine = data?.mine ?? null;
-  /* Blank for a new entry (owner, 2026-12-11: "We shouldn't be auto-filling anything"); their own
-     entry, opened again, shows what they gave. */
-  const n = name ?? mine?.name ?? "";
-  const e = email ?? mine?.email ?? "";
-  const g = gender ?? mine?.gender ?? "";
+  /* Their own entry, opened again, shows what they gave; a new one starts from their account. */
+  const n = name ?? mine?.name ?? pre?.name ?? "";
+  const e = email ?? mine?.email ?? pre?.email ?? "";
+  const g = gender ?? mine?.gender ?? pre?.gender ?? "";
   /* Singles or doubles (owner, 2026-12-12: "you can do doubles online as well ... if you're racing
      doubles, then there's 2 of you there"): a kind rows its own waves. */
   const k = kind ?? mine?.kind ?? "single";
   const pn = pName ?? mine?.partnerName ?? "";
   const pe = pEmail ?? mine?.partnerEmail ?? "";
+  const pg = pGender ?? mine?.partnerGender ?? "";
   const w = (waves ?? mine?.waves ?? []).filter((n) => data?.waves.find((x) => x.n === n)?.format === k);
   const send = async (body: Record<string, unknown>) => {
     setBusy(true);
@@ -399,6 +405,7 @@ export function RemoteSignup({ onClose }: { onClose: () => void }) {
       setKind(null);
       setPName(null);
       setPEmail(null);
+      setPGender(null);
     } catch (err) {
       setBad(err instanceof Error ? err.message : "That didn't save.");
     }
@@ -430,17 +437,26 @@ export function RemoteSignup({ onClose }: { onClose: () => void }) {
                 <Chip label="Doubles" on={k === "double"} onPress={() => setKind("double")} />
               </View>
               <Text style={{ fontFamily: F.sans, fontSize: 14, color: K.gray }}>{k === "double" ? "Two of you on one erg, taking turns, like the room." : "Just you."}</Text>
-              <Text style={kmono(11)}>Your waves</Text>
-              {data.waves.filter((x) => x.format === k).map((x) => {
-                const on = w.includes(x.n);
-                const off = x.full && !mine?.waves.includes(x.n);
-                return (
-                  <Pressable key={x.n} accessibilityRole="checkbox" accessibilityState={{ checked: on, disabled: off }} disabled={off} onPress={() => setWaves(on ? w.filter((v) => v !== x.n) : [...w, x.n].sort())} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: 14, borderRadius: 12, borderWidth: 1, borderColor: on ? K.ink : K.line, backgroundColor: on ? K.ink : K.card, opacity: off ? 0.4 : 1 }}>
-                    <Text style={{ fontFamily: F.black, fontSize: 15, color: on ? K.bg : K.ink, textTransform: "uppercase" }}>{`Wave ${x.n} · ${x.time}`}</Text>
-                    <Text style={kmono(10, on ? "#3a3a3a" : K.gray, 0.1)}>{off ? "Full" : `${new Date(x.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} your time`}</Text>
-                  </Pressable>
-                );
-              })}
+              {/* ONE WAVE, OR BOTH (owner, 2026-12-12: "you can select either this wave, or both"). */}
+              <Text style={kmono(11)}>Your wave</Text>
+              {(() => {
+                const mineW = mine?.waves ?? [];
+                const ofKind = data.waves.filter((x) => x.format === k);
+                const ok = ofKind.filter((x) => !x.full || mineW.includes(x.n));
+                const opts: { label: string; sub: string; ws: number[] }[] = ofKind.map((x) => ({ label: `Wave ${x.n} · ${x.time}`, sub: x.full && !mineW.includes(x.n) ? "Full" : `${new Date(x.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} your time`, ws: [x.n] }));
+                if (ok.length > 1) opts.push({ label: "Both", sub: "Row each one", ws: ok.map((x) => x.n) });
+                const same = (a: number[], b: number[]) => a.length === b.length && a.every((v) => b.includes(v));
+                return opts.map((o) => {
+                  const on = same(w, o.ws);
+                  const off = o.sub === "Full";
+                  return (
+                    <Pressable key={o.label} accessibilityRole="radio" accessibilityState={{ checked: on, disabled: off }} disabled={off} onPress={() => setWaves(o.ws)} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: 14, borderRadius: 12, borderWidth: 1, borderColor: on ? K.ink : K.line, backgroundColor: on ? K.ink : K.card, opacity: off ? 0.4 : 1 }}>
+                      <Text style={{ fontFamily: F.black, fontSize: 15, color: on ? K.bg : K.ink, textTransform: "uppercase" }}>{o.label}</Text>
+                      <Text style={kmono(10, on ? "#3a3a3a" : K.gray, 0.1)}>{o.sub}</Text>
+                    </Pressable>
+                  );
+                });
+              })()}
               <Text style={[kmono(11), { marginTop: 8 }]}>You</Text>
               <TextInput accessibilityLabel="Your name" value={n} onChangeText={(t) => setName(t.slice(0, 60))} placeholder="First and last" placeholderTextColor={K.dim} autoCorrect={false} autoComplete="off" textContentType="none" style={input} />
               <TextInput accessibilityLabel="Email" value={e} onChangeText={(t) => setEmail(t.slice(0, 120))} placeholder="you@example.com" placeholderTextColor={K.dim} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="off" style={input} />
@@ -457,10 +473,18 @@ export function RemoteSignup({ onClose }: { onClose: () => void }) {
                   <Text style={[kmono(11), { marginTop: 8 }]}>Your partner</Text>
                   <TextInput accessibilityLabel="Their name" value={pn} onChangeText={(t) => setPName(t.slice(0, 60))} placeholder="First and last" placeholderTextColor={K.dim} autoCorrect={false} autoComplete="off" textContentType="none" style={input} />
                   <TextInput accessibilityLabel="Their email" value={pe} onChangeText={(t) => setPEmail(t.slice(0, 120))} placeholder="For their wave time" placeholderTextColor={K.dim} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="off" style={input} />
+                  <View style={{ flexDirection: "row", gap: 8 }}>
+                    {[
+                      ["F", "Women"],
+                      ["M", "Men"],
+                    ].map(([v, l]) => (
+                      <Chip key={v} label={l} on={pg === v} onPress={() => setPGender(v)} />
+                    ))}
+                  </View>
                 </>
               ) : null}
               {bad ? <Text style={[kmono(11, K.warn, 0.08), { textAlign: "center" }]}>{bad}</Text> : null}
-              <Btn label={busy ? "Saving" : mine ? "Save changes" : "Opt in"} onPress={() => void send({ action: "enter", kind: k, name: n, email: e, gender: g, partner: { name: pn, email: pe }, waves: w })} />
+              <Btn label={busy ? "Saving" : mine ? "Save changes" : "Opt in"} onPress={() => void send({ action: "enter", kind: k, name: n, email: e, gender: g, partner: { name: pn, email: pe, gender: pg }, waves: w })} />
               {mine ? <Btn label="See the race" ghost onPress={() => setRace(true)} /> : null}
               {mine ? (
                 <Pressable onPress={() => void send({ action: "withdraw" })} hitSlop={8} style={{ alignItems: "center", paddingVertical: 10 }}>

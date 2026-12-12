@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { Linking, Pressable, ScrollView, Text, View } from "react-native";
-import { SITE, api } from "../api";
+import { Linking, Modal, Pressable, SafeAreaView, ScrollView, Text, View } from "react-native";
+import { api } from "../api";
 import { F } from "../theme";
 import { useLoad } from "../ui";
 import { RaceDaySignup, useRaceDay } from "./RaceDay";
 import { RaceLive, RemoteSignup } from "./RaceLive";
+import { RaceDay1Results } from "./RaceDay1";
 
 /* RACE DAY 2 AS AN EVENT, on the middle tab (owner, 2026-12-12: "on the events page, we'll have
  * ... a card for race day 2 ... make sure that people are able to opt in / sign up ... see the
@@ -17,7 +18,7 @@ import { RaceLive, RemoteSignup } from "./RaceLive";
  *   IN OR NOT   places left in each kind and OPT IN, or YOUR ENTRY; RACE FROM ANYWHERE opens the
  *               remote sign-up.
  *   THE STREAM  a WATCH THE STREAM button once STREAM_URL is set (YouTube, picked over Twitch).
- *   RACE DAY 1  its results, on the site. */
+ *   RACE DAY 1  its results, in the app (owner, 2026-12-12: "just keep us in the app"; RaceDay1.tsx). */
 
 /* The stream's address on the night; empty until there is one. */
 export const STREAM_URL = "";
@@ -37,7 +38,7 @@ const until = (ms: number) => {
 export function RaceDayEvent() {
   const { s, reload } = useRaceDay();
   const waves = useLoad(() => api<{ waves: RemoteWave[] }>("/api/row100k/raceday2/remote"), [], "/api/row100k/raceday2/remote");
-  const [open, setOpen] = useState<null | "signup" | "remote" | { wave: number }>(null);
+  const [open, setOpen] = useState<null | "signup" | "remote" | "rd1" | { wave: number }>(null);
   const [, tick] = useState(0);
   useEffect(() => {
     const t = setInterval(() => tick((n) => n + 1), 30_000);
@@ -60,6 +61,16 @@ export function RaceDayEvent() {
         />
       ) : null}
       {open === "remote" ? <RemoteSignup onClose={() => setOpen(null)} /> : null}
+      {open === "rd1" ? (
+        <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setOpen(null)}>
+          <SafeAreaView style={{ flex: 1, backgroundColor: K.bg }}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => setOpen(null)} hitSlop={10} style={{ alignSelf: "flex-end", padding: 16 }}>
+              <Text style={kmono(11, K.ink)}>Done</Text>
+            </Pressable>
+            <RaceDay1Results />
+          </SafeAreaView>
+        </Modal>
+      ) : null}
       {open && typeof open === "object" ? <RaceLive wave={open.wave} onClose={() => setOpen(null)} /> : null}
 
       <Text style={kmono(11)}>{s ? `${s.race.when} · ${s.race.hours}` : "Race day 2"}</Text>
@@ -121,7 +132,7 @@ export function RaceDayEvent() {
       })}
 
       {/* RACE DAY 1. */}
-      <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(`${SITE}/raceday/results`)} style={{ marginTop: 28, paddingVertical: 10 }}>
+      <Pressable accessibilityRole="button" onPress={() => setOpen("rd1")} style={{ marginTop: 28, paddingVertical: 10 }}>
         <Text style={[kmono(11, K.ink, 0.12), { textDecorationLine: "underline" }]}>Race day 1 results ›</Text>
       </Pressable>
     </ScrollView>

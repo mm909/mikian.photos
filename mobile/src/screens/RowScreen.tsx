@@ -5,7 +5,8 @@ import { milestone, projectedMeters } from "../erg/milestone";
 import { ERG_STEPS, ErgStepArt } from "../ergSteps";
 import type { DemoCtl, Erg } from "../erg/useErg";
 import type { TelemetryDoc } from "../pm5/session";
-import { arcadeFor } from "../arcade/gate";
+import { arcadeFor, devFor } from "../arcade/gate";
+import { LOBBIES_PATH, LobbiesScreen, clock, type LobbyList } from "./Lobbies";
 import { ArcadeLink, ArcadePage } from "../crawler/ArcadeOptions";
 import { useSession } from "../session";
 import { panelOff, panelOn } from "../panelTime";
@@ -193,6 +194,21 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
    * the owner's for now (Monitor, showOn); anybody else goes straight to the
    * monitor as before. Asked again for the next connection. */
   const [mode, setMode] = useState<null | "free" | "arcade">(null);
+  /* ROW TOGETHER, the lobbies (Lobbies.tsx), over this screen. In development: the owner's. */
+  const lobbies = devFor(me);
+  const [lobbyOpen, setLobbyOpen] = useState(false);
+  const lobbySheet = lobbyOpen ? (
+    <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setLobbyOpen(false)}>
+      <LobbiesScreen
+        connected={erg.phase === "live" && !erg.demo}
+        onClose={() => setLobbyOpen(false)}
+        onConnect={() => {
+          setLobbyOpen(false);
+          if (erg.phase === "idle") erg.connect();
+        }}
+      />
+    </Modal>
+  ) : null;
   useEffect(() => {
     if (erg.phase !== "idle") return;
     setMode(null);
@@ -413,7 +429,7 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
       />
     );
   }
-  if (erg.phase === "live" && arcadeFor(me) && mode === null) {
+  if (erg.phase === "live" && (arcadeFor(me) || lobbies) && mode === null) {
     return (
       /* A phone's width of column on an iPad (src/layout.ts): the monitor takes the whole screen, its picker does not. */
       <View style={{ flex: 1, padding: 20, justifyContent: "center", width: "100%", maxWidth: MAX_W, alignSelf: "center" }}>
@@ -422,8 +438,19 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
         <Text style={{ fontFamily: F.black, fontSize: 34, lineHeight: 38, color: C.ink, marginTop: 6, marginBottom: 24 }}>
           What are you <Text style={{ color: C.accent }}>rowing</Text>?
         </Text>
+        {lobbySheet}
         <Btn label="Free row" quiet onPress={() => setMode("free")} />
-        <Btn label="Play the arcade" onPress={() => setMode("arcade")} style={{ marginTop: 12 }} />
+        {lobbies ? (
+          <Btn
+            label="Row together"
+            onPress={() => {
+              setMode("free");
+              setLobbyOpen(true);
+            }}
+            style={{ marginTop: 12 }}
+          />
+        ) : null}
+        {arcadeFor(me) ? <Btn label="Play the arcade" onPress={() => setMode("arcade")} style={{ marginTop: 12 }} /> : null}
         <Pressable accessibilityRole="button" accessibilityLabel="Back to the app. The row keeps recording." onPress={leave} hitSlop={10} style={{ marginTop: 24, alignSelf: "center", paddingVertical: 8 }}>
           <Text style={{ fontFamily: F.monoBold, fontSize: 12, letterSpacing: 2.2, color: C.ink }}>← APP</Text>
         </Pressable>
@@ -554,6 +581,8 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
             The gate GAME OPTIONS had: an admin, or the developer sign-in
             Apple's reviewer uses (owner, 2026-11-26: "Do normal users see
             ... run a demo row real time? Because they probably shouldn't"). */}
+        {lobbySheet}
+        {lobbies ? <RowTogether onPress={() => setLobbyOpen(true)} /> : null}
         {(erg.phase === "idle" || erg.phase === "scanning") && (me.isAdmin || me.isDev) ? (
           <View style={{ marginTop: 8 }}>
             <ArcadeLink label="Arcade" onPress={() => setArcadeOpen(true)} />
@@ -607,6 +636,36 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
         {looking ? <Btn label="Stop looking" quiet onPress={erg.discard} style={{ flex: 1 }} /> : <Btn label="Connect" onPress={erg.connect} style={{ flex: 1 }} />}
       </View>
     </View>
+  );
+}
+
+/* ---- row together ------------------------------------------------------ */
+
+/* ROW TOGETHER on the connect page (owner, 2026-12-12: "I want users to be able to see that there's
+   lobbies before they connect to a rower. That way, incentivizes to connect"): how many are open and
+   the next one's start, a press to all of them. */
+function RowTogether({ onPress }: { onPress: () => void }) {
+  const [list, setList] = useState<LobbyList | null>(null);
+  useEffect(() => {
+    let on = true;
+    api<LobbyList>(LOBBIES_PATH)
+      .then((l) => on && setList(l))
+      .catch(() => null);
+    return () => {
+      on = false;
+    };
+  }, []);
+  const all = list ? [...list.invites, ...list.mine, ...list.open].filter((l) => l.state !== "done") : [];
+  const next = all.sort((a, b) => a.startsAt - b.startsAt)[0];
+  const line = !list ? "Lobbies" : all.length ? `${all.length} open · next ${clock(next.startsAt)}${list.invites.length ? ` · ${list.invites.length} invite${list.invites.length === 1 ? "" : "s"}` : ""}` : "None open. Start one.";
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, marginTop: 16, padding: 16, borderRadius: 14, backgroundColor: C.ink, opacity: pressed ? 0.85 : 1 })}>
+      <View style={{ flex: 1 }}>
+        <Text style={{ fontFamily: F.black, fontSize: 20, color: C.paper, textTransform: "uppercase" }}>Row together</Text>
+        <Text style={{ fontFamily: F.mono, fontSize: 11, letterSpacing: 1.3, color: C.pale, textTransform: "uppercase", marginTop: 4 }}>{line}</Text>
+      </View>
+      <Text style={{ fontFamily: F.black, fontSize: 22, color: C.paper }}>›</Text>
+    </Pressable>
   );
 }
 

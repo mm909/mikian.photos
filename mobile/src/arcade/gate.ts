@@ -17,3 +17,7 @@ export const ARCADE_OPEN = false;
  * preview channel) and in local development, never in the App Store app. */
 const inDevApp = (): boolean => Updates.channel !== "production";
 export const arcadeFor = (me: Pick<Me, "isAdmin">): boolean => ARCADE_OPEN || (!!me.isAdmin && inDevApp());
+
+/* THE OWNER'S DEV APP: what is built and not yet live (the events tab, lobbies under the plus,
+   2026-12-12) shows only to an admin on a channel other than production. */
+export const devFor = (me: Pick<Me, "isAdmin">): boolean => !!me.isAdmin && inDevApp();

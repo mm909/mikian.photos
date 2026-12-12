@@ -25,7 +25,7 @@ export default async function LivePage({ searchParams }: { searchParams: { wave?
   const now = Date.now();
   const onWater = RACE2.waves.find((w) => now >= w.at - 15 * 60_000 && now <= w.at + 40 * 60_000) ?? RACE2.waves.find((w) => w.at > now) ?? RACE2.waves[0];
   const wave = RACE2.waves.some((w) => String(w.n) === searchParams.wave) ? Number(searchParams.wave) : onWater.n;
-  const sim = (viewer.isAdmin || process.env.NODE_ENV !== "production") && searchParams.sim ? Math.max(1, Math.min(2000, Number(searchParams.sim) || 0)) : 0;
+  const sim = (viewer.isAdmin || keyed || process.env.NODE_ENV !== "production") && searchParams.sim ? Math.max(1, Math.min(2000, Number(searchParams.sim) || 0)) : 0;
   const speed = Math.max(1, Math.min(60, Number(searchParams.speed) || 1));
   return (
     <div className={`${archivo.variable} ${archivoBlack.variable} ${spaceMono.variable}`}>
