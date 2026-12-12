@@ -174,8 +174,9 @@ export function RaceDaySignup({ onClose, start }: { onClose: () => void; start?:
       return go("signin");
     }
     const had = s.mine.find((m) => m.format === f && !m.asPartner);
-    /* Blank for a new entry (owner, 2026-12-11: "We shouldn't be auto-filling anything"). */
-    const base = had ? had.me : NO_RACER;
+    /* A new entry starts from the signed-in rower's own account (owner, 2026-12-12: "We can bring the
+       auto fill back if they are signed in"); s.prefill is empty for anyone signed out. */
+    const base = had ? had.me : s.signedIn ? s.prefill : NO_RACER;
     setFormat(f);
     setMe(base);
     setMeDay(toIso(base.birthday));

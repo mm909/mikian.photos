@@ -54,9 +54,10 @@ export function RaceFlow({ initial, start }: { initial: Race2State; start: RaceF
   const [step, setStep] = useState<Step>(resume ? "you" : initial.mine.length ? "home" : "gate");
   const [dir, setDir] = useState<1 | -1>(1);
   const [format, setFormat] = useState<RaceFormat>(resume ?? "single");
-  /* NOTHING FILLED IN (owner, 2026-12-11: "Everyone needs to be able to apply as if it's their own
-     thing. We shouldn't be auto-filling anything"): a new entry starts blank; only an entry of their
-     own, opened to change, shows what they gave. */
+  /* THEIR OWN, NOBODY ELSE'S (owner, 2026-12-11: "We shouldn't be auto-filling anything"; then
+     2026-12-12: "We can bring the auto fill back if they are signed in. I was just worried we were
+     auto filling in my info"): a new entry starts from the signed-in rower's own account and
+     profile (initial.prefill, empty when signed out); the browser's own autofill stays off. */
   const [me, setMe] = useState<Racer>({ name: "", email: "", birthday: "", gender: "", shirt: "" });
   const [partner, setPartner] = useState<Racer>({ name: "", email: "", birthday: "", gender: "", shirt: "" });
   const [busy, setBusy] = useState(false);
@@ -141,7 +142,7 @@ export function RaceFlow({ initial, start }: { initial: Race2State; start: RaceF
   const begin = (f: RaceFormat) => {
     const had = s.mine.find((m) => m.format === f && !m.asPartner);
     setFormat(f);
-    setMe(had ? had.me : { name: "", email: "", birthday: "", gender: "", shirt: "" });
+    setMe(had ? had.me : s.signedIn ? s.prefill : { name: "", email: "", birthday: "", gender: "", shirt: "" });
     setPartner(had?.partner ?? { name: "", email: "", birthday: "", gender: "", shirt: "" });
     go("you");
   };
