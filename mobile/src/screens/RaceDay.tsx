@@ -12,6 +12,7 @@ import { Small } from "./Social";
 import { SignIn } from "./Account";
 import { useSession } from "../session";
 import { RaceLive, RemoteSignup } from "./RaceLive";
+import { RoomErgs } from "./RoomErgs";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 /* RACE DAY 2 IN THE APP (owner, 2026-12-09). Two pages under Settings:
@@ -1176,14 +1177,16 @@ type Preview = { people: number; withEmail: number; withAccount: number; sample:
 export function RaceDayAdmin() {
   const [tries, setTries] = useState(0);
   /* REMOTE AND THE RACE SCREEN, IN DEVELOPMENT (RaceLive.tsx): the owner's way in. */
-  const [dev, setDev] = useState<"race" | "remote" | null>(null);
+  const [dev, setDev] = useState<"race" | "remote" | "room" | null>(null);
   return (
     <ConsoleCatch key={tries} onRetry={() => setTries((n) => n + 1)}>
       {dev === "race" ? <RaceLive onClose={() => setDev(null)} /> : null}
       {dev === "remote" ? <RemoteSignup onClose={() => setDev(null)} /> : null}
+      {dev === "room" ? <RoomErgs onClose={() => setDev(null)} /> : null}
       <View style={{ flexDirection: "row", gap: 8, marginBottom: 14 }}>
         <Small label="Race screen (dev)" onPress={() => setDev("race")} />
         <Small label="Remote sign-up (dev)" onPress={() => setDev("remote")} />
+        <Small label="Room ergs (dev)" onPress={() => setDev("room")} />
       </View>
       <RaceDayConsole />
     </ConsoleCatch>

@@ -126,6 +126,18 @@ export async function racerFor(n: number, v: { userId: string | null; email: str
   whoMemo.set(mk, { at: Date.now(), who });
   return who;
 }
+/* A room entry in wave n by its id, as the boat the owner's phone speaks for. */
+export async function roomEntry(n: number, entryId: string, r: Race2 = RACE2): Promise<Who | null> {
+  const e = await db.rowRaceEntry.findFirst({ where: { id: entryId, race: { in: [r.slug, keyFor("double", r)] }, withdrewAt: null }, select: { id: true, name: true, partnerName: true, format: true, participantId: true } });
+  if (!e) return null;
+  let best: string | null = null;
+  if (e.participantId) {
+    const s = (await bestFives([e.participantId]).catch(() => new Map<string, number>())).get(e.participantId);
+    best = s ? fmtRaceSeconds(s) : null;
+  }
+  void n;
+  return { k: `e:${e.id}`, name: e.format === "double" && e.partnerName ? `${publicName(e.name)} & ${publicName(e.partnerName)}` : publicName(e.name), room: true, best };
+}
 async function racerOf(n: number, v: { userId: string | null; email: string | null; isAdmin: boolean; name: string }, r: Race2): Promise<{ k: string; name: string; room: boolean } | null> {
   if (!v.userId) return null;
   const email = (v.email ?? "").toLowerCase();
@@ -225,15 +237,22 @@ const memo = new Map<number, { at: number; snap: LiveSnap }>();
 export async function snapshot(n: number, r: Race2 = RACE2): Promise<LiveSnap | null> {
   const w = waveOf(n, r);
   if (!w) return null;
+  return snapOf(n, { format: w.format, title: `Wave ${n} · ${FORMAT_WORD[w.format]}`, startsAt: w.at, meters: r.meters }, r);
+}
+
+/* Any race kept in the live store, a wave or a lobby (lobbies.ts keeps theirs under
+ * LOBBY_BASE + the lobby's number). */
+export type SnapMeta = { format: RaceFormat; title: string; startsAt: number; meters: number };
+export async function snapOf(n: number, meta: SnapMeta, r: Race2 = RACE2): Promise<LiveSnap> {
   const now = Date.now();
   const kept = memo.get(n);
   if (kept && now - kept.at < 1000) return { ...kept.snap, now };
   const lines = await readLines(n, r);
   const boats = lines
-    .map((l) => ({ k: l.k, name: l.name, room: l.room, m: Math.min(r.meters, Math.max(0, l.m)), t: l.t, spm: l.spm, pace: l.pace, ended: l.ended, age: Math.max(0, (now - l.at) / 1000), early: l.m > 10 && l.t - (l.at - w.at) / 1000 > 5, best: l.best ?? null }))
+    .map((l) => ({ k: l.k, name: l.name, room: l.room, m: Math.min(meta.meters, Math.max(0, l.m)), t: l.t, spm: l.spm, pace: l.pace, ended: l.ended, age: Math.max(0, (now - l.at) / 1000), early: l.m > 10 && l.t - (l.at - meta.startsAt) / 1000 > 5, best: l.best ?? null }))
     .filter((b) => b.ended || b.age < 60)
     .sort(order);
-  const snap: LiveSnap = { wave: n, format: w.format, title: `Wave ${n} · ${FORMAT_WORD[w.format]}`, startsAt: w.at, now, meters: r.meters, boats, room: boats.filter((b) => b.room).length, remote: boats.filter((b) => !b.room).length, sim: false };
+  const snap: LiveSnap = { wave: n, format: meta.format, title: meta.title, startsAt: meta.startsAt, now, meters: meta.meters, boats, room: boats.filter((b) => b.room).length, remote: boats.filter((b) => !b.room).length, sim: false };
   memo.set(n, { at: now, snap });
   return snap;
 }
@@ -252,15 +271,20 @@ const seeded = (s: number) => () => {
 /* A field of `count` made-up racers, the first ten in the room, the gun `startMs` (the owner's
  * phone picks it, a few seconds ahead). Each has a 5K time between about 17:30 and 27:00, a fast
  * start, a middle that wanders and a sprint; `speed` runs the clock faster to see the finish. */
-export function simSnapshot(n: number, count: number, startMs: number, speed = 1, r: Race2 = RACE2): LiveSnap | null {
-  const w = waveOf(n, r);
+export function simSnapshot(n: number, count: number, startMs: number, speed = 1, r: Race2 = RACE2, meta?: { title: string; meters: number }): LiveSnap | null {
+  const w = waveOf(n, r) ?? (meta ? { n, format: "single" as const, at: startMs } : null);
   if (!w) return null;
+  if (meta) r = { ...r, meters: meta.meters };
   const now = Date.now();
   const el = Math.max(0, ((now - startMs) / 1000) * speed);
   const boats: LiveBoat[] = [];
   for (let i = 0; i < count; i++) {
     const rnd = seeded(i * 7919 + n * 104729);
-    const finish = 1050 + rnd() * 570 + (i < 10 ? -60 : 0);
+    /* THE LOBBY FILLS (owner, 2026-12-12: "a lobby that's about to start ... with people slowly
+       joining it"): each made-up rower connects somewhere in the ten minutes before the gun. */
+    const joins = startMs - (20 + rnd() * 580) * 1000;
+    if (now < joins) continue;
+    const finish = (1050 + rnd() * 570 + (i < 10 ? -60 : 0)) * (r.meters / 5000);
     const wobble = rnd() * 6.28;
     /* Meters at second s: a little quick off the line, a wander, a kick in the last 10%. */
     const at = (s: number) => {
@@ -275,7 +299,7 @@ export function simSnapshot(n: number, count: number, startMs: number, speed = 1
     boats.push({ k: `sim:${i}`, name, room: i < 10, m: el <= 0 ? 0 : m, t: ended ? Math.round(finish * 10) / 10 : el, spm: el <= 0 ? 0 : Math.round(26 + rnd() * 8), pace: el <= 0 ? 0 : ended ? pace : Math.round(pace * 10) / 10, ended, age: 0, early: i === 13, best: fmtRaceSeconds(Math.round(finish - 20 + rnd() * 40)) });
   }
   boats.sort(order);
-  return { wave: n, format: w.format, title: `Wave ${n} · ${FORMAT_WORD[w.format]}`, startsAt: startMs, now, meters: r.meters, boats, room: boats.filter((b) => b.room).length, remote: boats.filter((b) => !b.room).length, sim: true };
+  return { wave: n, format: w.format, title: meta?.title ?? `Wave ${n} · ${FORMAT_WORD[w.format]}`, startsAt: startMs, now, meters: r.meters, boats, room: boats.filter((b) => b.room).length, remote: boats.filter((b) => !b.room).length, sim: true };
 }
 
 /* ONE BOAT IN FULL, for the watcher who taps it (owner, 2026-12-12: "click on a racer and see

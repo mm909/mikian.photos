@@ -9,7 +9,9 @@ import { ActivityIndicator, Animated, Easing, PanResponder, Platform, Pressable,
 import { api, warm } from "./src/api";
 import { useLiveRaceFeed } from "./src/erg/liveRace";
 import { useRaceDayFeed } from "./src/erg/raceDayLive";
+import * as Updates from "expo-updates";
 import { RaceDayEvent } from "./src/screens/RaceDayEvent";
+import { LobbiesScreen } from "./src/screens/Lobbies";
 import { useLiveBeat } from "./src/live/watch";
 import { WatchScreen } from "./src/screens/Watch";
 import { useClub, useClubFeed, useClubWarmFeed } from "./src/club";
@@ -95,6 +97,9 @@ function Padded({ children }: { children: ReactNode }) {
  * the monitor for the feed does not end it. */
 
 type Tab = "feed" | "search" | "board" | "stats" | "profile";
+/* Race day 2's plus look: 6 PM Pacific the evening before (January 29) to 11 PM on the night. */
+const RD2_LOOK_FROM = Date.UTC(2027, 0, 30, 2, 0, 0);
+const RD2_LOOK_TO = Date.UTC(2027, 0, 31, 7, 0, 0);
 const TABS: { id: Tab; label: string; Icon: ComponentType<{ color?: string; size?: number }> }[] = [
   { id: "feed", label: "Feed", Icon: FeedIcon },
   { id: "search", label: "Search", Icon: SearchIcon },
@@ -341,6 +346,8 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   const [m2dOn, setM2dOn] = useState(shotName !== "board");
   /* RACE DAY 2 as the tab's event, the owner's while in development (screens/RaceDayEvent.tsx). */
   const [raceOn, setRaceOn] = useState(false);
+  /* LOBBIES as the tab's page, the owner's while in development (screens/Lobbies.tsx). */
+  const [lobbyOn, setLobbyOn] = useState(false);
   /* What is typed in the search field, which sits in the bar on that tab. */
   const [find, setFind] = useState("");
   /* Whether the search field has the cursor: empty and focused, the search
@@ -748,14 +755,16 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   const searchPane = useMemo(() => <SearchScreen text={find} focused={findFocus} onRower={ev.openRower} onRow={ev.openRow} onScrollDir={setAway} onM2d={() => { setM2dOn(true); goTab("board"); }} />, [ev, find, findFocus, goTab]);
   const boardPane = useMemo(
     () =>
-      raceOn ? (
+      lobbyOn ? (
+        <LobbiesScreen key={stamp} />
+      ) : raceOn ? (
         <RaceDayEvent key={stamp} />
       ) : m2dOn ? (
         <M2dScreen key={stamp} onRower={ev.openRower} onScrollDir={setAway} onShareables={() => setShareables({ cat: "m2d" })} onFaqPage={(focus) => ev.push({ kind: "m2dfaq", focus })} onConcept2={() => ev.push({ kind: "settings", page: "concept2" })} />
       ) : (
         <BoardScreen key={stamp} look={boardLook} onRower={ev.openRower} onScrollDir={setAway} onShareables={ev.monthShareables} />
       ),
-    [ev, m2dOn, raceOn, stamp, boardLook],
+    [ev, m2dOn, raceOn, lobbyOn, stamp, boardLook],
   );
   const statsPane = useMemo(() => <StatsScreen onRower={ev.openRower} onRow={ev.openRow} onRankings={(period, rec) => ev.push({ kind: "rankings", period, rec })} onScrollDir={setAway} onShareables={ev.monthShareables} />, [ev]);
   const profilePane = useMemo(
@@ -817,6 +826,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
     /* Every meter rowed is the stats tab's title again (owner, 2026-11-26:
      * "the title be the total meters rode. So let's revert that change"). */
     if (t === "stats" && total !== null) return { mark: `${fmtInt(total)}M`, kind: "meters" };
+    if (t === "board" && lobbyOn) return { mark: "LOBBY", kind: "word" };
     if (t === "board" && raceOn) return { mark: "RD2", kind: "word" };
     if (t === "board" && m2dOn) return { mark: "M2D", kind: "word" };
     /* The board's month, "11/26", with the month in the blue (owner,
@@ -835,7 +845,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   else if (top.kind === "row") mark = rowOf ? num3(rowOf) : "ROW";
   const pageOf = logOn ? null : !top ? (tab === "profile" && mine != null ? mine : null) : top.kind === "rower" ? top.num : null;
   /* The board's head: the look being tried, and the months, off its title. */
-  const flip = !m2dOn && !raceOn && !!me.isAdmin;
+  const flip = !m2dOn && !raceOn && !lobbyOn && !!me.isAdmin;
   const monthsMenu = boardMonth.months.length > 0;
   /* Every screen's name is set in the mark's own face with one letter in
    * the blue (owner, 2026-11-22: "let's try and have that always have one
@@ -861,9 +871,14 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
      row button is"): a dot on it, red while the lobby waits, green once the
      row is on, and a press opens the lobby. While rowing it goes back to the
      row, as ever. */
+  /* RACE DAY'S PLUS (owner, 2026-12-12: "It just needs to turn into a different color ... go onto
+     the white on black aesthetic during race day, or ... right before"): white on a black square
+     from the evening before race day 2 to the night's end; in ROW Dev the owner sees it whenever
+     the middle tab is on RD2, to look at it now. */
+  const raceDayLook = (Date.now() >= RD2_LOOK_FROM && Date.now() <= RD2_LOOK_TO) || (!!me.isAdmin && Updates.channel !== "production" && raceOn);
   const plusButton = (
-    <Pressable accessibilityRole="button" accessibilityLabel={rowing ? "Back to the row in progress" : clubOpen ? "Row Club is open" : "Log a row"} onPress={tapPlus} hitSlop={8} style={press}>
-      <PlusIcon color={rowing || clubOpen ? C.accent : C.ink} />
+    <Pressable accessibilityRole="button" accessibilityLabel={rowing ? "Back to the row in progress" : clubOpen ? "Row Club is open" : "Log a row"} onPress={tapPlus} hitSlop={8} style={raceDayLook ? (st) => [typeof press === "function" ? press(st) : press, { backgroundColor: "#000", borderRadius: 9, padding: 3 }] : press}>
+      <PlusIcon color={raceDayLook ? "#F5F5F5" : rowing || clubOpen ? C.accent : C.ink} />
       {clubOpen ? <View style={{ position: "absolute", top: -2, right: -4, width: 11, height: 11, borderRadius: 6, borderWidth: 2, borderColor: C.paper, backgroundColor: club.lobby?.live ? C.good : C.accent }} /> : null}
     </Pressable>
   );
@@ -882,7 +897,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
       <Pressable accessibilityRole="button" accessibilityLabel="FAQs about the stats" onPress={() => push({ kind: "stories" })} hitSlop={8} style={press}>
         <QuestionIcon />
       </Pressable>
-    ) : t === "board" && m2dOn && !raceOn ? (
+    ) : t === "board" && m2dOn && !raceOn && !lobbyOn ? (
       /* On M2D, how it adds up (owner, 2026-11-25: "it should be a little
          question mark thing"). */
       <Pressable accessibilityRole="button" accessibilityLabel="M2D FAQ" onPress={() => push({ kind: "m2dfaq" })} hitSlop={8} style={press}>
@@ -1212,13 +1227,30 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
           open={monthsOpen}
           top={monthsTop}
           onClose={() => setMonthsOpen(false)}
-          m2d={m2dOn && !raceOn}
+          m2d={m2dOn && !raceOn && !lobbyOn}
           onM2d={(v) => {
             setRaceOn(false);
+            setLobbyOn(false);
             setM2dOn(v);
           }}
-          race={raceOn}
-          onRace={me.isAdmin ? () => setRaceOn(true) : undefined}
+          race={raceOn && !lobbyOn}
+          onRace={
+            me.isAdmin
+              ? () => {
+                  setLobbyOn(false);
+                  setRaceOn(true);
+                }
+              : undefined
+          }
+          lobby={lobbyOn}
+          onLobby={
+            me.isAdmin
+              ? () => {
+                  setRaceOn(false);
+                  setLobbyOn(true);
+                }
+              : undefined
+          }
         />
         {shareables ? <ShareModal {...shareables} onClose={() => setShareables(null)} /> : null}
         {monitor ? null : (

@@ -2181,3 +2181,41 @@ model RowRaceLive {
   @@id([wave, key])
   @@index([wave, updatedAt])
 }
+
+/// A LOBBY: a race anyone opens for a time, and others join or are invited to (owner, 2026-12-12:
+/// "I open a lobby, make it public, and say, like, 6:15 is when I'm gonna start it ... I want to be
+/// able to invite a specific rower to it ... I should be able to delete the event, and I should be
+/// able to change the time"). `num` keys its race in the live store (raceday2Live.ts, LOBBY_BASE +
+/// num). Additive.
+model RowLobby {
+  id          String    @id @default(cuid())
+  num         Int       @unique @default(autoincrement())
+  hostId      String
+  title       String
+  startsAt    DateTime
+  meters      Int       @default(5000)
+  private     Boolean   @default(false)
+  cancelledAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([startsAt])
+  @@index([hostId])
+}
+
+/// Who is in a lobby, or asked to be: an invite (invitedAt, by), a join (joinedAt), and their
+/// result once home (meters, seconds), kept for the rower's history of lobbies. Additive.
+model RowLobbyMember {
+  lobbyId       String
+  participantId String
+  invitedBy     String?
+  invitedAt     DateTime?
+  joinedAt      DateTime?
+  declinedAt    DateTime?
+  meters        Int?
+  seconds       Float?
+  finishedAt    DateTime?
+
+  @@id([lobbyId, participantId])
+  @@index([participantId])
+}

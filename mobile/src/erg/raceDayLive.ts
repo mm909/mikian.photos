@@ -23,6 +23,8 @@ export type Sim = { count: number; start: number; speed: number };
 
 type State = {
   wave: number;
+  /* A lobby's race instead of a wave (lobbies: api/row100k/app/lobbies/live). */
+  lobby: string | null;
   watching: boolean;
   racing: boolean;
   sim: Sim | null;
@@ -36,7 +38,7 @@ type State = {
   targetM: number;
 };
 
-let st: State = { wave: 1, watching: false, racing: false, sim: null, snap: null, got: 0, skew: 0, error: "", phase: "idle", connect: null, targetM: 0 };
+let st: State = { wave: 1, lobby: null, watching: false, racing: false, sim: null, snap: null, got: 0, skew: 0, error: "", phase: "idle", connect: null, targetM: 0 };
 const subs = new Set<() => void>();
 function put(next: Partial<State>): void {
   st = { ...st, ...next };
@@ -51,7 +53,8 @@ const listen = (f: () => void) => {
 const get = () => st;
 export const useRaceLive = (): State => useSyncExternalStore(listen, get, get);
 
-export const setWave = (n: number) => put({ wave: n, snap: st.snap?.wave === n ? st.snap : null, error: "" });
+export const setWave = (n: number) => put({ wave: n, lobby: null, snap: st.snap?.wave === n ? st.snap : null, error: "" });
+export const setLobby = (id: string | null) => put({ lobby: id, snap: null, error: "" });
 export const setWatching = (v: boolean) => put({ watching: v });
 export const setRacing = (v: boolean) => put({ racing: v });
 export const setSim = (s: Sim | null) => put({ sim: s, snap: null });
@@ -71,7 +74,7 @@ export function useRaceDayFeed(erg: Erg): void {
     if (st.phase !== erg.phase || st.targetM !== erg.live.targetM || !st.connect) put({ phase: erg.phase, targetM: erg.live.targetM, connect: () => now.current.connect() });
   });
   const on = s.watching || s.racing;
-  const key = `${on}|${s.wave}|${s.racing}|${s.sim ? `${s.sim.count}:${s.sim.start}:${s.sim.speed}` : ""}`;
+  const key = `${on}|${s.wave}|${s.lobby}|${s.racing}|${s.sim ? `${s.sim.count}:${s.sim.start}:${s.sim.speed}` : ""}`;
   useEffect(() => {
     if (!on) return;
     let alive = true;
@@ -88,10 +91,12 @@ export function useRaceDayFeed(erg: Erg): void {
         const e = now.current;
         const v = e.live;
         let r: LiveSnap;
-        if (st.sim) r = await api<LiveSnap>(`/api/row100k/raceday2/live?wave=${st.wave}&sim=${st.sim.count}&start=${st.sim.start}&speed=${st.sim.speed}`);
+        const read = st.lobby ? `/api/row100k/app/lobbies/live?id=${encodeURIComponent(st.lobby)}` : `/api/row100k/raceday2/live?wave=${st.wave}`;
+        const where = st.lobby ? { id: st.lobby } : { wave: st.wave };
+        if (st.sim) r = await api<LiveSnap>(`${read}&sim=${st.sim.count}&start=${st.sim.start}&speed=${st.sim.speed}`);
         else if (st.racing && e.phase === "live" && v.awake && !e.demo)
-          r = await api<LiveSnap>("/api/row100k/raceday2/live", { body: { wave: st.wave, m: v.meters, t: v.elapsedS, spm: v.spm, pace: v.pace, ended: v.ended, watts: v.watts, hr: v.hr, curve: v.curve.slice(0, 48) } });
-        else r = await api<LiveSnap>(`/api/row100k/raceday2/live?wave=${st.wave}`);
+          r = await api<LiveSnap>(st.lobby ? "/api/row100k/app/lobbies/live" : "/api/row100k/raceday2/live", { body: { ...where, m: v.meters, t: v.elapsedS, spm: v.spm, pace: v.pace, ended: v.ended, watts: v.watts, hr: v.hr, curve: v.curve.slice(0, 48) } });
+        else r = await api<LiveSnap>(read);
         if (!alive) return;
         const got = Date.now();
         /* The site's clock against this phone's, from the middle of the round trip. */

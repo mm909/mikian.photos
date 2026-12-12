@@ -108,6 +108,22 @@ export async function notifyOwner(body: string, data: Record<string, string>): P
   }
 }
 
+/* ---- a lobby invite --------------------------------------------------- */
+
+/* AN INVITE TO A LOBBY (owner, 2026-12-12: "I want to be able to invite a specific rower to it, and
+ * ideally it goes through the app"): a push to the rower asked, never from the developer account,
+ * never across a block, never to one who turned lobby invites off (lobbies.ts). */
+export async function notifyLobbyInvite(recipientId: string, actor: { id: string; displayName: string }, lobby: { id: string; title: string; startsAt: number }): Promise<void> {
+  try {
+    if (await fromDeveloper(actor.id)) return;
+    const min = Math.max(0, Math.round((lobby.startsAt - Date.now()) / 60_000));
+    const when = min < 1 ? "now" : min < 90 ? `in ${min} min` : "soon";
+    await push([{ participantId: recipientId, title: "ROW", body: `${actor.displayName} invited you to row: ${lobby.title}, starting ${when}.`, data: { kind: "lobby", lobby: lobby.id } }]);
+  } catch (err) {
+    console.error("row notify: lobby invite push failed", err);
+  }
+}
+
 /* ---- a follow, a request, an answer ---------------------------------- */
 
 /* One line about one rower doing something to another. A second follow by

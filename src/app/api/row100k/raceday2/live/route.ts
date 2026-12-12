@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { rateLimit } from "@/lib/rateLimit";
 import { resolveViewer } from "@/lib/row100kViewer";
 import { RACE2, waveOf } from "@/app/row100k/raceday2";
-import { boatLine, liveBackend, overlayKey, putLine, racerFor, remoteCap, remoteClosedTo, simSnapshot, snapshot, waveWindow } from "@/app/row100k/raceday2Live";
+import { boatLine, liveBackend, overlayKey, putLine, racerFor, remoteCap, remoteClosedTo, roomEntry, simSnapshot, snapshot, waveWindow } from "@/app/row100k/raceday2Live";
 
 /* RACE DAY 2, LIVE (raceday2Live.ts). In development: the owner's alone in production.
  *
@@ -64,7 +64,11 @@ export async function POST(req: Request) {
   const rl = await rateLimit({ key: `raceday2-live:${actor.photographerId}`, limit: 90, windowSec: 60 });
   if (!rl.ok) return no("Slow down.", 429);
   try {
-    const who = await racerFor(n, { userId: actor.photographerId, email: actor.email, isAdmin: viewer.isAdmin, name: viewer.me?.displayName ?? actor.name ?? "", participantId: viewer.myParticipantId });
+    /* THE ROOM'S ERGS ON THE OWNER'S PHONE (owner, 2026-12-12: "I connect to all 10 of the rowers
+       with just my phone ... I can still assign them to rowers"): his phone says where each room
+       erg is, as the entry on it (`as`: "e:<entry id>"). */
+    const as = typeof body.as === "string" && body.as.startsWith("e:") && viewer.isAdmin ? body.as.slice(2) : null;
+    const who = as ? await roomEntry(n, as) : await racerFor(n, { userId: actor.photographerId, email: actor.email, isAdmin: viewer.isAdmin, name: viewer.me?.displayName ?? actor.name ?? "", participantId: viewer.myParticipantId });
     if (!who) return no("You are not in that wave.", 403);
     const put = await putLine(n, {
       ...who,

@@ -8,7 +8,7 @@ import { F } from "../theme";
 import { useLoad } from "../ui";
 import { Wordmark } from "../wordmark";
 import { useSession } from "../session";
-import { carried, setRacing, setSim, setWatching, setWave, useRaceLive, type LiveBoat } from "../erg/raceDayLive";
+import { carried, setLobby, setRacing, setSim, setWatching, setWave, useRaceLive, type LiveBoat } from "../erg/raceDayLive";
 
 /* RACE DAY 2, THE RACE SCREEN AND THE REMOTE SIGN-UP (owner, 2026-12-11: "a much better race
  * screen ... like those really big time trials ... the boats that just show the fastest person
@@ -44,7 +44,9 @@ const whole = (s: number) => {
   return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, "0")}`;
 };
 
-export function RaceLive({ onClose, wave: first }: { onClose: () => void; wave?: number }) {
+/* `lobby`: a lobby's race (Lobbies.tsx) instead of race day's waves: no wave picker, and the rower,
+   being in it, may race it. */
+export function RaceLive({ onClose, wave: first, lobby }: { onClose: () => void; wave?: number; lobby?: { id: string; title: string } }) {
   const s = useRaceLive();
   const admin = !!useSession().me.isAdmin;
   const remote = useLoad(() => api<RemoteState>(REMOTE), [], REMOTE);
@@ -56,21 +58,24 @@ export function RaceLive({ onClose, wave: first }: { onClose: () => void; wave?:
   const { width } = useWindowDimensions();
 
   useEffect(() => {
-    if (first) setWave(first);
+    if (lobby) setLobby(lobby.id);
+    else if (first) setWave(first);
+    else setLobby(null);
     setWatching(true);
     return () => {
       setWatching(false);
       setRacing(false);
       setSim(null);
+      setLobby(null);
     };
-  }, [first]);
+  }, [first, lobby?.id]);
   /* Ten frames a second, so the boats glide between the race's words. */
   useEffect(() => {
     const t = setInterval(() => tick((n) => n + 1), 100);
     return () => clearInterval(t);
   }, []);
 
-  const snap = s.snap && s.snap.wave === s.wave ? s.snap : null;
+  const snap = s.snap && (lobby ? s.lobby === lobby.id : s.snap.wave === s.wave) ? s.snap : null;
   const speed = s.sim?.speed ?? 1;
   const since = ((Date.now() - s.got) / 1000) * speed;
   const siteNow = Date.now() + s.skew;
@@ -92,7 +97,7 @@ export function RaceLive({ onClose, wave: first }: { onClose: () => void; wave?:
     if (beat !== null && beat <= 3) void Haptics.impactAsync(beat === 0 ? Haptics.ImpactFeedbackStyle.Heavy : Haptics.ImpactFeedbackStyle.Light).catch(() => null);
   }, [beat]);
   const mine = remote.data?.mine ?? null;
-  const inWave = admin || !!mine?.waves.includes(s.wave);
+  const inWave = !!lobby || admin || !!mine?.waves.includes(s.wave);
 
   const gap = (b: LiveBoat & { at: number }): string => {
     if (b.ended) return whole(b.t);
@@ -145,9 +150,10 @@ export function RaceLive({ onClose, wave: first }: { onClose: () => void; wave?:
           <View style={{ width: 44 }} />
         </View>
         <ScrollView contentContainerStyle={{ paddingHorizontal: 22, paddingBottom: 40 }}>
-          <Text style={kmono(11)}>{`Race day 2 · live${snap?.sim ? " · simulated" : ""}`}</Text>
+          <Text style={kmono(11)}>{`${lobby ? "Lobby" : "Race day 2"} · live${snap?.sim ? " · simulated" : ""}`}</Text>
+          {lobby ? <Text style={{ fontFamily: F.black, fontSize: 30, color: K.ink, textTransform: "uppercase", marginTop: 8 }}>{lobby.title}</Text> : null}
           {/* The four waves; the one on the water, or the rower's next, is picked. */}
-          <View style={{ flexDirection: "row", gap: 6, marginTop: 12 }}>
+          {lobby ? null : <View style={{ flexDirection: "row", gap: 6, marginTop: 12 }}>
             {(remote.data?.waves ?? [1, 2, 3, 4].map((n) => ({ n, time: "", format: "single" as const, at: 0, full: false }))).map((w) => {
               const on = w.n === s.wave;
               return (
@@ -157,7 +163,7 @@ export function RaceLive({ onClose, wave: first }: { onClose: () => void; wave?:
                 </Pressable>
               );
             })}
-          </View>
+          </View>}
 
           {/* THE CLOCK: the gun counted down, then the race's own. */}
           <View style={{ marginTop: 18, flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" }}>
@@ -193,6 +199,15 @@ export function RaceLive({ onClose, wave: first }: { onClose: () => void; wave?:
           {admin ? (
             <View style={{ marginTop: 16, gap: 8 }}>
               <Text style={kmono(10)}>{s.sim ? `Simulating ${s.sim.count} at ${s.sim.speed}x` : `Simulate · ${snap?.backend ?? "—"} · soft cap ${snap?.cap ?? "—"}`}</Text>
+              {/* THE THREE MOMENTS (owner, 2026-12-12: "a lobby that's about to start ... with people
+                  slowly joining it ... a lobby that's in progress ... a lobby that's finished, and what
+                  those finished results look like"): the gun three minutes off with rowers still
+                  connecting; eight minutes in; and forty minutes on, everyone home. */}
+              <View style={{ flexDirection: "row", gap: 6 }}>
+                <Chip label="Lobby" on={false} onPress={() => setSim({ count: s.sim?.count ?? 300, start: Date.now() + 180_000, speed: 1 })} />
+                <Chip label="Racing" on={false} onPress={() => setSim({ count: s.sim?.count ?? 300, start: Date.now() - 480_000, speed: 1 })} />
+                <Chip label="Finished" on={false} onPress={() => setSim({ count: s.sim?.count ?? 300, start: Date.now() - 2_400_000, speed: 1 })} />
+              </View>
               <View style={{ flexDirection: "row", gap: 6 }}>
                 {[30, 300, 1000].map((n) => (
                   <Chip key={n} label={String(n)} on={s.sim?.count === n} onPress={() => setSim({ count: n, start: Date.now() + 10_000, speed: s.sim?.speed ?? 1 })} />
@@ -202,6 +217,27 @@ export function RaceLive({ onClose, wave: first }: { onClose: () => void; wave?:
               </View>
               {/* The stream's overlay address, for the streaming software (raceday2/live?overlay=1). */}
               {snap?.overlay ? <Chip label={copied ? "Copied" : "Copy the stream overlay link"} on={false} onPress={() => void copyText(`${SITE}${snap.overlay}`).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); })} /> : null}
+            </View>
+          ) : null}
+
+          {/* THE RESULTS, once every boat is home: the podium, then everyone in order below. */}
+          {snap && boats.length > 0 && boats.every((b) => b.ended) ? (
+            <View style={{ marginTop: 22 }}>
+              <Text style={kmono(10)}>{`Results · ${boats.length} finished`}</Text>
+              <View style={{ flexDirection: "row", gap: 8, marginTop: 10, alignItems: "flex-end" }}>
+                {[1, 0, 2].map((i) => {
+                  const b = boats[i];
+                  if (!b) return <View key={i} style={{ flex: 1 }} />;
+                  return (
+                    <Pressable key={b.k} onPress={() => setPick(b.k)} style={{ flex: 1, padding: 12, paddingTop: i === 0 ? 22 : 12, borderRadius: 14, borderWidth: 1, borderColor: i === 0 ? K.ink : K.line, backgroundColor: i === 0 ? K.ink : K.card, alignItems: "center" }}>
+                      <Text style={{ fontFamily: F.black, fontSize: i === 0 ? 30 : 22, color: i === 0 ? K.bg : K.ink }}>{i + 1}</Text>
+                      <Text numberOfLines={1} style={{ fontFamily: F.bold, fontSize: 13, color: i === 0 ? K.bg : K.ink, marginTop: 4 }}>{b.name}</Text>
+                      <Text style={[kmono(11, i === 0 ? "#3a3a3a" : K.gray, 0.04), { marginTop: 4, fontVariant: ["tabular-nums"] }]}>{whole(b.t)}</Text>
+                      {b.room ? <Text style={kmono(8.5, K.room, 0.14)}>Room</Text> : null}
+                    </Pressable>
+                  );
+                })}
+              </View>
             </View>
           ) : null}
 
@@ -236,7 +272,7 @@ export function RaceLive({ onClose, wave: first }: { onClose: () => void; wave?:
           </View>
         ) : null}
       </SafeAreaView>
-      {pick && snap ? <RacerSheet wave={snap.wave} boat={boats.find((b) => b.k === pick) ?? null} meters={snap.meters} onClose={() => setPick(null)} /> : null}
+      {pick && snap ? <RacerSheet wave={snap.wave} lobbyId={lobby?.id} boat={boats.find((b) => b.k === pick) ?? null} meters={snap.meters} onClose={() => setPick(null)} /> : null}
     </Modal>
   );
 }
@@ -245,14 +281,14 @@ export function RaceLive({ onClose, wave: first }: { onClose: () => void; wave?:
  * stroke data"): their pace, rate, watts, heart rate, where they will finish at this pace, and the
  * last stroke's force curve, read every two seconds while it is open. A made-up boat has no
  * strokes. */
-function RacerSheet({ wave, boat, meters, onClose }: { wave: number; boat: (LiveBoat & { at: number }) | null; meters: number; onClose: () => void }) {
+function RacerSheet({ wave, lobbyId, boat, meters, onClose }: { wave: number; lobbyId?: string; boat: (LiveBoat & { at: number }) | null; meters: number; onClose: () => void }) {
   const [line, setLine] = useState<{ watts?: number; hr?: number | null; curve?: number[] } | null>(null);
   const k = boat?.k ?? "";
   useEffect(() => {
     if (!k || k.startsWith("sim:")) return;
     let alive = true;
     const read = () =>
-      api<{ ok: boolean; line: { watts?: number; hr?: number | null; curve?: number[] } }>(`/api/row100k/raceday2/live?wave=${wave}&k=${encodeURIComponent(k)}`)
+      api<{ ok: boolean; line: { watts?: number; hr?: number | null; curve?: number[] } }>(`${lobbyId ? `/api/row100k/app/lobbies/live?id=${encodeURIComponent(lobbyId)}` : `/api/row100k/raceday2/live?wave=${wave}`}&k=${encodeURIComponent(k)}`)
         .then((r) => alive && setLine(r.line))
         .catch(() => null);
     void read();
@@ -261,7 +297,7 @@ function RacerSheet({ wave, boat, meters, onClose }: { wave: number; boat: (Live
       alive = false;
       clearInterval(t);
     };
-  }, [wave, k]);
+  }, [wave, k, lobbyId]);
   const { width } = useWindowDimensions();
   if (!boat) return null;
   const proj = boat.ended ? boat.t : boat.pace > 0 && boat.at > 0 ? boat.t + ((meters - boat.at) / 500) * boat.pace : 0;
