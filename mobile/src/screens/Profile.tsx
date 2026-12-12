@@ -161,7 +161,10 @@ type Sub = (typeof ALL_SUBS)[number];
 /* BADGES ARE THE OWNER'S UNTIL HE SAYS (owner, 2026-11-30: "hide the
  * badges from everyone. ATM we only have test users"): the tab is drawn for
  * an admin alone; the 100K months stay off the stats for now. */
-const subsFor = (game: boolean, info: boolean, admin: boolean): readonly Sub[] => ALL_SUBS.filter((t) => (t === "info" ? info : t === "ratings" ? game && !info : t === "badges" ? admin : true));
+/* AND ON HIS OWN PAGE TOO (owner, 2026-12-11: "you know how I have an info page for every [rower]?
+ * Also give me that info page on mine"): an admin's own page has Info as well, after Ratings,
+ * which it keeps; on somebody else's, Info still stands where Ratings was. */
+const subsFor = (game: boolean, info: boolean, admin: boolean, self = false): readonly Sub[] => ALL_SUBS.filter((t) => (t === "info" ? info : t === "ratings" ? game && (self || !info) : t === "badges" ? admin : true));
 
 const m2 = (s: number) => fmtClock(s, false);
 
@@ -249,9 +252,10 @@ export function ProfileScreen({
   }, [demo]);
   /* The columns this viewer gets: the game only where the arcade is drawn. */
   const own = num === undefined;
-  const info = !own && !!me.isAdmin && num !== me.me?.rowerNumber;
-  const subsRef = useRef<readonly Sub[]>(subsFor(arcadeFor(me), info, !!me.isAdmin));
-  subsRef.current = subsFor(arcadeFor(me), info, !!me.isAdmin);
+  const self = own || num === me.me?.rowerNumber;
+  const info = !!me.isAdmin && !!me.me;
+  const subsRef = useRef<readonly Sub[]>(subsFor(arcadeFor(me), info, !!me.isAdmin, self));
+  subsRef.current = subsFor(arcadeFor(me), info, !!me.isAdmin, self);
   /* ALL TIME FIRST (owner, 2026-11-23: "On the stats page on the profile,
    * we should default to all-time first"). */
   const [period, setPeriod] = useState<string>("all");

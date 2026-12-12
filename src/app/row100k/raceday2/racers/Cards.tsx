@@ -6,6 +6,7 @@ import { useState } from "react";
  * seats as boxes, the roster. Each opens full size to save or post; SHARE hands the picture to the
  * phone's share sheet where it can. */
 const CARDS = [
+  ["logos", "Race day 2"],
   ["left", "Places left"],
   ["seats", "The 60 seats"],
   ["roster", "The roster"],

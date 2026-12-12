@@ -113,7 +113,9 @@ export function AppSignIn({ total, perSec, callbackUrl, failed }: { total: numbe
           disabled={busy}
           onClick={() => {
             setBusy(true);
-            void signIn("google", { callbackUrl }).catch(() => setBusy(false));
+            /* Google's account chooser every time, never the last account by itself (owner,
+               2026-12-11: "Allow them to select which account they're going to use"). */
+            void signIn("google", { callbackUrl }, { prompt: "select_account" }).catch(() => setBusy(false));
           }}
         >
           <GoogleG />

@@ -461,7 +461,9 @@ export function RaceDayAd({ s, onClosed }: { s: State | null; onClosed: () => vo
  * swiped as the entry's are, with SHARE and COPY. Open to everyone, signed in or not. */
 type BoardData = { ok: boolean; race: { when: string; venue: string; hours: string; meters: number }; open: boolean; singles: string[]; doubles: [string, string][]; seats: { places: number; taken: number }; kinds: Record<Format, { places: number; taken: number }> };
 const BOARD = "/api/row100k/raceday2/board";
+/* The logos card first (owner, 2026-12-11: "just row, the strip barbell, race day 2"). */
 const BOARD_CARDS = [
+  ["logos", "Race day 2"],
   ["left", "Places left"],
   ["seats", "The sixty"],
   ["roster", "Roster"],
@@ -698,8 +700,10 @@ function Kinds({ s, pick, setPick, compact }: { s: State; pick: Format | null; s
 function Intro({ s, onOptIn }: { s: State; onOptIn: (f: Format) => void }) {
   const r = s.race;
   const [pick, setPick] = useState<Format | null>(null);
+  const [board, setBoard] = useState(false);
   return (
     <>
+      {board ? <RaceBoard onClose={() => setBoard(false)} onOptIn={s.open ? () => setBoard(false) : undefined} /> : null}
       <View style={{ paddingTop: 26, paddingBottom: 24 }}>
         <Text style={kmono(12)}>{r.when}</Text>
         <Text style={{ fontFamily: F.black, fontSize: 96, lineHeight: 84, color: K.ink, textTransform: "uppercase", letterSpacing: -3, marginTop: 18, paddingTop: 8 }}>{"Race\nday 2"}</Text>
@@ -708,6 +712,12 @@ function Intro({ s, onOptIn }: { s: State; onOptIn: (f: Format) => void }) {
       <Venue />
       {/* Singles or doubles, picked here, then OPT IN (owner, 2026-12-10). */}
       <Kinds s={s} pick={pick} setPick={setPick} />
+      {/* WHO'S RACING, under the two kinds (owner, 2026-12-11: "that very first screen where we
+          select singles or doubles ... I feel like there is a place for the see who's racing").
+          The board opens over the sign-up; its OPT IN comes back here to pick. */}
+      <Pressable accessibilityRole="link" accessibilityLabel="See who's racing" onPress={() => setBoard(true)} hitSlop={8} style={({ pressed }) => ({ alignSelf: "center", marginTop: 18, paddingVertical: 6, opacity: pressed ? 0.6 : 1 })}>
+        <Text style={[kmono(12, K.ink, 0.12), { textDecorationLine: "underline" }]}>{"See who's racing ›"}</Text>
+      </Pressable>
       <Bottom>{s.open ? <Big label="Opt in" disabled={!pick} onPress={() => pick && onOptIn(pick)} /> : <Text style={{ fontFamily: F.sans, fontSize: 14, color: K.gray, textAlign: "center" }}>Sign-up is closed.</Text>}</Bottom>
     </>
   );

@@ -4,7 +4,7 @@ import { race2ClosedTo } from "@/app/row100k/raceday2";
 import { boardOf, listEntries } from "@/app/row100k/raceday2Data";
 import { renderRace2BoardCard, type Race2BoardStyle } from "@/app/row100k/share/raceday2Card";
 
-/* THE BOARD'S CARDS AS PNGs (share/raceday2Card.ts renderRace2BoardCard): GET ?style=left|seats|roster.
+/* THE BOARD'S CARDS AS PNGs (share/raceday2Card.ts renderRace2BoardCard): GET ?style=logos|left|seats|roster.
  * The same for everyone, so it is cached for a minute. Gated with the race. */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,7 +14,7 @@ export async function GET(req: Request) {
   const viewer = await resolveViewer();
   if (race2ClosedTo(viewer.isAdmin)) return new Response("Not found.", { status: 404 });
   const q = new URL(req.url).searchParams.get("style");
-  const style: Race2BoardStyle = q === "seats" ? "seats" : q === "roster" ? "roster" : "left";
+  const style: Race2BoardStyle = q === "logos" ? "logos" : q === "seats" ? "seats" : q === "roster" ? "roster" : "left";
   const who = viewer.actor?.photographerId ?? req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "anon";
   const rl = await rateLimit({ key: `raceday2-board-card:${who}`, limit: 120, windowSec: 3600 });
   if (!rl.ok) return new Response("Too many at once. Try again in a bit.", { status: 429 });

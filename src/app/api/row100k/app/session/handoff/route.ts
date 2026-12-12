@@ -34,8 +34,16 @@ const HERE = "/api/row100k/app/session/handoff";
 export async function GET(req: Request) {
   const to = (location: string) => new NextResponse(null, { status: 302, headers: { Location: location, "Cache-Control": "no-store" } });
   try {
+    /* THE ROWER PICKS THE ACCOUNT, EVERY TIME (owner, 2026-12-11: "I wasn't prompted to select an
+     * email. Like I just clicked log in with Google and then it logged me in ... don't auto log them
+     * in to the Google account. Allow them to select which account they're going to use"). A site
+     * session already in the phone's browser no longer signs the app in by itself: the first visit
+     * always goes to the app's sign-in page, whose Google button asks Google for its account chooser
+     * (AppSignIn.tsx), and comes back here marked `chosen` to hand over that account. */
+    const chosen = new URL(req.url).searchParams.get("chosen") === "1";
+    if (!chosen) return to(new URL(`/app-sign-in?callbackUrl=${encodeURIComponent(`${HERE}?chosen=1`)}`, req.url).toString());
     const actor = await getEffectiveActor();
-    if (!actor) return to(new URL(`/app-sign-in?callbackUrl=${encodeURIComponent(HERE)}`, req.url).toString());
+    if (!actor) return to(new URL(`/app-sign-in?callbackUrl=${encodeURIComponent(`${HERE}?chosen=1`)}`, req.url).toString());
     const rl = await rateLimit({ key: `row-app-handoff:${actor.photographerId}`, limit: 30, windowSec: 600 }).catch(() => null);
     if (rl && !rl.ok) return to(`${APP}?error=${encodeURIComponent("Too many sign-ins. Try again in a few minutes.")}`);
     return to(`${APP}?token=${encodeURIComponent(await mintAppToken(actor.photographerId))}`);

@@ -311,9 +311,12 @@ export function renderRace2Iris(name: string): Buffer {
  *   left    RACE DAY 2, then the places left in each kind, large.
  *   seats   the 60 seats as boxes, the taken ones filled: 20 singles, 40 doubles (a team's two
  *           side by side), and how many are taken.
- *   roster  the names who are in, singles then doubles. */
-export type Race2BoardStyle = "left" | "seats" | "roster";
-export const RACE2_BOARD_CARDS: Race2BoardStyle[] = ["left", "seats", "roster"];
+ *   roster  the names who are in, singles then doubles.
+ *   logos   ROW | THE STRIP BARBELL over RACE DAY 2 and nothing else, the entry cards' own logos
+ *           card (owner, 2026-12-11: "give me a shareable that's just row, the strip barbell, race
+ *           day 2, like just that top section"). First, as it is among the entry cards. */
+export type Race2BoardStyle = "logos" | "left" | "seats" | "roster";
+export const RACE2_BOARD_CARDS: Race2BoardStyle[] = ["logos", "left", "seats", "roster"];
 export type Race2BoardOpts = {
   style: Race2BoardStyle;
   singles: string[];
@@ -443,7 +446,8 @@ export async function renderRace2BoardCard(o: Race2BoardOpts): Promise<Buffer> {
   const ctx = c.getContext("2d");
   ctx.fillStyle = BLACK;
   ctx.fillRect(0, 0, W, H);
-  if (o.style === "seats") await drawSeatsCard(ctx, o);
+  if (o.style === "logos") await drawLogosCard(ctx);
+  else if (o.style === "seats") await drawSeatsCard(ctx, o);
   else if (o.style === "roster") await drawRosterCard(ctx, o);
   else await drawLeftCard(ctx, o);
   return c.toBuffer("image/png");

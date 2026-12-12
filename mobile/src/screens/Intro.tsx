@@ -30,7 +30,7 @@ import { M2D_PATH } from "./M2D";
  *   M2D         only while the Holiday Challenge is on
  *   SIGN IN     unless signed in
  *   YOUR ROWER  unless already a rower (the join, as on the profile)
- *   YOUR NUMBER and LOG YOUR FIRST ROW, or look around
+ *   YOUR NUMBER and LOG YOUR FIRST ROW
  *
  * Shown once on a phone, to an account that is not yet a rower (App.tsx);
  * a rower who has joined never sees it. SKIP leaves the explaining for the
@@ -245,8 +245,14 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
   };
 
   /* Signed in, or joined: on to the next screen by itself. */
+  /* SIGNED IN AS A ROWER ALREADY: STRAIGHT INTO THE APP (owner, 2026-12-11, signing in on a fresh
+     install with his own account: "On here for birthday, what's this going to do? I worry this is
+     going to actually change something"). The steps were set while signed out, so they held the
+     opt in, the name and the details for a new rower; an account that is a rower already skips them
+     all, and nothing of theirs is saved over. */
   useEffect(() => {
     if (preview) return;
+    if (step === "signin" && me.signedIn && me.me) return close();
     if (step === "signin" && me.signedIn) next();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, me.signedIn, me.me]);
@@ -373,7 +379,8 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
           ))}
         </View>
         {explaining || (step === "signin" && preview) ? <BigBtn label={last ? "Let's row" : "Next"} onPress={next} /> : null}
-        {step === "signin" && !preview ? <BigBtn label="Look around first" quiet onPress={close} /> : null}
+        {/* No LOOK AROUND FIRST (owner, 2026-12-11: "I don't think I want a look around first
+            button ... Let's just have the sign in"). */}
         {/* OPT IN, and nothing else (owner, 2026-11-30: "It should be
             opt-in ... The button is opt-in. And it's big"): this month's
             100K, as the board's own OPT IN; then into the app. */}
