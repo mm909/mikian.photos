@@ -1,9 +1,8 @@
 import { useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import { api } from "../api";
-import { useUnder } from "../bleed";
 import { F } from "../theme";
-import { useLoad } from "../ui";
+import { useLoad, useScrollDir } from "../ui";
 
 /* RACE DAY 1'S RESULTS, IN THE APP (owner, 2026-12-12: "I don't like that the race day 1 results
  * takes us out of the app. Like just keep us in the app. Let's build ... that page ... to preview
@@ -31,8 +30,9 @@ const pace = (s: number, meters: number) => {
   return `${m}:${(p - m * 60).toFixed(1).padStart(4, "0")}`;
 };
 
-export function RaceDay1Results() {
-  const { style: underStyle, ...under } = useUnder();
+export function RaceDay1Results({ onScrollDir }: { onScrollDir?: (down: boolean) => void } = {}) {
+  /* The bar grows and shrinks with the scroll, as on every page (owner, 2026-12-13). */
+  const { style: underStyle, ...dir } = useScrollDir(onScrollDir);
   const { data } = useLoad(() => api<{ ok: boolean; board: Rd1Board }>(RD1_PATH), [], RD1_PATH);
   const [show, setShow] = useState<"all" | "F" | "M">("all");
   const b = data?.board;
@@ -40,7 +40,7 @@ export function RaceDay1Results() {
   const list = show === "all" ? done : done.filter((r) => r.bracket === show);
   const podium = (g: "F" | "M") => done.filter((r) => r.bracket === g).slice(0, 3);
   return (
-    <ScrollView {...under} style={[{ flex: 1, backgroundColor: K.bg }, underStyle]} contentContainerStyle={{ padding: 22, paddingBottom: 140 }}>
+    <ScrollView {...dir} style={[{ flex: 1, backgroundColor: K.bg }, underStyle]} contentContainerStyle={{ padding: 22, paddingBottom: 140 }}>
       <Text style={kmono(11)}>{b ? b.dateLine : "Race day"}</Text>
       <Text style={{ fontFamily: F.black, fontSize: 64, lineHeight: 60, color: K.ink, textTransform: "uppercase", marginTop: 12, letterSpacing: -2 }}>{"Race\nday 1"}</Text>
       <Text style={[kmono(11, K.ink, 0.1), { marginTop: 12 }]}>{b ? `${b.placeLine} · ${done.length} rowed` : ""}</Text>

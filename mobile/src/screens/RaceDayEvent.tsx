@@ -2,9 +2,8 @@ import { useEffect, useState } from "react";
 import { Linking, Pressable, ScrollView, Text, View } from "react-native";
 import { api } from "../api";
 import { F } from "../theme";
-import { useLoad } from "../ui";
+import { useLoad, useScrollDir } from "../ui";
 import { useSession } from "../session";
-import { useUnder } from "../bleed";
 import { devFor } from "../arcade/gate";
 import { RaceDaySignup, useRaceDay } from "./RaceDay";
 import { RaceLive, RemoteSignup } from "./RaceLive";
@@ -38,7 +37,7 @@ const until = (ms: number) => {
   return `in ${Math.round(h / 24)} days`;
 };
 
-export function RaceDayEvent() {
+export function RaceDayEvent({ onScrollDir }: { onScrollDir?: (down: boolean) => void } = {}) {
   const { s, reload } = useRaceDay();
   const waves = useLoad(() => api<{ waves: RemoteWave[] }>("/api/row100k/raceday2/remote"), [], "/api/row100k/raceday2/remote");
   const dev = devFor(useSession().me);
@@ -60,9 +59,10 @@ export function RaceDayEvent() {
   const picked = kind ?? (s?.mine[0]?.format === "double" ? "double" : "single");
   const inn = !!s && s.mine.some((m) => m.format === picked);
   const pickedLeft = s ? Math.max(0, s.kinds[picked].places - s.kinds[picked].taken) : 0;
-  const { style: underStyle, ...under } = useUnder();
+  /* The bar grows and shrinks with the scroll, as on every page (owner, 2026-12-13). */
+  const { style: underStyle, ...dir } = useScrollDir(onScrollDir);
   return (
-    <ScrollView {...under} style={[{ flex: 1, backgroundColor: K.bg }, underStyle]} contentContainerStyle={{ padding: 22, paddingBottom: 120 }}>
+    <ScrollView {...dir} style={[{ flex: 1, backgroundColor: K.bg }, underStyle]} contentContainerStyle={{ padding: 22, paddingBottom: 120 }}>
       {open === "signup" ? (
         <RaceDaySignup
           start={inn ? null : picked}

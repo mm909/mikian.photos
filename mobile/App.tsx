@@ -775,9 +775,9 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
           {evt ? (
             <EventPop key={`${JSON.stringify(evt)}-${stamp}`} onGone={() => setEvt(null)}>
               {evt.kind === "rd2" ? (
-                <RaceDayEvent />
+                <RaceDayEvent onScrollDir={setAway} />
               ) : evt.kind === "rd1" ? (
-                <RaceDay1Results />
+                <RaceDay1Results onScrollDir={setAway} />
               ) : evt.kind === "m2d" ? (
                 <M2dScreen onRower={ev.openRower} onScrollDir={setAway} onShareables={() => setShareables({ cat: "m2d" })} onFaqPage={(focus) => ev.push({ kind: "m2dfaq", focus })} onConcept2={() => ev.push({ kind: "settings", page: "concept2" })} />
               ) : (
@@ -904,10 +904,20 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
      from the evening before race day 2 to the night's end, and only then (owner, the same day:
      "whenever it is race day, then that should be what the plus looks like"). */
   const raceDayLook = Date.now() >= RD2_LOOK_FROM && Date.now() <= RD2_LOOK_TO;
+  /* RACE DAY'S PAGES ARE BLACK TO THE TOP (owner, 2026-12-13: "When we open up a race day page, the
+     top isn't black ... it doesn't extend all the way up to the top"): the head and the strip over
+     it go black, white on black, while race day 1 or 2 is open on the middle tab. */
+  const blackTop = events && (evt?.kind === "rd1" || evt?.kind === "rd2");
+  const plusFor = (t: Tab) => (t === "board" && blackTop ? plusBlack : plusButton);
   const plusButton = (
     <Pressable accessibilityRole="button" accessibilityLabel={rowing ? "Back to the row in progress" : clubOpen ? "Row Club is open" : "Log a row"} onPress={tapPlus} hitSlop={8} style={raceDayLook ? (st) => [typeof press === "function" ? press(st) : press, { backgroundColor: "#000", borderRadius: 9, padding: 3 }] : press}>
       <PlusIcon color={raceDayLook ? "#F5F5F5" : rowing || clubOpen ? C.accent : C.ink} />
       {clubOpen ? <View style={{ position: "absolute", top: -2, right: -4, width: 11, height: 11, borderRadius: 6, borderWidth: 2, borderColor: C.paper, backgroundColor: club.lobby?.live ? C.good : C.accent }} /> : null}
+    </Pressable>
+  );
+  const plusBlack = (
+    <Pressable accessibilityRole="button" accessibilityLabel={rowing ? "Back to the row in progress" : "Log a row"} onPress={tapPlus} hitSlop={8} style={press}>
+      <PlusIcon color={rowing ? C.accent : "#F5F5F5"} />
     </Pressable>
   );
   /* What stands at the right of a tab's head. */
@@ -975,7 +985,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
     const m = markFor(t);
     return (
       <>
-        <View style={[side, { alignItems: "flex-start" }]}>{plusButton}</View>
+        <View style={[side, { alignItems: "flex-start" }]}>{plusFor(t)}</View>
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
           {t === "feed" ? (
             <RowLockupIn play={feedPlay} />
@@ -990,8 +1000,8 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
               hitSlop={8}
               style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
             >
-              {events && evt ? <Text style={{ fontFamily: F.black, fontSize: 22, color: C.ink, marginRight: 2 }}>‹</Text> : null}
-              <Mark label={m.mark} kind={m.kind} />
+              {events && evt ? <Text style={{ fontFamily: F.black, fontSize: 22, color: blackTop ? "#F5F5F5" : C.ink, marginRight: 2 }}>‹</Text> : null}
+              {blackTop ? <Text accessibilityRole="header" style={{ fontFamily: F.black, fontSize: 22, letterSpacing: 0.5, color: "#F5F5F5" }}>{m.mark}</Text> : <Mark label={m.mark} kind={m.kind} />}
             </Pressable>
           ) : (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -1108,7 +1118,9 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
         until a tab swipe turned it back on. Now the last finger off the screen turns it back on,
         whoever was told. */}
     <SafeAreaView style={{ flex: 1, backgroundColor: C.paper }} onTouchEnd={freeTouches} onTouchCancel={freeTouches}>
-      <StatusBar style={dark ? "light" : "dark"} hidden={monitor && wide} />
+      {/* The strip over the head, black under a race day page (blackTop). */}
+      {blackTop && tab === "board" && !over ? <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, height: (insets.top || 60) + 54, backgroundColor: "#000" }} /> : null}
+      <StatusBar style={dark || (blackTop && tab === "board" && !over) ? "light" : "dark"} hidden={monitor && wide} />
       <View style={{ flex: 1, marginLeft: out ? -out.left : 0, marginRight: out ? -out.right : 0, marginBottom: out ? -out.bottom : 0, marginTop: out ? -out.top : 0 }}>
       <Padded>
       <View
@@ -1165,7 +1177,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
                 <Animated.View
                   key={t.id}
                   pointerEvents={t.id === tab ? "auto" : "none"}
-                  style={{ position: "absolute", left: 0, top: 0, width: paneW, height: 54, flexDirection: "row", alignItems: "center", paddingHorizontal: 10, transform: [{ translateX: pos.interpolate({ inputRange: [0, TABS.length - 1], outputRange: [i * paneW, (i - (TABS.length - 1)) * paneW] }) }] }}
+                  style={{ position: "absolute", left: 0, top: 0, width: paneW, height: 54, flexDirection: "row", alignItems: "center", paddingHorizontal: 10, backgroundColor: t.id === "board" && blackTop ? "#000" : undefined, transform: [{ translateX: pos.interpolate({ inputRange: [0, TABS.length - 1], outputRange: [i * paneW, (i - (TABS.length - 1)) * paneW] }) }] }}
                 >
                   {head(t.id)}
                 </Animated.View>
