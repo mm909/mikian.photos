@@ -759,20 +759,34 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   const searchPane = useMemo(() => <SearchScreen text={find} focused={findFocus} onRower={ev.openRower} onRow={ev.openRow} onScrollDir={setAway} onM2d={() => { setM2dOn(true); goTab("board"); }} />, [ev, find, findFocus, goTab]);
   const boardPane = useMemo(
     () =>
-      events && !evt ? (
-        <EventsScreen
-          key={stamp}
-          onScrollDir={setAway}
-          onOpen={(e) => {
-            if (e.kind === "month") pickBoardMonth(e.key);
-            setEvt(e);
-          }}
-        />
-      ) : events && evt?.kind === "rd2" ? (
-        <RaceDayEvent key={stamp} />
-      ) : events && evt?.kind === "rd1" ? (
-        <RaceDay1Results key={stamp} />
-      ) : (events ? evt?.kind === "m2d" : m2dOn) ? (
+      events ? (
+        /* THE EVENTS UNDER THE ONE OPEN (owner, 2026-12-13: "maybe it can just pop open. But then I'd
+           like to be able to kind of like swipe back"; "whenever we come back here, it takes a second
+           to load"): the list stays drawn, numbers and all, and an event pops open over it. */
+        <View style={{ flex: 1 }}>
+          <EventsScreen
+            key={stamp}
+            onScrollDir={setAway}
+            onOpen={(e) => {
+              if (e.kind === "month") pickBoardMonth(e.key);
+              setEvt(e);
+            }}
+          />
+          {evt ? (
+            <EventPop key={`${JSON.stringify(evt)}-${stamp}`} onGone={() => setEvt(null)}>
+              {evt.kind === "rd2" ? (
+                <RaceDayEvent />
+              ) : evt.kind === "rd1" ? (
+                <RaceDay1Results />
+              ) : evt.kind === "m2d" ? (
+                <M2dScreen onRower={ev.openRower} onScrollDir={setAway} onShareables={() => setShareables({ cat: "m2d" })} onFaqPage={(focus) => ev.push({ kind: "m2dfaq", focus })} onConcept2={() => ev.push({ kind: "settings", page: "concept2" })} />
+              ) : (
+                <BoardScreen look={boardLook} onRower={ev.openRower} onScrollDir={setAway} onShareables={ev.monthShareables} />
+              )}
+            </EventPop>
+          ) : null}
+        </View>
+      ) : m2dOn ? (
         <M2dScreen key={stamp} onRower={ev.openRower} onScrollDir={setAway} onShareables={() => setShareables({ cat: "m2d" })} onFaqPage={(focus) => ev.push({ kind: "m2dfaq", focus })} onConcept2={() => ev.push({ kind: "settings", page: "concept2" })} />
       ) : (
         <BoardScreen key={stamp} look={boardLook} onRower={ev.openRower} onScrollDir={setAway} onShareables={ev.monthShareables} />
@@ -1409,6 +1423,40 @@ function BleedProbe() {
  * the arrow in the bar, or by a swipe that starts at the left edge and
  * drags it off (past a third of the way, or flicked, it goes; short of
  * that it springs back). Only the one on top can be touched. */
+/* AN EVENT, OPENED FROM THE EVENTS TAB (owner, 2026-12-13): it pops open over the list, and a drag
+ * to the right anywhere on it pulls it away, back to the list. Not under a chart's scrub. */
+function EventPop({ children, onGone }: { children: ReactNode; onGone: () => void }) {
+  const width = useWindowDimensions().width;
+  const native = Platform.OS !== "web";
+  const pop = useRef(new Animated.Value(0)).current;
+  const x = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.spring(pop, { toValue: 1, friction: 9, tension: 120, useNativeDriver: native }).start();
+  }, [pop, native]);
+  const pan = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_e, g) => modals.open === 0 && !scrub.on && g.dx > 10 && g.dx > Math.abs(g.dy) * 1.5,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: () => setSideDrag(true),
+      onPanResponderMove: (_e, g) => x.setValue(Math.max(0, g.dx)),
+      onPanResponderRelease: (_e, g) => {
+        setSideDrag(false);
+        if (g.dx > width / 3 || g.vx > 0.6) Animated.timing(x, { toValue: width, duration: 180, easing: Easing.in(Easing.cubic), useNativeDriver: native }).start(() => onGone());
+        else Animated.spring(x, { toValue: 0, friction: 9, tension: 90, useNativeDriver: native }).start();
+      },
+      onPanResponderTerminate: () => {
+        setSideDrag(false);
+        Animated.spring(x, { toValue: 0, friction: 9, tension: 90, useNativeDriver: native }).start();
+      },
+    }),
+  ).current;
+  return (
+    <Animated.View {...pan.panHandlers} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: C.paper, opacity: pop, transform: [{ translateX: x }, { scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }) }] }}>
+      {children}
+    </Animated.View>
+  );
+}
+
 function Slide({ children, top, still, width, onGone, hand }: { children: ReactNode; top: boolean; still: boolean; width: number; onGone: () => void; hand: (leave: (() => void) | null) => void }) {
   const foot = useFoot();
   const x = useRef(new Animated.Value(still ? 0 : width)).current;

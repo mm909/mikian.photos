@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Linking, Modal, Pressable, SafeAreaView, ScrollView, Text, View } from "react-native";
+import { Linking, Pressable, ScrollView, Text, View } from "react-native";
 import { api } from "../api";
 import { F } from "../theme";
 import { useLoad } from "../ui";
@@ -8,7 +8,6 @@ import { useUnder } from "../bleed";
 import { devFor } from "../arcade/gate";
 import { RaceDaySignup, useRaceDay } from "./RaceDay";
 import { RaceLive, RemoteSignup } from "./RaceLive";
-import { RaceDay1Results } from "./RaceDay1";
 
 /* RACE DAY 2 AS AN EVENT, on the middle tab (owner, 2026-12-12: "on the events page, we'll have
  * ... a card for race day 2 ... make sure that people are able to opt in / sign up ... see the
@@ -21,7 +20,8 @@ import { RaceDay1Results } from "./RaceDay1";
  *   IN OR NOT   places left in each kind and OPT IN, or YOUR ENTRY; RACE FROM ANYWHERE opens the
  *               remote sign-up.
  *   THE STREAM  a WATCH THE STREAM button once STREAM_URL is set (YouTube, picked over Twitch).
- *   RACE DAY 1  its results, in the app (owner, 2026-12-12: "just keep us in the app"; RaceDay1.tsx). */
+ *   Race day 1 is its own card on the events tab (owner, 2026-12-13: "I don't think we need this race
+ *   day 1 results on race day 2 anymore"). */
 
 /* The stream's address on the night; empty until there is one. */
 export const STREAM_URL = "";
@@ -42,7 +42,11 @@ export function RaceDayEvent() {
   const { s, reload } = useRaceDay();
   const waves = useLoad(() => api<{ waves: RemoteWave[] }>("/api/row100k/raceday2/remote"), [], "/api/row100k/raceday2/remote");
   const dev = devFor(useSession().me);
-  const [open, setOpen] = useState<null | "signup" | "remote" | "rd1" | { wave: number }>(null);
+  const [open, setOpen] = useState<null | "signup" | "remote" | { wave: number }>(null);
+  /* THE KIND BEING LOOKED AT (owner, 2026-12-13: "I should be able to select the doubles ... when
+     I'm selecting one that I'm already in, it says view your entry ... one that I haven't opted in
+     yet, then I can click the opt-in"): the one they are in, else singles. */
+  const [kind, setKind] = useState<"single" | "double" | null>(null);
   const [, tick] = useState(0);
   useEffect(() => {
     const t = setInterval(() => tick((n) => n + 1), 30_000);
@@ -53,12 +57,15 @@ export function RaceDayEvent() {
   /* A wave is live from its gun to forty minutes after; the next is the first still to come. */
   const live = list.find((w) => now >= w.at - 10 * 60_000 && now <= w.at + 40 * 60_000) ?? null;
   const next = list.find((w) => w.at > now && w !== live) ?? null;
-  const inn = !!s && s.mine.length > 0;
+  const picked = kind ?? (s?.mine[0]?.format === "double" ? "double" : "single");
+  const inn = !!s && s.mine.some((m) => m.format === picked);
+  const pickedLeft = s ? Math.max(0, s.kinds[picked].places - s.kinds[picked].taken) : 0;
   const { style: underStyle, ...under } = useUnder();
   return (
     <ScrollView {...under} style={[{ flex: 1, backgroundColor: K.bg }, underStyle]} contentContainerStyle={{ padding: 22, paddingBottom: 120 }}>
       {open === "signup" ? (
         <RaceDaySignup
+          start={inn ? null : picked}
           onClose={() => {
             setOpen(null);
             void reload();
@@ -66,16 +73,6 @@ export function RaceDayEvent() {
         />
       ) : null}
       {open === "remote" ? <RemoteSignup onClose={() => setOpen(null)} /> : null}
-      {open === "rd1" ? (
-        <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setOpen(null)}>
-          <SafeAreaView style={{ flex: 1, backgroundColor: K.bg }}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => setOpen(null)} hitSlop={10} style={{ alignSelf: "flex-end", padding: 16 }}>
-              <Text style={kmono(11, K.ink)}>Done</Text>
-            </Pressable>
-            <RaceDay1Results />
-          </SafeAreaView>
-        </Modal>
-      ) : null}
       {open && typeof open === "object" ? <RaceLive wave={open.wave} onClose={() => setOpen(null)} /> : null}
 
       <Text style={kmono(11)}>{s ? `${s.race.when} · ${s.race.hours}` : "Race day 2"}</Text>
@@ -103,17 +100,17 @@ export function RaceDayEvent() {
             const left = Math.max(0, k.places - k.taken);
             const mine = s.mine.some((m) => m.format === f);
             return (
-              <View key={f} style={{ flex: 1, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: mine ? K.ink : K.line, backgroundColor: K.card }}>
+              <Pressable key={f} accessibilityRole="radio" accessibilityState={{ checked: picked === f }} onPress={() => setKind(f)} style={({ pressed }) => ({ flex: 1, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: picked === f ? K.ink : K.line, backgroundColor: picked === f ? "#1a1a1a" : K.card, opacity: pressed ? 0.8 : 1 })}>
                 <Text style={{ fontFamily: F.black, fontSize: 16, color: K.ink, textTransform: "uppercase" }}>{k.word}</Text>
                 <Text style={[kmono(10, mine ? K.ink : K.gray, 0.1), { marginTop: 6 }]}>{mine ? "You're in" : left <= 0 ? "Full" : `${left} of ${k.places} left`}</Text>
-              </View>
+              </Pressable>
             );
           })}
         </View>
       ) : null}
-      {s?.open ? (
+      {s?.open && (inn || pickedLeft > 0) ? (
         <Pressable accessibilityRole="button" onPress={() => setOpen("signup")} style={({ pressed }) => ({ marginTop: 10, height: 52, borderRadius: 12, backgroundColor: inn ? "transparent" : K.ink, borderWidth: 1, borderColor: K.ink, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.8 : 1 })}>
-          <Text style={{ fontFamily: F.black, fontSize: 17, color: inn ? K.ink : K.bg, textTransform: "uppercase" }}>{inn ? "Your entry" : "Opt in"}</Text>
+          <Text style={{ fontFamily: F.black, fontSize: 17, color: inn ? K.ink : K.bg, textTransform: "uppercase" }}>{inn ? "View your entry" : `Opt in · ${s.kinds[picked].word}`}</Text>
         </Pressable>
       ) : null}
       {/* Remote is the dev app's only (owner, 2026-12-12: "Only for dev/testing"). */}
@@ -139,10 +136,6 @@ export function RaceDayEvent() {
         );
       })}
 
-      {/* RACE DAY 1. */}
-      <Pressable accessibilityRole="button" onPress={() => setOpen("rd1")} style={{ marginTop: 28, paddingVertical: 10 }}>
-        <Text style={[kmono(11, K.ink, 0.12), { textDecorationLine: "underline" }]}>Race day 1 results ›</Text>
-      </Pressable>
     </ScrollView>
   );
 }

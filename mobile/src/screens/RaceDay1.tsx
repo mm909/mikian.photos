@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import { api } from "../api";
-import { useSession } from "../session";
 import { useUnder } from "../bleed";
 import { F } from "../theme";
 import { useLoad } from "../ui";
@@ -9,15 +8,17 @@ import { useLoad } from "../ui";
 /* RACE DAY 1'S RESULTS, IN THE APP (owner, 2026-12-12: "I don't like that the race day 1 results
  * takes us out of the app. Like just keep us in the app. Let's build ... that page ... to preview
  * the results inside the app"). The site's public results board (api/row100k/raceday/results), the
- * finished sheet: the fastest three of each, then everyone by time with their pace, the rower's own
- * line marked. White on black, the race day look. Opened from the events tab and race day 2's page. */
+ * finished sheet: the fastest three of each, then everyone by time with their pace,
+ * NOBODY MARKED (owner, 2026-12-13: "I don't want it to say you ... especially like in the
+ * podium"), and the podium stacked, women over men, each name on the full width ("Amy Boots gets
+ * cut off"). White on black, the race day look. Opened from the events tab. */
 
 export const RD1_SLUG = "raceday-2026-09-27";
 export const RD1_PATH = `/api/row100k/raceday/results?race=${RD1_SLUG}`;
 export type Rd1Racer = { id: string; name: string; rowerNumber: number; bracket: "M" | "F"; wave: number; lane: number; status: "to_come" | "rowing" | "finished" | "dnf"; seconds: number | null };
 export type Rd1Board = { dateLine: string; placeLine: string; meters: number; racers: Rd1Racer[] };
 
-const K = { bg: "#000000", ink: "#F5F5F5", gray: "#8C8C8C", line: "#262626", card: "#0d0d0d", me: "#1b1b1b" };
+const K = { bg: "#000000", ink: "#F5F5F5", gray: "#8C8C8C", line: "#262626", card: "#0d0d0d" };
 const kmono = (size: number, color = K.gray, track = 0.14) => ({ fontFamily: F.mono, fontSize: size, letterSpacing: size * track, color, textTransform: "uppercase" as const });
 const time = (s: number) => {
   const v = Math.round(s * 10) / 10;
@@ -31,9 +32,7 @@ const pace = (s: number, meters: number) => {
 };
 
 export function RaceDay1Results() {
-  const { me } = useSession();
   const { style: underStyle, ...under } = useUnder();
-  const mine = me.me?.rowerNumber ?? null;
   const { data } = useLoad(() => api<{ ok: boolean; board: Rd1Board }>(RD1_PATH), [], RD1_PATH);
   const [show, setShow] = useState<"all" | "F" | "M">("all");
   const b = data?.board;
@@ -48,15 +47,15 @@ export function RaceDay1Results() {
       {!b ? <ActivityIndicator color={K.ink} style={{ marginTop: 40 }} /> : null}
 
       {b ? (
-        <View style={{ flexDirection: "row", gap: 10, marginTop: 22 }}>
+        <View style={{ gap: 10, marginTop: 22 }}>
           {(["F", "M"] as const).map((g) => (
-            <View key={g} style={{ flex: 1, padding: 14, borderRadius: 14, backgroundColor: K.card, borderWidth: 1, borderColor: K.line }}>
+            <View key={g} style={{ padding: 14, borderRadius: 14, backgroundColor: K.card, borderWidth: 1, borderColor: K.line }}>
               <Text style={kmono(10)}>{g === "F" ? "Women" : "Men"}</Text>
               {podium(g).map((r, i) => (
-                <View key={r.id} style={{ flexDirection: "row", alignItems: "baseline", marginTop: 8 }}>
+                <View key={r.id} style={{ flexDirection: "row", alignItems: "baseline", marginTop: 8, gap: 10 }}>
                   <Text style={[kmono(11, K.gray, 0.04), { width: 18 }]}>{i + 1}</Text>
-                  <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.bold, fontSize: 15, color: K.ink }}>{r.rowerNumber === mine ? "You" : r.name}</Text>
-                  <Text style={{ fontFamily: F.black, fontSize: 15, color: K.ink, fontVariant: ["tabular-nums"] }}>{time(r.seconds ?? 0)}</Text>
+                  <Text style={{ flex: 1, fontFamily: F.bold, fontSize: 17, color: K.ink }}>{r.name}</Text>
+                  <Text style={{ fontFamily: F.black, fontSize: 17, color: K.ink, fontVariant: ["tabular-nums"] }}>{time(r.seconds ?? 0)}</Text>
                 </View>
               ))}
             </View>
@@ -74,12 +73,11 @@ export function RaceDay1Results() {
         </View>
       ) : null}
       {list.map((r, i) => {
-        const you = r.rowerNumber === mine;
         return (
-          <View key={r.id} style={{ flexDirection: "row", alignItems: "center", paddingVertical: 11, paddingHorizontal: you ? 8 : 0, borderBottomWidth: 1, borderColor: K.line, backgroundColor: you ? K.me : "transparent" }}>
+          <View key={r.id} style={{ flexDirection: "row", alignItems: "center", paddingVertical: 11, borderBottomWidth: 1, borderColor: K.line }}>
             <Text style={[kmono(12, K.gray, 0.04), { width: 30 }]}>{i + 1}</Text>
             <View style={{ flex: 1 }}>
-              <Text numberOfLines={1} style={{ fontFamily: F.bold, fontSize: 16, color: K.ink }}>{you ? `${r.name} · you` : r.name}</Text>
+              <Text style={{ fontFamily: F.bold, fontSize: 16, color: K.ink }}>{r.name}</Text>
               <Text style={[kmono(9), { marginTop: 2 }]}>{`Wave ${r.wave} · erg ${r.lane}`}</Text>
             </View>
             <View style={{ alignItems: "flex-end" }}>

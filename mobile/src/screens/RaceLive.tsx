@@ -44,6 +44,17 @@ const whole = (s: number) => {
   const v = Math.max(0, Math.round(s));
   return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, "0")}`;
 };
+/* THE WAIT TO THE GUN (owner, 2026-12-13: "the number of minutes here is like really large, so maybe
+   we can break this up into days and hours, minutes, seconds"): 2d 4h, 3h 12m, then 12:05. */
+const toGo = (s: number) => {
+  const v = Math.max(0, Math.round(s));
+  const d = Math.floor(v / 86400);
+  const h = Math.floor((v % 86400) / 3600);
+  const m = Math.floor((v % 3600) / 60);
+  if (d) return `${d}d ${h}h`;
+  if (h) return `${h}h ${m}m`;
+  return whole(v);
+};
 
 /* `lobby`: a lobby's race (Lobbies.tsx) instead of race day's waves: no wave picker, and the rower,
    being in it, may race it. */
@@ -90,7 +101,9 @@ export function RaceLive({ onClose, wave: first, lobby }: { onClose: () => void;
   const pinned = !all && meIdx >= LEAD ? boats[meIdx] : null;
   /* THE GUN (owner, 2026-12-12: "we're going to time it to start at exactly ... the start time"):
      the last ten seconds big over the water, a tap at three, two, one and GO. */
-  const beat = toGun > 0 && toGun <= 10 ? Math.ceil(toGun) : toGun <= 0 && toGun > -1.5 ? 0 : null;
+  /* Only off this wave's own clock: a wave just picked has no word yet, and that is not a gun
+     (owner, 2026-12-13: "every time I click on a new wave ... it says go"). */
+  const beat = !snap ? null : toGun > 0 && toGun <= 10 ? Math.ceil(toGun) : toGun <= 0 && toGun > -1.5 ? 0 : null;
   const lastBeat = useRef<number | null>(null);
   useEffect(() => {
     if (beat === lastBeat.current) return;
@@ -170,7 +183,7 @@ export function RaceLive({ onClose, wave: first, lobby }: { onClose: () => void;
           <View style={{ marginTop: 18, flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" }}>
             <View>
               <Text style={kmono(10)}>{!snap ? "" : toGun > 0 ? "Gun in" : "Race clock"}</Text>
-              <Text style={{ fontFamily: F.black, fontSize: 44, lineHeight: 48, color: K.ink, fontVariant: ["tabular-nums"] }}>{!snap ? "—" : toGun > 0 ? whole(toGun) : clockOf(raceS).replace(/\.\d$/, "")}</Text>
+              <Text style={{ fontFamily: F.black, fontSize: 44, lineHeight: 48, color: K.ink, fontVariant: ["tabular-nums"] }}>{!snap ? "—" : toGun > 0 ? toGo(toGun) : clockOf(raceS).replace(/\.\d$/, "")}</Text>
             </View>
             <View style={{ alignItems: "flex-end" }}>
               <Text style={kmono(10, K.room, 0.12)}>{`${snap?.room ?? 0} in the room`}</Text>
@@ -436,7 +449,7 @@ export function RemoteSignup({ onClose }: { onClose: () => void }) {
                 <Chip label="Singles" on={k === "single"} onPress={() => setKind("single")} />
                 <Chip label="Doubles" on={k === "double"} onPress={() => setKind("double")} />
               </View>
-              <Text style={{ fontFamily: F.sans, fontSize: 14, color: K.gray }}>{k === "double" ? "Two of you on one erg, taking turns, like the room." : "Just you."}</Text>
+              <Text style={{ fontFamily: F.sans, fontSize: 14, color: K.gray }}>{k === "double" ? "Two of you on one erg, taking turns." : "Just you."}</Text>
               {/* ONE WAVE, OR BOTH (owner, 2026-12-12: "you can select either this wave, or both"). */}
               <Text style={kmono(11)}>Your wave</Text>
               {(() => {

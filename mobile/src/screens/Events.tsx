@@ -1,5 +1,5 @@
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { api, type BoardData } from "../api";
+import { api, peek, type BoardData } from "../api";
 import { useSession } from "../session";
 import { useUnder } from "../bleed";
 import { C, F, fmtInt } from "../theme";
@@ -28,7 +28,6 @@ type Card = { key: EventKey; when: string; state: State; title: string; mine: st
 
 const mono = (size: number, color = C.gray) => ({ fontFamily: F.mono, fontSize: size, letterSpacing: size * 0.12, color, textTransform: "uppercase" as const });
 const STATE_WORD: Record<State, string> = { live: "Live", next: "Next", done: "Done" };
-const EDITION: Record<string, string> = { "09": "Rowtember", "11": "Rowvember" };
 const clock = (s: number) => {
   const v = Math.round(s * 10) / 10;
   const m = Math.floor(v / 60);
@@ -46,7 +45,14 @@ export function EventsScreen({ onOpen, onScrollDir }: { onOpen: (e: EventKey) =>
   const m2d = useLoad(() => api<M2dView>(M2D_PATH), [mine], M2D_PATH);
   const { months } = useBoardMonth();
   const keys = months.map((m) => m.key);
-  const boards = useLoad(() => Promise.all(keys.map((k) => api<BoardData>(`/api/row100k/app/board?m=${k}`).catch(() => null))), [keys.join(","), mine], `events-boards-${keys.join(",")}-${mine}`);
+  /* WHAT WAS READ IS SHOWN AT ONCE (owner, 2026-12-13: "we just loaded them like 3 seconds ago ...
+     the totals for Rowvember, October, and Rowtember ... we don't need to reload those"): each
+     month's board as the app last had it, and a month that is over is never read twice. */
+  const boardPath = (k: string) => `/api/row100k/app/board?m=${k}`;
+  const live = keys[keys.length - 1];
+  const kept = keys.map((k) => peek<BoardData>(boardPath(k)));
+  const boards = useLoad(() => Promise.all(keys.map((k, i) => (k !== live && kept[i] ? Promise.resolve(kept[i]) : api<BoardData>(boardPath(k)).catch(() => kept[i])))), [keys.join(","), mine], `events-boards-${keys.join(",")}-${mine}`);
+  const boardsNow = boards.data ?? kept;
 
   /* RACE DAY. */
   const race: Card[] = [];
@@ -94,20 +100,20 @@ export function EventsScreen({ onOpen, onScrollDir }: { onOpen: (e: EventKey) =>
 
   /* 100K A MONTH, newest first. */
   const hundred: Card[] = [];
-  const last = keys[keys.length - 1];
   [...months].reverse().forEach((mo) => {
-    const b = boards.data?.[keys.indexOf(mo.key)] ?? null;
-    const live = mo.key === last;
+    const b = boardsNow[keys.indexOf(mo.key)] ?? null;
+    const isLive = mo.key === live;
     const meters = b?.me?.meters ?? 0;
-    const ed = EDITION[mo.key.slice(5, 7)];
     hundred.push({
       key: { kind: "month", key: mo.key },
-      when: monthMark(mo.key),
-      state: live ? "live" : "done",
-      title: ed ?? `${mo.name} 100K`,
+      /* Named by the month and year alone (owner, 2026-12-13: "naming as just the ... 2-digit
+         date, 2-digit year"). */
+      when: mo.name,
+      state: isLive ? "live" : "done",
+      title: `${monthMark(mo.key)} · 100K`,
       mine: b ? (b.me ? `You: ${fmtInt(meters)} m${meters >= 100_000 ? " · 100K done" : ` · ${fmtInt(100_000 - meters)} to go`}` : "You're not on this one") : "",
       bar: b?.me ? Math.min(1, meters / 100_000) : undefined,
-      all: b ? `${b.meters ? `${fmtInt(b.meters)} m · ` : ""}${b.rows.length} rowers${live ? ` · day ${b.month.day} of ${b.month.days}` : ""}` : "",
+      all: b ? `${b.meters ? `${fmtInt(b.meters)} m · ` : ""}${b.rows.length} rowers${isLive ? ` · day ${b.month.day} of ${b.month.days}` : ""}` : "",
     });
   });
 
