@@ -7,6 +7,8 @@ import { useState } from "react";
  * phone's share sheet where it can. Drawn for an admin only (racers/page.tsx; owner, 2026-12-11:
  * "I only want those to be available to me"). */
 const CARDS = [
+  ["row", "ROW"],
+  ["rowstrip", "ROW and the Strip"],
   ["logos", "Race day 2"],
   ["singles", "Singles left"],
   ["doubles", "Doubles left"],
@@ -42,7 +44,7 @@ export function Cards() {
         {CARDS.map(([s, l]) => (
           <figure key={s}>
             <a href={SRC(s)} target="_blank" rel="noopener">
-              <img src={SRC(s)} alt={`Race day 2, ${l.toLowerCase()}`} width={1080} height={1920} loading="lazy" />
+              <img src={SRC(s)} alt={`Race day 2, ${l.toLowerCase()}`} loading="lazy" />
             </a>
             <button type="button" className="r2-ghost" onClick={() => void share(s, l)}>
               {said[s] ?? "Share"}

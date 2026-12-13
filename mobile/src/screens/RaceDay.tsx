@@ -473,6 +473,8 @@ type BoardData = { ok: boolean; race: { when: string; venue: string; hours: stri
 const BOARD = "/api/row100k/raceday2/board";
 /* The logos card first (owner, 2026-12-11: "just row, the strip barbell, race day 2"). */
 const BOARD_CARDS = [
+  ["row", "ROW"],
+  ["rowstrip", "ROW and the Strip"],
   ["logos", "Race day 2"],
   ["singles", "Singles left"],
   ["doubles", "Doubles left"],
@@ -650,7 +652,7 @@ function BoardCards({ list = BOARD_CARDS, title = "Shareables", eye = "Race day 
             {list.map(([v, l]) => (
               <View key={v} style={{ width: w, alignItems: "center" }}>
                 <View style={{ width: cardW, aspectRatio: 9 / 16, borderRadius: 16, borderCurve: "continuous", overflow: "hidden", borderWidth: 1, borderColor: K.line, alignItems: "center", justifyContent: "center" }}>
-                  {pics[v] ? <Image source={{ uri: pics[v].uri }} accessibilityLabel={`Race day 2, ${l.toLowerCase()}`} resizeMode="cover" style={{ width: "100%", height: "100%" }} /> : fail ? <Text style={[kmono(11), { textAlign: "center", padding: 16 }]}>{fail}</Text> : <ActivityIndicator color={K.ink} />}
+                  {pics[v] ? <Image source={{ uri: pics[v].uri }} accessibilityLabel={`Race day 2, ${l.toLowerCase()}`} resizeMode="contain" style={{ width: "100%", height: "100%" }} /> : fail ? <Text style={[kmono(11), { textAlign: "center", padding: 16 }]}>{fail}</Text> : <ActivityIndicator color={K.ink} />}
                 </View>
               </View>
             ))}
@@ -695,6 +697,8 @@ function BoardCards({ list = BOARD_CARDS, title = "Shareables", eye = "Race day 
 /* INVITE TO RACE DAY 2: the cards anyone may post (no names on them; the roster stays the
  * owner's), SHARE and COPY as everywhere, and COPY LINK, the sign-up's address alone. */
 const INVITE_CARDS = [
+  ["row", "ROW"],
+  ["rowstrip", "ROW and the Strip"],
   ["logos", "Race day 2"],
   ["singles", "Singles left"],
   ["doubles", "Doubles left"],
@@ -1017,7 +1021,7 @@ function Done({ s, format, onHome }: { s: State; format: Format; onHome: () => v
             {STYLES.map(([v, l]) => (
               <View key={v} style={{ width: w, alignItems: "center" }}>
                 <View style={{ width: cardW, aspectRatio: 9 / 16, borderRadius: 16, borderCurve: "continuous", overflow: "hidden", borderWidth: 1, borderColor: K.line, alignItems: "center", justifyContent: "center" }}>
-                  {pics[v] ? <Image source={{ uri: pics[v].uri }} accessibilityLabel={`Race day 2, the ${l.toLowerCase()} card`} resizeMode="cover" style={{ width: "100%", height: "100%" }} /> : fail ? <Text style={[kmono(11), { textAlign: "center", padding: 16 }]}>{fail}</Text> : <ActivityIndicator color={K.ink} />}
+                  {pics[v] ? <Image source={{ uri: pics[v].uri }} accessibilityLabel={`Race day 2, the ${l.toLowerCase()} card`} resizeMode="contain" style={{ width: "100%", height: "100%" }} /> : fail ? <Text style={[kmono(11), { textAlign: "center", padding: 16 }]}>{fail}</Text> : <ActivityIndicator color={K.ink} />}
                 </View>
               </View>
             ))}

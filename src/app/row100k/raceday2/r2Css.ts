@@ -98,7 +98,7 @@ html,body{background:#000}
 .r2-cards>.r2-card{flex:0 0 100%;scroll-snap-align:center;display:flex;justify-content:center;padding:0 22px}
 .r2-team{margin:0 0 14px}
 .r2-team-names{font-family:var(--row-archivo-black),sans-serif;font-size:clamp(24px,7vw,30px);line-height:1.1;text-transform:uppercase;color:var(--w);margin:8px 0 0}
-.r2-card img{width:min(100%,300px,max(190px,calc((100dvh - 400px) * 9 / 16)));aspect-ratio:9/16;border-radius:16px;border:1px solid var(--l);background:#000;object-fit:cover;display:block}
+.r2-card img{width:min(100%,300px,max(190px,calc((100dvh - 400px) * 9 / 16)));aspect-ratio:9/16;border-radius:16px;border:1px solid var(--l);background:#000;object-fit:contain;display:block}
 .r2-dots{display:flex;justify-content:center;gap:8px;margin-top:14px}
 .r2-dots button{width:8px;height:8px;padding:0;border-radius:50%;border:0;background:var(--g2);cursor:pointer}
 .r2-dots button.on{background:var(--w)}

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { createCanvas, loadImage, Path2D, type SKRSContext2D } from "@napi-rs/canvas";
+import { createCanvas, loadImage, Path2D, type Canvas, type SKRSContext2D } from "@napi-rs/canvas";
 import type { TelemetryDoc } from "@/lib/pm5/session";
 import { lockup, MARK_BOX, MARK_PATH, WORD_PATH, WORDMARK_INK } from "@/lib/rowWordmark";
 import { loadFaces } from "./faces";
@@ -201,6 +201,45 @@ async function marks(ctx: Ctx, mid: number) {
   ctx.drawImage(strip, x0 + lw + gap * 2 + 2, mid - sh / 2, sw, sh);
 }
 
+/* CUT TO THE STICKER (owner, 2026-12-12: "Why are the ... shareables the size of a story? Let's make
+ * them normal sticker shareable size ... cut to the size of the sticker"). Every card is drawn on the
+ * story's sheet and then cut to what was drawn, a small clear margin round it, so a copy pastes as a
+ * sticker rather than a screen. */
+const MARGIN = 36;
+function cut(c: Canvas): Buffer {
+  const d = c.getContext("2d").getImageData(0, 0, W, H).data;
+  let x0 = W, y0 = H, x1 = -1, y1 = -1;
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++)
+      if (d[(y * W + x) * 4 + 3] > 8) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+  if (x1 < 0) return c.toBuffer("image/png");
+  x0 = Math.max(0, x0 - MARGIN);
+  y0 = Math.max(0, y0 - MARGIN);
+  x1 = Math.min(W - 1, x1 + MARGIN);
+  y1 = Math.min(H - 1, y1 + MARGIN);
+  const out = createCanvas(x1 - x0 + 1, y1 - y0 + 1);
+  out.getContext("2d").drawImage(c, x0, y0, x1 - x0 + 1, y1 - y0 + 1, 0, 0, x1 - x0 + 1, y1 - y0 + 1);
+  return out.toBuffer("image/png");
+}
+
+/* SHOWN BIT BY BIT (owner, 2026-12-12: "a shareable for just the row logo, the row and strip logo
+ * together, and then all 3 of them together ... I'm going to show row first, then row and strip
+ * barbell, and then all 3"). ROW alone; ROW | THE STRIP BARBELL; the third is the logos card. ROW
+ * alone is drawn twice the logos card's size, so the sticker is sharp when it is pulled big. */
+async function drawRowCard(ctx: Ctx) {
+  const cap = 46 * 2;
+  const l = lockup(cap);
+  rowLogo(ctx, (W - l.width) / 2, H / 2 - l.height / 2, cap);
+}
+async function drawRowStripCard(ctx: Ctx) {
+  await marks(ctx, H / 2);
+}
+
 const firstNames = (names: string[]) => names.map((n) => n.trim().split(/\s+/)[0] ?? "").filter(Boolean);
 
 function whoLine(o: Race2CardOpts): string {
@@ -269,7 +308,7 @@ export async function renderRace2Card(o: Race2CardOpts): Promise<Buffer> {
   if (o.style === "iris") await drawIrisCard(ctx, o);
   else if (o.style === "logos") await drawLogosCard(ctx);
   else await drawPlainCard(ctx, o);
-  return c.toBuffer("image/png");
+  return cut(c);
 }
 
 /* The rower's own iris alone, square on black, for the page that shows
@@ -320,8 +359,8 @@ export function renderRace2Iris(name: string): Buffer {
  *           list; `left`, both on one card, still draws for an app that asks for it by name.
  * The board's cards are the owner's alone (owner, 2026-12-11: "I only want those to be available
  * to me ... let's not have those be shared to everyone else"): the route answers an admin only. */
-export type Race2BoardStyle = "logos" | "left" | "singles" | "doubles" | "seats" | "roster";
-export const RACE2_BOARD_CARDS: Race2BoardStyle[] = ["logos", "singles", "doubles", "seats", "roster"];
+export type Race2BoardStyle = "row" | "rowstrip" | "logos" | "left" | "singles" | "doubles" | "seats" | "roster";
+export const RACE2_BOARD_CARDS: Race2BoardStyle[] = ["row", "rowstrip", "logos", "singles", "doubles", "seats", "roster"];
 export type Race2BoardOpts = {
   style: Race2BoardStyle;
   singles: string[];
@@ -460,11 +499,13 @@ export async function renderRace2BoardCard(o: Race2BoardOpts): Promise<Buffer> {
   const c = createCanvas(W, H);
   const ctx = c.getContext("2d");
   /* Clear, as the entry cards are. */
-  if (o.style === "logos") await drawLogosCard(ctx);
+  if (o.style === "row") await drawRowCard(ctx);
+  else if (o.style === "rowstrip") await drawRowStripCard(ctx);
+  else if (o.style === "logos") await drawLogosCard(ctx);
   else if (o.style === "singles") await drawLeftOneCard(ctx, o, "single");
   else if (o.style === "doubles") await drawLeftOneCard(ctx, o, "double");
   else if (o.style === "seats") await drawSeatsCard(ctx, o);
   else if (o.style === "roster") await drawRosterCard(ctx, o);
   else await drawLeftCard(ctx, o);
-  return c.toBuffer("image/png");
+  return cut(c);
 }
