@@ -853,7 +853,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
     /* Every meter rowed is the stats tab's title again (owner, 2026-11-26:
      * "the title be the total meters rode. So let's revert that change"). */
     if (t === "stats" && total !== null) return { mark: `${fmtInt(total)}M`, kind: "meters" };
-    if (t === "board" && events && !evt) return { mark: "EVENTS", kind: "word" };
+    if (t === "board" && events && !evt) return { mark: "OPT IN", kind: "word" }; /* What you can opt into (owner, 2026-12-13: "the top of the events page should read opt-in"). */
     if (t === "board" && events && evt?.kind === "rd2") return { mark: "RACE DAY 2", kind: "word" };
     if (t === "board" && events && evt?.kind === "rd1") return { mark: "RACE DAY 1", kind: "word" };
     if (t === "board" && (events ? evt?.kind === "m2d" : m2dOn)) return { mark: "M2D", kind: "word" };

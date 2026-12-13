@@ -33,25 +33,13 @@ onLook(() => {
  * to it (session.tsx take: the token, then /me), a dark bar with a spinner
  * in place of the quiet button. The first sign-in of a day is the slow
  * one: the server copies the sample rower's rows to the Developer then. */
-/* THE LITTLE GRAPHIC: three lines of water under the count, the blue
- * fading as they go down, the way a hull leaves a wake. */
-function Water() {
-  const wave = (y: number) => `M0 ${y} Q 15 ${y - 5} 30 ${y} T 60 ${y} T 90 ${y} T 120 ${y} T 150 ${y} T 180 ${y}`;
-  return (
-    <Svg width={180} height={34} viewBox="0 0 180 34" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      {[8, 18, 28].map((y, i) => (
-        <Path key={y} d={wave(y)} stroke={C.accent} strokeOpacity={1 - i * 0.3} strokeWidth={2} strokeLinecap="round" fill="none" />
-      ))}
-    </Svg>
-  );
-}
-
 /* THE TOP HALF OF THE SIGN-IN PAGE (owner, 2026-11-24: "login page should
  * probably have the same preview as our splash screen. You should have like
  * the row app name and the total number of meters rowed. Because right now
  * it's kind of bare ... put some header there, do a little graphic"): the
  * splash's mark, its count of every meter logged (still, not rolling: the
- * splash has just rolled it), and the water under it. */
+ * splash has just rolled it). No water under it (owner, 2026-12-13: "remove the little water
+ * waves and just have the meters and the row logo"). */
 function Masthead() {
   const meters = useAllTimeMeters();
   return (
@@ -73,9 +61,6 @@ function Masthead() {
             <Text style={{ fontFamily: F.monoBold, fontSize: 11, letterSpacing: 2.2, color: C.gray, marginTop: 6 }}>METERS ROWED</Text>
           </>
         ) : null}
-      </View>
-      <View style={{ marginTop: 18 }}>
-        <Water />
       </View>
     </View>
   );

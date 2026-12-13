@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { AppState, Platform } from "react-native";
 import { STAMP } from "./splash";
 import * as WebBrowser from "expo-web-browser";
-import { API, api, forgetReads, loadToken, setToken, viewAs, type Me } from "./api";
+import { API, ME_PATH, api, forgetReads, loadToken, peek, setToken, viewAs, type Me } from "./api";
 import { buzz } from "./buzz";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
@@ -57,16 +57,34 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me>(OUT);
   const [ready, setReady] = useState(false);
 
+  /* SIGNED IN STAYS SIGNED IN (owner, 2026-12-13: "when I booted up the app this morning. I was,
+   * like, logged out ... I had to log back in"). A launch with no signal, or a site that did not
+   * answer, used to open the app signed out though the phone still held the account. Now the
+   * account the phone last read stands, and it is read again when the app comes back to the
+   * front. Only the site saying "not signed in" signs the app out. */
+  const shaky = useRef(false);
   const refresh = useCallback(async () => {
     try {
-      await loadToken();
-      setMe(await api<Me>("/api/row100k/app/me"));
+      const t = await loadToken();
+      try {
+        setMe(await api<Me>(ME_PATH));
+        shaky.current = false;
+      } catch {
+        const last = t ? peek<Me>(ME_PATH) : null;
+        if (last?.signedIn) setMe(last);
+        shaky.current = !!t;
+      }
     } catch {
-      /* Offline, or the server is away: the app opens signed out and the
-       * screens say what they could not read. */
+      /* Nothing on the phone could be read: the app opens signed out. */
     }
     setReady(true);
   }, []);
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (s) => {
+      if (s === "active" && shaky.current) void refresh();
+    });
+    return () => sub.remove();
+  }, [refresh]);
 
   useEffect(() => {
     refresh();

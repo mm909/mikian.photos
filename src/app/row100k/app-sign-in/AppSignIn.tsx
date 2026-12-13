@@ -87,7 +87,16 @@ html,body{background:${PAPER}}
 
 export function AppSignIn({ total, perSec, callbackUrl, failed }: { total: number | null; perSec: number; callbackUrl: string; failed: boolean }) {
   const n = useCount(total, perSec);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(!failed);
+  /* STRAIGHT TO GOOGLE'S ACCOUNT CHOOSER (owner, 2026-12-13: "when we click login with Google, it
+     brings up a page, and we have to click the sign with Google again. Can we skip that page and
+     just go right to the selecting of emails?"). The app's own Google button already asked; this
+     page asks Google at once and is only seen for the moment that takes. The button stays for a
+     sign-in that came back failed, and if Google could not be reached. */
+  useEffect(() => {
+    if (failed) return;
+    void signIn("google", { callbackUrl }, { prompt: "select_account" }).catch(() => setBusy(false));
+  }, [failed, callbackUrl]);
   const s = zeroed(n, Math.max(total ?? 0, 1_000_000));
   const lead = s.match(/^[0,]*(?=\d)/)?.[0] ?? "";
   return (

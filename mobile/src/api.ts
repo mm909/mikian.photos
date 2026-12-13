@@ -50,6 +50,7 @@ export async function loadToken(): Promise<string | null> {
  * the first screen reads, and a read that finds no connection answers what was kept. Gone when
  * the account changes. */
 const READS = "reads/1";
+export const ME_PATH = "/api/row100k/app/me";
 const READS_MOST = 60;
 const READ_MOST = 400_000;
 const kept = new Map<string, string>();
@@ -78,7 +79,13 @@ function keepRead(path: string, json: unknown): void {
   if (body.length > READ_MOST) return;
   kept.delete(path);
   kept.set(path, body);
-  while (kept.size > READS_MOST) kept.delete(kept.keys().next().value as string);
+  /* Who is signed in is never the one let go (owner, 2026-12-13: "I was, like, logged out"): it is
+     read once, at launch, so sixty other pages later it was the oldest and went. */
+  while (kept.size > READS_MOST) {
+    const oldest = [...kept.keys()].find((k) => k !== ME_PATH);
+    if (!oldest) break;
+    kept.delete(oldest);
+  }
   if (keepTimer) return;
   keepTimer = setTimeout(() => {
     keepTimer = null;
