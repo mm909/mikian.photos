@@ -208,6 +208,7 @@ async function marks(ctx: Ctx, mid: number) {
  * 1080 wide, cut top and bottom only to the art and a margin, and laid down with the normal stickers'
  * shadow (black at 55%, blur 16, down 3). */
 const MARGIN = 60;
+const MIN_H = 620;
 function cut(c: Canvas): Buffer {
   const d = c.getContext("2d").getImageData(0, 0, W, H).data;
   let y0 = H, y1 = -1;
@@ -222,12 +223,16 @@ function cut(c: Canvas): Buffer {
   y0 = Math.max(0, y0 - MARGIN);
   y1 = Math.min(H - 1, y1 + MARGIN);
   const h = y1 - y0 + 1;
-  const out = createCanvas(W, h);
+  /* NO SHORTER THAN THE NORMAL STICKERS (owner, 2026-12-12: OPT IN at 1080x227 still came into
+   * Edits on white). Every normal sticker is 1080 by 620 or more and keeps its clear ground there;
+   * a short strip does not. The cut is centred in a frame at least MIN_H high. */
+  const oh = Math.max(h, MIN_H);
+  const out = createCanvas(W, oh);
   const ctx = out.getContext("2d");
   ctx.shadowColor = "rgba(0,0,0,0.55)";
   ctx.shadowBlur = 16;
   ctx.shadowOffsetY = 3;
-  ctx.drawImage(c, 0, y0, W, h, 0, 0, W, h);
+  ctx.drawImage(c, 0, y0, W, h, 0, Math.round((oh - h) / 2), W, h);
   return out.toBuffer("image/png");
 }
 
