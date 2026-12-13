@@ -1049,6 +1049,22 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
    * under the notch and the home bar; the crawler keeps its HUD inside. Not on Android, whose
    * padding is src/insets.tsx's. */
   const out = bleed && monitor && wide && Platform.OS !== "android" ? insets : null;
+  /* SIGN-IN ONLY (owner, 2026-12-12: "The app should be sign-in only"; "we're definitely removing
+     the bottom bar when signed [out]"). Signed out, the sign-in page is the whole app and nothing
+     else is mounted: no tabs, no bar, nothing under it that could open a sheet over Google's
+     sign-in sheet and close it (owner, 2026-12-12: "login on prod is broken"). The first touch
+     (Intro) still runs first where it runs. */
+  if (ready && !me.signedIn && intro === "off")
+    return (
+      <SafeAreaView style={{ flex: 1, backgroundColor: C.paper }}>
+        <StatusBar style={dark ? "light" : "dark"} />
+        <Padded>
+          <View style={{ flex: 1 }}>
+            <SignIn why="" />
+          </View>
+        </Padded>
+      </SafeAreaView>
+    );
   return (
     <>
     {/* NO PAGE STAYS FROZEN (owner, 2026-12-01: after a drag across a pace chart "I can't scroll
@@ -1337,18 +1353,6 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
         />
         </View>
         </Padded>
-        </View>
-      ) : null}
-      {/* SIGN-IN ONLY (owner, 2026-12-12: "The app should be sign-in only"; "we're definitely removing
-          the bottom bar when signed [out]"). Signed out, the sign-in page is the whole app: laid over
-          the tabs and the bar, the first touch (Intro) still first where it runs. */}
-      {ready && !me.signedIn && intro === "off" ? (
-        <View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: C.paper }}>
-          <Padded>
-            <View style={{ flex: 1 }}>
-              <SignIn why="" />
-            </View>
-          </Padded>
         </View>
       ) : null}
       {setupOpen ? <SetupSheet onClose={() => setSetupOpen(false)} /> : null}    </SafeAreaView>
