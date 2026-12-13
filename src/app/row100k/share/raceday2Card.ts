@@ -202,28 +202,32 @@ async function marks(ctx: Ctx, mid: number) {
 }
 
 /* CUT TO THE STICKER (owner, 2026-12-12: "Why are the ... shareables the size of a story? Let's make
- * them normal sticker shareable size ... cut to the size of the sticker"). Every card is drawn on the
- * story's sheet and then cut to what was drawn, a small clear margin round it, so a copy pastes as a
- * sticker rather than a screen. */
-const MARGIN = 36;
+ * them normal sticker shareable size ... cut to the size of the sticker"). Made as the normal stickers
+ * are (serverCard.ts renderCardPng), which keep their clear ground in Instagram Edits where the first
+ * cut of these came out on white ("We've had this figured out with the normal stickers"): the full
+ * 1080 wide, cut top and bottom only to the art and a margin, and laid down with the normal stickers'
+ * shadow (black at 55%, blur 16, down 3). */
+const MARGIN = 60;
 function cut(c: Canvas): Buffer {
   const d = c.getContext("2d").getImageData(0, 0, W, H).data;
-  let x0 = W, y0 = H, x1 = -1, y1 = -1;
+  let y0 = H, y1 = -1;
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++)
       if (d[(y * W + x) * 4 + 3] > 8) {
-        if (x < x0) x0 = x;
-        if (x > x1) x1 = x;
         if (y < y0) y0 = y;
-        if (y > y1) y1 = y;
+        y1 = y;
+        break;
       }
-  if (x1 < 0) return c.toBuffer("image/png");
-  x0 = Math.max(0, x0 - MARGIN);
+  if (y1 < 0) return c.toBuffer("image/png");
   y0 = Math.max(0, y0 - MARGIN);
-  x1 = Math.min(W - 1, x1 + MARGIN);
   y1 = Math.min(H - 1, y1 + MARGIN);
-  const out = createCanvas(x1 - x0 + 1, y1 - y0 + 1);
-  out.getContext("2d").drawImage(c, x0, y0, x1 - x0 + 1, y1 - y0 + 1, 0, 0, x1 - x0 + 1, y1 - y0 + 1);
+  const h = y1 - y0 + 1;
+  const out = createCanvas(W, h);
+  const ctx = out.getContext("2d");
+  ctx.shadowColor = "rgba(0,0,0,0.55)";
+  ctx.shadowBlur = 16;
+  ctx.shadowOffsetY = 3;
+  ctx.drawImage(c, 0, y0, W, h, 0, 0, W, h);
   return out.toBuffer("image/png");
 }
 
