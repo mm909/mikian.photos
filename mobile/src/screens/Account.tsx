@@ -1,5 +1,6 @@
 import { useState } from "react";
 import * as AppleAuthentication from "expo-apple-authentication";
+import * as Updates from "expo-updates";
 import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { SAME_ORIGIN, SITE, api } from "../api";
@@ -158,6 +159,10 @@ export function SignIn({ bare }: { why: string; bare?: boolean }) {
        top half and stands on the middle; the buttons start just under it.
        A scroll, so the Developer's field is never under the keyboard. */
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, padding: 20, paddingBottom: 96 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+      {/* THE DEVELOPER SIGN-IN, HIDDEN ON THE LIVE APP (owner, 2026-12-12: "I still see the developer
+          sign-in on the live app"). On the production channel it is not drawn; a two-second press on
+          the logo opens it, for Apple's reviewer (say so in the review notes). */}
+      <Pressable accessible={false} delayLongPress={2000} onLongPress={() => setReview(true)} style={{ flex: 1 }}>
       {bare ? (
         /* THE LOGO, NO WORDS (owner, 2026-12-01: "instead of sign in to keep
            your rows ... we just need to show our logo"). */
@@ -174,6 +179,7 @@ export function SignIn({ bare }: { why: string; bare?: boolean }) {
           <Masthead />
         </View>
       )}
+      </Pressable>
       <View style={{ flex: 1, width: "100%", maxWidth: 400, alignSelf: "center", rowGap: 12 }}>
       {/* SIGN IN WITH APPLE, on an iPhone (2026-11-21: Apple asks for it
           beside any other sign-in). Apple's own button, as Apple draws it.
@@ -236,9 +242,9 @@ export function SignIn({ bare }: { why: string; bare?: boolean }) {
           <TextInput style={field} value={pass} onChangeText={setPass} autoCapitalize="none" autoCorrect={false} secureTextEntry placeholder="Password" placeholderTextColor={C.gray} accessibilityLabel="Developer password" onSubmitEditing={asReviewer} />
           {busy ? <Working /> : <Btn label="Sign in" quiet disabled={pass.length < 8} onPress={asReviewer} />}
         </View>
-      ) : (
+      ) : Updates.channel !== "production" ? (
         <LinkChip label="Developer sign-in" tone="quiet" mark="" onPress={() => setReview(true)} style={{ alignSelf: "center", marginTop: 18 }} />
-      )}
+      ) : null}
       <View style={{ flexDirection: "row", justifyContent: "center", gap: 18, marginTop: 22 }}>
         <Text accessibilityRole="link" suppressHighlighting style={[styles.body, { fontSize: 13, textDecorationLine: "underline" }]} onPress={() => Linking.openURL(SITE + "/row100k/app-terms").catch(() => null)}>
           Terms

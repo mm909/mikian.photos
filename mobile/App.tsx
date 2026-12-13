@@ -35,6 +35,7 @@ import { RowScreen, type Faked, type Logged } from "./src/screens/RowScreen";
 import { SettingsScreen, type SettingsPage } from "./src/screens/Settings";
 import { WikiScreen } from "./src/screens/Wiki";
 import { Intro, introDone } from "./src/screens/Intro";
+import { SignIn } from "./src/screens/Account";
 import { SetupSheet, isSetUp, setNewRowerDemo } from "./src/screens/ProfileSetup";
 import { LockerScreen } from "./src/screens/Locker";
 import { NewsScreen, PeopleScreen, SearchScreen, type PeopleList } from "./src/screens/Social";
@@ -1336,6 +1337,18 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
         />
         </View>
         </Padded>
+        </View>
+      ) : null}
+      {/* SIGN-IN ONLY (owner, 2026-12-12: "The app should be sign-in only"; "we're definitely removing
+          the bottom bar when signed [out]"). Signed out, the sign-in page is the whole app: laid over
+          the tabs and the bar, the first touch (Intro) still first where it runs. */}
+      {ready && !me.signedIn && intro === "off" ? (
+        <View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: C.paper }}>
+          <Padded>
+            <View style={{ flex: 1 }}>
+              <SignIn why="" />
+            </View>
+          </Padded>
         </View>
       ) : null}
       {setupOpen ? <SetupSheet onClose={() => setSetupOpen(false)} /> : null}    </SafeAreaView>
