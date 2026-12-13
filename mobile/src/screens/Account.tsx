@@ -136,6 +136,7 @@ export function SignIn({ bare }: { why: string; bare?: boolean }) {
   };
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
   const dev = async () => {
     setBusy(true);
     setError("");
@@ -209,21 +210,22 @@ export function SignIn({ bare }: { why: string; bare?: boolean }) {
       ) : Platform.OS !== "web" ? (
         /* ON A PHONE: the site's own sign-in, in the phone's sign-in sheet,
            which hands the app its token when it is done. */
+        /* ITS OWN SPINNER (owner, 2026-12-12, a video: tapping Sign in with Apple set the Google
+           button turning, which read as Google starting): the Google button turns only for Google. */
         <GoogleBtn
-          busy={busy}
+          busy={googleBusy}
           onPress={async () => {
-            setBusy(true);
+            setGoogleBusy(true);
             setError("");
             try {
               await signInSite();
             } catch (err) {
               setError(err instanceof Error ? err.message : "That did not work.");
             }
-            setBusy(false);
+            setGoogleBusy(false);
           }}
         />
       ) : null}
-      {Platform.OS !== "web" || !SAME_ORIGIN ? <EmailSignIn /> : null}
       {/* APP REVIEW SIGN-IN (owner, 2026-11-22: "Add a reviewer login").
           Apple's reviewer is handed a name and a password in the review
           notes; nobody else has them, and with none set on the server the
@@ -255,68 +257,6 @@ export function SignIn({ bare }: { why: string; bare?: boolean }) {
       {error ? <Text style={[styles.body, { color: C.accent, marginTop: 12 }]}>{error}</Text> : null}
       </View>
     </ScrollView>
-  );
-}
-
-/* SIGN IN WITH EMAIL (owner, 2026-12-12: a rower whose account was made with another address only
- * had Apple to choose, "I don't think it is possible to log in with like a Yahoo account ... if
- * there's any way we can reduce the number of duplicates"). Any email: six digits are sent to it,
- * typed back here, and the rower is in as the account that already has that address (Google's,
- * Apple's, or one made here), so an old account is found by its email instead of a new one made.
- * Google's light button beside the others until pressed; then the email, then the code. */
-function EmailSignIn() {
-  const { emailCode, signInEmail } = useSession();
-  const [open, setOpen] = useState(false);
-  const [email, setEmail] = useState("");
-  const [ticket, setTicket] = useState("");
-  const [code, setCode] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const go = async (f: () => Promise<void>) => {
-    setBusy(true);
-    setError("");
-    try {
-      await f();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "That did not work.");
-    }
-    setBusy(false);
-  };
-  const send = () => go(async () => setTicket(await emailCode(email.trim())));
-  const enter = () => go(() => signInEmail(ticket, code));
-  if (!open)
-    return (
-      <Pressable accessibilityRole="button" accessibilityLabel="Sign in with email" onPress={() => setOpen(true)} style={({ pressed }) => ({ height: 64, borderRadius: 18, borderCurve: "continuous", borderWidth: 1, borderColor: "#747775", backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
-        <Text maxFontSizeMultiplier={1.3} style={{ fontFamily: F.bold, fontSize: 19, color: "#1F1F1F" }}>Sign in with email</Text>
-      </Pressable>
-    );
-  return (
-    <View>
-      {!ticket ? (
-        <>
-          <TextInput style={field} value={email} onChangeText={setEmail} autoFocus autoCapitalize="none" autoCorrect={false} keyboardType="email-address" textContentType="emailAddress" autoComplete="email" placeholder="Your email" placeholderTextColor={C.gray} accessibilityLabel="Your email" onSubmitEditing={send} />
-          {busy ? <Working /> : <BigBtn label="Send me a code" disabled={!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())} onPress={send} />}
-        </>
-      ) : (
-        <>
-          <Text style={[styles.body, { marginBottom: 8 }]}>{`We sent six digits to ${email.trim()}.`}</Text>
-          <TextInput style={[field, { fontSize: 24, letterSpacing: 8, textAlign: "center" }]} value={code} onChangeText={(t) => setCode(t.replace(/\D/g, "").slice(0, 6))} autoFocus keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="one-time-code" placeholder="000000" placeholderTextColor={C.gray} accessibilityLabel="The code from the email" onSubmitEditing={enter} />
-          {busy ? <Working /> : <BigBtn label="Sign in" disabled={code.length !== 6} onPress={enter} />}
-          <LinkChip
-            label="Use another email"
-            tone="quiet"
-            mark=""
-            onPress={() => {
-              setTicket("");
-              setCode("");
-              setError("");
-            }}
-            style={{ alignSelf: "center", marginTop: 12 }}
-          />
-        </>
-      )}
-      {error ? <Text style={[styles.body, { color: C.accent, marginTop: 10 }]}>{error}</Text> : null}
-    </View>
   );
 }
 

@@ -42,10 +42,6 @@ type Session = {
   /* ON A PHONE: sign in through the site, in the phone's own sign-in sheet
    * (the site's /api/row100k/app/session/handoff says how). */
   signInSite: () => Promise<void>;
-  /* SIGN IN WITH EMAIL (owner, 2026-12-12): six digits sent to any address; the ticket the site
-   * answers goes back with the code (lib/emailCode.ts). */
-  emailCode: (email: string) => Promise<string>;
-  signInEmail: (ticket: string, code: string) => Promise<void>;
   signOut: () => Promise<void>;
   /* VIEWING AS A ROWER: the owner's own account with no admin, nothing
    * saved. `canView`: the account really is an admin. */
@@ -55,7 +51,7 @@ type Session = {
 };
 
 const OUT: Me = { signedIn: false };
-const Ctx = createContext<Session>({ ready: false, me: OUT, refresh: async () => {}, signInDev: async () => {}, signInGoogle: async () => {}, signInApple: async () => {}, signInReview: async () => {}, signInSite: async () => {}, emailCode: async () => "", signInEmail: async () => {}, signOut: async () => {}, asRower: false, canView: false, flipView: () => {} });
+const Ctx = createContext<Session>({ ready: false, me: OUT, refresh: async () => {}, signInDev: async () => {}, signInGoogle: async () => {}, signInApple: async () => {}, signInReview: async () => {}, signInSite: async () => {}, signOut: async () => {}, asRower: false, canView: false, flipView: () => {} });
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me>(OUT);
@@ -156,7 +152,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     await refresh();
   }, [refresh]);
 
-  return <Ctx.Provider value={{ ready, me, refresh, signInDev: (email) => take({ devEmail: email }), signInGoogle: (idToken) => take({ idToken }), signInApple: (appleToken, name) => take({ appleToken, name }), signInReview: (reviewPass) => take({ reviewPass }), signInSite, emailCode: (email) => api<{ ticket: string }>("/api/row100k/app/session", { body: { emailStart: email } }).then((r) => r.ticket), signInEmail: (emailTicket, emailCode) => take({ emailTicket, emailCode }), signOut, asRower, canView, flipView }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ ready, me, refresh, signInDev: (email) => take({ devEmail: email }), signInGoogle: (idToken) => take({ idToken }), signInApple: (appleToken, name) => take({ appleToken, name }), signInReview: (reviewPass) => take({ reviewPass }), signInSite, signOut, asRower, canView, flipView }}>{children}</Ctx.Provider>;
 }
 
 export const useSession = () => useContext(Ctx);

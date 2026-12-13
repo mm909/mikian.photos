@@ -2,9 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { mintAppToken, verifyAppleIdToken, verifyGoogleIdToken } from "@/lib/appToken";
 import { reviewAccountFor } from "@/lib/appReview";
-import { upsertAppleAccount, upsertEmailAccount, upsertGoogleAccount } from "@/lib/auth";
-import { sendSignInCode } from "@/lib/email";
-import { checkCode, cleanEmail, newCode, ticketEmail } from "@/lib/emailCode";
+import { upsertAppleAccount, upsertGoogleAccount } from "@/lib/auth";
 import { rateLimit } from "@/lib/rateLimit";
 
 /* THE PHONE APP SIGNS IN (2026-11-20). POST { idToken } — the ID token
@@ -52,29 +50,6 @@ export async function POST(req: Request) {
       const id = await reviewAccountFor(body.reviewPass);
       if (!id) return no("That is not the Developer password.", 401);
       return NextResponse.json({ ok: true, token: await mintAppToken(id) }, { headers: NO_STORE });
-    }
-    /* SIGN IN WITH EMAIL (lib/emailCode.ts): POST { emailStart } sends six digits and answers a
-       ticket; POST { emailTicket, emailCode } signs in as the account with that email. */
-    if ("emailStart" in body) {
-      const email = cleanEmail(body.emailStart);
-      if (!email) return no("That doesn't look like an email.", 400);
-      const per = await rateLimit({ key: `row-app-email-send:${email}`, limit: 5, windowSec: 3600 }).catch(() => null);
-      if (per && !per.ok) return no("Too many codes for that email. Try again in an hour.", 429);
-      const { code, ticket } = newCode(email);
-      const sent = await sendSignInCode(email, code);
-      if (!sent.ok) {
-        console.error("row app: sign-in code not sent", sent.error);
-        return no("The code couldn't be sent just now. Try again.", 502);
-      }
-      return NextResponse.json({ ok: true, token: "", ticket }, { headers: NO_STORE });
-    }
-    if (typeof body.emailTicket === "string") {
-      const got = checkCode(body.emailTicket, body.emailCode);
-      const key = ticketEmail(body.emailTicket) || "unknown";
-      const tries = await rateLimit({ key: `row-app-email-try:${key}`, limit: 8, windowSec: 600 }).catch(() => null);
-      if (tries && !tries.ok) return no("Too many tries. Ask for a new code in a few minutes.", 429);
-      if ("error" in got) return no(got.error, 401);
-      return NextResponse.json({ ok: true, token: await mintAppToken(await upsertEmailAccount(got.email)) }, { headers: NO_STORE });
     }
     /* SIGN IN WITH APPLE: POST { appleToken, name? }. */
     if (typeof body.appleToken === "string") {
