@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import { api } from "../api";
 import { useSession } from "../session";
+import { useUnder } from "../bleed";
 import { F } from "../theme";
 import { useLoad } from "../ui";
 
@@ -31,6 +32,7 @@ const pace = (s: number, meters: number) => {
 
 export function RaceDay1Results() {
   const { me } = useSession();
+  const { style: underStyle, ...under } = useUnder();
   const mine = me.me?.rowerNumber ?? null;
   const { data } = useLoad(() => api<{ ok: boolean; board: Rd1Board }>(RD1_PATH), [], RD1_PATH);
   const [show, setShow] = useState<"all" | "F" | "M">("all");
@@ -39,7 +41,7 @@ export function RaceDay1Results() {
   const list = show === "all" ? done : done.filter((r) => r.bracket === show);
   const podium = (g: "F" | "M") => done.filter((r) => r.bracket === g).slice(0, 3);
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: K.bg }} contentContainerStyle={{ padding: 22, paddingBottom: 140 }}>
+    <ScrollView {...under} style={[{ flex: 1, backgroundColor: K.bg }, underStyle]} contentContainerStyle={{ padding: 22, paddingBottom: 140 }}>
       <Text style={kmono(11)}>{b ? b.dateLine : "Race day"}</Text>
       <Text style={{ fontFamily: F.black, fontSize: 64, lineHeight: 60, color: K.ink, textTransform: "uppercase", marginTop: 12, letterSpacing: -2 }}>{"Race\nday 1"}</Text>
       <Text style={[kmono(11, K.ink, 0.1), { marginTop: 12 }]}>{b ? `${b.placeLine} · ${done.length} rowed` : ""}</Text>

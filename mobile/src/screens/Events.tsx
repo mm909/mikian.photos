@@ -1,6 +1,7 @@
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { api, type BoardData } from "../api";
 import { useSession } from "../session";
+import { useUnder } from "../bleed";
 import { C, F, fmtInt } from "../theme";
 import { useLoad } from "../ui";
 import { monthMark, useBoardMonth } from "./Board";
@@ -38,6 +39,7 @@ const money = (d: number) => `$${fmtInt(d)}`;
 
 export function EventsScreen({ onOpen, onScrollDir }: { onOpen: (e: EventKey) => void; onScrollDir?: (down: boolean) => void }) {
   const { me } = useSession();
+  const { style: underStyle, ...under } = useUnder();
   const mine = me.me?.rowerNumber ?? null;
   const { s: rd2 } = useRaceDay();
   const rd1 = useLoad(() => api<{ ok: boolean; board: Rd1Board }>(RD1_PATH), [], RD1_PATH);
@@ -120,7 +122,8 @@ export function EventsScreen({ onOpen, onScrollDir }: { onOpen: (e: EventKey) =>
 
   return (
     <ScrollView
-      style={{ flex: 1, backgroundColor: C.paper }}
+      {...under}
+      style={[{ flex: 1, backgroundColor: C.paper }, underStyle]}
       contentContainerStyle={{ padding: 20, paddingBottom: 140 }}
       scrollEventThrottle={64}
       onScroll={(e) => {

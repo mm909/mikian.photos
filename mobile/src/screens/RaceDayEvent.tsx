@@ -4,6 +4,7 @@ import { api } from "../api";
 import { F } from "../theme";
 import { useLoad } from "../ui";
 import { useSession } from "../session";
+import { useUnder } from "../bleed";
 import { devFor } from "../arcade/gate";
 import { RaceDaySignup, useRaceDay } from "./RaceDay";
 import { RaceLive, RemoteSignup } from "./RaceLive";
@@ -53,8 +54,9 @@ export function RaceDayEvent() {
   const live = list.find((w) => now >= w.at - 10 * 60_000 && now <= w.at + 40 * 60_000) ?? null;
   const next = list.find((w) => w.at > now && w !== live) ?? null;
   const inn = !!s && s.mine.length > 0;
+  const { style: underStyle, ...under } = useUnder();
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: K.bg }} contentContainerStyle={{ padding: 22, paddingBottom: 120 }}>
+    <ScrollView {...under} style={[{ flex: 1, backgroundColor: K.bg }, underStyle]} contentContainerStyle={{ padding: 22, paddingBottom: 120 }}>
       {open === "signup" ? (
         <RaceDaySignup
           onClose={() => {

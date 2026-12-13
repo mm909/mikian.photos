@@ -37,3 +37,28 @@ export function setInsets(v: Insets) {
 export const useBleed = (): boolean => useSyncExternalStore(sub, () => on, () => on);
 /* The window's safe-area insets, measured; all zero until measured. */
 export const useInsets = (): Insets => useSyncExternalStore(sub, () => insets, () => insets);
+
+/* UNDER THE HOME LINE (owner, 2026-12-12, of the white strip under the menu bar on an iPhone: "Why
+ * does the app not show anything below the menu bar"; "can we do this and also make sure the
+ * buttons don't break?"). The app is laid out inside the phone's safe area, which stops above the
+ * home line, so every page ended there and the strip under it was bare ground. Now a page's own
+ * SCROLL, and only that, runs down under the home line: its frame is let out by the height of that
+ * strip (`foot`), and its content is given the same back at its end, so the last thing on a page
+ * stops where it always did. The page's box, the menu bar and every button pinned to a page's foot
+ * are where they were: nothing but the scrolling picture moves into the strip.
+ * App.tsx says what the strip measures (an iPhone or iPad only; 0 elsewhere, and nothing changes). */
+let foot = 0;
+export function setFoot(v: number) {
+  if (v === foot) return;
+  foot = v;
+  tell();
+}
+export const useFoot = (): number => useSyncExternalStore(sub, () => foot, () => foot);
+export type Under = { style?: { marginBottom: number }; contentInset?: { bottom: number }; scrollIndicatorInsets?: { bottom: number } };
+const NONE: Under = {};
+/* Spread on a page's main ScrollView or FlatList that has no `style` of its own; with one, add
+ * `under.style` to it and spread the rest. */
+export function useUnder(): Under {
+  const f = useFoot();
+  return f > 0 ? { style: { marginBottom: -f }, contentInset: { bottom: f }, scrollIndicatorInsets: { bottom: f } } : NONE;
+}

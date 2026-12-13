@@ -52,7 +52,7 @@ import { Avatar, ScrollTell, ScrollTop, freeTouches, modals, scrub, setSideDrag 
 import { buzz } from "./src/buzz";
 import { monitorShown } from "./src/orient";
 import { colW } from "./src/layout";
-import { setInsets, useBleed, useInsets } from "./src/bleed";
+import { setFoot, setInsets, useBleed, useFoot, useInsets } from "./src/bleed";
 import { Splash, holdSplash } from "./src/splash";
 import { TelemetryHost } from "./src/arcade/TelemetryScreen";
 import { Playtest } from "./src/crawler/Playtest";
@@ -1049,6 +1049,12 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
    * under the notch and the home bar; the crawler keeps its HUD inside. Not on Android, whose
    * padding is src/insets.tsx's. */
   const out = bleed && monitor && wide && Platform.OS !== "android" ? insets : null;
+  /* UNDER THE HOME LINE (bleed.ts): the strip under the safe area on an iPhone, which the pages'
+     scrolls now run into. Not while the monitor has the whole glass, and nowhere but iOS. */
+  const foot = Platform.OS === "ios" && !out ? insets.bottom : 0;
+  useEffect(() => {
+    setFoot(foot);
+  }, [foot]);
   /* SIGN-IN ONLY (owner, 2026-12-12: "The app should be sign-in only"; "we're definitely removing
      the bottom bar when signed [out]"). Signed out, the sign-in page is the whole app and nothing
      else is mounted: no tabs, no bar, nothing under it that could open a sheet over Google's
@@ -1218,7 +1224,10 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
           </Animated.View>
         )}
 
-        <View style={{ flex: 1, overflow: "hidden" }}>
+        {/* The clip is let out to the foot of the glass, and the box inside it is the one the pages
+            always had (bleed.ts): only a page's scroll goes into the strip between them. */}
+        <View style={{ flex: 1, overflow: "hidden", marginBottom: -foot }}>
+        <View style={{ flex: 1, marginBottom: foot }}>
           {/* The tab stays where it was, mounted, under whatever is opened
               over it. */}
           <View
@@ -1252,6 +1261,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
               form survives a look at the feed. */}
           {log !== "closed" ? (
             <View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: C.paper, display: logOn ? "flex" : "none" }}>
+              {foot ? <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height: foot, backgroundColor: C.paper }} /> : null}
               <RowScreen
                 erg={erg}
                 opened={logOpened}
@@ -1266,6 +1276,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
               />
             </View>
           ) : null}
+        </View>
         </View>
 
         <MonthSheet
@@ -1370,7 +1381,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
         </View>
       ) : null}
       {setupOpen ? <SetupSheet onClose={() => setSetupOpen(false)} /> : null}    </SafeAreaView>
-    {monitor ? <BleedProbe /> : null}
+    {monitor || Platform.OS === "ios" ? <BleedProbe /> : null}
     </>
   );
 }
@@ -1399,6 +1410,7 @@ function BleedProbe() {
  * drags it off (past a third of the way, or flicked, it goes; short of
  * that it springs back). Only the one on top can be touched. */
 function Slide({ children, top, still, width, onGone, hand }: { children: ReactNode; top: boolean; still: boolean; width: number; onGone: () => void; hand: (leave: (() => void) | null) => void }) {
+  const foot = useFoot();
   const x = useRef(new Animated.Value(still ? 0 : width)).current;
   const native = Platform.OS !== "web";
   const going = useRef(false);
@@ -1437,6 +1449,9 @@ function Slide({ children, top, still, width, onGone, hand }: { children: ReactN
   ).current;
   return (
     <Animated.View pointerEvents={top ? "auto" : "none"} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: C.paper, transform: [{ translateX: x }] }}>
+      {/* Its ground goes on down the strip under the home line (bleed.ts), so the tab under it
+          does not show there. */}
+      {foot ? <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height: foot, backgroundColor: C.paper }} /> : null}
       {children}
       {/* Where a swipe back starts: a strip down the left edge. */}
       <View {...edge.panHandlers} style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 22 }} />

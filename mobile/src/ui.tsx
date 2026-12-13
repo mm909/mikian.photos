@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type ComponentRef, type ReactNode } from "react";
+import { useUnder, type Under } from "./bleed";
 import type { Photo } from "./api";
 import { peek } from "./api";
 import { ActivityIndicator, Animated, Dimensions, Easing, Image, Keyboard, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent, type ImageStyle, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
@@ -447,7 +448,10 @@ export function useScrollDir(tell?: (down: boolean) => void): {
   ref: (r: unknown) => void;
   onLayout: (e: { nativeEvent: { layout: { height: number } } }) => void;
   onContentSizeChange: (w: number, h: number) => void;
-} {
+} & Under {
+  /* The page's scroll runs under the home line (bleed.ts useUnder): every page that takes these
+     props gets it. */
+  const under = useUnder();
   const last = useRef(0);
   const across = useSyncExternalStore(sideListen, sideRead, sideRead);
   /* NO PAGE PAST ITS END (owner, 2026-11-26: "after clicking to opt in on
@@ -468,6 +472,7 @@ export function useScrollDir(tell?: (down: boolean) => void): {
     else view.current?.scrollToOffset?.({ offset: 0, animated: true });
   }, [topAsk]);
   return {
+    ...under,
     scrollEventThrottle: 64,
     /* A page stands still under a drag across it (setSideDrag, below). */
     scrollEnabled: !across,
