@@ -10,7 +10,9 @@ import { renderRace2BoardCard, type Race2BoardStyle } from "@/app/row100k/share/
  * share that says like invite to race day ... a page where we can show the shareables that they
  * can share"); the roster, the names, stays an admin's (owner, earlier the same day: "I only want
  * those to be available to me"). The picture is never kept by a shared cache. */
-const OPEN: Race2BoardStyle[] = ["row", "rowstrip", "logos", "optin", "date", "singles", "doubles", "seats"];
+/* ROW, ROW + THE STRIP and the date stay the owner's (owner, 2026-12-12: "normal users shouldn't see
+   the ones with just row and the gym logo and the date"). */
+const OPEN: Race2BoardStyle[] = ["logos", "optin", "singles", "doubles", "seats"];
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;

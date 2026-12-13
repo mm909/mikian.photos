@@ -698,12 +698,10 @@ function BoardCards({ list = BOARD_CARDS, title = "Shareables", eye = "Race day 
 
 /* INVITE TO RACE DAY 2: the cards anyone may post (no names on them; the roster stays the
  * owner's), SHARE and COPY as everywhere, and COPY LINK, the sign-up's address alone. */
+/* ROW, ROW + the Strip and the date are the owner's board's only (owner, 2026-12-12). */
 const INVITE_CARDS = [
-  ["row", "ROW"],
-  ["rowstrip", "ROW and the Strip"],
   ["logos", "Race day 2"],
   ["optin", "Opt in"],
-  ["date", "Date and time"],
   ["singles", "Singles left"],
   ["doubles", "Doubles left"],
   ["seats", "The sixty"],
