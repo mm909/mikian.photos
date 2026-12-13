@@ -474,9 +474,6 @@ export function ProfileScreen({
   if (own && ready && !me.signedIn)
     return (
       <View style={{ flex: 1 }}>
-        <View style={{ paddingHorizontal: 16, paddingTop: 10 }}>
-          <RaceDayBanner />
-        </View>
         <SignIn why="Your profile, your rows and logging a row need your account. The feed, the board and the stats are open to everyone." />
       </View>
     );

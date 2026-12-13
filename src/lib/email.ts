@@ -176,3 +176,25 @@ export async function sendPlainEmail(
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
 }
+
+/* THE SIGN-IN CODE (lib/emailCode.ts, 2026-12-12): six digits for the app's Sign in with email. */
+export async function sendSignInCode(to: string, code: string): Promise<SendResult> {
+  const client = getClient();
+  const subject = `${code} is your ROW code`;
+  const text = `${code}
+
+Type this in the ROW app to sign in. It works for ten minutes.
+
+If you didn't ask for it, you can ignore this email.`;
+  if (!client) {
+    console.info(`[email] (no RESEND_API_KEY) sign-in code → ${to}: ${code}`);
+    return { ok: true };
+  }
+  try {
+    const r = await client.emails.send({ from: fromAddr(), to, replyTo: replyTo(), subject, text });
+    if (r.error) return { ok: false, error: r.error.message };
+    return { ok: true, id: r.data?.id };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}

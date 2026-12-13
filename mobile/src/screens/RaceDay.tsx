@@ -368,7 +368,10 @@ export function RaceDayBanner() {
   useEffect(() => {
     AsyncStorage.getItem(BANNER_KEY).then((v) => setClosed(v === "1"), () => setClosed(false));
   }, []);
-  if (closed !== false || !s || !s.open || s.mine.length) return null;
+  /* Signed in first (owner, 2026-12-12: "when I signed out, I still get the race day 2 thing to
+     opt in ... We shouldn't see that until after they've signed in"). */
+  const signedIn = useSession().me.signedIn;
+  if (!signedIn || closed !== false || !s || !s.open || s.mine.length) return null;
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: K.bg, borderRadius: 14, borderCurve: "continuous", paddingLeft: 16, paddingRight: 6, paddingVertical: 10, marginBottom: 12 }}>
       {open ? (

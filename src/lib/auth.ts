@@ -93,6 +93,17 @@ export async function upsertAppleAccount(a: { sub: string; email: string; name: 
   return made.id;
 }
 
+/* THE ACCOUNT AN EMAIL CODE SIGNS IN AS (lib/emailCode.ts, 2026-12-12): the one that already has
+ * the address, made by Google, Apple or an earlier code; failing that a new one. Never an owner by
+ * the email alone. */
+export async function upsertEmailAccount(raw: string): Promise<string> {
+  const email = raw.toLowerCase().trim();
+  const byEmail = await db.photographer.findUnique({ where: { email }, select: { id: true } });
+  if (byEmail) return byEmail.id;
+  const made = await db.photographer.create({ data: { email, name: email.split("@")[0], roles: ["user"], isAdmin: false }, select: { id: true } });
+  return made.id;
+}
+
 export const authOptions: NextAuthOptions = {
   providers: [
     Google({
