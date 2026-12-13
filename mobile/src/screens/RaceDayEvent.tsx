@@ -3,6 +3,8 @@ import { Linking, Modal, Pressable, SafeAreaView, ScrollView, Text, View } from 
 import { api } from "../api";
 import { F } from "../theme";
 import { useLoad } from "../ui";
+import { useSession } from "../session";
+import { devFor } from "../arcade/gate";
 import { RaceDaySignup, useRaceDay } from "./RaceDay";
 import { RaceLive, RemoteSignup } from "./RaceLive";
 import { RaceDay1Results } from "./RaceDay1";
@@ -38,6 +40,7 @@ const until = (ms: number) => {
 export function RaceDayEvent() {
   const { s, reload } = useRaceDay();
   const waves = useLoad(() => api<{ waves: RemoteWave[] }>("/api/row100k/raceday2/remote"), [], "/api/row100k/raceday2/remote");
+  const dev = devFor(useSession().me);
   const [open, setOpen] = useState<null | "signup" | "remote" | "rd1" | { wave: number }>(null);
   const [, tick] = useState(0);
   useEffect(() => {
@@ -111,10 +114,13 @@ export function RaceDayEvent() {
           <Text style={{ fontFamily: F.black, fontSize: 17, color: inn ? K.ink : K.bg, textTransform: "uppercase" }}>{inn ? "Your entry" : "Opt in"}</Text>
         </Pressable>
       ) : null}
+      {/* Remote is the dev app's only (owner, 2026-12-12: "Only for dev/testing"). */}
+      {dev ? (
       <Pressable accessibilityRole="button" onPress={() => setOpen("remote")} style={({ pressed }) => ({ marginTop: 10, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: K.line, backgroundColor: K.card, opacity: pressed ? 0.7 : 1 })}>
         <Text style={{ fontFamily: F.black, fontSize: 16, color: K.ink, textTransform: "uppercase" }}>Race from anywhere ›</Text>
         <Text style={{ fontFamily: F.sans, fontSize: 14, color: K.gray, marginTop: 4 }}>Row a 5K at home during a wave and race the room live.</Text>
       </Pressable>
+      ) : null}
 
       {/* THE NIGHT: who is up, and when. */}
       <Text style={[kmono(11), { marginTop: 28, marginBottom: 6 }]}>The night</Text>

@@ -12,6 +12,7 @@ import { ShareIcon } from "../icons";
 import { Small } from "./Social";
 import { SignIn } from "./Account";
 import { useSession } from "../session";
+import { devFor } from "../arcade/gate";
 import { RaceLive, RemoteSignup } from "./RaceLive";
 import { RoomErgs } from "./RoomErgs";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -757,8 +758,9 @@ function Kinds({ s, pick, setPick, compact, inKinds = [], pickMine }: { s: State
 function Intro({ s, onOptIn }: { s: State; onOptIn: (f: Format) => void }) {
   const r = s.race;
   const [pick, setPick] = useState<Format | null>(null);
-  /* RACE FROM ANYWHERE, in development: the owner's alone until he opens it (RaceLive.tsx). */
-  const admin = !!useSession().me.isAdmin;
+  /* RACE FROM ANYWHERE, in development: the owner's dev app alone, never the store app, until he
+   * opens it (owner, 2026-12-12: "Don't show the remote option live yet. Only for dev/testing"). */
+  const admin = devFor(useSession().me);
   const [remote, setRemote] = useState(false);
   return (
     <>
@@ -1194,18 +1196,22 @@ export function RaceDayAdmin() {
   const [tries, setTries] = useState(0);
   /* REMOTE AND THE RACE SCREEN, IN DEVELOPMENT (RaceLive.tsx): the owner's way in. */
   const [dev, setDev] = useState<"race" | "remote" | "room" | null>(null);
+  /* Only in the dev app (owner, 2026-12-12: "Only for dev/testing"); the store app keeps the console. */
+  const devApp = devFor(useSession().me);
   return (
     <ConsoleCatch key={tries} onRetry={() => setTries((n) => n + 1)}>
       {dev === "race" ? <RaceLive onClose={() => setDev(null)} /> : null}
       {dev === "remote" ? <RemoteSignup onClose={() => setDev(null)} /> : null}
       {dev === "room" ? <RoomErgs onClose={() => setDev(null)} /> : null}
       {/* Wrapped, so none is off the edge (owner, 2026-12-12: "the last one I can see is room ergs"). */}
+      {devApp ? (
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 14 }}>
         <Small label="Race screen (dev)" onPress={() => setDev("race")} />
         <Small label="Remote sign-up (dev)" onPress={() => setDev("remote")} />
         <Small label="Room ergs (dev)" onPress={() => setDev("room")} />
         <Small label="Stream overlay (dev)" onPress={() => void openOverlay()} />
       </View>
+      ) : null}
       <RaceDayConsole />
     </ConsoleCatch>
   );
