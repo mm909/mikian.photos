@@ -54,7 +54,12 @@ export async function GET(req: Request) {
     console.info(`row app handoff: token for ${actor.photographerId}, off to the app`);
     const rl = await rateLimit({ key: `row-app-handoff:${actor.photographerId}`, limit: 30, windowSec: 600 }).catch(() => null);
     if (rl && !rl.ok) return to(`${APP}?error=${encodeURIComponent("Too many sign-ins. Try again in a few minutes.")}`);
-    return to(`${APP}?token=${encodeURIComponent(await mintAppToken(actor.photographerId))}`);
+    /* THE TOKEN IS NOT THE LAST THING IN THE ADDRESS (2026-12-12: Google sign-in came back signed
+       out). Google's account chooser leaves a "#" on its address, a browser carries that through
+       every redirect, and it landed on the end of the token ("...token=<jwt>#"), which then was
+       not a token: 180 characters where 179 were sent. `&ok=1` takes the "#" instead, so every
+       app already out there reads a clean token. */
+    return to(`${APP}?token=${encodeURIComponent(await mintAppToken(actor.photographerId))}&ok=1`);
   } catch (err) {
     console.error("row app: sign-in hand-off failed", err);
     return to(`${APP}?error=${encodeURIComponent("Sign-in could not be completed just now.")}`);

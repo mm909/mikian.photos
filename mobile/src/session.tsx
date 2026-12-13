@@ -115,11 +115,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     note(`google: sheet closed type=${res.type} url=${back}`);
     /* Closed without finishing: nothing happened, and that is not an error. */
     if (res.type !== "success") return;
-    const q = res.url.split("?")[1] ?? "";
+    /* Nothing after a "#" is ours (Google's chooser leaves one, and the browser carries it to the
+       end of this address), and a token is only its own letters. */
+    const q = (res.url.split("#")[0] ?? "").split("?")[1] ?? "";
     const got = Object.fromEntries(q.split("&").map((p) => p.split("=").map(decodeURIComponent) as [string, string]));
     if (got.error) throw new Error(got.error);
-    if (!got.token) throw new Error("Sign-in did not finish. Try again.");
-    await setToken(got.token);
+    const clean = (got.token ?? "").match(/^[A-Za-z0-9._-]+/)?.[0] ?? "";
+    if (!clean) throw new Error("Sign-in did not finish. Try again.");
+    await setToken(clean);
     await refresh();
     /* Said out loud when the token did not open the account, in place of the page just staying. */
     const now = await api<Me>("/api/row100k/app/me").catch((e) => ({ signedIn: false, why: e instanceof Error ? e.message : "?" }) as Me & { why?: string });
