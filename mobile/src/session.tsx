@@ -106,7 +106,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   const signInSite = useCallback(async () => {
+    /* WHERE IT STOPS (2026-12-12: Google came back signed out and said nothing): each step is told
+       to the site's log (session route, `note`), never the token itself. */
+    const note = (text: string) => void fetch(`${API}/api/row100k/app/session`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ note: `${Platform.OS} ${text}`.slice(0, 300) }) }).catch(() => null);
+    note("google: opening the sheet");
     const res = await WebBrowser.openAuthSessionAsync(`${API}/api/row100k/app/session/handoff`, "rowtember://auth");
+    const back = "url" in res && typeof res.url === "string" ? res.url.replace(/token=[^&]+/, (m) => `token=<${m.length - 6} chars>`) : "";
+    note(`google: sheet closed type=${res.type} url=${back}`);
     /* Closed without finishing: nothing happened, and that is not an error. */
     if (res.type !== "success") return;
     const q = res.url.split("?")[1] ?? "";
@@ -115,6 +121,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (!got.token) throw new Error("Sign-in did not finish. Try again.");
     await setToken(got.token);
     await refresh();
+    /* Said out loud when the token did not open the account, in place of the page just staying. */
+    const now = await api<Me>("/api/row100k/app/me").catch((e) => ({ signedIn: false, why: e instanceof Error ? e.message : "?" }) as Me & { why?: string });
+    note(`google: token kept, signedIn=${now.signedIn}${"why" in now ? ` why=${(now as { why?: string }).why}` : ""}`);
+    if (!now.signedIn) throw new Error("Google signed you in, but the app could not open your account. Try again.");
   }, [refresh]);
 
   /* VIEWING AS A ROWER (owner, 2026-11-26: "if I double tap my profile icon

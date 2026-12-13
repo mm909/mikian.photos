@@ -41,9 +41,17 @@ export async function GET(req: Request) {
      * always goes to the app's sign-in page, whose Google button asks Google for its account chooser
      * (AppSignIn.tsx), and comes back here marked `chosen` to hand over that account. */
     const chosen = new URL(req.url).searchParams.get("chosen") === "1";
+    /* WHERE A SIGN-IN STOPS (2026-12-12: Google sign-in from the app came back signed out, with
+       nothing to read): one line a step, never the token. */
+    const hasSession = /next-auth\.session-token=/.test(req.headers.get("cookie") ?? "");
+    console.info(`row app handoff: chosen=${chosen} sessionCookie=${hasSession} host=${req.headers.get("host")}`);
     if (!chosen) return to(new URL(`/app-sign-in?callbackUrl=${encodeURIComponent(`${HERE}?chosen=1`)}`, req.url).toString());
     const actor = await getEffectiveActor();
-    if (!actor) return to(new URL(`/app-sign-in?callbackUrl=${encodeURIComponent(`${HERE}?chosen=1`)}`, req.url).toString());
+    if (!actor) {
+      console.info("row app handoff: no account from the session, back to the sign-in page");
+      return to(new URL(`/app-sign-in?callbackUrl=${encodeURIComponent(`${HERE}?chosen=1`)}`, req.url).toString());
+    }
+    console.info(`row app handoff: token for ${actor.photographerId}, off to the app`);
     const rl = await rateLimit({ key: `row-app-handoff:${actor.photographerId}`, limit: 30, windowSec: 600 }).catch(() => null);
     if (rl && !rl.ok) return to(`${APP}?error=${encodeURIComponent("Too many sign-ins. Try again in a few minutes.")}`);
     return to(`${APP}?token=${encodeURIComponent(await mintAppToken(actor.photographerId))}`);

@@ -51,6 +51,12 @@ export async function POST(req: Request) {
       if (!id) return no("That is not the Developer password.", 401);
       return NextResponse.json({ ok: true, token: await mintAppToken(id) }, { headers: NO_STORE });
     }
+    /* THE APP'S OWN WORD ON A SIGN-IN (2026-12-12): POST { note } is written to the log and
+       nothing else, so a sign-in that stops on the phone can be read here. Never a token. */
+    if (typeof body.note === "string") {
+      console.info(`row app sign-in note: ${body.note.replace(/\s+/g, " ").slice(0, 300)}`);
+      return NextResponse.json({ ok: true, token: "" }, { headers: NO_STORE });
+    }
     /* SIGN IN WITH APPLE: POST { appleToken, name? }. */
     if (typeof body.appleToken === "string") {
       const apple = await verifyAppleIdToken(body.appleToken, typeof body.name === "string" ? body.name : undefined);

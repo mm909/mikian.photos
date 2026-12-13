@@ -35,7 +35,7 @@ import { RowScreen, type Faked, type Logged } from "./src/screens/RowScreen";
 import { SettingsScreen, type SettingsPage } from "./src/screens/Settings";
 import { WikiScreen } from "./src/screens/Wiki";
 import { Intro, introDone } from "./src/screens/Intro";
-import { SignIn } from "./src/screens/Account";
+import { Join, SignIn } from "./src/screens/Account";
 import { SetupSheet, isSetUp, setNewRowerDemo } from "./src/screens/ProfileSetup";
 import { LockerScreen } from "./src/screens/Locker";
 import { NewsScreen, PeopleScreen, SearchScreen, type PeopleList } from "./src/screens/Social";
@@ -1061,6 +1061,20 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
         <Padded>
           <View style={{ flex: 1 }}>
             <SignIn why="" />
+          </View>
+        </Padded>
+      </SafeAreaView>
+    );
+  /* REGISTRATION FIRST (owner, 2026-12-12: "we need to complete registration before we see any of
+     the other buttons ... the navigation bar at the bottom"). Signed in with no rower yet, the
+     join page is the whole app, as the sign-in page is before it. */
+  if (ready && me.signedIn && !me.me && intro === "off")
+    return (
+      <SafeAreaView style={{ flex: 1, backgroundColor: C.paper }}>
+        <StatusBar style={dark ? "light" : "dark"} />
+        <Padded>
+          <View style={{ flex: 1 }}>
+            <Join />
           </View>
         </Padded>
       </SafeAreaView>
