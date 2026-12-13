@@ -271,7 +271,6 @@ export function RaceFlow({ initial, start }: { initial: Race2State; start: RaceF
 
 function Gate({ s, onWeb }: { s: Race2State; onWeb: () => void }) {
   const r = s.race;
-  const left = (["single", "double"] as RaceFormat[]).reduce((n, f) => n + Math.max(0, s.kinds[f].places - s.kinds[f].taken), 0);
   return (
     <>
       <div className="r2-hero">
@@ -289,19 +288,49 @@ function Gate({ s, onWeb }: { s: Race2State; onWeb: () => void }) {
         <img src={STRIP} alt={r.venue} width={1170} height={466} />
         <span>Inside the Engine Room · Las Vegas</span>
       </div>
-      {s.open ? <p className="r2-fine">{`Singles or doubles. ${left} places left.`}</p> : null}
-      {/* Who's racing is for those who are in (owner, 2026-12-11: "make sure that we can't see who's
-          racing until we opt in ... maybe say opt in to see who's racing"). */}
-      <p className="r2-fine center">Opt in to see who&rsquo;s racing.</p>
+      {/* PLACES LEFT, AS NUMBERS AND SQUARES (owner, 2026-12-12: "I like the button verbiage on
+          number 2 ... we split up doubles and singles, but I like the squares on C. We should have
+          the numbers plus the squares"): singles and doubles side by side, each its places left out
+          of all of them, and one square a place, a taken place dim. No words between the buttons. */}
+      {s.open ? (
+        <div className="r2-avail">
+          {(["single", "double"] as RaceFormat[]).map((f) => {
+            const k = s.kinds[f];
+            const n = Math.max(0, k.places - k.taken);
+            return (
+              <div key={f} className="r2-avail-k">
+                <p>{k.word}</p>
+                <b>
+                  {n}
+                  <i>{n <= 0 ? "full" : `of ${k.places} left`}</i>
+                </b>
+                <span className="r2-sq" aria-hidden="true">
+                  {Array.from({ length: k.places }, (_, i) => (
+                    <em key={i} className={i < k.places - n ? "t" : ""} />
+                  ))}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
       <Bottom>
         {s.open ? (
           <div className="r2-gate">
-            <a className="r2-big r2-store" href={APP_STORE}>
-              Sign up in the app
-            </a>
-            <p className="r2-fine center">The ROW app, for iPhone</p>
+            {/* OPT IN, NOT SIGN UP (owner, 2026-12-12), and the stores themselves in place of "The
+                ROW app, for iPhone": Google Play greyed out until it is out, as on the app page. */}
+            <div className="r2-stores">
+              <a className="r2-st" href={APP_STORE}>
+                <small>Opt in on the</small>
+                <b>App Store</b>
+              </a>
+              <span className="r2-st off" aria-disabled="true">
+                <small>Opt in on</small>
+                <b>Google Play</b>
+              </span>
+            </div>
             <button type="button" className="r2-big ghost" onClick={onWeb}>
-              Sign up online
+              Opt in online
             </button>
           </div>
         ) : (
