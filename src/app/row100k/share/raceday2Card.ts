@@ -5,7 +5,7 @@ import type { TelemetryDoc } from "@/lib/pm5/session";
 import { lockup, MARK_BOX, MARK_PATH, WORD_PATH, WORDMARK_INK } from "@/lib/rowWordmark";
 import { loadFaces } from "./faces";
 import { drawWheel, type PrintRow } from "./printPoster";
-import type { RaceFormat } from "../raceday2";
+import { RACE2, hours, type RaceFormat } from "../raceday2";
 
 /* RACE DAY 2, THE SHAREABLE (owner, 2026-12-10: "the last page here needs
  * to be a shareable ... with this white on black aesthetic ... the Strip
@@ -236,6 +236,15 @@ async function drawRowCard(ctx: Ctx) {
   const l = lockup(cap);
   rowLogo(ctx, (W - l.width) / 2, H / 2 - l.height / 2, cap);
 }
+/* OPT IN, and the night's date and hours (owner, 2026-12-12: "a shareable ... that says opt-in";
+ * "another for the date and time"), each alone. */
+function drawOptInCard(ctx: Ctx) {
+  centred(ctx, "OPT IN", H / 2 + 54, BIG, 150, WHITE, W - 140);
+}
+function drawDateCard(ctx: Ctx) {
+  centred(ctx, RACE2.when.toUpperCase(), H / 2, BIG, 110, WHITE, W - 80);
+  centred(ctx, hours().toUpperCase(), H / 2 + 110, MONO, 72, WHITE, W - 80, 8, "bold");
+}
 async function drawRowStripCard(ctx: Ctx) {
   await marks(ctx, H / 2);
 }
@@ -359,8 +368,8 @@ export function renderRace2Iris(name: string): Buffer {
  *           list; `left`, both on one card, still draws for an app that asks for it by name.
  * The board's cards are the owner's alone (owner, 2026-12-11: "I only want those to be available
  * to me ... let's not have those be shared to everyone else"): the route answers an admin only. */
-export type Race2BoardStyle = "row" | "rowstrip" | "logos" | "left" | "singles" | "doubles" | "seats" | "roster";
-export const RACE2_BOARD_CARDS: Race2BoardStyle[] = ["row", "rowstrip", "logos", "singles", "doubles", "seats", "roster"];
+export type Race2BoardStyle = "row" | "rowstrip" | "logos" | "optin" | "date" | "left" | "singles" | "doubles" | "seats" | "roster";
+export const RACE2_BOARD_CARDS: Race2BoardStyle[] = ["row", "rowstrip", "logos", "optin", "date", "singles", "doubles", "seats", "roster"];
 export type Race2BoardOpts = {
   style: Race2BoardStyle;
   singles: string[];
@@ -502,6 +511,8 @@ export async function renderRace2BoardCard(o: Race2BoardOpts): Promise<Buffer> {
   if (o.style === "row") await drawRowCard(ctx);
   else if (o.style === "rowstrip") await drawRowStripCard(ctx);
   else if (o.style === "logos") await drawLogosCard(ctx);
+  else if (o.style === "optin") drawOptInCard(ctx);
+  else if (o.style === "date") drawDateCard(ctx);
   else if (o.style === "singles") await drawLeftOneCard(ctx, o, "single");
   else if (o.style === "doubles") await drawLeftOneCard(ctx, o, "double");
   else if (o.style === "seats") await drawSeatsCard(ctx, o);

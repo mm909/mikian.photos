@@ -10,6 +10,8 @@ const CARDS = [
   ["row", "ROW"],
   ["rowstrip", "ROW and the Strip"],
   ["logos", "Race day 2"],
+  ["optin", "Opt in"],
+  ["date", "Date and time"],
   ["singles", "Singles left"],
   ["doubles", "Doubles left"],
   ["seats", "The 60 seats"],
