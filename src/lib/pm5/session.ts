@@ -127,7 +127,31 @@ export type TelemetryDoc = {
    * buffers and drop the front of the piece. Absent when the whole row is
    * here — which it is for anything under a couple of hours. */
   notes: { packetsRecorded: number; packetsDropped: number; thinned?: string; headTrimmedFromS?: number };
+  /* WHAT WAS ROWED (owner, 2026-12-14: "we should be able to keep track of whether these meters came
+   * from a just rowing session ... a 5K piece or a 20-minute piece or ... 30-second on, 30-second off
+   * intervals ... we should be able to ID it"): a short id, "free", "dist:5000", "time:1200",
+   * "int:t30r30x8" (mobile/src/erg/workout.ts has them all), and whether the app's picker set it or
+   * it was read off the monitor. Absent on everything saved before 2026-12-14 (pieceOfDoc reads
+   * those off `workout`). */
+  piece?: string;
+  pieceFrom?: "app" | "monitor";
 };
+
+/* The piece id off what the monitor said it was set to (OBJ_WORKOUTTYPE_T and the duration's unit,
+ * 0x00 time in hundredths, 0x40 calories, 0x80 meters). Intervals carry one interval's work; the
+ * rest and the count are not on the monitor's status. */
+export function pieceOfMonitor(type: number, duration: number, durationType: number): string {
+  const per = durationType === 0x00 ? `t${Math.round(duration / 100)}` : durationType === 0x80 ? `d${duration}` : durationType === 0x40 ? `c${duration}` : "";
+  if (type === 0 || type === 1) return "free";
+  if (type === 2 || type === 3) return `dist:${duration}`;
+  if (type === 4 || type === 5) return `time:${Math.round(duration / 100)}`;
+  if (type === 6 || type === 7 || type === 12) return per ? `int:${per}` : "int";
+  if (type === 8 || type === 9) return "var";
+  if (type === 10) return `cal:${duration}`;
+  return `pm5:${type}`;
+}
+export const pieceOfDoc = (doc: Pick<TelemetryDoc, "piece" | "workout">): string => doc.piece ?? pieceOfMonitor(doc.workout.type, doc.workout.target, doc.workout.durationType);
+const PIECE_RE = /^[a-z0-9:]{1,40}$/;
 
 /* One row of SESSIONS: the scalar columns of a saved piece. Dates are ISO
  * strings so the page can hand the list to the client as it is. The rower
@@ -601,7 +625,9 @@ export function validateTelemetryDoc(input: unknown): TelemetryDoc | string {
 
     const belt = packet<HeartRateBelt>(d.belt, "belt", ["manufacturerId", "deviceType", "beltId"]);
 
-    const doc: TelemetryDoc = { schema: TELEMETRY_SCHEMA, device, startedAt, endedAt, workout, totals, strokes, samples, splits, forceCurves, summary, ...(belt ? { belt } : {}), notes };
+    const piece = typeof d.piece === "string" && PIECE_RE.test(d.piece) ? d.piece : undefined;
+    const pieceFrom = d.pieceFrom === "app" || d.pieceFrom === "monitor" ? d.pieceFrom : undefined;
+    const doc: TelemetryDoc = { schema: TELEMETRY_SCHEMA, device, startedAt, endedAt, workout, totals, strokes, samples, splits, forceCurves, summary, ...(belt ? { belt } : {}), notes, ...(piece ? { piece, ...(pieceFrom ? { pieceFrom } : {}) } : {}) };
     const bytes = JSON.stringify(doc).length;
     if (bytes > CAPS.jsonBytes) bad(`the session is ${(bytes / 1_000_000).toFixed(1)} MB — the cap is ${CAPS.jsonBytes / 1_000_000} MB`);
     return doc;
@@ -626,6 +652,8 @@ export type TelemetryColumns = {
   avgSpm: number | null;
   avgHr: number | null;
   dragFactor: number | null;
+  /* The piece id (pieceOfDoc), for RowTelemetry.workout. */
+  workout: string;
 };
 
 /* The scalar columns of the row: the summary is the monitor's own
@@ -649,6 +677,7 @@ export function columnsFrom(doc: TelemetryDoc): TelemetryColumns {
     avgSpm: orNull(s39?.avgStrokeRate) ?? totals.avgSpm ?? mean(strokes.map((s) => s.spm)),
     avgHr: orNull(s39?.avgHeartRate) ?? totals.avgHr ?? mean(strokes.map((s) => s.hr)),
     dragFactor: orNull(s39?.dragFactorAvg) ?? totals.dragFactor,
+    workout: pieceOfDoc(doc),
   };
 }
 

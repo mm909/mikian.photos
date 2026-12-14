@@ -1,5 +1,5 @@
-import { fixedDistance, terminate } from "../pm5/csafe";
-import { Trail } from "./trail";
+import { sendWorkout } from "./workout";
+import { StrokeLog } from "./trail";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import { api } from "../api";
@@ -21,8 +21,8 @@ import type { Erg, ErgPhase } from "./useErg";
 
 export type LiveBoat = { k: string; name: string; room: boolean; m: number; t: number; spm: number; pace: number; ended: boolean; age: number; early?: boolean; best?: string | null };
 export type LiveSnap = { code?: string; director?: boolean; set?: { meters: number; at: number } | null; screen?: { tv: string; overlay: string }; ok: boolean; wave: number; format: "single" | "double"; title: string; startsAt: number; now: number; meters: number; boats: LiveBoat[]; room: number; remote: number; sim: boolean; me?: string; kept?: boolean; backend?: string; cap?: number; overlay?: string };
-/* This rower's race so far, sent with each line (erg/trail.ts). */
-const myTrail = new Trail();
+/* This rower's every stroke, the ones the race has not had sent with each line (erg/trail.ts). */
+const myStrokes = new StrokeLog();
 export type Sim = { count: number; start: number; speed: number };
 
 type State = {
@@ -68,13 +68,15 @@ export const setSim = (s: Sim | null) => put({ sim: s, snap: null });
 
 const SAY_MS = 2000;
 const SIM_MS = 1000;
+const STROKE_MS = 1000;
 
 /* Held at the app's root (App.tsx). */
 export function useRaceDayFeed(erg: Erg): void {
   const now = useRef(erg);
   now.current = erg;
-  const kick = useRef<(() => void) | null>(null);
+  const kick = useRef<((soon?: boolean) => void) | null>(null);
   const lastKick = useRef(0);
+  const lastSaid = useRef(0);
   const s = useRaceLive();
   /* The race screen's PM5 button and what the monitor is set to. */
   useEffect(() => {
@@ -92,6 +94,8 @@ export function useRaceDayFeed(erg: Erg): void {
          in the background (app.json, ble-plx isBackgroundEnabled), and a racing phone keeps telling
          the race; only watching stops while the app is away. */
       if (!alive || busy || (AppState.currentState !== "active" && !(st.racing && !st.sim))) return;
+      /* No more than a line a second from a racing phone, however the strokes come. */
+      if (st.racing && !st.sim && Date.now() - lastSaid.current < STROKE_MS) return;
       busy = true;
       const sentAt = Date.now();
       try {
@@ -101,9 +105,13 @@ export function useRaceDayFeed(erg: Erg): void {
         const read = st.lobby ? `/api/row100k/app/lobbies/live?id=${encodeURIComponent(st.lobby)}` : `/api/row100k/raceday2/live?wave=${st.wave}`;
         const where = st.lobby ? { id: st.lobby } : { wave: st.wave };
         if (st.sim) r = await api<LiveSnap>(`${read}&sim=${st.sim.count}&start=${st.sim.start}&speed=${st.sim.speed}`);
-        else if (st.racing && e.phase === "live" && v.awake && !e.demo)
-          r = await api<LiveSnap>(st.lobby ? "/api/row100k/app/lobbies/live" : "/api/row100k/raceday2/live", { body: { ...where, m: v.meters, t: v.elapsedS, spm: v.spm, pace: v.pace, ended: v.ended, watts: v.watts, hr: v.hr, curve: v.curve.slice(0, 48), trail: myTrail.add(v) } });
-        else r = await api<LiveSnap>(read);
+        else if (st.racing && e.phase === "live" && v.awake && !e.demo) {
+          if (v.ended) myStrokes.finish();
+          const strokes = myStrokes.pending();
+          lastSaid.current = Date.now();
+          r = await api<LiveSnap>(st.lobby ? "/api/row100k/app/lobbies/live" : "/api/row100k/raceday2/live", { body: { ...where, m: v.meters, t: v.elapsedS, spm: v.spm, pace: v.pace, ended: v.ended, watts: v.watts, hr: v.hr, curve: v.curve.slice(0, 64), pid: myStrokes.pid, strokes } });
+          myStrokes.ack(strokes.length);
+        } else r = await api<LiveSnap>(read);
         if (!alive) return;
         const got = Date.now();
         /* The site's clock against this phone's, from the middle of the round trip. */
@@ -117,9 +125,7 @@ export function useRaceDayFeed(erg: Erg): void {
         if (set && mark !== applied && e.phase === "live" && !e.demo && got + skew < r.startsAt) {
           applied = mark;
           put({ setSaid: `Setting your PM5 to ${set.meters.toLocaleString("en-US")} m` });
-          e.send(terminate())
-            .then(() => new Promise((ok) => setTimeout(ok, 250)))
-            .then(() => e.send(fixedDistance(set.meters)))
+          sendWorkout(e.send, { kind: "distance", meters: set.meters })
             .then(() => put({ setSaid: `The director set your PM5 to ${set.meters.toLocaleString("en-US")} m` }))
             .catch((err) => put({ setSaid: err instanceof Error ? err.message : "Your PM5 didn't take it. Set it by hand." }));
         }
@@ -131,8 +137,8 @@ export function useRaceDayFeed(erg: Erg): void {
     };
     void tick();
     const timer = setInterval(tick, st.sim ? SIM_MS : SAY_MS);
-    kick.current = () => {
-      if (Date.now() - lastKick.current >= SAY_MS) {
+    kick.current = (soon?: boolean) => {
+      if (Date.now() - lastKick.current >= (soon ? STROKE_MS : SAY_MS)) {
         lastKick.current = Date.now();
         void tick();
       }
@@ -147,8 +153,14 @@ export function useRaceDayFeed(erg: Erg): void {
   /* In the background the phone's timers may sleep, but each word from the PM5 still wakes the
      app: while racing, every word from the monitor can carry the word to the race (no faster than
      one every two seconds). */
+  /* EVERY STROKE (owner, 2026-12-14: "at least every pole we can update"): each word from the
+     monitor goes into the stroke log while racing, and a stroke just closed goes to the race at once
+     (no sooner than a second after the last line), not on the next two-second tick. */
   useEffect(() => {
-    if (st.racing && !st.sim && AppState.currentState !== "active") kick.current?.();
+    if (!st.racing || st.sim || erg.phase !== "live" || erg.demo) return;
+    myStrokes.feed(erg.live);
+    if (AppState.currentState !== "active") kick.current?.();
+    else if (myStrokes.pending().length && Date.now() - lastSaid.current >= STROKE_MS) kick.current?.(true);
   }, [erg.live]);
 }
 

@@ -1103,6 +1103,9 @@ model RowTelemetry {
   title         String   @default("")
   entryId       String?
   data          Json
+  /// What was rowed (owner, 2026-12-14: "we should be able to ID it"): "free", "dist:5000",
+  /// "time:1200", "int:t30r30x8" (mobile/src/erg/workout.ts). Null before 2026-12-14.
+  workout       String?
   createdAt     DateTime @default(now())
 
   @@index([challenge, participantId, createdAt])
@@ -2181,6 +2184,21 @@ model RowRaceLive {
 
   @@id([wave, key])
   @@index([wave, updatedAt])
+}
+
+/// EVERY STROKE OF A LIVE RACE, when the host has no Redis (raceday2Live.ts putStrokes; Redis keeps
+/// them in a list instead). One row a stroke: [n, m, t, pace, spm, watts, hr, drive length cm,
+/// drive cs, recovery cs, peak lbf, curve...]. `key` is the boat's key and its piece (k|pid), so a
+/// piece started again is another list. Gone after a day.
+model RowRaceStroke {
+  wave Int
+  key  String
+  n    Int
+  data Json
+  at   DateTime @default(now())
+
+  @@id([wave, key, n])
+  @@index([at])
 }
 
 /// A LOBBY: a race anyone opens for a time, and others join or are invited to (owner, 2026-12-12:

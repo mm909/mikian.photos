@@ -2,15 +2,17 @@ import { NextResponse } from "next/server";
 import { rateLimit } from "@/lib/rateLimit";
 import { resolveViewer } from "@/lib/row100kViewer";
 import { RACE2, waveOf } from "@/app/row100k/raceday2";
-import { simLine, trailOf, boatLine, liveBackend, overlayKey, putLine, racerFor, remoteCap, remoteClosedTo, roomEntry, simSnapshot, snapshot, waveWindow } from "@/app/row100k/raceday2Live";
+import { simLine, trailOf, boatFull, pidOf, putStrokes, strokesOf, liveBackend, overlayKey, putLine, racerFor, remoteCap, remoteClosedTo, roomEntry, simSnapshot, snapshot, waveWindow } from "@/app/row100k/raceday2Live";
 
 /* RACE DAY 2, LIVE (raceday2Live.ts). In development: the owner's alone in production.
  *
  * GET  ?wave=N                    the wave as everyone sees it: the gun, the boats in order
- *      ?wave=N&k=KEY               one boat in full (watts, heart rate, the last force curve)
+ *      ?wave=N&k=KEY[&from=S]      one boat in full (watts, heart rate, the last force curve) and
+ *                                  its strokes from stroke S on (every stroke, 12-14)
  *      &key=OVERLAY                the stream's overlay, which is not signed in (overlayKey)
  *      ?wave=N&sim=200&start=MS&speed=K   the owner's made-up field of 200, gun at MS
- * POST { wave, m, t, spm, pace, ended }    from the phone on a racer's PM5, every two seconds
+ * POST { wave, m, t, spm, pace, ended, pid, strokes }   from the phone on a racer's PM5, a stroke
+ *                                          at a time (no more than one a second)
  *                                          while their wave is on the water; answered with
  *                                          the snapshot, so one call does both
  * A racer is anyone with a room entry in that wave or a remote entry that picked it; the owner
@@ -33,7 +35,7 @@ export async function GET(req: Request) {
   if (!waveOf(n)) return no("No such wave.", 404);
   /* A made-up field: the owner, local dev, or the overlay's key (its preview from the app, 2026-12-12). */
   if (q.get("sim") && q.get("k") && (viewer.isAdmin || process.env.NODE_ENV !== "production")) {
-    const line = simLine(n, q.get("k") ?? "", Number(q.get("start")) || Date.now(), num(q.get("speed") ?? 1, 1, 60), RACE2.meters);
+    const line = simLine(n, q.get("k") ?? "", Number(q.get("start")) || Date.now(), num(q.get("speed") ?? 1, 1, 60), RACE2.meters, num(q.get("from") ?? 0, 0, 20_000));
     return line ? NextResponse.json({ ok: true, line, now: Date.now() }, { headers: NO_STORE }) : no("Not on the water.", 404);
   }
   if (q.get("sim") && (viewer.isAdmin || process.env.NODE_ENV !== "production" || q.get("key") === overlayKey())) {
@@ -43,7 +45,7 @@ export async function GET(req: Request) {
   try {
     const k = q.get("k");
     if (k) {
-      const line = await boatLine(n, k);
+      const line = await boatFull(n, k, num(q.get("from") ?? 0, 0, 20_000));
       return line ? NextResponse.json({ ok: true, line, now: Date.now() }, { headers: NO_STORE }) : no("Not on the water.", 404);
     }
     const snap = await snapshot(n);
@@ -66,7 +68,7 @@ export async function POST(req: Request) {
   if (!win) return no("No such wave.", 404);
   if (!win.open && !viewer.isAdmin) return no("That wave is not on the water.", 409);
   /* Two seconds a word; a phone that says it faster is answered, not kept. */
-  const rl = await rateLimit({ key: `raceday2-live:${actor.photographerId}`, limit: 90, windowSec: 60 });
+  const rl = await rateLimit({ key: `raceday2-live:${actor.photographerId}`, limit: typeof body.as === "string" && viewer.isAdmin ? 900 : 90, windowSec: 60 });
   if (!rl.ok) return no("Slow down.", 429);
   try {
     /* THE ROOM'S ERGS ON THE OWNER'S PHONE (owner, 2026-12-12: "I connect to all 10 of the rowers
@@ -85,9 +87,11 @@ export async function POST(req: Request) {
       at: Date.now(),
       watts: Math.round(num(body.watts, 0, 2000)),
       hr: body.hr == null ? null : Math.round(num(body.hr, 0, 250)),
-      curve: Array.isArray(body.curve) ? (body.curve as unknown[]).slice(0, 48).map((x) => Math.round(num(x, 0, 2000))) : [],
+      curve: Array.isArray(body.curve) ? (body.curve as unknown[]).slice(0, 64).map((x) => Math.round(num(x, 0, 2000))) : [],
       trail: trailOf(body.trail),
+      pid: pidOf(body.pid),
     });
+    if (put === "ok") await putStrokes(n, who.k, pidOf(body.pid), strokesOf(body.strokes));
     const snap = await snapshot(n);
     return NextResponse.json({ ok: true, me: who.k, kept: put === "ok", ...snap }, { headers: NO_STORE });
   } catch (err) {
