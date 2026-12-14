@@ -2,13 +2,21 @@
 
 import { useEffect, useRef, useState } from "react";
 
-/* The room's screen (page.tsx). Ten lanes of leaders, the leader on top, then the rest as a list
- * in columns. Room boats blue and marked ROOM; from home, white. Sized to be read across a room
- * (memory: monitor pages are read from 3 to 6 feet). */
+/* The room's screen (page.tsx). Every boat in a lane, the leader on top. Room boats blue and
+ * marked ROOM; from home, white. Sized to be read across a room (memory: monitor pages are read
+ * from 3 to 6 feet). A wave of race day 2, or with `race` any race (a lobby, raceScreen.ts).
+ *
+ * THE FINISH (owner, 2026-12-13): as rowers finish, the lanes scroll so the rower about to finish
+ * sits near the middle of the screen; those home stay on the board above, with their times, and
+ * can be scrolled back to (a hand on the screen pauses the scrolling a while). */
 type Boat = { k: string; name: string; room: boolean; m: number; t: number; spm: number; pace: number; ended: boolean; age: number; early?: boolean };
-type Snap = { ok: boolean; wave: number; title: string; startsAt: number; now: number; meters: number; boats: Boat[]; room: number; remote: number; sim: boolean };
+type Snap = { ok: boolean; wave: number; title: string; startsAt: number; now: number; meters: number; boats: Boat[]; room: number; remote: number; sim: boolean; code?: string };
+export type RaceRef = { id: string; key: string; code: string };
 
-const LEAD = 10;
+/* Lanes drawn at most; past it, a count. */
+const MAX_LANES = 400;
+/* A hand on the board pauses the scrolling to the finish this long. */
+const HANDS_OFF_MS = 15_000;
 const whole = (s: number) => {
   const v = Math.max(0, Math.round(s));
   return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, "0")}`;
@@ -23,7 +31,10 @@ const css = `
 .r2w-clock{font-family:var(--row-archivo-black),sans-serif;font-size:5.4vw;line-height:1;font-variant-numeric:tabular-nums;text-align:right}
 .r2w-n{font-family:var(--row-mono),monospace;font-size:1.1vw;letter-spacing:.14em;text-transform:uppercase;text-align:right;margin-top:.4vw}
 .r2w-n b{color:#2b9ad6;font-weight:700}
-.r2w-lanes{margin-top:1vw}
+.r2w-lanes{margin-top:1vw;flex:1;min-height:0;overflow-y:auto;scrollbar-width:none}
+.r2w-lanes::-webkit-scrollbar{display:none}
+.r2w-l.next{background:#111}
+.r2w-more{font-family:var(--row-mono),monospace;font-size:1vw;color:#8c8c8c;padding:.6vw 0}
 .r2w-l{display:grid;grid-template-columns:3vw 16vw 1fr 9vw;align-items:center;height:5.4vh;border-bottom:1px solid #1a1a1a;gap:1vw}
 .r2w-p{font-family:var(--row-mono),monospace;font-size:1.3vw;color:#8c8c8c}
 .r2w-name{font-weight:800;font-size:1.5vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -36,15 +47,13 @@ const css = `
 .r2w-boat.done{opacity:.55}
 .r2w-gap{font-family:var(--row-mono),monospace;font-size:1.4vw;text-align:right;font-variant-numeric:tabular-nums;color:#8c8c8c}
 .r2w-gap.done{color:#f5f5f5}
-.r2w-rest{margin-top:1.4vw;columns:4;column-gap:2vw;font-family:var(--row-mono),monospace;font-size:1vw;color:#8c8c8c;flex:1;overflow:hidden}
-.r2w-rest div{display:flex;justify-content:space-between;gap:1vw;break-inside:avoid;padding:.15vw 0}
-.r2w-rest div span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.r2w-rest .room{color:#2b9ad6}
 .r2w-empty{margin-top:4vw;font-size:2vw;color:#8c8c8c}
 `;
 
-/* THE STREAM'S OVERLAY: the clock and the top eight in a black panel on the left, the rest of the
- * picture clear for the video under it. Laid out for a 1920 x 1080 browser source. */
+/* THE STREAM'S OVERLAY: the clock, the podium and the next five in a black panel on the left, the
+ * rest of the picture clear for the video under it. Laid out for a 1920 x 1080 browser source.
+ * (Owner, 2026-12-13: how many race in the room and how many remote, a clear 1st / 2nd / 3rd with
+ * the gap between them, the race's code; no graphs. No address or handle on it, ever.) */
 const ocss = `
 html,body{background:transparent!important}
 .r2o{position:fixed;left:40px;top:40px;width:560px;font-family:var(--row-archivo),sans-serif;color:#f5f5f5}
@@ -59,23 +68,35 @@ html,body{background:transparent!important}
 .r2o-n{font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .r2o-n i{font-style:normal;font-family:var(--row-mono),monospace;font-size:12px;letter-spacing:.14em;color:#2b9ad6;margin-left:8px}
 .r2o-g{font-family:var(--row-mono),monospace;text-align:right;font-variant-numeric:tabular-nums;color:#cfcfcf}
+.r2o-pod{display:grid;grid-template-columns:62px 1fr 120px;align-items:center;height:52px;border-bottom:1px solid #262626}
+.r2o-pod .r2o-n{font-size:24px}
+.r2o-pl{font-family:var(--row-archivo-black),sans-serif;font-size:24px;line-height:1}
+.r2o-pod .r2o-g{font-size:21px;color:#f5f5f5}
+.r2o-code{font-family:var(--row-mono),monospace;font-size:13px;letter-spacing:.16em;color:#f5f5f5;margin-left:10px}
 .r2o-foot{font-family:var(--row-mono),monospace;font-size:13px;letter-spacing:.14em;text-transform:uppercase;margin-top:8px}
 .r2o-foot b{color:#2b9ad6}
 `;
 
-export function Wall({ wave, sim, speed, overlay = false, keyParam = "" }: { wave: number; sim: number; speed: number; overlay?: boolean; keyParam?: string }) {
+const ORD = ["1ST", "2ND", "3RD"];
+/* Seconds as +1.4 s, or +1:05 past a minute. */
+const plus = (s: number) => (s < 60 ? `+${Math.max(0, s).toFixed(1)} s` : `+${whole(s)}`);
+
+export function Wall({ wave, sim, speed, overlay = false, keyParam = "", race }: { wave: number; sim: number; speed: number; overlay?: boolean; keyParam?: string; race?: RaceRef }) {
   const [snap, setSnap] = useState<Snap | null>(null);
   const [got, setGot] = useState(0);
   const [skew, setSkew] = useState(0);
   const [, tick] = useState(0);
   const start = useRef(Date.now() + 10_000);
+  const lanesRef = useRef<HTMLDivElement | null>(null);
+  const hands = useRef(0);
   useEffect(() => {
     let alive = true;
     const read = async () => {
       const sent = Date.now();
       try {
-        const q = (sim ? `&sim=${sim}&start=${start.current}&speed=${speed}` : "") + (keyParam ? `&key=${keyParam}` : "");
-        const r = (await (await fetch(`/api/row100k/raceday2/live?wave=${wave}${q}`, { cache: "no-store" })).json()) as Snap;
+        const s = sim ? `&sim=${sim}&start=${start.current}&speed=${speed}` : "";
+        const url = race ? `/api/row100k/races/screen?id=${encodeURIComponent(race.id)}&key=${race.key}${s}` : `/api/row100k/raceday2/live?wave=${wave}${s}${keyParam ? `&key=${keyParam}` : ""}`;
+        const r = (await (await fetch(url, { cache: "no-store" })).json()) as Snap;
         if (!alive || !r.ok) return;
         const now = Date.now();
         setSkew(r.now - (sent + now) / 2);
@@ -93,7 +114,7 @@ export function Wall({ wave, sim, speed, overlay = false, keyParam = "" }: { wav
       clearInterval(t);
       clearInterval(f);
     };
-  }, [wave, sim, speed, keyParam]);
+  }, [wave, sim, speed, keyParam, race?.id, race?.key]);
   const meters = snap?.meters ?? 5000;
   const since = ((Date.now() - got) / 1000) * speed;
   const siteNow = Date.now() + skew;
@@ -109,6 +130,32 @@ export function Wall({ wave, sim, speed, overlay = false, keyParam = "" }: { wav
     /* At the leader's speed, so the gaps only grow down the list. */
     return `+${((lead.x - b.x) / (lead.pace > 0 ? 500 / lead.pace : 4)).toFixed(1)}`;
   };
+  /* How far b is behind a, the boat just ahead of it: both home, the difference of their times; a
+     home, b's finish at its pace now; both rowing, the water between them at a's speed. */
+  const behind = (a: (typeof boats)[number], b: (typeof boats)[number]) => {
+    if (a.ended && b.ended) return plus(b.t - a.t);
+    if (a.ended) return b.pace > 0 ? plus(raceS + (meters - b.x) / (500 / b.pace) - a.t) : `${Math.round(meters - b.x)} m`;
+    return plus((a.x - b.x) / (a.pace > 0 ? 500 / a.pace : 4));
+  };
+  /* The rower about to finish: the first not home. None home yet: the top. All home: the last. */
+  const home = boats.filter((b) => b.ended).length;
+  const nextIdx = home === 0 ? -1 : Math.min(home, boats.length - 1);
+  const nextKey = nextIdx >= 0 ? boats[nextIdx].k : "";
+  const code = race?.code ?? snap?.code ?? "";
+  useEffect(() => {
+    const box = lanesRef.current;
+    if (!box || overlay) return;
+    if (Date.now() - hands.current < HANDS_OFF_MS) return;
+    if (!nextKey) {
+      box.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+    const el = box.querySelector<HTMLElement>(`[data-k="${CSS.escape(nextKey)}"]`);
+    if (el) box.scrollTo({ top: Math.max(0, el.offsetTop - box.offsetTop - box.clientHeight / 2 + el.offsetHeight / 2), behavior: "smooth" });
+  }, [nextKey, home, overlay]);
+  const handOn = () => {
+    hands.current = Date.now();
+  };
   if (overlay)
     return (
       <div className="r2o">
@@ -116,14 +163,27 @@ export function Wall({ wave, sim, speed, overlay = false, keyParam = "" }: { wav
         <div className="r2o-box">
           <div className="r2o-top">
             <div>
-              <div className="r2o-eye">Race day 2 · live</div>
-              <div className="r2o-h">{snap?.title ?? `Wave ${wave}`}</div>
+              <div className="r2o-eye">
+                {race ? "Live" : "Race day 2 · live"}
+                {code ? <span className="r2o-code">CODE {code}</span> : null}
+              </div>
+              <div className="r2o-h">{snap?.title ?? (race ? "" : `Wave ${wave}`)}</div>
             </div>
             <div className="r2o-clock">{!snap ? "—" : toGun > 0 ? whole(toGun) : whole(raceS)}</div>
           </div>
-          {boats.slice(0, 8).map((b, i) => (
+          {boats.slice(0, 3).map((b, i) => (
+            <div className="r2o-pod" key={b.k}>
+              <span className="r2o-pl">{ORD[i]}</span>
+              <span className="r2o-n">
+                {b.name}
+                {b.room ? <i>ROOM</i> : null}
+              </span>
+              <span className="r2o-g">{i === 0 ? (b.ended ? whole(b.t) : `${Math.round(b.x)} m`) : behind(boats[i - 1], b)}</span>
+            </div>
+          ))}
+          {boats.slice(3, 8).map((b, i) => (
             <div className="r2o-l" key={b.k}>
-              <span className="r2o-p">{i + 1}</span>
+              <span className="r2o-p">{i + 4}</span>
               <span className="r2o-n">
                 {b.name}
                 {b.room ? <i>ROOM</i> : null}
@@ -132,7 +192,7 @@ export function Wall({ wave, sim, speed, overlay = false, keyParam = "" }: { wav
             </div>
           ))}
           <div className="r2o-foot">
-            <b>{snap?.room ?? 0} in the room</b> · {snap?.remote ?? 0} from anywhere
+            <b>{snap?.room ?? 0} in the room</b> · {snap?.remote ?? 0} remote
           </div>
         </div>
       </div>
@@ -142,8 +202,11 @@ export function Wall({ wave, sim, speed, overlay = false, keyParam = "" }: { wav
       <style dangerouslySetInnerHTML={{ __html: css }} />
       <div className="r2w-top">
         <div>
-          <div className="r2w-eye">Race day 2 · live{snap?.sim ? " · simulated" : ""} · 5,000 m</div>
-          <div className="r2w-h">{snap?.title ?? `Wave ${wave}`}</div>
+          <div className="r2w-eye">
+            {race ? `Race ${code} · live` : "Race day 2 · live"}
+            {snap?.sim ? " · simulated" : ""} · {meters.toLocaleString("en-US")} m
+          </div>
+          <div className="r2w-h">{snap?.title ?? (race ? "" : `Wave ${wave}`)}</div>
         </div>
         <div>
           <div className="r2w-eye" style={{ textAlign: "right" }}>{!snap ? "" : toGun > 0 ? "Gun in" : "Race clock"}</div>
@@ -154,38 +217,25 @@ export function Wall({ wave, sim, speed, overlay = false, keyParam = "" }: { wav
         </div>
       </div>
       {boats.length === 0 ? (
-        <div className="r2w-empty">{toGun > 0 ? "The boats come onto the water as their rowers connect." : "No one on the water in this wave."}</div>
+        <div className="r2w-empty">{toGun > 0 ? "The boats come onto the water as their rowers connect." : `No one on the water in this ${race ? "race" : "wave"}.`}</div>
       ) : (
-        <>
-          <div className="r2w-lanes">
-            {boats.slice(0, LEAD).map((b, i) => (
-              <div className="r2w-l" key={b.k}>
-                <span className="r2w-p">{i + 1}</span>
-                <span className="r2w-name">
-                  {b.name}
-                  {b.room ? <i>ROOM</i> : null}
-                  {b.early ? <i style={{ color: "#ff8a80" }}>EARLY</i> : null}
-                </span>
-                <span className="r2w-track">
-                  <span className={`r2w-boat${b.room ? " room" : ""}${b.ended ? " done" : ""}`} style={{ left: `calc(${Math.min(1, b.x / meters) * 100}% - ${Math.min(1, b.x / meters) * 3.2}vw)` }} />
-                </span>
-                <span className={`r2w-gap${b.ended ? " done" : ""}`}>{gap(b)}</span>
-              </div>
-            ))}
-          </div>
-          {boats.length > LEAD ? (
-            <div className="r2w-rest">
-              {boats.slice(LEAD, 400).map((b, i) => (
-                <div key={b.k} className={b.room ? "room" : ""}>
-                  <span>
-                    {i + LEAD + 1}. {b.name}
-                  </span>
-                  <span>{b.ended ? whole(b.t) : `${Math.round(b.x)} m`}</span>
-                </div>
-              ))}
+        <div className="r2w-lanes" ref={lanesRef} onWheel={handOn} onTouchStart={handOn} onPointerDown={handOn}>
+          {boats.slice(0, MAX_LANES).map((b, i) => (
+            <div className={`r2w-l${i === nextIdx && !b.ended ? " next" : ""}`} key={b.k} data-k={b.k}>
+              <span className="r2w-p">{i + 1}</span>
+              <span className="r2w-name">
+                {b.name}
+                {b.room ? <i>ROOM</i> : null}
+                {b.early ? <i style={{ color: "#ff8a80" }}>EARLY</i> : null}
+              </span>
+              <span className="r2w-track">
+                <span className={`r2w-boat${b.room ? " room" : ""}${b.ended ? " done" : ""}`} style={{ left: `calc(${Math.min(1, b.x / meters) * 100}% - ${Math.min(1, b.x / meters) * 3.2}vw)` }} />
+              </span>
+              <span className={`r2w-gap${b.ended ? " done" : ""}`}>{gap(b)}</span>
             </div>
-          ) : null}
-        </>
+          ))}
+          {boats.length > MAX_LANES ? <div className="r2w-more">and {boats.length - MAX_LANES} more on the water</div> : null}
+        </div>
       )}
     </div>
   );

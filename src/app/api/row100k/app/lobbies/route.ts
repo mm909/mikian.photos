@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { rateLimit } from "@/lib/rateLimit";
 import { blockedIds } from "@/lib/rowSocial";
 import { notifyLobbyInvite } from "@/lib/rowNotify";
-import { LOBBY_METERS, OPEN_AFTER_MS, inWithout, invitesOff, passOf, lobbiesClosedTo, lobbiesOut, mayView, setInvitesOff, type LobbyRow } from "@/app/row100k/lobbies";
+import { LOBBY_METERS, OPEN_AFTER_MS, codeOf, ergSetOf, putErgSet, inWithout, invitesOff, passOf, lobbiesClosedTo, lobbiesOut, mayView, setInvitesOff, type LobbyRow } from "@/app/row100k/lobbies";
 import { asRower, no, yes } from "../social";
 
 /* LOBBIES (row100k/lobbies.ts). In development: the owner's alone in production.
@@ -19,6 +19,18 @@ import { asRower, no, yes } from "../social";
  *   join    { id, password? }   leave { id }   decline { id }
  *   invite  { id, rowerNumbers: number[] }               anyone in the lobby; not across a block,
  *                                                        not one who turned invites off
+ *   add     { id, rowerNumbers: number[] }               the director: puts them IN the race (owner,
+ *                                                        2026-12-13: "we're just going to allow them to
+ *                                                        assign anyone ... similar to tagging someone on
+ *                                                        Instagram ... the safeguard is going to be you
+ *                                                        saying this was not me"); not across a block,
+ *                                                        not one who turned "others can add me" off
+ *   notme   { id }                                       out of a race someone put them in, result and all
+ *   code    { code }                                     join by the race's four-figure code: having it
+ *                                                        is being invited (owner: "those are basically
+ *                                                        the same thing")
+ *   set     { id, meters }                               the director: every monitor in the race to this
+ *                                                        piece, through each racer's phone (ergSetOf)
  *   invitesOff { on } */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -35,7 +47,7 @@ export async function GET(req: Request) {
     const l = await db.rowLobby.findUnique({ where: { id }, select: SEL });
     if (!l || l.cancelledAt || !(await mayView(l, me.id))) return no("That lobby is gone.", 404);
     const [out] = await lobbiesOut([l], me.id, true);
-    return yes({ lobby: out });
+    return yes({ lobby: out, set: await ergSetOf(l.id) });
   }
   const since = new Date(Date.now() - OPEN_AFTER_MS);
   const blocked = await blockedIds(me.id).catch(() => [] as string[]);
@@ -86,6 +98,15 @@ export async function POST(req: Request) {
     await db.rowLobbyMember.create({ data: { lobbyId: l.id, participantId: me.id, joinedAt: new Date() } });
     return yes({ ok: true, id: l.id });
   }
+  if (action === "code") {
+    const n = Number(str(body.code, 8).replace(/\D/g, ""));
+    const byCode = Number.isInteger(n) && n > 0 ? await db.rowLobby.findUnique({ where: { num: n }, select: SEL }) : null;
+    if (!byCode || byCode.cancelledAt || Date.now() >= byCode.startsAt.getTime() + OPEN_AFTER_MS) return no("No race has that code.", 404);
+    const blocked = await blockedIds(me.id).catch(() => [] as string[]);
+    if (blocked.includes(byCode.hostId)) return no("No race has that code.", 404);
+    await db.rowLobbyMember.upsert({ where: { lobbyId_participantId: { lobbyId: byCode.id, participantId: me.id } }, create: { lobbyId: byCode.id, participantId: me.id, joinedAt: new Date() }, update: { joinedAt: new Date(), declinedAt: null } });
+    return yes({ ok: true, id: byCode.id, code: codeOf(byCode.num) });
+  }
   const id = str(body.id, 40);
   const l = await db.rowLobby.findUnique({ where: { id }, select: SEL });
   if (!l || l.cancelledAt) return no("That lobby is gone.", 404);
@@ -128,6 +149,37 @@ export async function POST(req: Request) {
       if (host) return no("The host cancels instead.", 409);
       await db.rowLobbyMember.updateMany({ where: { lobbyId: l.id, participantId: me.id }, data: action === "leave" ? { joinedAt: null } : { declinedAt: new Date() } });
       return yes({ ok: true });
+    }
+    case "notme": {
+      if (host) return no("The director cancels instead.", 409);
+      await db.rowLobbyMember.updateMany({ where: { lobbyId: l.id, participantId: me.id }, data: { joinedAt: null, declinedAt: new Date(), meters: null, seconds: null, finishedAt: null } });
+      return yes({ ok: true });
+    }
+    case "set": {
+      if (!host) return no("Only the director sets the ergs.", 403);
+      const meters = Math.round(Number(body.meters));
+      if (!Number.isFinite(meters) || meters < 100 || meters > 50_000) return no("Pick a distance.", 400);
+      return yes({ ok: true, set: await putErgSet(l.id, meters) });
+    }
+    case "add": {
+      if (!host) return no("Only the director adds rowers.", 403);
+      if (Date.now() >= l.startsAt.getTime() + OPEN_AFTER_MS) return no("That one is over.", 409);
+      const nums = (Array.isArray(body.rowerNumbers) ? body.rowerNumbers : []).map(Number).filter((n) => Number.isInteger(n) && n >= 0).slice(0, 30);
+      if (!nums.length) return no("Pick someone.", 400);
+      const people = await db.rowParticipant.findMany({ where: { rowerNumber: { in: nums } }, select: { id: true } });
+      const blocked = new Set(await blockedIds(me.id).catch(() => [] as string[]));
+      const added: string[] = [];
+      for (const p of people) {
+        if (blocked.has(p.id) || (p.id !== me.id && (await invitesOff(p.id)))) continue;
+        const k2 = { lobbyId_participantId: { lobbyId: l.id, participantId: p.id } };
+        const had = await db.rowLobbyMember.findUnique({ where: k2 });
+        /* Said "not me" to this race once: not put back. */
+        if (had?.declinedAt && had.invitedBy) continue;
+        await db.rowLobbyMember.upsert({ where: k2, create: { lobbyId: l.id, participantId: p.id, invitedBy: me.id, invitedAt: new Date(), joinedAt: new Date() }, update: { joinedAt: had?.joinedAt ?? new Date(), invitedBy: had?.joinedAt ? had.invitedBy : me.id, invitedAt: had?.invitedAt ?? new Date() } });
+        if (p.id !== me.id && !had?.joinedAt) await notifyLobbyInvite(p.id, { id: me.id, displayName: me.displayName }, { id: l.id, title: l.title, startsAt: l.startsAt.getTime() });
+        added.push(p.id);
+      }
+      return yes({ ok: true, added: added.length });
     }
     case "invite": {
       const inIt = host || !!(await db.rowLobbyMember.findFirst({ where: { lobbyId: l.id, participantId: me.id, joinedAt: { not: null } } }));

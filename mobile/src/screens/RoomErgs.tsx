@@ -3,7 +3,8 @@ import { Modal, Pressable, SafeAreaView, ScrollView, Switch, Text, View } from "
 import { api } from "../api";
 import { F } from "../theme";
 import { useLoad } from "../ui";
-import { assign, endScan, pair, practice, setAllPiece, setRoomWave, setSending, startScan, unpair, useRoom, type Slot } from "../erg/roomErgs";
+import { LOBBIES_PATH, type LobbyList } from "./Lobbies";
+import { assign, endScan, pair, practice, setAllPiece, setRoomRace, setRoomWave, setSending, startScan, unpair, useRoom, type Slot } from "../erg/roomErgs";
 
 /* THE ROOM'S ERGS, THE SCREEN (erg/roomErgs.ts has the why). White on black, race day's look: the
  * wave, ten lines ERG 1 to ERG 10, and SEND TO THE RACE. A line: the erg's number, its monitor (PAIR
@@ -28,9 +29,15 @@ export function RoomErgs({ onClose }: { onClose: () => void }) {
   const [piece, setPiece] = useState(5000);
   const [setting, setSetting] = useState("");
   useEffect(() => () => endScan(), []);
+  /* THE RACES THIS PHONE DIRECTS (owner, 2026-12-13): their rowers go on the ergs, as race day 2's
+     entries do. A rower not in the race yet is added from the race's card first (ADD ROWERS). */
+  const races = useLoad(() => api<LobbyList>(LOBBIES_PATH), [], LOBBIES_PATH);
+  const directing = (races.data?.mine ?? []).filter((l) => l.mine === "host" && l.state !== "done");
+  const raceId = room.race?.id ?? "";
+  const one = useLoad(() => (raceId ? api<{ lobby: { joined: { name: string; numStr: string }[] } }>(`${LOBBIES_PATH}?id=${encodeURIComponent(raceId)}`) : Promise.resolve(null)), [raceId], `${LOBBIES_PATH}?id=${raceId}`);
   const wave = board.data?.waves.find((w) => w.n === room.wave);
   /* The wave's entries, then anyone not yet in a wave, so a late arrival can still be put on an erg. */
-  const entries: { id: string; name: string }[] = [...(wave?.lines ?? []), ...(board.data?.pools ?? []).flatMap((p) => p.lines)].map((l) => ({ id: l.id, name: l.partner ? `${l.rower.name} & ${l.partner.name}` : l.rower.name }));
+  const entries: { id: string; name: string }[] = room.race ? (one.data?.lobby.joined ?? []).map((j) => ({ id: String(Number(j.numStr)), name: j.name })) : [...(wave?.lines ?? []), ...(board.data?.pools ?? []).flatMap((p) => p.lines)].map((l) => ({ id: l.id, name: l.partner ? `${l.rower.name} & ${l.partner.name}` : l.rower.name }));
   const used = new Set(room.slots.map((s) => s.found?.id).filter(Boolean));
   const taken = new Set(room.slots.map((s) => s.racer?.id).filter(Boolean));
 
@@ -70,11 +77,23 @@ export function RoomErgs({ onClose }: { onClose: () => void }) {
         <ScrollView contentContainerStyle={{ paddingHorizontal: 22, paddingBottom: 40 }}>
           <View style={{ flexDirection: "row", gap: 6 }}>
             {[1, 2, 3, 4].map((n) => (
-              <Pressable key={n} onPress={() => setRoomWave(n)} style={{ flex: 1, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: room.wave === n ? K.ink : K.line, backgroundColor: room.wave === n ? K.ink : "transparent", alignItems: "center" }}>
-                <Text style={kmono(10, room.wave === n ? K.bg : K.ink)}>{`Wave ${n}`}</Text>
+              <Pressable key={n} onPress={() => setRoomWave(n)} style={{ flex: 1, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: !room.race && room.wave === n ? K.ink : K.line, backgroundColor: !room.race && room.wave === n ? K.ink : "transparent", alignItems: "center" }}>
+                <Text style={kmono(10, !room.race && room.wave === n ? K.bg : K.ink)}>{`Wave ${n}`}</Text>
               </Pressable>
             ))}
           </View>
+          {directing.length ? (
+            <View style={{ flexDirection: "row", gap: 6, marginTop: 6, flexWrap: "wrap" }}>
+              {directing.map((l) => {
+                const on = room.race?.id === l.id;
+                return (
+                  <Pressable key={l.id} onPress={() => setRoomRace({ id: l.id, title: l.title })} style={{ paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: on ? K.ink : K.line, backgroundColor: on ? K.ink : "transparent" }}>
+                    <Text numberOfLines={1} style={kmono(10, on ? K.bg : K.ink)}>{l.title}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : null}
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 16, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: room.sending ? K.room : K.line, backgroundColor: K.card }}>
             <View style={{ flex: 1 }}>
               <Text style={{ fontFamily: F.black, fontSize: 16, color: K.ink, textTransform: "uppercase" }}>Send to the race</Text>
@@ -133,7 +152,7 @@ export function RoomErgs({ onClose }: { onClose: () => void }) {
       {assigning !== null ? (
         <Sheet
           title={`Erg ${assigning}: who's on it`}
-          sub={wave ? `Wave ${wave.n}` : "Loading the wave"}
+          sub={room.race ? room.race.title : wave ? `Wave ${wave.n}` : "Loading the wave"}
           items={[{ key: "", label: "Nobody" }, ...entries.filter((e) => !taken.has(e.id)).map((e) => ({ key: e.id, label: e.name }))]}
           onPick={(k) => {
             const e = entries.find((x) => x.id === k);

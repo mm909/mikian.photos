@@ -11,7 +11,7 @@ import { useLiveRaceFeed } from "./src/erg/liveRace";
 import { useRaceDayFeed } from "./src/erg/raceDayLive";
 import * as Updates from "expo-updates";
 import { RaceDayEvent } from "./src/screens/RaceDayEvent";
-import { EventsScreen, type EventKey } from "./src/screens/Events";
+import { EventsScreen, PastEvents, type EventKey } from "./src/screens/Events";
 import { RaceDay1Results } from "./src/screens/RaceDay1";
 import { devFor } from "./src/arcade/gate";
 import { useLiveBeat } from "./src/live/watch";
@@ -780,6 +780,14 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
                 <RaceDayEvent onScrollDir={setAway} />
               ) : evt.kind === "rd1" ? (
                 <RaceDay1Results onScrollDir={setAway} />
+              ) : evt.kind === "past" ? (
+                <PastEvents
+                  onScrollDir={setAway}
+                  onOpen={(e) => {
+                    if (e.kind === "month") pickBoardMonth(e.key);
+                    setEvt(e);
+                  }}
+                />
               ) : evt.kind === "m2d" ? (
                 <M2dScreen onRower={ev.openRower} onScrollDir={setAway} onShareables={() => setShareables({ cat: "m2d" })} onFaqPage={(focus) => ev.push({ kind: "m2dfaq", focus })} onConcept2={() => ev.push({ kind: "settings", page: "concept2" })} />
               ) : (
@@ -858,6 +866,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
     if (t === "board" && events && !evt) return { mark: "OPT IN", kind: "word" }; /* What you can opt into (owner, 2026-12-13: "the top of the events page should read opt-in"). */
     if (t === "board" && events && evt?.kind === "rd2") return { mark: "RACE DAY 2", kind: "word" };
     if (t === "board" && events && evt?.kind === "rd1") return { mark: "RACE DAY 1", kind: "word" };
+    if (t === "board" && events && evt?.kind === "past") return { mark: "PAST", kind: "word" };
     if (t === "board" && (events ? evt?.kind === "m2d" : m2dOn)) return { mark: "M2D", kind: "word" };
     /* The board's month, "11/26", with the month in the blue (owner,
      * 2026-11-23: "where the 100K is ... that's where we should put the

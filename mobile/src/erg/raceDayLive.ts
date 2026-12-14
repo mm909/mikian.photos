@@ -1,3 +1,4 @@
+import { fixedDistance, terminate } from "../pm5/csafe";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import { api } from "../api";
@@ -18,7 +19,7 @@ import type { Erg, ErgPhase } from "./useErg";
  * Nothing is asked while no race screen is open. */
 
 export type LiveBoat = { k: string; name: string; room: boolean; m: number; t: number; spm: number; pace: number; ended: boolean; age: number; early?: boolean; best?: string | null };
-export type LiveSnap = { ok: boolean; wave: number; format: "single" | "double"; title: string; startsAt: number; now: number; meters: number; boats: LiveBoat[]; room: number; remote: number; sim: boolean; me?: string; kept?: boolean; backend?: string; cap?: number; overlay?: string };
+export type LiveSnap = { code?: string; director?: boolean; set?: { meters: number; at: number } | null; screen?: { tv: string; overlay: string }; ok: boolean; wave: number; format: "single" | "double"; title: string; startsAt: number; now: number; meters: number; boats: LiveBoat[]; room: number; remote: number; sim: boolean; me?: string; kept?: boolean; backend?: string; cap?: number; overlay?: string };
 export type Sim = { count: number; start: number; speed: number };
 
 type State = {
@@ -36,9 +37,12 @@ type State = {
   phase: ErgPhase;
   connect: (() => void) | null;
   targetM: number;
+  /* What became of the director's last SET EVERY ERG on this phone's PM5. */
+  setSaid: string;
 };
 
-let st: State = { wave: 1, lobby: null, watching: false, racing: false, sim: null, snap: null, got: 0, skew: 0, error: "", phase: "idle", connect: null, targetM: 0 };
+let st: State = { wave: 1, lobby: null, watching: false, racing: false, sim: null, snap: null, got: 0, skew: 0, error: "", phase: "idle", connect: null, targetM: 0, setSaid: "" };
+let applied = "";
 const subs = new Set<() => void>();
 function put(next: Partial<State>): void {
   st = { ...st, ...next };
@@ -102,6 +106,20 @@ export function useRaceDayFeed(erg: Erg): void {
         /* The site's clock against this phone's, from the middle of the round trip. */
         const skew = r.now - (sentAt + got) / 2;
         put({ snap: r, got, skew, error: "" });
+        /* THE DIRECTOR'S SET EVERY ERG (owner, 2026-12-13: "we can set it remotely as well ...
+           their phone will be connected to their rower"): a set this phone has not yet passed on,
+           said before the gun, goes to this rower's own PM5 once: stop, then the piece. */
+        const set = st.lobby ? r.set : null;
+        const mark = set ? `${st.lobby}:${set.at}` : "";
+        if (set && mark !== applied && e.phase === "live" && !e.demo && got + skew < r.startsAt) {
+          applied = mark;
+          put({ setSaid: `Setting your PM5 to ${set.meters.toLocaleString("en-US")} m` });
+          e.send(terminate())
+            .then(() => new Promise((ok) => setTimeout(ok, 250)))
+            .then(() => e.send(fixedDistance(set.meters)))
+            .then(() => put({ setSaid: `The director set your PM5 to ${set.meters.toLocaleString("en-US")} m` }))
+            .catch((err) => put({ setSaid: err instanceof Error ? err.message : "Your PM5 didn't take it. Set it by hand." }));
+        }
       } catch (err) {
         if (alive) put({ error: err instanceof Error ? err.message : "No connection." });
       } finally {

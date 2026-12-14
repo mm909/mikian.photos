@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Modal, Pressable, SafeAreaView, ScrollView, Switch, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Modal, Share, Pressable, SafeAreaView, ScrollView, Switch, Text, TextInput, View } from "react-native";
 import { api, type Person } from "../api";
 import { C, F } from "../theme";
 import { useLoad } from "../ui";
@@ -31,6 +31,8 @@ type LobbyOut = {
   locked?: boolean;
   host: { name: string; numStr: string };
   mine: "host" | "joined" | "invited" | null;
+  code?: string;
+  addedBy?: string | null;
   joined: { name: string; numStr: string; me: boolean }[];
   invited: number;
   state: "waiting" | "live" | "done";
@@ -41,7 +43,9 @@ export const LOBBIES_PATH = "/api/row100k/app/lobbies";
 const PATH = LOBBIES_PATH;
 export type LobbyList = List;
 
-const mono = (size: number, color = C.gray) => ({ fontFamily: F.mono, fontSize: size, letterSpacing: size * 0.12, color, textTransform: "uppercase" as const });
+/* RACES ARE WHITE ON BLACK (owner, 2026-12-13: "for races, we want that white on black appeal"). */
+const D = { paper: "#000000", ink: "#F5F5F5", gray: "#8C8C8C", line: "#262626", pale: "#0d0d0d", accent: C.accent };
+const mono = (size: number, color = D.gray) => ({ fontFamily: F.mono, fontSize: size, letterSpacing: size * 0.12, color, textTransform: "uppercase" as const });
 export const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 const day = (ms: number) => new Date(ms).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
 const until = (ms: number) => {
@@ -111,10 +115,8 @@ export function LobbiesScreen({ connected, onConnect, onClose }: { /* A monitor 
       return false;
     }
   };
-  /* Rowing in a lobby needs the erg; looking does not. */
-  const withErg = (go: () => void) => () => (connected ? go() : setNeedErg(true));
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: C.paper }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: D.paper }}>
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 20, paddingBottom: 80 }} keyboardShouldPersistTaps="handled">
         {race ? (
           <RaceLive
@@ -134,30 +136,32 @@ export function LobbiesScreen({ connected, onConnect, onClose }: { /* A monitor 
           <Text style={mono(11)}>Row together</Text>
           <Small label="Done" onPress={onClose} />
         </View>
-        <Text style={{ fontFamily: F.black, fontSize: 40, color: C.ink, textTransform: "uppercase", marginTop: 4 }}>Races</Text>
+        <Text style={{ fontFamily: F.black, fontSize: 40, color: D.ink, textTransform: "uppercase", marginTop: 4 }}>Races</Text>
         <Big label="Start a race" onPress={() => setMaking(true)} />
+        <CodeJoin onJoin={async (code) => act({ action: "code", code })} />
 
         {needErg && !connected ? (
-          <View style={{ marginTop: 14, padding: 14, borderRadius: 14, backgroundColor: C.ink }}>
-            <Text style={{ fontFamily: F.bold, fontSize: 16, color: C.paper }}>Connect your erg to race.</Text>
+          <View style={{ marginTop: 14, padding: 14, borderRadius: 14, backgroundColor: D.ink }}>
+            <Text style={{ fontFamily: F.bold, fontSize: 16, color: D.paper }}>Connect your erg to race.</Text>
             <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}>
-              <Pressable accessibilityRole="button" onPress={onConnect} style={({ pressed }) => ({ height: 36, paddingHorizontal: 14, borderRadius: 9, backgroundColor: C.paper, justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
-                <Text style={mono(11, C.ink)}>Connect</Text>
+              <Pressable accessibilityRole="button" onPress={onConnect} style={({ pressed }) => ({ height: 36, paddingHorizontal: 14, borderRadius: 9, backgroundColor: D.paper, justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
+                <Text style={mono(11, D.ink)}>Connect</Text>
               </Pressable>
               <Pressable accessibilityRole="button" onPress={() => setNeedErg(false)} style={{ height: 36, paddingHorizontal: 8, justifyContent: "center" }}>
-                <Text style={mono(11, C.pale)}>Not now</Text>
+                <Text style={mono(11, D.pale)}>Not now</Text>
               </Pressable>
             </View>
           </View>
         ) : null}
-        {bad ? <Text style={[mono(11, C.accent), { marginTop: 10 }]}>{bad}</Text> : null}
-        {!data ? <ActivityIndicator color={C.ink} style={{ marginTop: 30 }} /> : null}
+        {bad ? <Text style={[mono(11, D.accent), { marginTop: 10 }]}>{bad}</Text> : null}
+        {!data ? <ActivityIndicator color={D.ink} style={{ marginTop: 30 }} /> : null}
 
         {data?.invites.length ? <Head t="Invites" /> : null}
         {data?.invites.map((l) => (
           <Card key={l.id} l={l}>
             <Row>
-              <Small label="Join" fill onPress={withErg(() => void act({ action: "join", id: l.id }))} />
+              <Small label="Opt in" fill onPress={() => void act({ action: "join", id: l.id })} />
+              <Small label="Spectate" onPress={() => setRace(l)} />
               <Small label="No thanks" onPress={() => void act({ action: "decline", id: l.id })} />
             </Row>
           </Card>
@@ -166,25 +170,30 @@ export function LobbiesScreen({ connected, onConnect, onClose }: { /* A monitor 
         {data?.mine.length ? <Head t="Yours" /> : null}
         {data?.mine.map((l) => (
           <Card key={l.id} l={l}>
+            {l.addedBy ? <Text style={[mono(10, D.gray), { marginTop: 6 }]}>{`${l.addedBy} put you in this race`}</Text> : null}
             <Row>
-              <Small label={l.state === "live" ? "Race · live" : "Race"} fill onPress={withErg(() => setRace(l))} />
-              <Small label="Invite" onPress={() => setInviteTo(l)} />
+              {/* OPTED IN: the erg next, then the race (owner, 2026-12-13: "I like the opt in and
+                  connect my erg and watch only ... instead of watch only ... spectate"). */}
+              {connected ? <Small label={l.state === "live" ? "Race · live" : "Race"} fill onPress={() => setRace(l)} /> : <Small label="Connect my erg" fill onPress={onConnect} />}
+              {connected ? null : <Small label="Spectate" onPress={() => setRace(l)} />}
+              {l.mine === "host" ? <Small label="Add rowers" onPress={() => setInviteTo(l)} /> : null}
+              <Small label="Share" onPress={() => void shareRace(l)} />
               {l.mine === "host" && l.state === "waiting" ? <Small label="Change" onPress={() => setMoving(l)} /> : null}
             </Row>
-            {l.mine === "host" ? <TwoTap label="Cancel the race" onSure={() => void act({ action: "cancel", id: l.id })} /> : l.state === "waiting" ? <TwoTap label="Leave" onSure={() => void act({ action: "leave", id: l.id })} /> : null}
+            {l.mine === "host" ? <TwoTap label="Cancel the race" onSure={() => void act({ action: "cancel", id: l.id })} /> : l.addedBy ? <TwoTap label="This wasn't me" onSure={() => void act({ action: "notme", id: l.id })} /> : l.state === "waiting" ? <TwoTap label="Leave" onSure={() => void act({ action: "leave", id: l.id })} /> : null}
           </Card>
         ))}
 
         {data ? <Head t="Open now" /> : null}
-        {data && !data.open.length ? <Text style={{ fontFamily: F.sans, fontSize: 15, color: C.gray }}>No races open right now. Start one.</Text> : null}
+        {data && !data.open.length ? <Text style={{ fontFamily: F.sans, fontSize: 15, color: D.gray }}>No races open right now. Start one.</Text> : null}
         {data?.open.map((l) => (
           <Card key={l.id} l={l}>
             {l.locked ? (
-              <LockedJoin onJoin={(password) => (connected ? act({ action: "join", id: l.id, password }) : (setNeedErg(true), Promise.resolve(false)))} onWatch={() => setRace(l)} />
+              <LockedJoin onJoin={(password) => act({ action: "join", id: l.id, password })} onWatch={() => setRace(l)} />
             ) : (
               <Row>
-                <Small label="Join" fill onPress={withErg(() => void act({ action: "join", id: l.id }))} />
-                <Small label="Watch" onPress={() => setRace(l)} />
+                <Small label="Opt in" fill onPress={() => void act({ action: "join", id: l.id })} />
+                <Small label="Spectate" onPress={() => setRace(l)} />
               </Row>
             )}
           </Card>
@@ -192,17 +201,17 @@ export function LobbiesScreen({ connected, onConnect, onClose }: { /* A monitor 
 
         {data?.history.length ? <Head t="Past" /> : null}
         {data?.history.map((l) => (
-          <Pressable key={l.id} onPress={() => setPast(l.id)} style={({ pressed }) => ({ paddingVertical: 12, borderBottomWidth: 1, borderColor: C.line, opacity: pressed ? 0.6 : 1 })}>
-            <Text style={{ fontFamily: F.bold, fontSize: 16, color: C.ink }}>{l.title}</Text>
+          <Pressable key={l.id} onPress={() => setPast(l.id)} style={({ pressed }) => ({ paddingVertical: 12, borderBottomWidth: 1, borderColor: D.line, opacity: pressed ? 0.6 : 1 })}>
+            <Text style={{ fontFamily: F.bold, fontSize: 16, color: D.ink }}>{l.title}</Text>
             <Text style={[mono(10), { marginTop: 3 }]}>{`${day(l.startsAt)} · ${clock(l.startsAt)} · ${dist(l.meters)} · ${l.joined.length} rowed ›`}</Text>
           </Pressable>
         ))}
 
         {data ? (
-          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 30, paddingTop: 16, borderTopWidth: 1, borderColor: C.line }}>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 30, paddingTop: 16, borderTopWidth: 1, borderColor: D.line }}>
             <View style={{ flex: 1, paddingRight: 12 }}>
-              <Text style={{ fontFamily: F.bold, fontSize: 15, color: C.ink }}>Race invites</Text>
-              <Text style={{ fontFamily: F.sans, fontSize: 13, color: C.gray }}>Off: nobody can invite you.</Text>
+              <Text style={{ fontFamily: F.bold, fontSize: 15, color: D.ink }}>Others can add me to races</Text>
+              <Text style={{ fontFamily: F.sans, fontSize: 13, color: D.gray }}>Off: nobody can add or invite you.</Text>
             </View>
             <Switch value={!data.invitesOff} onValueChange={(v) => void act({ action: "invitesOff", on: !v })} />
           </View>
@@ -212,15 +221,33 @@ export function LobbiesScreen({ connected, onConnect, onClose }: { /* A monitor 
   );
 }
 
+/* SHARE: the race and its code, for a text (owner, 2026-12-13: "share a link ... to send to someone
+   to join the lobby if they don't have that code"). The code is the way in from the app. */
+async function shareRace(l: LobbyOut): Promise<void> {
+  const when = `${sameDay(l.startsAt, Date.now()) ? "" : `${dayWord(l.startsAt)} `}${clock(l.startsAt)}`;
+  await Share.share({ message: `${l.title}, ${dist(l.meters)} at ${when}. Race me on ROW: code ${l.code ?? ""}. Get ROW at rowtember.com` }).catch(() => null);
+}
+
+/* HAVE A CODE: the four figures, then in. */
+function CodeJoin({ onJoin }: { onJoin: (code: string) => Promise<boolean> }) {
+  const [code, setCode] = useState("");
+  return (
+    <View style={{ flexDirection: "row", gap: 8, marginTop: 10, alignItems: "center" }}>
+      <TextInput value={code} onChangeText={(v) => setCode(v.replace(/\D/g, "").slice(0, 6))} placeholder="Have a code?" placeholderTextColor={D.gray} keyboardType="number-pad" style={{ flex: 1, height: 44, borderRadius: 10, borderWidth: 1, borderColor: D.line, paddingHorizontal: 12, fontFamily: F.bold, fontSize: 17, color: D.ink, letterSpacing: 2 }} />
+      <Small label="Join" fill onPress={() => void (code ? onJoin(code).then((ok) => ok && setCode("")) : null)} />
+    </View>
+  );
+}
+
 function Card({ l, children }: { l: LobbyOut; children: React.ReactNode }) {
   return (
-    <View style={{ marginTop: 10, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: C.line, backgroundColor: C.pale }}>
+    <View style={{ marginTop: 10, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: D.line, backgroundColor: D.pale }}>
       <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 8 }}>
-        <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.black, fontSize: 18, color: C.ink, textTransform: "uppercase" }}>{l.title}</Text>
-        <Text style={mono(10, l.state === "live" ? C.accent : C.gray)}>{l.state === "live" ? "Live" : until(l.startsAt)}</Text>
+        <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.black, fontSize: 18, color: D.ink, textTransform: "uppercase" }}>{l.title}</Text>
+        <Text style={mono(10, l.state === "live" ? D.accent : D.gray)}>{l.state === "live" ? "Live" : until(l.startsAt)}</Text>
       </View>
-      <Text style={[mono(10), { marginTop: 4 }]}>{`${sameDay(l.startsAt, Date.now()) ? "" : `${dayWord(l.startsAt)} · `}${clock(l.startsAt)} · ${dist(l.meters)} · ${l.locked ? "Password" : l.private ? "Private" : "Public"} · director ${l.host.name}`}</Text>
-      <Text style={{ fontFamily: F.sans, fontSize: 14, color: C.ink, marginTop: 8 }} numberOfLines={2}>
+      <Text style={[mono(10), { marginTop: 4 }]}>{`${sameDay(l.startsAt, Date.now()) ? "" : `${dayWord(l.startsAt)} · `}${clock(l.startsAt)} · ${dist(l.meters)} · ${l.private ? "Invite only" : "Anyone"}${l.code && l.mine ? ` · code ${l.code}` : ""} · director ${l.host.name}`}</Text>
+      <Text style={{ fontFamily: F.sans, fontSize: 14, color: D.ink, marginTop: 8 }} numberOfLines={2}>
         {l.joined.length ? `${l.joined.length} in: ${l.joined.map((j) => (j.me ? "you" : j.name)).join(", ")}` : "Nobody yet."}
         {l.invited ? ` · ${l.invited} invited` : ""}
       </Text>
@@ -234,9 +261,9 @@ function LockedJoin({ onJoin, onWatch }: { onJoin: (password: string) => Promise
   const [pw, setPw] = useState("");
   return (
     <View style={{ flexDirection: "row", gap: 8, marginTop: 10, alignItems: "center" }}>
-      <TextInput value={pw} onChangeText={(v) => setPw(v.slice(0, 40))} placeholder="Password" placeholderTextColor={C.gray} autoCapitalize="none" autoCorrect={false} autoComplete="off" style={{ flex: 1, height: 36, borderRadius: 9, borderWidth: 1, borderColor: C.line, backgroundColor: C.paper, paddingHorizontal: 10, fontFamily: F.sans, fontSize: 15, color: C.ink }} />
+      <TextInput value={pw} onChangeText={(v) => setPw(v.slice(0, 40))} placeholder="Password" placeholderTextColor={D.gray} autoCapitalize="none" autoCorrect={false} autoComplete="off" style={{ flex: 1, height: 36, borderRadius: 9, borderWidth: 1, borderColor: D.line, backgroundColor: D.paper, paddingHorizontal: 10, fontFamily: F.sans, fontSize: 15, color: D.ink }} />
       <Small label="Join" fill onPress={() => void (pw.trim() ? onJoin(pw.trim()) : null)} />
-      <Small label="Watch" onPress={onWatch} />
+      <Small label="Spectate" onPress={onWatch} />
     </View>
   );
 }
@@ -256,21 +283,21 @@ function OpenSheet({ move, onOpen, onClose }: { /* Moving this one: its time and
   const [busy, setBusy] = useState(false);
   const at = timeOf(when.replace(/ /g, " "));
   const auto = at ? `${dist(meters)} at ${clock(at)}` : `${dist(meters)} row`;
-  const input = { height: 50, borderRadius: 12, borderWidth: 1, borderColor: C.line, paddingHorizontal: 14, fontFamily: F.bold, fontSize: 18, color: C.ink } as const;
+  const input = { height: 50, borderRadius: 12, borderWidth: 1, borderColor: D.line, paddingHorizontal: 14, fontFamily: F.bold, fontSize: 18, color: D.ink } as const;
   return (
     <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <SafeAreaView style={{ flex: 1, backgroundColor: C.paper }}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: D.paper }}>
         <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-            <Text style={{ fontFamily: F.black, fontSize: 26, color: C.ink, textTransform: "uppercase" }}>{move ? "Change the race" : "Start a race"}</Text>
+            <Text style={{ fontFamily: F.black, fontSize: 26, color: D.ink, textTransform: "uppercase" }}>{move ? "Change the race" : "Start a race"}</Text>
             <Pressable onPress={onClose} hitSlop={10}>
-              <Text style={mono(11, C.ink)}>Cancel</Text>
+              <Text style={mono(11, D.ink)}>Cancel</Text>
             </Pressable>
           </View>
 
           <Text style={[mono(10), { marginTop: 22, marginBottom: 6 }]}>Starts at</Text>
           <TextInput value={when} onChangeText={(v) => setWhen(v.slice(0, 10))} selectTextOnFocus keyboardType="numbers-and-punctuation" autoCorrect={false} autoComplete="off" style={[input, { fontFamily: F.black, fontSize: 30, height: 62 }]} />
-          <Text style={[mono(10, at ? C.gray : C.accent), { marginTop: 6 }]}>{at ? `${dayWord(at)} · ${until(at)}` : "Type a time, like 6:15"}</Text>
+          <Text style={[mono(10, at ? D.gray : D.accent), { marginTop: 6 }]}>{at ? `${dayWord(at)} · ${until(at)}` : "Type a time, like 6:15"}</Text>
 
           {move ? null : (
             <>
@@ -280,18 +307,16 @@ function OpenSheet({ move, onOpen, onClose }: { /* Moving this one: its time and
           )}
 
           <Text style={[mono(10), { marginTop: 22, marginBottom: 6 }]}>Name</Text>
-          <TextInput value={title} onChangeText={(v) => setTitle(v.slice(0, 40))} placeholder={auto} placeholderTextColor={C.gray} autoComplete="off" style={input} />
+          <TextInput value={title} onChangeText={(v) => setTitle(v.slice(0, 40))} placeholder={auto} placeholderTextColor={D.gray} autoComplete="off" style={input} />
 
           {move ? null : (
             <>
+              {/* ANYONE OR INVITE ONLY (owner, 2026-12-13: "anyone with code or invited only ...
+                  those are basically the same thing"): an invite-only race is joined with its code,
+                  or by being added. No passwords. */}
               <Text style={[mono(10), { marginTop: 22, marginBottom: 6 }]}>Who can join</Text>
-              <Seg options={[{ v: false, label: "Anyone" }, { v: true, label: "Private" }]} value={priv} onPick={setPriv} />
-              {priv ? (
-                <>
-                  <TextInput value={pw} onChangeText={(v) => setPw(v.slice(0, 40))} placeholder="Password" placeholderTextColor={C.gray} autoCapitalize="none" autoCorrect={false} autoComplete="off" style={[input, { marginTop: 10 }]} />
-                  <Text style={{ fontFamily: F.sans, fontSize: 13, color: C.gray, marginTop: 6 }}>{pw.trim() ? "Anyone with the password can join." : "No password: only who you invite."}</Text>
-                </>
-              ) : null}
+              <Seg options={[{ v: false, label: "Anyone" }, { v: true, label: "Invite only" }]} value={priv} onPick={setPriv} />
+              <Text style={{ fontFamily: F.sans, fontSize: 13, color: D.gray, marginTop: 6 }}>{priv ? "Who you add, and anyone you give the code." : "Listed for everyone on ROW."}</Text>
             </>
           )}
 
@@ -305,9 +330,9 @@ function OpenSheet({ move, onOpen, onClose }: { /* Moving this one: its time and
               setBusy(false);
               if (ok) onClose();
             }}
-            style={({ pressed }) => ({ marginTop: 28, height: 56, borderRadius: 14, backgroundColor: C.ink, alignItems: "center", justifyContent: "center", opacity: !at || busy ? 0.4 : pressed ? 0.8 : 1 })}
+            style={({ pressed }) => ({ marginTop: 28, height: 56, borderRadius: 14, backgroundColor: D.ink, alignItems: "center", justifyContent: "center", opacity: !at || busy ? 0.4 : pressed ? 0.8 : 1 })}
           >
-            <Text style={{ fontFamily: F.black, fontSize: 18, color: C.paper, textTransform: "uppercase" }}>{busy ? "One moment" : move ? "Save" : "Start the race"}</Text>
+            <Text style={{ fontFamily: F.black, fontSize: 18, color: D.paper, textTransform: "uppercase" }}>{busy ? "One moment" : move ? "Save" : "Start the race"}</Text>
           </Pressable>
         </ScrollView>
       </SafeAreaView>
@@ -318,10 +343,10 @@ function OpenSheet({ move, onOpen, onClose }: { /* Moving this one: its time and
 /* One row of choices, one picked. */
 function Seg<T extends string | number | boolean>({ options, value, onPick }: { options: { v: T; label: string }[]; value: T; onPick: (v: T) => void }) {
   return (
-    <View style={{ flexDirection: "row", borderRadius: 12, borderWidth: 1, borderColor: C.ink, overflow: "hidden" }}>
+    <View style={{ flexDirection: "row", borderRadius: 12, borderWidth: 1, borderColor: D.ink, overflow: "hidden" }}>
       {options.map((o, i) => (
-        <Pressable key={String(o.v)} accessibilityRole="button" accessibilityState={{ selected: o.v === value }} onPress={() => onPick(o.v)} style={{ flex: 1, height: 44, alignItems: "center", justifyContent: "center", backgroundColor: o.v === value ? C.ink : "transparent", borderLeftWidth: i ? 1 : 0, borderColor: C.ink }}>
-          <Text style={mono(12, o.v === value ? C.paper : C.ink)}>{o.label}</Text>
+        <Pressable key={String(o.v)} accessibilityRole="button" accessibilityState={{ selected: o.v === value }} onPress={() => onPick(o.v)} style={{ flex: 1, height: 44, alignItems: "center", justifyContent: "center", backgroundColor: o.v === value ? D.ink : "transparent", borderLeftWidth: i ? 1 : 0, borderColor: D.ink }}>
+          <Text style={mono(12, o.v === value ? D.paper : D.ink)}>{o.label}</Text>
         </Pressable>
       ))}
     </View>
@@ -343,26 +368,26 @@ function InviteSheet({ lobby, onClose, onSent }: { lobby: LobbyOut; onClose: () 
   }, [q]);
   return (
     <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <SafeAreaView style={{ flex: 1, backgroundColor: C.paper }}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: D.paper }}>
         <View style={{ padding: 20, gap: 10, flex: 1 }}>
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-            <Text style={{ fontFamily: F.black, fontSize: 22, color: C.ink, textTransform: "uppercase" }}>{`Invite to ${lobby.title}`}</Text>
+            <Text style={{ fontFamily: F.black, fontSize: 22, color: D.ink, textTransform: "uppercase" }}>{`Add to ${lobby.title}`}</Text>
             <Small label="Done" onPress={onClose} />
           </View>
-          <TextInput autoFocus value={q} onChangeText={setQ} placeholder="Name or rower number" placeholderTextColor={C.gray} autoComplete="off" autoCorrect={false} style={{ height: 46, borderRadius: 10, borderWidth: 1, borderColor: C.line, paddingHorizontal: 12, fontFamily: F.sans, fontSize: 16, color: C.ink }} />
+          <TextInput autoFocus value={q} onChangeText={setQ} placeholder="Name or rower number" placeholderTextColor={D.gray} autoComplete="off" autoCorrect={false} style={{ height: 46, borderRadius: 10, borderWidth: 1, borderColor: D.line, paddingHorizontal: 12, fontFamily: F.sans, fontSize: 16, color: D.ink }} />
           <ScrollView keyboardShouldPersistTaps="handled">
             {people.map((p) => {
               const did = sent.includes(p.rowerNumber);
               return (
-                <View key={p.rowerNumber} style={{ flexDirection: "row", alignItems: "center", paddingVertical: 10, borderBottomWidth: 1, borderColor: C.line }}>
-                  <Text style={{ flex: 1, fontFamily: F.bold, fontSize: 16, color: C.ink }}>{p.name}</Text>
+                <View key={p.rowerNumber} style={{ flexDirection: "row", alignItems: "center", paddingVertical: 10, borderBottomWidth: 1, borderColor: D.line }}>
+                  <Text style={{ flex: 1, fontFamily: F.bold, fontSize: 16, color: D.ink }}>{p.name}</Text>
                   <Small
-                    label={did ? "Invited" : "Invite"}
+                    label={did ? "Added" : "Add"}
                     fill={!did}
                     onPress={async () => {
                       if (did) return;
                       try {
-                        await api(PATH, { body: { action: "invite", id: lobby.id, rowerNumbers: [p.rowerNumber] } });
+                        await api(PATH, { body: { action: lobby.mine === "host" ? "add" : "invite", id: lobby.id, rowerNumbers: [p.rowerNumber] } });
                         setSent([...sent, p.rowerNumber]);
                         onSent();
                       } catch {
@@ -386,19 +411,19 @@ function PastSheet({ id, onClose }: { id: string; onClose: () => void }) {
   const l = data?.lobby;
   return (
     <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <SafeAreaView style={{ flex: 1, backgroundColor: C.paper }}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: D.paper }}>
         <ScrollView contentContainerStyle={{ padding: 20 }}>
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
             <Text style={mono(10)}>{l ? `${day(l.startsAt)} · ${clock(l.startsAt)} · ${dist(l.meters)}` : ""}</Text>
             <Small label="Done" onPress={onClose} />
           </View>
-          <Text style={{ fontFamily: F.black, fontSize: 30, color: C.ink, textTransform: "uppercase", marginTop: 6 }}>{l?.title ?? ""}</Text>
-          {!l ? <ActivityIndicator color={C.ink} style={{ marginTop: 30 }} /> : null}
+          <Text style={{ fontFamily: F.black, fontSize: 30, color: D.ink, textTransform: "uppercase", marginTop: 6 }}>{l?.title ?? ""}</Text>
+          {!l ? <ActivityIndicator color={D.ink} style={{ marginTop: 30 }} /> : null}
           {(l?.results ?? []).map((r, i) => (
-            <View key={`${r.numStr}-${i}`} style={{ flexDirection: "row", alignItems: "center", paddingVertical: 12, borderBottomWidth: 1, borderColor: C.line, backgroundColor: r.me ? C.pale : "transparent" }}>
+            <View key={`${r.numStr}-${i}`} style={{ flexDirection: "row", alignItems: "center", paddingVertical: 12, borderBottomWidth: 1, borderColor: D.line, backgroundColor: r.me ? D.pale : "transparent" }}>
               <Text style={[mono(12), { width: 30 }]}>{i + 1}</Text>
-              <Text style={{ flex: 1, fontFamily: F.bold, fontSize: 16, color: C.ink }}>{r.me ? "You" : r.name}</Text>
-              <Text style={{ fontFamily: F.black, fontSize: 16, color: C.ink, fontVariant: ["tabular-nums"] }}>{r.seconds !== null ? whole(r.seconds) : r.meters ? `${r.meters} m` : "—"}</Text>
+              <Text style={{ flex: 1, fontFamily: F.bold, fontSize: 16, color: D.ink }}>{r.me ? "You" : r.name}</Text>
+              <Text style={{ fontFamily: F.black, fontSize: 16, color: D.ink, fontVariant: ["tabular-nums"] }}>{r.seconds !== null ? whole(r.seconds) : r.meters ? `${r.meters} m` : "—"}</Text>
             </View>
           ))}
         </ScrollView>
@@ -415,15 +440,15 @@ function Row({ children }: { children: React.ReactNode }) {
 }
 function Big({ label, onPress }: { label: string; onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ marginTop: 14, height: 52, borderRadius: 12, backgroundColor: C.ink, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.8 : 1 })}>
-      <Text style={{ fontFamily: F.black, fontSize: 17, color: C.paper, textTransform: "uppercase" }}>{label}</Text>
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ marginTop: 14, height: 52, borderRadius: 12, backgroundColor: D.ink, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.8 : 1 })}>
+      <Text style={{ fontFamily: F.black, fontSize: 17, color: D.paper, textTransform: "uppercase" }}>{label}</Text>
     </Pressable>
   );
 }
 function Small({ label, onPress, fill }: { label: string; onPress: () => void; fill?: boolean }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ height: 36, paddingHorizontal: 14, borderRadius: 9, borderWidth: 1, borderColor: C.ink, backgroundColor: fill ? C.ink : "transparent", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
-      <Text style={mono(11, fill ? C.paper : C.ink)}>{label}</Text>
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ height: 36, paddingHorizontal: 14, borderRadius: 9, borderWidth: 1, borderColor: D.ink, backgroundColor: fill ? D.ink : "transparent", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
+      <Text style={mono(11, fill ? D.paper : D.ink)}>{label}</Text>
     </Pressable>
   );
 }
@@ -436,7 +461,7 @@ function TwoTap({ label, onSure }: { label: string; onSure: () => void }) {
   }, [sure]);
   return (
     <Pressable onPress={() => (sure ? onSure() : setSure(true))} hitSlop={8} style={{ marginTop: 10, alignSelf: "flex-start" }}>
-      <Text style={[mono(10, sure ? C.accent : C.gray), { textDecorationLine: "underline" }]}>{sure ? "Sure? Tap again" : label}</Text>
+      <Text style={[mono(10, sure ? D.accent : D.gray), { textDecorationLine: "underline" }]}>{sure ? "Sure? Tap again" : label}</Text>
     </Pressable>
   );
 }

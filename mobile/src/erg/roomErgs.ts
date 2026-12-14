@@ -25,8 +25,8 @@ import { fixedDistance, terminate } from "../pm5/csafe";
 export const SLOTS = 10;
 export type Slot = { n: number; found: Found | null; link: ErgLink | null; live: Live | null; racer: { id: string; name: string } | null; state: "empty" | "connecting" | "on" | "dropped"; practice: boolean; error: string };
 
-type Store = { slots: Slot[]; wave: number; sending: boolean; found: Found[]; scanning: boolean; sent: number; error: string };
-let st: Store = { slots: Array.from({ length: SLOTS }, (_, i) => ({ n: i + 1, found: null, link: null, live: null, racer: null, state: "empty", practice: false, error: "" })), wave: 1, sending: false, found: [], scanning: false, sent: 0, error: "" };
+type Store = { slots: Slot[]; wave: number; /* A race this phone directs, in place of race day 2's wave (owner, 2026-12-13: "Ergs on this phone ... assign a rower"). */ race: { id: string; title: string } | null; sending: boolean; found: Found[]; scanning: boolean; sent: number; error: string };
+let st: Store = { slots: Array.from({ length: SLOTS }, (_, i) => ({ n: i + 1, found: null, link: null, live: null, racer: null, state: "empty", practice: false, error: "" })), wave: 1, race: null, sending: false, found: [], scanning: false, sent: 0, error: "" };
 const subs = new Set<() => void>();
 const put = (next: Partial<Store>) => {
   st = { ...st, ...next };
@@ -40,7 +40,8 @@ const listen = (f: () => void) => {
   };
 };
 export const useRoom = (): Store => useSyncExternalStore(listen, () => st, () => st);
-export const setRoomWave = (w: number) => put({ wave: w });
+export const setRoomWave = (w: number) => put({ wave: w, race: null, slots: st.slots.map((x) => ({ ...x, racer: null })) });
+export const setRoomRace = (r: { id: string; title: string }) => put({ race: r, slots: st.slots.map((x) => ({ ...x, racer: null })) });
 
 /* Every PM5 in reach, for the PAIR sheet. */
 let stopScan: (() => void) | null = null;
@@ -147,7 +148,8 @@ export function setSending(on: boolean): void {
     for (const s of st.slots) {
       const v = s.live;
       if (!s.racer || !v || s.state !== "on") continue;
-      api("/api/row100k/raceday2/live", { body: { wave: st.wave, as: `e:${s.racer.id}`, m: v.meters, t: v.elapsedS, spm: v.spm, pace: v.pace, ended: v.ended, watts: v.watts, hr: v.hr, curve: v.curve.slice(0, 48) } })
+      const row = { m: v.meters, t: v.elapsedS, spm: v.spm, pace: v.pace, ended: v.ended, watts: v.watts, hr: v.hr, curve: v.curve.slice(0, 48) };
+      (st.race ? api("/api/row100k/app/lobbies/live", { body: { id: st.race.id, asNum: Number(s.racer.id), ...row } }) : api("/api/row100k/raceday2/live", { body: { wave: st.wave, as: `e:${s.racer.id}`, m: v.meters, t: v.elapsedS, spm: v.spm, pace: v.pace, ended: v.ended, watts: v.watts, hr: v.hr, curve: v.curve.slice(0, 48) } }))
         .then(() => put({ sent: st.sent + 1, error: "" }))
         .catch((e) => put({ error: e instanceof Error ? e.message : "Not sent." }));
     }

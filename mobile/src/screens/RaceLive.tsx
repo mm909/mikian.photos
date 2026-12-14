@@ -8,6 +8,7 @@ import { F } from "../theme";
 import { useLoad } from "../ui";
 import { Wordmark } from "../wordmark";
 import { useSession } from "../session";
+import { setAllPiece } from "../erg/roomErgs";
 import { carried, setLobby, setRacing, setSim, setWatching, setWave, useRaceLive, type LiveBoat } from "../erg/raceDayLive";
 
 /* RACE DAY 2, THE RACE SCREEN AND THE REMOTE SIGN-UP (owner, 2026-12-11: "a much better race
@@ -112,6 +113,7 @@ export function RaceLive({ onClose, wave: first, lobby }: { onClose: () => void;
   }, [beat]);
   const mine = remote.data?.mine ?? null;
   const inWave = !!lobby || admin || !!mine?.waves.includes(s.wave);
+  const want = lobby ? snap?.meters ?? 5000 : 5000;
 
   const gap = (b: LiveBoat & { at: number }): string => {
     if (b.ended) return whole(b.t);
@@ -125,13 +127,24 @@ export function RaceLive({ onClose, wave: first, lobby }: { onClose: () => void;
     return `+${Math.max(0, (leader.at - b.at) / v).toFixed(1)}`;
   };
 
+  /* WHAT A COACH READS OFF A RACE (owner, 2026-12-13: "if we're timing a 5K, I want to know their
+     predicted times ... their current pace. Their average pace. I don't necessarily care about
+     strokes per minutes or watts on this one"): under each rower in a race, the pace now, the
+     average, and where they finish at it. Everyone sees the same screen; the director gets buttons. */
+  const coach = (b: LiveBoat & { at: number }): string => {
+    if (!lobby || b.ended || b.at <= 0 || b.t <= 0) return "";
+    const m = snap?.meters ?? 5000;
+    const avg = (b.t / b.at) * 500;
+    const proj = b.t + ((m - b.at) / 500) * (b.pace > 0 ? b.pace : avg);
+    return `${b.pace > 0 ? whole(b.pace) : "—"} now · ${whole(avg)} avg · on ${whole(proj)}`;
+  };
   const lane = (b: LiveBoat & { at: number }, i: number) => {
     const me = b.k === snap?.me;
     const trackW = width - 44 - 26 - 64 - 16;
     const x = Math.max(0, Math.min(1, b.at / (snap?.meters ?? 5000))) * (trackW - 22);
     const tint = b.room ? K.room : K.ink;
     return (
-      <Pressable key={b.k} accessibilityRole="button" accessibilityLabel={`${b.name}, see their numbers`} onPress={() => setPick(b.k)} style={({ pressed }) => ({ height: 46, flexDirection: "row", alignItems: "center", borderBottomWidth: 1, borderColor: K.line, backgroundColor: pressed ? "#161616" : me ? "#111a22" : "transparent" })}>
+      <Pressable key={b.k} accessibilityRole="button" accessibilityLabel={`${b.name}, see their numbers`} onPress={() => setPick(b.k)} style={({ pressed }) => ({ minHeight: 46, paddingVertical: coach(b) ? 6 : 0, flexDirection: "row", alignItems: "center", borderBottomWidth: 1, borderColor: K.line, backgroundColor: pressed ? "#161616" : me ? "#111a22" : "transparent" })}>
         <Text style={[kmono(11, me ? K.ink : K.gray, 0.04), { width: 26 }]}>{i + 1}</Text>
         <View style={{ width: trackW }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -139,6 +152,7 @@ export function RaceLive({ onClose, wave: first, lobby }: { onClose: () => void;
             {b.room ? <Text style={kmono(8.5, K.room, 0.14)}>Room</Text> : null}
             {b.early ? <Text style={kmono(8.5, K.warn, 0.14)}>Early</Text> : null}
           </View>
+          {coach(b) ? <Text numberOfLines={1} style={[kmono(9, K.gray, 0.06), { marginTop: 2, fontVariant: ["tabular-nums"] }]}>{coach(b)}</Text> : null}
           <View style={{ height: 14, justifyContent: "center", marginTop: 3 }}>
             <View style={{ position: "absolute", left: 0, right: 0, height: 1, backgroundColor: K.line }} />
             <View style={{ position: "absolute", right: 0, width: 2, height: 14, backgroundColor: K.dim }} />
@@ -166,6 +180,7 @@ export function RaceLive({ onClose, wave: first, lobby }: { onClose: () => void;
         <ScrollView contentContainerStyle={{ paddingHorizontal: 22, paddingBottom: 40 }}>
           <Text style={kmono(11)}>{`${lobby ? "Race" : "Race day 2"} · live${snap?.sim ? " · simulated" : ""}`}</Text>
           {lobby ? <Text style={{ fontFamily: F.black, fontSize: 30, color: K.ink, textTransform: "uppercase", marginTop: 8 }}>{lobby.title}</Text> : null}
+          {lobby && snap?.code ? <Text style={[kmono(11, K.ink, 0.2), { marginTop: 4 }]}>{`Code ${snap.code} · ${(snap.meters ?? 5000).toLocaleString("en-US")} m`}</Text> : null}
           {/* The four waves; the one on the water, or the rower's next, is picked. */}
           {lobby ? null : <View style={{ flexDirection: "row", gap: 6, marginTop: 12 }}>
             {(remote.data?.waves ?? [1, 2, 3, 4].map((n) => ({ n, time: "", format: "single" as const, at: 0, full: false }))).map((w) => {
@@ -196,16 +211,39 @@ export function RaceLive({ onClose, wave: first, lobby }: { onClose: () => void;
             <View style={{ marginTop: 16, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: K.line, backgroundColor: K.card, gap: 10 }}>
               {s.phase !== "live" ? (
                 <>
-                  <Text style={{ fontFamily: F.sans, fontSize: 14, color: K.gray }}>Connect your PM5 and set it to 5,000 m. Start rowing at the gun.</Text>
+                  <Text style={{ fontFamily: F.sans, fontSize: 14, color: K.gray }}>{`Connect your PM5${lobby ? "" : " and set it to 5,000 m"}. Start rowing at the gun.`}</Text>
                   <Btn label={s.phase === "scanning" || s.phase === "connecting" ? "Looking for your PM5" : "Connect your PM5"} onPress={() => s.connect?.()} />
                 </>
               ) : (
                 <>
-                  <Text style={{ fontFamily: F.sans, fontSize: 14, color: s.targetM === 5000 ? K.gray : K.warn }}>{s.targetM === 5000 ? "PM5 connected, set to 5,000 m." : "PM5 connected. Set it to 5,000 m before the gun."}</Text>
-                  <Btn label={s.racing ? "Racing · tap to stop" : `I'm racing wave ${s.wave}`} ghost={s.racing} onPress={() => setRacing(!s.racing)} />
+                  <Text style={{ fontFamily: F.sans, fontSize: 14, color: s.targetM === want ? K.gray : K.warn }}>{s.targetM === want ? `PM5 connected, set to ${want.toLocaleString("en-US")} m.` : `PM5 connected. Set it to ${want.toLocaleString("en-US")} m before the gun.`}</Text>
+                  {lobby && s.setSaid ? <Text style={kmono(10, K.ink, 0.1)}>{s.setSaid}</Text> : null}
+                  <Btn label={s.racing ? "Racing · tap to stop" : lobby ? "I'm racing" : `I'm racing wave ${s.wave}`} ghost={s.racing} onPress={() => setRacing(!s.racing)} />
                 </>
               )}
               {s.racing && snap && snap.kept === false ? <Text style={kmono(10, K.warn, 0.1)}>The race is full. Your row still counts on your monitor.</Text> : null}
+            </View>
+          ) : null}
+
+          {/* THE DIRECTOR'S BUTTONS (owner, 2026-12-13: "if we can make it the same screen, that
+              would be optimal ... the race director just has certain permissions ... they get extra
+              buttons"): every erg in the race to a piece, on this phone's ergs and through each
+              racer's own phone; the TV and the stream's overlay, to open on a computer. */}
+          {lobby && snap?.director ? (
+            <View style={{ marginTop: 16, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: K.line, backgroundColor: K.card, gap: 10 }}>
+              <Text style={kmono(10)}>Director</Text>
+              <Text style={{ fontFamily: F.sans, fontSize: 14, color: K.gray }}>{snap.set ? `Every erg set to ${snap.set.meters.toLocaleString("en-US")} m at ${new Date(snap.set.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}. Each racer's phone passes it to their PM5.` : "Set every erg in the race, here and remote, before the gun."}</Text>
+              <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
+                {[...new Set([snap.meters, 2000, 5000, 10000])].map((m) => (
+                  <Chip key={m} label={`Set all ${m % 1000 === 0 ? `${m / 1000}K` : `${m} m`}`} on={snap.set?.meters === m} onPress={() => void api("/api/row100k/app/lobbies", { body: { action: "set", id: lobby.id, meters: m } }).then(() => setAllPiece(m)).catch(() => null)} />
+                ))}
+              </View>
+              {snap.screen ? (
+                <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
+                  <Chip label={copied ? "Copied" : "Copy TV link"} on={false} onPress={() => void copyText(`${SITE}${snap.screen!.tv}`).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); })} />
+                  <Chip label="Copy stream overlay link" on={false} onPress={() => void copyText(`${SITE}${snap.screen!.overlay}`).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); })} />
+                </View>
+              ) : null}
             </View>
           ) : null}
 
@@ -339,7 +377,7 @@ function RacerSheet({ wave, lobbyId, boat, meters, onClose }: { wave: number; lo
           {fig(boat.pace > 0 ? whole(boat.pace) : "—", "Pace /500")}
           {fig(boat.spm ? String(boat.spm) : "—", "Rate")}
           {fig(line?.watts ? String(line.watts) : "—", "Watts")}
-          {fig(line?.hr ? String(line.hr) : "—", "Heart")}
+          {fig(boat.at > 0 && boat.t > 0 ? whole((boat.t / boat.at) * 500) : "—", "Avg /500")}
         </View>
         <Text style={[kmono(10), { marginTop: 18 }]}>{boat.ended ? `Finished ${whole(boat.t)}` : proj ? `On pace to finish ${whole(proj)}` : "Waiting for the gun"}</Text>
         <Text style={[kmono(10), { marginTop: 18, marginBottom: 8 }]}>Last stroke</Text>

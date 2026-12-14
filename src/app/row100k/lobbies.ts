@@ -39,6 +39,31 @@ export async function setInvitesOff(pid: string, on: boolean): Promise<void> {
   await db.rowSetting.upsert({ where: { challenge_key: { challenge: OFF_SPACE, key: offKey(pid) } }, create: { challenge: OFF_SPACE, key: offKey(pid), value: on ? "1" : "0" }, update: { value: on ? "1" : "0" } });
 }
 
+/* SET EVERY ERG (owner, 2026-12-13: "We probably can't set them remotely, huh? Well, actually we
+   can ... their phone will be connected to their rower"): the director's last word to every monitor
+   in the race, a distance and when it was said. Each racer's phone, on the race screen, hands it to
+   its own PM5 once (RaceLive.tsx). Kept as a setting, not a column. */
+export type ErgSet = { meters: number; at: number };
+const setKey = (lobbyId: string) => `erg-set.${lobbyId}`;
+export async function ergSetOf(lobbyId: string): Promise<ErgSet | null> {
+  const r = await db.rowSetting.findUnique({ where: { challenge_key: { challenge: OFF_SPACE, key: setKey(lobbyId) } }, select: { value: true } });
+  try {
+    const v = r ? (JSON.parse(r.value) as ErgSet) : null;
+    return v && Number.isFinite(v.meters) && Number.isFinite(v.at) ? v : null;
+  } catch {
+    return null;
+  }
+}
+export async function putErgSet(lobbyId: string, meters: number): Promise<ErgSet> {
+  const v: ErgSet = { meters, at: Date.now() };
+  const value = JSON.stringify(v);
+  await db.rowSetting.upsert({ where: { challenge_key: { challenge: OFF_SPACE, key: setKey(lobbyId) } }, create: { challenge: OFF_SPACE, key: setKey(lobbyId), value }, update: { value } });
+  return v;
+}
+/* A RACE'S CODE: its number, four figures (owner, 2026-12-13: "I like how we have the code there").
+   Having the code is being invited: an invite-only race is joined with it. */
+export const codeOf = (num: number): string => String(num).padStart(4, "0");
+
 export type LobbyRow = { id: string; num: number; hostId: string; title: string; startsAt: Date; meters: number; private: boolean; passHash: string | null; cancelledAt: Date | null };
 
 /* A password, hashed with the lobby and the site's secret; case and spaces at the ends do not count. */
@@ -55,6 +80,10 @@ export type LobbyOut = {
   locked: boolean;
   host: { name: string; numStr: string };
   mine: "host" | "joined" | "invited" | null;
+  code: string;
+  /* Put in this race by someone else (owner, 2026-12-13: "similar to tagging someone on
+     Instagram"): who, so the rower can say it was not them. */
+  addedBy: string | null;
   joined: { name: string; numStr: string; me: boolean }[];
   invited: number;
   state: "waiting" | "live" | "done";
@@ -66,7 +95,7 @@ const num3 = (n: number) => String(n).padStart(3, "0");
 export async function lobbiesOut(rows: LobbyRow[], meId: string, withResults = false): Promise<LobbyOut[]> {
   if (!rows.length) return [];
   const members = await db.rowLobbyMember.findMany({ where: { lobbyId: { in: rows.map((r) => r.id) } } });
-  const ids = new Set<string>([...rows.map((r) => r.hostId), ...members.map((m) => m.participantId)]);
+  const ids = new Set<string>([...rows.map((r) => r.hostId), ...members.map((m) => m.participantId), ...members.map((m) => m.invitedBy ?? "").filter(Boolean)]);
   const people = await db.rowParticipant.findMany({ where: { id: { in: [...ids] } }, select: { id: true, displayName: true, rowerNumber: true } });
   const who = new Map(people.map((p) => [p.id, { name: p.displayName, numStr: num3(p.rowerNumber) }]));
   const now = Date.now();
@@ -84,6 +113,8 @@ export async function lobbiesOut(rows: LobbyRow[], meId: string, withResults = f
       locked: r.private && !!r.passHash,
       host: who.get(r.hostId) ?? { name: "A rower", numStr: "" },
       mine: r.hostId === meId ? "host" : mineM?.joinedAt ? "joined" : mineM?.invitedAt && !mineM.declinedAt ? "invited" : null,
+      code: codeOf(r.num),
+      addedBy: mineM?.joinedAt && mineM.invitedBy && mineM.invitedBy !== meId && r.hostId !== meId ? (who.get(mineM.invitedBy)?.name ?? "A rower") : null,
       joined,
       invited: ms.filter((m) => m.invitedAt && !m.joinedAt && !m.declinedAt).length,
       state: now < at ? "waiting" : now < at + OPEN_AFTER_MS ? "live" : "done",

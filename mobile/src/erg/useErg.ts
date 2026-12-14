@@ -64,6 +64,9 @@ export type Erg = {
   trail: Trail[];
   bluetooth: boolean;
   connect: () => void;
+  /* CSAFE bytes to the connected monitor (pm5/csafe.ts): the race director's SET EVERY ERG,
+     carried to this rower's PM5 (erg/raceDayLive.ts). Refused on the simulator. */
+  send: (bytes: number[]) => Promise<void>;
   pick: (d: Found) => void;
   /* The simulator, as many times faster than a clock as `speed` says.
    * `real`, in development only: the simulator's row is treated as a row
@@ -322,6 +325,7 @@ export function useErg(): Erg {
   };
 
   return {
+    send: (bytes: number[]) => (link.current?.send ? link.current.send(bytes) : Promise.reject(new Error("This monitor can't be set from the phone."))),
     phase,
     found,
     live,
