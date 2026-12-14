@@ -6,6 +6,9 @@ import { LOBBY_SEL, OPEN_AFTER_MS, SIM_HOST, byCode, codeOf, creditIn, ergSetOf,
 import { raceFollowPath, raceScreenPath } from "@/app/row100k/raceScreen";
 import { asRower, no, yes } from "../social";
 
+/* Races a director may start in a day (see the open action). */
+const RACES_A_DAY = 10;
+
 /* LOBBIES (row100k/lobbies.ts). In development: the owner's alone in production.
  *
  * GET              { open, invites, mine, history, invitesOff }
@@ -104,6 +107,13 @@ export async function POST(req: Request) {
     return yes({ ok: true });
   }
   if (action === "open") {
+    /* A SAFEGUARD ON COST (owner, 2026-12-14: "can we just set a limit of like, you can make up to 10
+     * races? We definitely don't tell the racers ... unless they hit that limit"). Ten races a day a
+     * director; said only to the one who hits it. Admins are not held to it. */
+    if (!viewer.isAdmin) {
+      const today = await db.rowLobby.count({ where: { hostId: me.id, createdAt: { gte: new Date(Date.now() - 86_400_000) } } });
+      if (today >= RACES_A_DAY) return no(`That's ${RACES_A_DAY} races today. You can start another tomorrow.`, 429);
+    }
     const title = str(body.title, 40) || "Race";
     const startsAt = Number(body.startsAt);
     if (!Number.isFinite(startsAt) || startsAt < Date.now() - 60_000 || startsAt > Date.now() + 14 * 86_400_000) return no("Pick a start in the next two weeks.", 400);

@@ -296,10 +296,9 @@ export async function putLine(n: number, line: LiveLine, r: Race2 = RACE2): Prom
       ]);
       if (!Number(has.result) && Number(len.result) >= cap + r.slots) return "full";
     }
-    await redis([
-      ["HSET", key, line.k, JSON.stringify(line)],
-      ["EXPIRE", key, KEEP_S],
-    ]);
+    /* Upstash bills each command: the race's clock is set on a boat's first lines and now and
+     * then after, not with every line (a third fewer commands a racer). */
+    await redis([["HSET", key, line.k, JSON.stringify(line)], ...(line.t < 10 || Math.random() < 0.05 ? [["EXPIRE", key, KEEP_S]] : [])]);
     return "ok";
   }
   if (!line.room) {
