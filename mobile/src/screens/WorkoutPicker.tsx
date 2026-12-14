@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { C, F } from "../theme";
+import { Btn } from "../ui";
 import { LIMITS } from "../pm5/csafe";
-import { DEFAULT_LASTS, clockWords, loadLasts, parseClock, workoutWords, type Lasts, type Workout } from "../erg/workout";
+import { DEFAULT_LASTS, clockWords, loadLasts, parseClock, type Lasts, type Workout } from "../erg/workout";
 
 /* WHAT ARE YOU ROWING (owner, 2026-12-14: "when we say just row, let's give them the option of like
  * free row, which is just row ... Or we can do 5K, 10K, 1 hour, 30 minutes. Set time ... set
@@ -51,7 +52,7 @@ export function WorkoutPicker({ only, start, cta, busy, said, onGo }: { only?: K
   return (
     <View>
       {kinds.length > 1 ? (
-        <View style={{ flexDirection: "row", borderWidth: 1, borderColor: C.line, borderRadius: 12, overflow: "hidden" }}>
+        <View style={{ flexDirection: "row", borderWidth: 1, borderColor: C.line, overflow: "hidden" }}>
           {kinds.map((x, i) => {
             const on = x.k === kind;
             return (
@@ -85,12 +86,12 @@ export function WorkoutPicker({ only, start, cta, busy, said, onGo }: { only?: K
         ) : null}
         {kind === "intervals" ? (
           <>
-            <Big text={workoutWords(w)} small />
+            <Big text={`${v.unit === "distance" ? `${v.work.toLocaleString("en-US")} m` : clockWords(v.work)} / ${clockWords(v.rest)}${v.count ? ` × ${v.count}` : ""}`} />
             <View style={{ flexDirection: "row", gap: 6, marginTop: 12 }}>
               {[
-                { label: "30/30 × 8", to: { unit: "time" as const, work: 30, rest: 30, count: 8 } },
-                { label: "1:00/1:00 × 10", to: { unit: "time" as const, work: 60, rest: 60, count: 10 } },
-                { label: "500 m × 6", to: { unit: "distance" as const, work: 500, rest: 60, count: 6 } },
+                { label: "30/30 ×8", to: { unit: "time" as const, work: 30, rest: 30, count: 8 } },
+                { label: "60/60 ×10", to: { unit: "time" as const, work: 60, rest: 60, count: 10 } },
+                { label: "500m ×6", to: { unit: "distance" as const, work: 500, rest: 60, count: 6 } },
               ].map((p) => (
                 <Chip key={p.label} label={p.label} on={v.unit === p.to.unit && v.work === p.to.work && v.rest === p.to.rest && v.count === p.to.count} onPress={() => setIv(p.to)} />
               ))}
@@ -108,17 +109,17 @@ export function WorkoutPicker({ only, start, cta, busy, said, onGo }: { only?: K
         ) : null}
       </View>
 
-      <Pressable accessibilityRole="button" disabled={!ok || busy} onPress={() => onGo(w)} style={({ pressed }) => ({ marginTop: 18, height: 54, borderRadius: 14, backgroundColor: C.accent, alignItems: "center", justifyContent: "center", opacity: !ok || busy ? 0.4 : pressed ? 0.8 : 1 })}>
-        <Text style={{ fontFamily: F.black, fontSize: 17, letterSpacing: 0.5, color: C.onAccent, textTransform: "uppercase" }}>{busy ? "Setting your PM5" : cta}</Text>
-      </Pressable>
+      <Btn label={busy ? "Setting your PM5" : cta} disabled={!ok || busy} onPress={() => onGo(w)} style={{ marginTop: 18 }} />
       {said ? <Text style={{ fontFamily: F.mono, fontSize: 11, color: C.gray, marginTop: 8, textAlign: "center" }}>{said}</Text> : null}
     </View>
   );
 }
 
-function Big({ text, small }: { text: string; small?: boolean }) {
+/* One line at any width: the longer the words, the smaller (the web does not shrink text to fit). */
+function Big({ text }: { text: string }) {
+  const size = text.length > 13 ? 32 : text.length > 9 ? 40 : 48;
   return (
-    <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: small ? 30 : 48, lineHeight: small ? 36 : 54, color: C.ink, fontVariant: ["tabular-nums"] }}>
+    <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: size, lineHeight: size + 6, color: C.ink, fontVariant: ["tabular-nums"] }}>
       {text}
     </Text>
   );
@@ -126,7 +127,7 @@ function Big({ text, small }: { text: string; small?: boolean }) {
 
 function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} style={{ flex: 1, height: 38, borderRadius: 10, borderWidth: 1, borderColor: on ? C.ink : C.line, backgroundColor: on ? C.ink : "transparent", alignItems: "center", justifyContent: "center", paddingHorizontal: 4 }}>
+    <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} style={{ flex: 1, height: 38, borderWidth: 1, borderColor: on ? C.ink : C.line, backgroundColor: on ? C.ink : "transparent", alignItems: "center", justifyContent: "center", paddingHorizontal: 4 }}>
       <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.monoBold, fontSize: 12, color: on ? C.paper : C.ink }}>{label}</Text>
     </Pressable>
   );
@@ -156,7 +157,7 @@ function Field({ label, value, placeholder, keyboard, set }: { label: string; va
           if (text !== null) set(text);
           setText(null);
         }}
-        style={{ height: 44, borderRadius: 10, borderWidth: 1, borderColor: C.line, paddingHorizontal: 12, fontFamily: F.bold, fontSize: 17, color: C.ink, fontVariant: ["tabular-nums"] }}
+        style={{ height: 44, borderWidth: 1, borderColor: C.line, paddingHorizontal: 12, fontFamily: F.bold, fontSize: 17, color: C.ink, fontVariant: ["tabular-nums"] }}
       />
     </View>
   );

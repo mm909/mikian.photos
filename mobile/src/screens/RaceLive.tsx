@@ -504,10 +504,10 @@ function RacerSheet({ wave, lobbyId, sim, boat, boats, meters, me, onClose }: { 
   const hrOn = st.some((x) => x.hr > 0) || trail.some((p) => p[5] > 0) || !!line?.hr;
   const curves = st.filter((x) => x.curve.length > 2).slice(-6).map((x) => x.curve);
   if (!curves.length && line?.curve && line.curve.length > 2) curves.push(line.curve);
-  const fig = (v: string, l: string, color = K.ink) => (
+  const fig = (v: string, l: string, color = K.ink, size = 24) => (
     <View style={{ flex: 1 }}>
-      <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 28, color, fontVariant: ["tabular-nums"] }}>{v}</Text>
-      <Text style={kmono(9)}>{l}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: size, color, fontVariant: ["tabular-nums"] }}>{v}</Text>
+      <Text numberOfLines={1} style={kmono(9)}>{l}</Text>
     </View>
   );
   const avg = boat.at > 0 && boat.t > 0 ? (boat.t / boat.at) * 500 : 0;
@@ -525,7 +525,8 @@ function RacerSheet({ wave, lobbyId, sim, boat, boats, meters, me, onClose }: { 
     );
   };
   const strokeCharts = st.length > 1;
-  const pts = (f: (x: ReturnType<typeof strokeOf>) => number) => st.filter((x) => f(x) > 0).map((x) => [x.m, f(x)]);
+  /* The first strokes off the line are not the race's pace: the charts start at 50 m. */
+  const pts = (f: (x: ReturnType<typeof strokeOf>) => number) => st.filter((x) => x.m >= 50 && f(x) > 0).map((x) => [x.m, f(x)]);
   return (
     <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
       <SafeAreaView style={{ flex: 1, backgroundColor: K.bg }}>
@@ -542,12 +543,15 @@ function RacerSheet({ wave, lobbyId, sim, boat, boats, meters, me, onClose }: { 
             {boat.room ? <Text style={kmono(10, K.room, 0.14)}>Room</Text> : null}
           </View>
           <Text style={[kmono(10), { marginTop: 4 }]}>{`${idx >= 0 ? `${ordinal(idx + 1)} of ${boats.length} · ` : ""}${Math.round(boat.at).toLocaleString("en-US")} of ${meters.toLocaleString("en-US")} m · ${whole(boat.t)}`}</Text>
-          <View style={{ flexDirection: "row", marginTop: 18, gap: 8 }}>
+          {/* What they finish on, and that against their best; then how fast now. */}
+          <View style={{ flexDirection: "row", marginTop: 18, gap: 12 }}>
+            {fig(proj ? whole(proj) : "—", boat.ended ? "Time" : "Finish on", K.ink, 44)}
+            {fig(vsBest === null ? "—" : Math.round(Math.abs(vsBest)) === 0 ? "Even" : `${vsBest < 0 ? "−" : "+"}${whole(Math.abs(vsBest))}`, best ? `vs best ${boat.best}` : "No best yet", vsBest !== null && vsBest <= 0 ? "#7CE38B" : K.ink, 44)}
+          </View>
+          <View style={{ flexDirection: "row", marginTop: 14, gap: 12 }}>
             {fig(boat.pace > 0 && !boat.ended ? whole(boat.pace) : avg ? whole(avg) : "—", boat.ended ? "Avg /500" : "Pace /500")}
-            {fig(proj ? whole(proj) : "—", boat.ended ? "Time" : "Finish on")}
-            {fig(vsBest === null ? "—" : `${vsBest <= 0 ? "−" : "+"}${whole(Math.abs(vsBest))}`, best ? `vs best ${boat.best}` : "No best yet", vsBest !== null && vsBest <= 0 ? "#7CE38B" : K.ink)}
             {fig(boat.spm && !boat.ended ? String(boat.spm) : "—", "Rate")}
-            {hrOn ? fig(line?.hr ? String(line.hr) : "—", "Heart") : null}
+            {hrOn ? fig(line?.hr ? String(line.hr) : "—", "Heart") : <View style={{ flex: 1 }} />}
           </View>
 
           {ahead || behind ? (
@@ -641,9 +645,12 @@ function Spark({ pts, pts2, w, h, tint, meters, invert, fmt, avg }: { pts: numbe
   const ys = [...pts, ...(pts2 ?? [])].map((p) => p[1]);
   let lo = Math.min(...ys);
   let hi = Math.max(...ys);
-  if (hi - lo < 1) {
-    hi += 1;
-    lo -= 1;
+  /* A flat line sits in the middle, not on a floor: the least span is a tenth of the figure. */
+  const least = Math.max(Math.abs(hi) * 0.1, 0.01);
+  if (hi - lo < least) {
+    const mid = (hi + lo) / 2;
+    hi = mid + least / 2;
+    lo = mid - least / 2;
   }
   const pad = (hi - lo) * 0.1;
   lo -= pad;

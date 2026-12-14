@@ -13,8 +13,8 @@
  *   one stroke   [n, meters, seconds, pace /500, rate, watts, heart rate or 0, drive length cm,
  *                 drive time cs, recovery time cs, peak force lbf, ...the force curve, lbf]
  *
- * About 190 bytes a stroke with its curve (the 12-14 report has the measurements): a 5K is some
- * 550 strokes, about 100 KB a rower.
+ * 146 bytes a stroke with its 32-point curve, 49 without (measured 12-14 off the simulator through
+ * this file): a 5K is some 584 strokes, 83 KB a rower.
  *
  * A stroke is held until the next begins, so its watts and curve, which the monitor sends just
  * after its count, are on it. A piece started again starts again, under a new `pid`. */

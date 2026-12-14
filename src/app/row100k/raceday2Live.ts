@@ -123,9 +123,10 @@ export function trailOf(x: unknown): number[][] {
  * the size of the field, and the strokes are read only by someone watching that one rower, and then
  * only the ones after the last they have. Redis: a list a boat and piece; Postgres: RowRaceStroke.
  *
- * SIZE (measured 12-14, scripts in the report): about 190 bytes a stroke with a 40-point curve, so a
- * 5K of ~550 strokes is ~100 KB a rower, 30 rowers ~3 MB a race, a full wave of 1,000 remote ~100 MB
- * (gone three hours after). */
+ * SIZE (measured 12-14: the simulator's packets through the app's own reader and stroke log): 146
+ * bytes a stroke with its 32-point curve (49 without), a 5K of ~584 strokes 83 KB a rower, 30 rowers
+ * 2.5 MB a race, a full wave of 1,000 remote ~83 MB (gone three hours after). A line is ~300 bytes
+ * with no trail in it, so the wave's snapshot stays small however long the race. */
 export const STROKE_HEAD = 11;
 const STROKE_CAPS = [20_000, 100_000, 4 * 3600, 600, 80, 2000, 250, 300, 500, 1000, 2000];
 export function strokesOf(x: unknown): number[][] {
@@ -148,10 +149,8 @@ export async function putStrokes(n: number, k: string, pid: string, strokes: num
   if (!pid || !strokes.length) return;
   if (redisEnv()) {
     const key = skey(n, r, k, pid);
-    await redis([
-      ["RPUSH", key, ...strokes.map((x) => JSON.stringify(x))],
-      ["EXPIRE", key, KEEP_S],
-    ]);
+    /* Upstash counts commands: the list's clock is set with its first strokes only. */
+    await redis([["RPUSH", key, ...strokes.map((x) => JSON.stringify(x))], ...(strokes[0][0] <= 60 ? [["EXPIRE", key, KEEP_S]] : [])]);
     return;
   }
   await db.rowRaceStroke.createMany({ data: strokes.map((x) => ({ wave: n, key: `${k}|${pid}`, n: x[0], data: x })), skipDuplicates: true });
@@ -424,7 +423,7 @@ export function simLine(n: number, k: string, startMs: number, speed: number, me
   const strokes: number[][] = [];
   const end = Math.min(el, finish);
   let sn = 0;
-  for (let s = 0.5; s <= end; ) {
+  for (let s = 60 / spm; s <= end; ) {
     const m = at(s);
     const rate = spm + Math.round(Math.sin(s / 40) * 1.5 + (m > meters * 0.9 ? 3 : 0));
     sn += 1;
