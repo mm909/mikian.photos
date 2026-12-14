@@ -56,3 +56,13 @@ export function soloLine(start: number, now = Date.now()) {
   const t = rowing ? el : SOLO_S;
   return { m: Math.floor(m), t: Math.round(t * 10) / 10, spm: rowing ? Math.round(28 + 2 * Math.sin(el / 30) + (u > 0.9 ? 4 : 0)) : 0, pace: Math.round(pace * 10) / 10, avgPace: m > 0 ? Math.round((t / m) * 5000) / 10 : 0, watts: rowing ? Math.round(2.8 / (pace / 500) ** 3) : null, hr: rowing ? Math.round(150 + 30 * u) : null, ended: !rowing, age: 0.5 };
 }
+
+/* A made-up boat shown as a real one: its key "dev:N", not the owner's preview's "sim:N", so the race
+   screen reads its strokes as it would a rower's (RaceLive RacerSheet asks the race for them). */
+export function asDev<T extends { boats: { k: string }[] }>(snap: T): T {
+  return { ...snap, boats: snap.boats.map((b) => ({ ...b, k: b.k.replace(/^sim:/, "dev:") })) };
+}
+export const simK = (k: string): string => k.replace(/^dev:/, "sim:");
+export function lineAsDev<T extends { k: string }>(line: T | null): T | null {
+  return line ? { ...line, k: line.k.replace(/^sim:/, "dev:") } : null;
+}

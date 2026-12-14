@@ -5,6 +5,7 @@ import { rateLimit } from "@/lib/rateLimit";
 import { LOBBY_SEL, OPEN_AFTER_MS, SIM_FIELD, SIM_HOST, codeOf, ergSetOf, heatKey, heatOf, lobbiesClosedTo, mayView } from "@/app/row100k/lobbies";
 import { simLine, trailOf, boatLine, putLine, simSnapshot, snapOf } from "@/app/row100k/raceday2Live";
 import { raceFollowPath, raceScreenPath } from "@/app/row100k/raceScreen";
+import { asDev, lineAsDev, simK } from "@/app/row100k/devSims";
 import { asRower, no } from "../../social";
 
 /* A LOBBY'S RACE, LIVE: race day's live store (raceday2Live.ts) under LOBBY_BASE + the lobby's
@@ -54,11 +55,11 @@ export async function GET(req: Request) {
   if (l.hostId === SIM_HOST && !q.get("sim")) {
     const k = q.get("k");
     if (k) {
-      const line = simLine(n, k, gun, 1, meters);
+      const line = lineAsDev(simLine(n, simK(k), gun, 1, meters));
       return line ? NextResponse.json({ ok: true, line, now: Date.now() }, { headers: NO_STORE }) : no("Not on the water.", 404);
     }
     const snap = simSnapshot(n, SIM_FIELD, gun, 1, undefined, { title: l.title, meters });
-    return NextResponse.json({ ok: true, ...snap, sim: false, me: `l:${me.id}`, ...extra }, { headers: NO_STORE });
+    return NextResponse.json({ ok: true, ...(snap ? asDev(snap) : {}), sim: false, me: `l:${me.id}`, ...extra }, { headers: NO_STORE });
   }
   if (q.get("sim") && viewer.isAdmin && q.get("k")) {
     const line = simLine(n, q.get("k") ?? "", Number(q.get("start")) || Date.now(), num(q.get("speed") ?? 1, 1, 60), meters);

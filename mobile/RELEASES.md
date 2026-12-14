@@ -20,6 +20,7 @@ How the app changes (owner, 2026-12-13; CLAUDE.md "Fixes now, features on Saturd
 | Set every erg to a piece (2K/5K/10K) over Bluetooth | inside Ergs on this phone | 12-13 | Built; untried on a real PM5 |
 | Remote racing on race day 2, live race screen, stream overlay | site `REMOTE_LIVE`; admin | 12-12 | Built; Upstash in prod unconfirmed |
 | Race director: live view, Start in 10 s, big screen, computer join | — | 12-13 | Proposed (.claude/race-director-2026-12-13.pdf) |
+| Race director 12-14: start sheet (typed distance, public/private, code + share link), random digit codes, heats on one code with the ergs config sheet, This wasn't me, follow link /race/CODE, TV + overlay links in the director's settings; dev Simulations and Ergs | `devFor`; site `LOBBIES_LIVE` | 12-14 | Built (wt-director) |
 | Arcade | `arcadeFor` | 11-24 | Held until January or later |
 
 ## Shipped

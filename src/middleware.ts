@@ -239,7 +239,7 @@ function devAppCors(req: NextRequest): NextResponse | null {
   if (!p.startsWith("/api/row100k/") && !p.startsWith("/api/erg/")) return null;
   const res = req.method === "OPTIONS" ? new NextResponse(null, { status: 204 }) : NextResponse.next();
   res.headers.set("Access-Control-Allow-Origin", origin);
-  res.headers.set("Access-Control-Allow-Headers", "authorization, content-type");
+  res.headers.set("Access-Control-Allow-Headers", "authorization, content-type, x-row-client, x-row-tz, x-row-view");
   res.headers.set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS");
   res.headers.set("Vary", "Origin");
   return res;

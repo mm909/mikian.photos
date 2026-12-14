@@ -49,7 +49,7 @@ export async function shareRace(title: string, follow: string): Promise<void> {
 /* ---- the bar on the race screen ---------------------------------------- */
 
 export function RaceBar({ lobby, snap }: { lobby: { id: string; title: string }; snap: RaceExtra | null }) {
-  const [open, setOpen] = useState<null | "ergs" | "settings" | "earlier">(null);
+  const [open, setOpen] = useState<null | "ergs" | "next" | "settings" | "earlier">(null);
   if (!snap) return null;
   const heat = snap.heat ?? 1;
   const heats = snap.heats ?? 1;
@@ -59,10 +59,12 @@ export function RaceBar({ lobby, snap }: { lobby: { id: string; title: string };
         {snap.follow ? <Chip label="Share" fill onPress={() => void shareRace(lobby.title, snap.follow!)} /> : null}
         {snap.director ? <Chip label="Ergs" onPress={() => setOpen("ergs")} /> : null}
         {snap.director ? <Chip label="Settings" onPress={() => setOpen("settings")} /> : null}
+        {/* THE NEXT HEAT (owner: "when we reset it to 5K, we kind of go back to who's in the lobby"). */}
+        {snap.director && heats > heat ? <Chip label={`Heat ${heat + 1} ›`} onPress={() => setOpen("next")} /> : null}
         {heats > 1 || heat > 1 ? <Chip label={`Heat ${heat}${heats > heat ? ` of ${heats}` : ""}`} onPress={() => setOpen(heat > 1 ? "earlier" : snap.director ? "ergs" : null)} /> : null}
         {snap.seated ? <Text style={kmono(10, K.room, 0.12)}>{`You're on erg ${snap.seated.erg}`}</Text> : null}
       </View>
-      {open === "ergs" ? <HeatSheet lobbyId={lobby.id} onClose={() => setOpen(null)} /> : null}
+      {open === "ergs" || open === "next" ? <HeatSheet lobbyId={lobby.id} first={open === "next" ? heat + 1 : undefined} onClose={() => setOpen(null)} /> : null}
       {open === "settings" ? <DirectorSettings lobbyId={lobby.id} onClose={() => setOpen(null)} /> : null}
       {open === "earlier" ? <EarlierHeats lobbyId={lobby.id} upTo={heat} onClose={() => setOpen(null)} /> : null}
     </>
@@ -71,11 +73,11 @@ export function RaceBar({ lobby, snap }: { lobby: { id: string; title: string };
 
 /* ---- the config sheet --------------------------------------------------- */
 
-export function HeatSheet({ lobbyId, onClose }: { lobbyId: string; onClose: () => void }) {
+export function HeatSheet({ lobbyId, first, onClose }: { lobbyId: string; /* The heat shown first; the one on the water if none. */ first?: number; onClose: () => void }) {
   const key = `${PATH}?id=${lobbyId}`;
   const { data, reload } = useLoad(() => api<One>(`${PATH}?id=${encodeURIComponent(lobbyId)}`), [lobbyId], key);
   const cur = data?.lobby.heat ?? 1;
-  const [shown, setShown] = useState<number | null>(null);
+  const [shown, setShown] = useState<number | null>(first ?? null);
   const [extra, setExtra] = useState(0);
   const [picking, setPicking] = useState<number | null>(null);
   const [swap, setSwap] = useState<number | null>(null);
@@ -136,13 +138,13 @@ export function HeatSheet({ lobbyId, onClose }: { lobbyId: string; onClose: () =
           </View>
           {!data ? <ActivityIndicator color={K.ink} style={{ marginTop: 30 }} /> : null}
           {/* The heats, the one on the water marked. */}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginTop: 14 }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginTop: 14 }} contentContainerStyle={{ gap: 6, alignItems: "center" }}>
             {Array.from({ length: total }, (_, i) => i + 1).map((h) => (
-              <Pressable key={h} onPress={() => (setShown(h), setSwap(null))} style={{ paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: h === n ? K.ink : K.line, backgroundColor: h === n ? K.ink : "transparent" }}>
+              <Pressable key={h} onPress={() => (setShown(h), setSwap(null))} style={{ height: 34, justifyContent: "center", paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: h === n ? K.ink : K.line, backgroundColor: h === n ? K.ink : "transparent" }}>
                 <Text style={kmono(10, h === n ? K.bg : K.ink, 0.1)}>{`Heat ${h}${h === cur ? " · on" : ""}`}</Text>
               </Pressable>
             ))}
-            <Pressable onPress={() => (setExtra(extra + 1), setShown(total + 1))} style={{ paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: K.line }}>
+            <Pressable onPress={() => (setExtra(extra + 1), setShown(total + 1))} style={{ height: 34, justifyContent: "center", paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: K.line }}>
               <Text style={kmono(10, K.ink, 0.1)}>+</Text>
             </Pressable>
           </ScrollView>
@@ -171,7 +173,9 @@ export function HeatSheet({ lobbyId, onClose }: { lobbyId: string; onClose: () =
               <Big label="Gun in 2 min" ghost disabled={busy} onPress={() => void load(120)} />
             </View>
           ) : (
-            <Big label={n > cur ? `Load heat ${n}` : `Row heat ${n} again`} disabled={busy} onPress={() => void load(180)} />
+            <View style={{ flexDirection: "row" }}>
+              <Big label={n > cur ? `Load heat ${n}` : `Row heat ${n} again`} disabled={busy} onPress={() => void load(180)} />
+            </View>
           )}
         </ScrollView>
       </SafeAreaView>

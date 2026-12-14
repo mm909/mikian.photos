@@ -52,8 +52,8 @@ export function SimsPage() {
       {data ? (
         <View style={{ marginTop: 8, borderTopWidth: 1, borderColor: C.line }}>
           {row("solo", "A rower rowing now", "Feed › Rowing now", data.solo)}
-          {row("lobby", "A race about to start", data.lobby ? `Row › Races › Open now · gun ${clock(data.lobby.startsAt)}` : "Row › Races › Open now", !!data.lobby)}
-          {row("raceday", "Race day 2, mid-race", "Events › Race day › Live now", !!data.raceday)}
+          {row("lobby", "A race about to start", data.lobby ? `+ › Races › Open now · gun ${clock(data.lobby.startsAt)}` : "+ › Races › Open now", !!data.lobby)}
+          {row("raceday", "Race day 2, mid-race", "Opt in › Race day 2 › Live now", !!data.raceday)}
         </View>
       ) : null}
       {bad ? <Text style={[label(10, C.accent), { marginTop: 10 }]}>{bad}</Text> : null}

@@ -17,11 +17,15 @@ import { HeatSheet, shareRace } from "./RaceDirector";
  * (api/row100k/app/lobbies, row100k/lobbies.ts). IN DEVELOPMENT: the owner's alone.
  *
  *   LOOKING IS FREE, ROWING NEEDS THE ERG  every lobby shows without a monitor; JOIN and RACE ask
- *                  for the erg first (CONNECT closes this and starts looking).
- *   OPEN A LOBBY   a sheet: the time it starts (typed, five minutes from now to begin with), the
- *                  distance, a name ("5K at 6:05 PM" unless one is typed), public or private, and a
- *                  private one's password.
- *   INVITES · YOURS · OPEN NOW · PAST, and invites off at the foot. */
+ *                  for the erg first (CONNECT closes this and starts looking). A rower the director
+ *                  put on an erg is not asked (2026-12-14): their card says ERG N.
+ *   START A RACE   a sheet: the time it starts (typed, five minutes from now to begin with), the
+ *                  distance (a box filled with 5000, the usual pieces under it), a name ("5K at
+ *                  6:05 PM" unless one is typed), public or private; then the race's code and SHARE
+ *                  LINK (2026-12-14).
+ *   INVITES · YOURS · OPEN NOW · PAST. The director's card: OPEN, ERGS (the heats' config sheet,
+ *   RaceDirector.tsx), ADD ROWERS, SHARE. "This wasn't me" once said leaves one line and WHO CAN
+ *   ADD ME, the setting (also Settings › Privacy in ROW Dev). */
 
 type LobbyOut = {
   id: string;
@@ -336,7 +340,7 @@ function OpenSheet({ move, onOpen, onClose }: { /* Moving this one: its time and
       <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
         <SafeAreaView style={{ flex: 1, backgroundColor: D.paper }}>
           <View style={{ padding: 20, flex: 1 }}>
-            <Text style={mono(10)}>{made.private ? "Private · the code gets them in" : "Public"}</Text>
+            <Text style={mono(10)}>{made.private ? "Private" : "Public"}</Text>
             <Text style={{ fontFamily: F.black, fontSize: 26, color: D.ink, textTransform: "uppercase", marginTop: 6 }}>{made.title}</Text>
             <Text style={[mono(11), { marginTop: 28 }]}>Code</Text>
             <Text style={{ fontFamily: F.black, fontSize: 72, lineHeight: 78, color: D.ink, letterSpacing: 10, fontVariant: ["tabular-nums"] }}>{made.code}</Text>
@@ -368,9 +372,9 @@ function OpenSheet({ move, onOpen, onClose }: { /* Moving this one: its time and
           {move ? null : (
             <>
               <Text style={[mono(10), { marginTop: 22, marginBottom: 6 }]}>Distance</Text>
-              <View style={{ flexDirection: "row", alignItems: "center" }}>
-                <TextInput value={metersText} onChangeText={(v) => setMetersText(v.replace(/\D/g, "").slice(0, 5))} selectTextOnFocus keyboardType="number-pad" inputMode="numeric" autoComplete="off" style={[input, { flex: 1, fontFamily: F.black, fontSize: 30, height: 62, color: okM ? D.ink : D.accent }]} />
-                <Text style={[mono(12, D.gray), { position: "absolute", right: 16 }]}>m</Text>
+              <View style={{ justifyContent: "center" }}>
+                <TextInput value={metersText} onChangeText={(v) => setMetersText(v.replace(/\D/g, "").slice(0, 5))} selectTextOnFocus keyboardType="number-pad" inputMode="numeric" autoComplete="off" style={[input, { width: "100%", minWidth: 0, fontFamily: F.black, fontSize: 30, height: 62, color: okM ? D.ink : D.accent }]} />
+                <Text pointerEvents="none" style={[mono(12, D.gray), { position: "absolute", right: 16 }]}>m</Text>
               </View>
               <View style={{ flexDirection: "row", gap: 6, marginTop: 8 }}>
                 {METERS.map((m) => (

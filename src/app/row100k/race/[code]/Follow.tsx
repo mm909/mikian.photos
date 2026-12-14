@@ -19,7 +19,7 @@ const css = `
 .rf{min-height:100vh;background:#000;color:#f5f5f5;font-family:var(--row-archivo),sans-serif;padding:20px 16px 60px;max-width:640px;margin:0 auto}
 .rf-eye{font-family:var(--row-mono),monospace;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:#8c8c8c}
 .rf-h{font-family:var(--row-archivo-black),sans-serif;font-size:30px;line-height:1.05;text-transform:uppercase;margin-top:8px}
-.rf-code{font-family:var(--row-mono),monospace;font-size:13px;letter-spacing:.22em;margin-top:6px}
+.rf-code{font-family:var(--row-mono),monospace;font-size:13px;letter-spacing:.22em;margin-top:6px;text-transform:uppercase}
 .rf-btns{display:flex;gap:8px;margin-top:16px}
 .rf-b{flex:1;height:46px;border-radius:12px;border:1px solid #f5f5f5;display:flex;align-items:center;justify-content:center;font-family:var(--row-archivo-black),sans-serif;font-size:14px;text-transform:uppercase;color:#f5f5f5;text-decoration:none}
 .rf-b.fill{background:#f5f5f5;color:#000}
