@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { appOnly } from "../../GetTheApp";
 import { barProps, resolveViewer } from "@/lib/row100kViewer";
 import { archivo, archivoBlack, spaceMono, css } from "../../theme";
 import { RowBar } from "../../RowBar";
@@ -54,6 +55,9 @@ export default async function RaceDayResultsPage({
 }: {
   searchParams?: Record<string, string | string[] | undefined>;
 }) {
+  /* In the app now (GetTheApp.tsx appOnly, owner 2026-12-13). */
+  const gate = await appOnly();
+  if (gate) return gate;
   const viewer = await resolveViewer();
   const q = searchParams ?? {};
   const one = (k: string): string | undefined => {

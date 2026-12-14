@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { appOnly } from "../GetTheApp";
 import { digitCount, ELITE_LABEL, forcedBlackout, partialShape } from "@/lib/blackoutRules";
 import { fmtDay, fmtMeters, fmtRowerNumber, type TotalRow } from "@/lib/row100k";
 import { resolveViewer } from "@/lib/row100kViewer";
@@ -149,6 +150,9 @@ const ptnCss = `
  * like the rest of /row100k (opened up 2026-09-03 once there was a winner
  * to show; it lives in the bar next to STATS / FEED / GALLERY). */
 export default async function PartnersPage() {
+  /* In the app now (GetTheApp.tsx appOnly, owner 2026-12-13). */
+  const gate = await appOnly();
+  if (gate) return gate;
   // Prize state: who is leading each board, and who got to 100k first.
   // Fail open — the block still renders with the prizes listed.
   //

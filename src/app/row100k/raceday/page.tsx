@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { appOnly } from "../GetTheApp";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Fragment, type CSSProperties } from "react";
@@ -206,6 +207,9 @@ const MON = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT
 const DAY_WORD = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"];
 
 export default async function RaceDayPage() {
+  /* In the app now (GetTheApp.tsx appOnly, owner 2026-12-13). */
+  const gate = await appOnly();
+  if (gate) return gate;
   const viewer = await resolveViewer();
   // Hidden until the owner opens it: dev for everyone, production for an
   // admin. The same gate the shirt shop wears.

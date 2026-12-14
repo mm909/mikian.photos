@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { appOnly } from "../../GetTheApp";
 import { notFound } from "next/navigation";
 import { nowMs as clockNow } from "@/lib/row100k";
 import { parsePeriod } from "@/lib/rowPeriod";
@@ -69,6 +70,9 @@ export function generateMetadata({ params, searchParams }: { params: Params; sea
 }
 
 export default async function RecordRankingPage({ params, searchParams }: { params: Params; searchParams?: Query }) {
+  /* In the app now (GetTheApp.tsx appOnly, owner 2026-12-13). */
+  const gate = await appOnly();
+  if (gate) return gate;
   const def = recordDef(params.record) ?? periodDef(params.record);
   if (!def) notFound();
   const div = parseDiv(one(searchParams?.d));

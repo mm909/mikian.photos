@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { appOnly } from "../../GetTheApp";
 import { notFound } from "next/navigation";
 import { fmtRowerNumber } from "@/lib/row100k";
 import { barProps } from "@/lib/row100kViewer";
@@ -61,6 +62,9 @@ export async function generateMetadata({ params }: { params: { num: string } }):
 export default async function RowerProfilePage({ params, searchParams }: { params: { num: string }; searchParams?: { m?: string | string[] } }) {
   const num = parseNum(params.num);
   if (!num) notFound();
+  /* In the app now (GetTheApp.tsx appOnly, owner 2026-12-13). */
+  const gate = await appOnly(num);
+  if (gate) return gate;
   const built = await buildProfile(num, searchParams?.m);
   if (!built) notFound();
   const { view, viewer, until, rel } = built;

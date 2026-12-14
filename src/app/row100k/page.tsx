@@ -1,10 +1,9 @@
-import type { Metadata, Viewport } from "next";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { db } from "@/lib/db";
 import { getEffectiveActor } from "@/lib/permissions";
-import { INK, PAPER } from "@/lib/rowPalette";
 import {
   CHALLENGE,
   FIRST_DAY,
@@ -56,10 +55,8 @@ import {
   frontExtras,
   type FrontExtras,
 } from "./boardData";
-import { loadLanding } from "./landing/data";
-import { L1 } from "./landings/L1";
+import { GetTheApp } from "./GetTheApp";
 import { recordsHref } from "./records/recordsUrl";
-import { landingGround, sitePalette } from "./sitePalette";
 
 /* The nameplate is the month itself, every month (owner, 2026-09-24;
  * 2026-11-28: "we're not calling it Rowvember, it's November"); the
@@ -89,17 +86,7 @@ export const metadata: Metadata = {
 /* The actor once per request: the viewport below and the page both ask. */
 const actorOnce = cache(getEffectiveActor);
 
-/* The browser chrome follows the ground: the landing's, for a stranger
- * (sitePalette.ts landingGround — ink or paper by the preset and the
- * look), paper for everyone else. */
-export async function generateViewport(): Promise<Viewport> {
-  try {
-    if (await actorOnce()) return { themeColor: PAPER };
-    return { themeColor: (await landingGround()) === "ink" ? INK : PAPER };
-  } catch {
-    return { themeColor: PAPER };
-  }
-}
+/* The browser chrome is the layout's (layout.tsx): the look the site wears, for everyone. */
 
 // Session-driven top block + live numbers — never render statically.
 export const dynamic = "force-dynamic";
@@ -190,17 +177,21 @@ export default async function Row100kPage() {
   const actor = await actorOnce();
   const isAdmin = actor ? isRow100kAdmin(actor.email, actor.roles) : false;
 
-  /* THE LANDING for every stranger (owner, 2026-09-30: THE DARE, picked
-   * from five drafts to his brief — convert an Instagram visitor, the 100K
-   * month is the point, OPT IN is the ask — is the signed-out front). No
-   * actor means the landing, in the palette the site wears and on its
-   * ground (sitePalette.ts: the settings, or this browser's previews; the
-   * ink look keeps the landing on ink); anyone signed in — a joined rower,
-   * or an account still to join — gets the page below untouched
-   * (landings/L1.tsx). */
+  /* THE APP FIRST (owner, 2026-12-13: "the main page needs to be very simplified ... get the app
+   * or like log meters online"; GetTheApp.tsx): a stranger gets the month, the app and a way to
+   * sign in to log on the site, nothing else. THE DARE (landings/L1.tsx) stays on disk, unused. */
   if (!actor) {
-    const [data, palette, ground] = await Promise.all([loadLanding(), sitePalette(), landingGround()]);
-    return <L1 data={data} palette={palette} ground={ground} />;
+    return (
+      <div className={`row100k ${archivo.variable} ${archivoBlack.variable} ${spaceMono.variable}`}>
+        <style>{css}</style>
+        <style>{frontCss}</style>
+        <RowBar active="home" signedIn={false} rowerNumber={null} admin={false} banners={false} />
+        <main className="wrap front">
+          <GetTheApp signedOut />
+        </main>
+        <RowFooter front />
+      </div>
+    );
   }
 
   let me: {
@@ -496,7 +487,7 @@ export default async function Row100kPage() {
       <style>{css}</style>
       <style>{frontCss}</style>
 
-      <RowBar active="home" signedIn={!!actor} rowerNumber={me?.rowerNumber ?? null} admin={isAdmin} />
+      <RowBar active="home" signedIn={!!actor} rowerNumber={me?.rowerNumber ?? null} admin={isAdmin} banners={false} />
 
       {/* The nameplate: the month itself, alone — no date, no day count
        * (owner, 2026-09-24: "the subtitle is just the month: December
@@ -556,45 +547,18 @@ export default async function Row100kPage() {
        * 2026-09-25 pm: "i dont like that these numbers arent level"): the
        * label goes OVER the meters together, the way the rower goes over
        * the latest row's meters, and its third row stays empty. */}
+      {/* LOG A ROW, alone (owner, 2026-12-13: the site keeps logging and a rower's own things; the
+       * together, latest-row and top-five cells went with the stats, which are in the app). */}
       <section className="fs">
         <div className="wrap front">
-          <div className="front-stats three big counter">
-            <div className="cell fc tog">
-              <div className="l mono">{me ? "meters together" : "hours together"}</div>
-              <div className="n">
-                <Link href="/stats">{me ? fmtMeters(togetherMeters) : fmtHours(togetherSeconds)}</Link>
-              </div>
-            </div>
-            <div className="cell fc latest">
-              {latest && latestRow ? (
-                <>
-                  <div className="by">
-                    <span className="num">{fmtRowerNumber(latestRow.rowerNumber)} · </span>
-                    <a href={`/r/${latestRow.rowerNumber}`}>{latestRow.name}</a>
-                  </div>
-                  <div className="n">
-                    {latestRow.masked ? (
-                      <>
-                        <Blocks digits={digitCount(latest.meters)} /> m
-                      </>
-                    ) : (
-                      fmtMeters(latest.meters)
-                    )}
-                  </div>
-                  <div className="l mono">
-                    {latestSplit ? `${latestSplit} · ` : ""}
-                    {ago(latest.createdAtMs, nowMs)}
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="l mono">nobody has logged a meter yet</div>
-                  <div className="n">—</div>
-                </>
-              )}
-            </div>
-            <div className="cell fc cta">{thirdCell}</div>
+          <div className="front-stats big counter" style={{ gridTemplateColumns: "1fr" }}>
+            <div className="cell fc cta" style={{ borderRight: "none" }}>{thirdCell}</div>
           </div>
+          {me && (
+            <p className="front-prev mono">
+              <a href={`/r/${me.rowerNumber}`}>Your rows →</a>
+            </p>
+          )}
         </div>
       </section>
 
@@ -607,27 +571,7 @@ export default async function Row100kPage() {
 
       <section className="fs">
         <div className="wrap front">
-          {hidden ? (
-            /* One list across the measure instead of two podiums: no places,
-             * no divisions split, no order but digits-then-name. */
-            <div className="front-elite" id="elite">
-              <EliteList
-                rows={eliteRows}
-                until={eliteUntil || undefined}
-                meRowerNumber={me?.rowerNumber ?? null}
-              />
-            </div>
-          ) : (
-            <div className="front-top">
-              <TopRows label="Men" rows={topMen} />
-              <TopRows label="Women" rows={topWomen} />
-            </div>
-          )}
-          {prevFinal && (
-            <p className="front-prev mono">
-              <a href={recordsHref({ key: "total", m: prevFinal.key }, MONTH.key)}>{prevFinal.label} · final standings →</a>
-            </p>
-          )}
+          <GetTheApp signedOut={false} />
         </div>
       </section>
 

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { appOnly } from "../GetTheApp";
 import { barProps, resolveViewer } from "@/lib/row100kViewer";
 import { archivo, archivoBlack, spaceMono, css } from "../theme";
 import { RowBar } from "../RowBar";
@@ -53,6 +54,9 @@ const SIGN_IN = `/sign-in?callbackUrl=${encodeURIComponent("/board")}`;
  * boardPageData.ts since 2026-11-20, where the phone app's route reads them
  * too. */
 export default async function BoardPage() {
+  /* In the app now (GetTheApp.tsx appOnly, owner 2026-12-13). */
+  const gate = await appOnly();
+  if (gate) return gate;
   const viewer = await resolveViewer();
   const { month, rows, tiers, me: mine, unreadable } = await buildBoardPage(viewer);
 

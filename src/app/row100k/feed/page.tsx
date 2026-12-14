@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { appOnly } from "../GetTheApp";
 import { END_MS, FIRST_DAY_TAG, LATE_LOGS_TAG, LOG_CLOSE_MS, MONTH_DAYS, START_MS, daysElapsed } from "@/lib/row100k";
 import { barProps, resolveViewer } from "@/lib/row100kViewer";
 import { archivo, archivoBlack, spaceMono, css } from "../theme";
@@ -54,6 +55,9 @@ function feedDateline(now: number, todayStr: string, eyebrow: string): string {
 /* The rows and every figure on the page are computed in feedData.ts since
  * 2026-11-20, where the phone app's route reads them too. */
 export default async function FeedPage({ searchParams }: { searchParams: SearchParams }) {
+  /* In the app now (GetTheApp.tsx appOnly, owner 2026-12-13). */
+  const gate = await appOnly();
+  if (gate) return gate;
   const viewer = await resolveViewer();
   const beforeRaw = typeof searchParams.before === "string" ? searchParams.before : "";
   const { items, days, headline, eyebrow, sub, olderCursor, paged: before, now, todayStr } = await buildFeed(viewer, beforeRaw);

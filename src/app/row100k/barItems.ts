@@ -63,9 +63,14 @@ const SOMETIMES: NavKey[] = [STAMP, "raceday", ...SEPTEMBER_ONLY];
  * (raceAnnounced() OR the race has been run), resolved by RowBar: the gate
  * the race wears, and whether there is a race or its results to lead to.
  * Otherwise the stamp is not in the markup at all. */
+/* THE APP FIRST (owner, 2026-12-13: "we can hide the stats ... we don't want them to be able to
+ * like browse stuff or other people"): BOARD, RANKINGS, STATS, FEED and PARTNERS leave the rail and
+ * the menus; their pages show the app instead (GetTheApp.tsx appOnly). Empty this to bring them back. */
+const IN_THE_APP: NavKey[] = ["board", "rankings", "stats", "feed", "partners"];
+
 export function railItems(raceOpen: boolean): NavItem[] {
   void raceOpen;
-  return ITEMS.filter((it) => it.key !== "raceday" && (MONTH.month === 9 || !SEPTEMBER_ONLY.includes(it.key)));
+  return ITEMS.filter((it) => it.key !== "raceday" && !IN_THE_APP.includes(it.key) && (MONTH.month === 9 || !SEPTEMBER_ONLY.includes(it.key)));
 }
 
 export function isSometimes(key: NavKey): boolean {
@@ -77,5 +82,5 @@ export function isSometimes(key: NavKey): boolean {
 export function overflowItems(raceOpen: boolean): NavItem[] {
   /* RACE DAY lives here now, while a race is open or just run, and race
    * day 2 whenever its sign-up is live. */
-  return ITEMS.filter((it) => isSometimes(it.key) && (it.key !== "raceday" || raceOpen || RACE2_LIVE) && (MONTH.month === 9 || !SEPTEMBER_ONLY.includes(it.key)));
+  return ITEMS.filter((it) => isSometimes(it.key) && !IN_THE_APP.includes(it.key) && (it.key !== "raceday" || raceOpen || RACE2_LIVE) && (MONTH.month === 9 || !SEPTEMBER_ONLY.includes(it.key)));
 }

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { appOnly } from "../../../GetTheApp";
 import { forcedBlackout } from "@/lib/blackoutRules";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
@@ -49,6 +50,9 @@ export async function generateMetadata({ params }: { params: { num: string } }):
 export default async function RowerPosterPage({ params }: { params: { num: string } }) {
   const num = parseNum(params.num);
   if (!num) notFound();
+  /* In the app now (GetTheApp.tsx appOnly, owner 2026-12-13). */
+  const gate = await appOnly(num);
+  if (gate) return gate;
   const viewer = await resolveViewer();
 
   const before = nowMs() < START_MS;

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { appOnly } from "../../../GetTheApp";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { barProps, resolveViewer } from "@/lib/row100kViewer";
@@ -106,6 +107,9 @@ const rowCss = `
 export default async function RowPage({ params }: { params: { num: string; entry: string } }) {
   const num = parseNum(params.num);
   if (!num || !ID_RE.test(params.entry)) notFound();
+  /* In the app now (GetTheApp.tsx appOnly, owner 2026-12-13). */
+  const gate = await appOnly(num);
+  if (gate) return gate;
   const viewer = await viewerOnce();
   const row = await rowOnce(num, params.entry);
   if (!row) notFound();

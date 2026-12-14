@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { appOnly } from "../GetTheApp";
 import { nowMs as clockNow } from "@/lib/row100k";
 import { barProps, resolveViewer } from "@/lib/row100kViewer";
 import { parsePeriod } from "@/lib/rowPeriod";
@@ -41,6 +42,9 @@ export default async function StatsPage({
 }: {
   searchParams?: { m?: string | string[]; s?: string | string[]; day?: string | string[]; w?: string | string[] };
 }) {
+  /* In the app now (GetTheApp.tsx appOnly, owner 2026-12-13). */
+  const gate = await appOnly();
+  if (gate) return gate;
   /* Who is looking decides what the boards may print: the period boards
    * pull the signed-in rower into view below the top 10, and during a
    * blackout the elite are hidden from everyone but admins and the rower

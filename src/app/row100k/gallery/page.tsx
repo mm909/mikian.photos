@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { appOnly } from "../GetTheApp";
 import { notFound } from "next/navigation";
 import path from "path";
 import { readdir } from "fs/promises";
@@ -105,6 +106,9 @@ const galleryCss = `
  * the actor lookup below only decides whether the admin upload strip
  * renders. */
 export default async function GalleryPage() {
+  /* In the app now (GetTheApp.tsx appOnly, owner 2026-12-13). */
+  const gate = await appOnly();
+  if (gate) return gate;
   let admin = false;
   try {
     const actor = await getEffectiveActor();
