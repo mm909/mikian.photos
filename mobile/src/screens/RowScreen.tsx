@@ -17,7 +17,7 @@ import { autoOf, onAuto, sendPiece, type Saved } from "../autolog";
 import * as ble from "../erg/ble";
 import { PENDING_MIN_M, dropPending, loadPending, loadPendingDoc, onPending, type Pending } from "../store";
 import { C, F, MONTHS, fmtClock, fmtInt, fmtPace, onLook } from "../theme";
-import { Btn, Eyebrow, TelemetryMark, styles, sideways, holdTouches } from "../ui";
+import { Btn, Eyebrow, TelemetryMark, styles, sideways, holdTouches, useKeyboardHeight } from "../ui";
 import { FRAME, finishRow, holdRow, logRow, offline, twinOf, localToday, pickPhoto, pickPhotos, shiftDay, type Picked, type Progress } from "../upload";
 import { SignIn } from "./Account";
 import { EditRow, type Editable } from "./EditRow";
@@ -1585,6 +1585,7 @@ function LogForm({
   onGone?: () => void;
   onDone: (id: string, day: string, meters: number, seconds: number, doc?: TelemetryDoc, fake?: Faked) => void;
 }) {
+  const kb = useKeyboardHeight();
   const today = localToday();
   const [meters, setMeters] = useState(fixed ? String(fixed.meters) : "");
   /* The time as ONE entry, as the website takes it (owner, 2026-11-21:
@@ -1739,7 +1740,10 @@ function LogForm({
   };
 
   return (
-    <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 124 }} keyboardShouldPersistTaps="handled">
+    /* THE KEYBOARD GOES (a rower, 2026-12-13: "I can't get the keyboard to disappear to click the
+       blue button"): a drag down takes it away, the page scrolls clear of it so LOG can be reached,
+       and the caption's return key closes it (Comments/EditRow do the same). */
+    <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: (Platform.OS === "ios" ? 0 : kb) + 124 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets>
       {fake && !logged ? <Text style={[mono(10, true, C.accent, 0.12), { lineHeight: 16, marginBottom: 12 }]}>Demo row · nothing is saved · photos optional</Text> : null}
       {/* WRITTEN AS A POST, NOT FILLED IN AS A FORM (owner, 2026-11-24:
           "like writing an Instagram post"; drop the labels sitting outside
@@ -1803,6 +1807,8 @@ function LogForm({
         value={caption}
         onChangeText={setCaption}
         multiline
+        returnKeyType="done"
+        submitBehavior="blurAndSubmit"
         maxLength={500}
         placeholder="Write a caption..."
         placeholderTextColor={C.gray}
