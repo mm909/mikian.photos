@@ -1377,6 +1377,9 @@ function WaveBlock({ w, others, busy, act }: { w: WaveOpen & { lines: Line[] }; 
             <View style={{ flex: 1, gap: 6 }}>
               <PersonRow p={l.rower} onWaiver={(on) => void act({ action: "waiver", id: l.id, who: "rower", on })} disabled={busy} />
               {l.partner ? <PersonRow p={l.partner} onWaiver={(on) => void act({ action: "waiver", id: l.id, who: "partner", on })} disabled={busy} /> : null}
+              {/* The entry's note, where a racer's own ask is kept ("Asked: wave 3 · ..."; owner
+                  2026-12-14: "we just want to make sure that we remember that request"). */}
+              {l.note ? <Text style={{ fontFamily: F.sans, fontSize: 13, color: C.gray }}>{l.note}</Text> : null}
             </View>
             <View style={{ gap: 4 }}>
               <Arrow label="▲" a11y="Up an erg" disabled={busy || i === 0} onPress={() => swap(i, i - 1)} />
