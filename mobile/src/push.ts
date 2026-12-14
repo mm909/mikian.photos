@@ -11,6 +11,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
+import * as Updates from "expo-updates";
 import { Platform } from "react-native";
 import { api } from "./api";
 
@@ -57,7 +58,10 @@ export async function registerPush(): Promise<void> {
     const projectId = (Constants.expoConfig?.extra as { eas?: { projectId?: string } } | undefined)?.eas?.projectId;
     if (!projectId) return;
     const token = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
-    await api("/api/row100k/app/push", { body: { token, platform: Platform.OS === "android" ? "android" : "ios" } });
+    /* ROW Dev says so ("ios-dev"): its token is kept apart from the store app's, and the store app
+       gets the pushes (server: rowPushTokens.ts). */
+    const dev = Updates.channel !== "production" ? "-dev" : "";
+    await api("/api/row100k/app/push", { body: { token, platform: `${Platform.OS === "android" ? "android" : "ios"}${dev}` } });
   } catch {
     /* No token (a simulator, no network, the phone said no): nothing to do. */
   }

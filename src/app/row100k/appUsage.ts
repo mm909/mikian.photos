@@ -151,7 +151,7 @@ export async function appUsage(): Promise<AppUsage> {
   };
   for (const t of push) {
     const p = get(t.userId);
-    p.platforms.add(t.platform);
+    p.platforms.add(t.platform.replace(/-dev$/, ""));
     const d0 = pacificDay(t.createdAt.getTime());
     const d1 = pacificDay(t.updatedAt.getTime());
     if (d0 < p.first) p.first = d0;

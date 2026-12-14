@@ -21,7 +21,9 @@ export async function POST(req: Request) {
     const body = (await req.json().catch(() => null)) as { token?: unknown; platform?: unknown } | null;
     const token = typeof body?.token === "string" ? body.token : "";
     if (!TOKEN.test(token)) return no("Not a push token.", 400);
-    const platform = body?.platform === "android" ? "android" : "ios";
+    /* "ios-dev" / "android-dev": ROW Dev's token, kept apart from the store app's (rowPushTokens.ts). */
+    const base = typeof body?.platform === "string" && body.platform.startsWith("android") ? "android" : "ios";
+    const platform = typeof body?.platform === "string" && body.platform.endsWith("-dev") ? `${base}-dev` : base;
     await db.rowPushToken.upsert({ where: { token }, create: { token, platform, userId: viewer.actor.photographerId }, update: { userId: viewer.actor.photographerId, platform } });
     /* ONE PHONE, ONE TOKEN (owner, 2026-11-23, of two pushes for one row:
      * "2 notifications for the same row"). A phone that was set up again

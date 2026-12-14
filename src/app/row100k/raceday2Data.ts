@@ -3,6 +3,7 @@ import { CHALLENGE, CHALLENGE_LIVE } from "@/lib/row100k";
 import { notifyOwner } from "@/lib/rowNotify";
 import { sendOwnerNotification, sendPlainEmail } from "@/lib/email";
 import { ARRIVE_MIN, NO_RACER, RACE2, UNSET, WAVES_BY, arriveBy, capacityOf, choicesLine, clock, fillMessage, fmtRaceSeconds, isGender, isShirt, placesIn, timeline, waveOf, wavesFor, FORMAT_LINE, FORMAT_WORD, type Gender, type Race2, type RaceFormat, type Racer, type Shirt } from "./raceday2";
+import { pushTokensFor } from "@/lib/rowPushTokens";
 
 /* RACE DAY 2, THE TABLE SIDE (raceday2.ts has the race). Who took which
  * place, what the page and the app's sign-up show, the owner's console,
@@ -410,7 +411,7 @@ export async function sendToField(o: { text: string; wave: number | null; by: st
   const list = await recipients(o.wave, r);
   const live = process.env.NODE_ENV === "production" && CHALLENGE === CHALLENGE_LIVE;
   const userIds = [...new Set(list.map((p) => p.userId).filter((x): x is string => !!x))];
-  const tokens = userIds.length ? await db.rowPushToken.findMany({ where: { userId: { in: userIds } }, select: { userId: true, token: true } }) : [];
+  const tokens = await pushTokensFor(userIds);
   const pushes = list.flatMap((p) => tokens.filter((t) => t.userId === p.userId).map((t) => ({ to: t.token, title: "Race day 2", body: fillMessage(o.text, p, r), data: { kind: "raceday" }, sound: "default" })));
   const mails = list.filter((p) => /.+@.+\..+/.test(p.email));
   let pushed = 0;

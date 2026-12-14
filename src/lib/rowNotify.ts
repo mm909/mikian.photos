@@ -5,6 +5,7 @@ import { CHALLENGE, MONTH, fmtMeters, nowMs, pacificDay, splitSeconds } from "@/
 import { monthOptIns } from "@/app/row100k/monthOptIn";
 import { blockedIds, notifyOff } from "@/lib/rowSocial";
 import { OWNER_ALWAYS_EMAILS, isOwnerEmail, ownerEmail } from "@/lib/permissions";
+import { pushTokensFor } from "@/lib/rowPushTokens";
 
 /* NOTIFICATIONS (2026-11-21). The owner's rules, 2026-11-20:
  *
@@ -48,7 +49,7 @@ async function push(notes: Push[]): Promise<void> {
   try {
     const people = await db.rowParticipant.findMany({ where: { id: { in: notes.map((n) => n.participantId) } }, select: { id: true, userId: true } });
     const userOf = new Map(people.map((p) => [p.id, p.userId]));
-    const tokens = await db.rowPushToken.findMany({ where: { userId: { in: people.map((p) => p.userId) } }, select: { userId: true, token: true } });
+    const tokens = await pushTokensFor(people.map((p) => p.userId));
     if (tokens.length === 0) return;
     const messages = notes.flatMap((n) =>
       tokens.filter((t) => t.userId === userOf.get(n.participantId)).map((t) => ({ to: t.token, title: n.title, body: n.body, data: n.data, sound: "default" })),
@@ -87,7 +88,7 @@ export async function notifyOwner(body: string, data: Record<string, string>): P
     });
     const mine = accounts.filter((a) => a.email && isOwnerEmail(a.email)).map((a) => a.id);
     if (mine.length === 0) return false;
-    const tokens = await db.rowPushToken.findMany({ where: { userId: { in: mine } }, select: { token: true } });
+    const tokens = await pushTokensFor(mine);
     if (tokens.length === 0) {
       console.error("row notify: the owner has no phone registered for push");
       return false;
