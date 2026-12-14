@@ -1,3 +1,4 @@
+import { chunks } from "../pm5/csafe";
 import { PM5_REQUEST, PM5_UUID } from "../pm5/pm5";
 import { LISTEN, type ErgLink, type Found, type Handlers } from "./link";
 
@@ -29,5 +30,13 @@ export async function connect(_id: string | null, h: Handlers): Promise<ErgLink>
     }
   }
   device.addEventListener("gattserverdisconnected", () => h.onDrop("The monitor disconnected."));
-  return { name: device.name ?? "PM5", stop: () => device.gatt?.disconnect() };
+  let control: any = null;
+  return {
+    name: device.name ?? "PM5",
+    stop: () => device.gatt?.disconnect(),
+    async send(bytes: number[]) {
+      control ??= await (await server.getPrimaryService(PM5_UUID.controlService)).getCharacteristic(PM5_UUID.controlReceive);
+      for (const c of chunks(bytes)) await control.writeValueWithResponse(new Uint8Array(c));
+    },
+  };
 }

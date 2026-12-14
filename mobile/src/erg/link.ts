@@ -5,7 +5,8 @@ import { createPm5Sim } from "../pm5/simulate";
 /* What the two Bluetooth files (ble.ts on the web, ble.native.ts on a
  * phone) and the simulator all hand back. */
 export type Found = { id: string; name: string };
-export type ErgLink = { name: string; stop(): void };
+/* `send`: CSAFE bytes to the monitor (pm5/csafe.ts), where the link can write; the simulator cannot. */
+export type ErgLink = { name: string; stop(): void; send?(bytes: number[]): Promise<void> };
 export type Handlers = { onPacket(p: Pm5Packet): void; onDrop(reason: string): void };
 
 /* The characteristics the app listens to, on the rowing service. */

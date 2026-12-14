@@ -3,6 +3,7 @@ import { api } from "../api";
 import * as ble from "./ble";
 import { simulate, type ErgLink, type Found } from "./link";
 import { createLive, type Live } from "./model";
+import { fixedDistance, terminate } from "../pm5/csafe";
 
 /* THE ROOM'S ERGS ON ONE PHONE (owner, 2026-12-12: "I connect to all 10 of the rowers with just my
  * phone, and then that reports the data live ... I don't want to force my racers to download the
@@ -81,6 +82,28 @@ export async function pair(n: number, d: Found): Promise<void> {
   } catch (e) {
     putSlot(n, { state: "dropped", error: e instanceof Error ? e.message : "Couldn't connect." });
   }
+}
+
+/* SET EVERY ERG TO ONE PIECE (owner, 2026-12-13: "reset everyone to a 5K piece"): each monitor on a
+ * slot is stopped and handed a fixed distance, left on its ready screen (pm5/csafe.ts). Answers
+ * how many took it and the first refusal, said on the screen. */
+export async function setAllPiece(meters: number): Promise<{ done: number; tried: number; error: string }> {
+  const on = st.slots.filter((s) => s.state === "on" && s.link?.send && !s.practice);
+  let done = 0;
+  let error = "";
+  await Promise.all(
+    on.map(async (s) => {
+      try {
+        await s.link!.send!(terminate());
+        await new Promise((r) => setTimeout(r, 250));
+        await s.link!.send!(fixedDistance(meters));
+        done++;
+      } catch (e) {
+        error ||= `Erg ${s.n}: ${e instanceof Error ? e.message : "the monitor said no"}`;
+      }
+    }),
+  );
+  return { done, tried: on.length, error };
 }
 
 /* PRACTICE: a simulated 5K on every empty slot, each a little faster or slower. */

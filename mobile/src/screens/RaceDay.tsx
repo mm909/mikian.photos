@@ -1217,7 +1217,7 @@ export function RaceDayAdmin() {
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 14 }}>
         <Small label="Race screen (dev)" onPress={() => setDev("race")} />
         <Small label="Remote sign-up (dev)" onPress={() => setDev("remote")} />
-        <Small label="Room ergs (dev)" onPress={() => setDev("room")} />
+        <Small label="Ergs on this phone (dev)" onPress={() => setDev("room")} />
         <Small label="Stream overlay (dev)" onPress={() => void openOverlay()} />
       </View>
       ) : null}

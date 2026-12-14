@@ -98,3 +98,15 @@ Owner, 2026-11-14: "let's change our logo to row with the o in the Rowtemeber co
 Owner, 2026-11-29, of the wordmark round (`.claude/arcade-art/wordmark-fonts-2.html`, option 3): "If I had to pick one today ... I'm picking 3 ... Anywhere where we have ROW or our logo, let's replace that there."
 
 The site signs itself with the ROW lockup: the 23% force curve in the accent, then ROW in Nunito 800 at +0.06em, kept as one SVG path (`src/lib/rowWordmark.ts`, `mobile/src/wordmark.tsx`; `Logo` in `src/app/row100k/Mark.tsx`): the bar and the footer, in every month. The ROWTEMBER wordmark (`Mark`, `MARK`) names the organisation, never a month; since 2026-11-28 the front nameplate is the plain month. The logo files live in `public/row100k/row/` (drawn by `scripts/row-logo.html`); the phone app in `mobile/` wears the same mark and icon.
+
+## The store app is every rower's app; ROW Dev is the owner's
+
+Owner, 2026-12-13: "I like the idea of seeing the production app as exactly as the user has it ... I don't get any special features ... the dev can be where I do the dev stuff ... the dev is going to have to be able to read and write from prod."
+
+On the production channel the app sends `x-row-view: plain` (`mobile/src/api.ts`) and the site answers the owner as a rower (`src/lib/row100kViewer.ts`): no admin page, button, tab or tool is drawn, and his rows save as ever. Admin tools and unfinished features live in ROW Dev (the preview channel), which reads and writes the same live database. A new admin tool goes behind `isAdmin` or `devFor`, never shown on production.
+
+## Fixes now, features on Saturday
+
+Owner, 2026-12-13: "differentiate them into bug fixes that need to go live right now, and then features that can go live with the next update ... weekly on Saturday morning."
+
+Each thing he asks for is sorted out loud as a FIX (goes to every channel at once) or a FEATURE (built behind `devFor` and written into `mobile/RELEASES.md`). On Friday he gets a PDF of the week's features to try in ROW Dev; Saturday morning the ones he passes have their gate lifted, in one publish, and move to the Shipped section of `mobile/RELEASES.md`.

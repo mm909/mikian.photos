@@ -1,0 +1,30 @@
+# ROW releases
+
+How the app changes (owner, 2026-12-13; CLAUDE.md "Fixes now, features on Saturday").
+
+- **FIX**: something broken for rowers. Built, pushed and published to all four channels at once.
+- **FEATURE**: new or changed behaviour. Built in ROW Dev behind `devFor` (mobile/src/arcade/gate.ts) or its own flag, and listed below under **Waiting**.
+- **Friday**: a PDF of every Waiting feature, with screens and what to try, sent to the owner. He tries them in ROW Dev.
+- **Saturday morning**: the features he passed have their gate lifted in one commit and one publish (ota.sh, all four channels), and move to **Shipped** with the date. Anything he didn't pass stays in Waiting with his note.
+- ROW Dev is also where the owner's admin tools live, permanently. The store app shows him exactly what rowers see.
+
+## Waiting (in ROW Dev, not in the store app)
+
+| Feature | Gate | Since | Status |
+|---|---|---|---|
+| OPT IN, the middle tab (events as cards, pop open, swipe back) | `devFor` in App.tsx | 12-12 | Layout redo agreed (D's big card, larger cards with a top 3, Past events page); not built |
+| Race day 2 page in the app (singles/doubles pick, view your entry) | `devFor` in RaceDayEvent.tsx | 12-13 | Built |
+| Race day 1 results in the app | via OPT IN | 12-12 | Built |
+| Races (were lobbies): start, join, invite, password | `devFor` in RowScreen.tsx; site `LOBBIES_LIVE` | 12-12 | Built as lobbies; renamed to races 12-13; the one-flow plus sheet is not built |
+| Ergs on this phone (were room ergs), up to 10 PM5s, assign racers | admin, Settings › Race day | 12-12 | Built; two real PM5s untried (Monday 12-15) |
+| Set every erg to a piece (2K/5K/10K) over Bluetooth | inside Ergs on this phone | 12-13 | Built; untried on a real PM5 |
+| Remote racing on race day 2, live race screen, stream overlay | site `REMOTE_LIVE`; admin | 12-12 | Built; Upstash in prod unconfirmed |
+| Race director: live view, Start in 10 s, big screen, computer join | — | 12-13 | Proposed (.claude/race-director-2026-12-13.pdf) |
+| Arcade | `arcadeFor` | 11-24 | Held until January or later |
+
+## Shipped
+
+| Date | What |
+|---|---|
+| 12-13 | FIX: Google sign-in opens the account chooser at once; no water on the sign-in; a launch with no signal no longer signs you out |
+| 12-13 | FIX: the store app shows the owner exactly what rowers see (admin tools only in ROW Dev) |

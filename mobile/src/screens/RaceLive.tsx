@@ -164,7 +164,7 @@ export function RaceLive({ onClose, wave: first, lobby }: { onClose: () => void;
           <View style={{ width: 44 }} />
         </View>
         <ScrollView contentContainerStyle={{ paddingHorizontal: 22, paddingBottom: 40 }}>
-          <Text style={kmono(11)}>{`${lobby ? "Lobby" : "Race day 2"} · live${snap?.sim ? " · simulated" : ""}`}</Text>
+          <Text style={kmono(11)}>{`${lobby ? "Race" : "Race day 2"} · live${snap?.sim ? " · simulated" : ""}`}</Text>
           {lobby ? <Text style={{ fontFamily: F.black, fontSize: 30, color: K.ink, textTransform: "uppercase", marginTop: 8 }}>{lobby.title}</Text> : null}
           {/* The four waves; the one on the water, or the rower's next, is picked. */}
           {lobby ? null : <View style={{ flexDirection: "row", gap: 6, marginTop: 12 }}>
@@ -218,7 +218,7 @@ export function RaceLive({ onClose, wave: first, lobby }: { onClose: () => void;
                   those finished results look like"): the gun three minutes off with rowers still
                   connecting; eight minutes in; and forty minutes on, everyone home. */}
               <View style={{ flexDirection: "row", gap: 6 }}>
-                <Chip label="Lobby" on={false} onPress={() => setSim({ count: s.sim?.count ?? 300, start: Date.now() + 180_000, speed: 1 })} />
+                <Chip label="Waiting" on={false} onPress={() => setSim({ count: s.sim?.count ?? 300, start: Date.now() + 180_000, speed: 1 })} />
                 <Chip label="Racing" on={false} onPress={() => setSim({ count: s.sim?.count ?? 300, start: Date.now() - 480_000, speed: 1 })} />
                 <Chip label="Finished" on={false} onPress={() => setSim({ count: s.sim?.count ?? 300, start: Date.now() - 2_400_000, speed: 1 })} />
               </View>
@@ -256,7 +256,7 @@ export function RaceLive({ onClose, wave: first, lobby }: { onClose: () => void;
           ) : null}
 
           {/* THE WATER; before the gun, the lobby: who is waiting, with their best 5K. */}
-          {snap && toGun > 0 && boats.length ? <Text style={[kmono(10), { marginTop: 18 }]}>{`In the lobby · ${boats.length}`}</Text> : null}
+          {snap && toGun > 0 && boats.length ? <Text style={[kmono(10), { marginTop: 18 }]}>{`Waiting to start · ${boats.length}`}</Text> : null}
           <View style={{ marginTop: snap && toGun > 0 && boats.length ? 8 : 18, borderTopWidth: 1, borderColor: K.line }}>
             {!snap ? (
               <View style={{ paddingVertical: 40, alignItems: "center", gap: 10 }}>{s.error ? <Text style={kmono(11, K.warn, 0.08)}>{s.error}</Text> : <ActivityIndicator color={K.ink} />}</View>

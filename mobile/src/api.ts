@@ -1,3 +1,4 @@
+import * as Updates from "expo-updates";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
 import { phoneZone } from "./pacific";
@@ -156,6 +157,12 @@ export function warm(paths: string[]): void {
  * admin for it, and its middleware refuses a save), and a save is stopped
  * here before it leaves. The count of the app's opens still goes. */
 export const viewAs = { rower: false };
+/* THE STORE APP IS EVERY ROWER'S APP (owner, 2026-12-13: "I like the idea of seeing the production
+ * app as exactly as the user has it ... I don't get any special features ... the dev can be where I
+ * do the dev stuff"). On the production channel the site answers the owner as a rower (no admin,
+ * so no admin page, button or tab is drawn), and his saves count as ever. ROW Dev (the preview
+ * channel) and local development keep the admin, on the same live database. */
+const PLAIN = Updates.channel === "production";
 const SAVES_ALLOWED = ["/api/row100k/app/seen"];
 export const NOT_SAVED = "Viewing as a rower: nothing is saved.";
 /* What has been read, forgotten: the admin's answers are not a rower's. */
@@ -179,7 +186,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
     res = await fetch(`${API}${path}`, {
       method,
       /* `x-row-client`: where a row was logged (the site's RowEntry.via). */
-      headers: { "x-row-client": "app", ...(zone ? { "x-row-tz": zone } : {}), ...(viewAs.rower ? { "x-row-view": "rower" } : {}), ...(init.body === undefined ? {} : { "content-type": "application/json" }), ...(t ? { authorization: `Bearer ${t}` } : {}) },
+      headers: { "x-row-client": "app", ...(zone ? { "x-row-tz": zone } : {}), ...(viewAs.rower ? { "x-row-view": "rower" } : PLAIN ? { "x-row-view": "plain" } : {}), ...(init.body === undefined ? {} : { "content-type": "application/json" }), ...(t ? { authorization: `Bearer ${t}` } : {}) },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
       credentials: SAME_ORIGIN ? "include" : "omit",
     });

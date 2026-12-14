@@ -27,6 +27,9 @@ export const PM5_UUID = {
   infoService: uuid("0010"),
   serialNumber: uuid("0012"),
   controlService: uuid("0020"),
+  /* CSAFE in (WRITE) and out (NOTIFY) on the control service (pm5/csafe.ts). */
+  controlReceive: uuid("0021"),
+  controlTransmit: uuid("0022"),
   rowingService: uuid("0030"),
   generalStatus: uuid("0031"),
   additionalStatus1: uuid("0032"),
@@ -60,7 +63,7 @@ export const PM5_UUID = {
  * can read the serial. */
 export const PM5_REQUEST = {
   filters: [{ services: [PM5_UUID.discovery] }],
-  optionalServices: [PM5_UUID.infoService, PM5_UUID.rowingService],
+  optionalServices: [PM5_UUID.infoService, PM5_UUID.rowingService, PM5_UUID.controlService],
 } as const;
 
 /* The ID byte on 0x0080, per payload. */

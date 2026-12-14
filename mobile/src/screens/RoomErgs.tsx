@@ -3,7 +3,7 @@ import { Modal, Pressable, SafeAreaView, ScrollView, Switch, Text, View } from "
 import { api } from "../api";
 import { F } from "../theme";
 import { useLoad } from "../ui";
-import { assign, endScan, pair, practice, setRoomWave, setSending, startScan, unpair, useRoom, type Slot } from "../erg/roomErgs";
+import { assign, endScan, pair, practice, setAllPiece, setRoomWave, setSending, startScan, unpair, useRoom, type Slot } from "../erg/roomErgs";
 
 /* THE ROOM'S ERGS, THE SCREEN (erg/roomErgs.ts has the why). White on black, race day's look: the
  * wave, ten lines ERG 1 to ERG 10, and SEND TO THE RACE. A line: the erg's number, its monitor (PAIR
@@ -25,6 +25,8 @@ export function RoomErgs({ onClose }: { onClose: () => void }) {
   const board = useLoad(() => api<Board>("/api/row100k/raceday2/admin"), [], "/api/row100k/raceday2/admin");
   const [pairing, setPairing] = useState<number | null>(null);
   const [assigning, setAssigning] = useState<number | null>(null);
+  const [piece, setPiece] = useState(5000);
+  const [setting, setSetting] = useState("");
   useEffect(() => () => endScan(), []);
   const wave = board.data?.waves.find((w) => w.n === room.wave);
   /* The wave's entries, then anyone not yet in a wave, so a late arrival can still be put on an erg. */
@@ -62,7 +64,7 @@ export function RoomErgs({ onClose }: { onClose: () => void }) {
           <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} hitSlop={10} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
             <Text style={{ fontSize: 22, color: K.ink }}>×</Text>
           </Pressable>
-          <Text style={kmono(11, K.ink)}>Room ergs · dev</Text>
+          <Text style={kmono(11, K.ink)}>Ergs on this phone · dev</Text>
           <View style={{ width: 44 }} />
         </View>
         <ScrollView contentContainerStyle={{ paddingHorizontal: 22, paddingBottom: 40 }}>
@@ -79,6 +81,28 @@ export function RoomErgs({ onClose }: { onClose: () => void }) {
               <Text style={kmono(9, room.error ? K.warn : K.gray)}>{room.error || `${room.slots.filter((s) => s.racer && s.state === "on").length} ergs with racers${room.sending ? ` · ${room.sent} sent` : ""}`}</Text>
             </View>
             <Switch value={room.sending} onValueChange={setSending} />
+          </View>
+          {/* SET EVERY ERG (pm5/csafe.ts): the piece goes to each paired monitor, which waits on its
+              ready screen; a piece already running on one is stopped. */}
+          <View style={{ marginTop: 12, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: K.line, backgroundColor: K.card }}>
+            <View style={{ flexDirection: "row", gap: 6 }}>
+              {[2000, 5000, 10000].map((m) => (
+                <Pressable key={m} onPress={() => setPiece(m)} style={{ flex: 1, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: piece === m ? K.ink : K.line, backgroundColor: piece === m ? K.ink : "transparent", alignItems: "center" }}>
+                  <Text style={kmono(10, piece === m ? K.bg : K.ink)}>{`${m / 1000}K`}</Text>
+                </Pressable>
+              ))}
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                setSetting("Sending…");
+                void setAllPiece(piece).then((r) => setSetting(r.tried === 0 ? "No monitors paired yet." : `${r.done} of ${r.tried} set to ${piece.toLocaleString("en-US")} m${r.error ? ` · ${r.error}` : ""}`));
+              }}
+              style={({ pressed }) => ({ marginTop: 10, height: 44, borderRadius: 12, backgroundColor: K.ink, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}
+            >
+              <Text style={{ fontFamily: F.black, fontSize: 15, color: K.bg, textTransform: "uppercase" }}>{`Set every erg to ${piece.toLocaleString("en-US")} m`}</Text>
+            </Pressable>
+            <Text style={[kmono(9, setting.includes(":") ? K.warn : K.gray), { marginTop: 6 }]}>{setting || "Stops any piece running · each monitor waits on its ready screen"}</Text>
           </View>
           <Pressable onPress={practice} hitSlop={8} style={{ alignSelf: "flex-start", marginTop: 12 }}>
             <Text style={[kmono(10, K.ink), { textDecorationLine: "underline" }]}>Practice monitors on the empty ergs</Text>

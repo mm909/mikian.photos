@@ -134,12 +134,12 @@ export function LobbiesScreen({ connected, onConnect, onClose }: { /* A monitor 
           <Text style={mono(11)}>Row together</Text>
           <Small label="Done" onPress={onClose} />
         </View>
-        <Text style={{ fontFamily: F.black, fontSize: 40, color: C.ink, textTransform: "uppercase", marginTop: 4 }}>Lobbies</Text>
-        <Big label="Open a lobby" onPress={() => setMaking(true)} />
+        <Text style={{ fontFamily: F.black, fontSize: 40, color: C.ink, textTransform: "uppercase", marginTop: 4 }}>Races</Text>
+        <Big label="Start a race" onPress={() => setMaking(true)} />
 
         {needErg && !connected ? (
           <View style={{ marginTop: 14, padding: 14, borderRadius: 14, backgroundColor: C.ink }}>
-            <Text style={{ fontFamily: F.bold, fontSize: 16, color: C.paper }}>Connect your erg to row in a lobby.</Text>
+            <Text style={{ fontFamily: F.bold, fontSize: 16, color: C.paper }}>Connect your erg to race.</Text>
             <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}>
               <Pressable accessibilityRole="button" onPress={onConnect} style={({ pressed }) => ({ height: 36, paddingHorizontal: 14, borderRadius: 9, backgroundColor: C.paper, justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
                 <Text style={mono(11, C.ink)}>Connect</Text>
@@ -171,12 +171,12 @@ export function LobbiesScreen({ connected, onConnect, onClose }: { /* A monitor 
               <Small label="Invite" onPress={() => setInviteTo(l)} />
               {l.mine === "host" && l.state === "waiting" ? <Small label="Change" onPress={() => setMoving(l)} /> : null}
             </Row>
-            {l.mine === "host" ? <TwoTap label="Cancel the lobby" onSure={() => void act({ action: "cancel", id: l.id })} /> : l.state === "waiting" ? <TwoTap label="Leave" onSure={() => void act({ action: "leave", id: l.id })} /> : null}
+            {l.mine === "host" ? <TwoTap label="Cancel the race" onSure={() => void act({ action: "cancel", id: l.id })} /> : l.state === "waiting" ? <TwoTap label="Leave" onSure={() => void act({ action: "leave", id: l.id })} /> : null}
           </Card>
         ))}
 
         {data ? <Head t="Open now" /> : null}
-        {data && !data.open.length ? <Text style={{ fontFamily: F.sans, fontSize: 15, color: C.gray }}>No open lobbies right now. Open one.</Text> : null}
+        {data && !data.open.length ? <Text style={{ fontFamily: F.sans, fontSize: 15, color: C.gray }}>No races open right now. Start one.</Text> : null}
         {data?.open.map((l) => (
           <Card key={l.id} l={l}>
             {l.locked ? (
@@ -201,7 +201,7 @@ export function LobbiesScreen({ connected, onConnect, onClose }: { /* A monitor 
         {data ? (
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 30, paddingTop: 16, borderTopWidth: 1, borderColor: C.line }}>
             <View style={{ flex: 1, paddingRight: 12 }}>
-              <Text style={{ fontFamily: F.bold, fontSize: 15, color: C.ink }}>Lobby invites</Text>
+              <Text style={{ fontFamily: F.bold, fontSize: 15, color: C.ink }}>Race invites</Text>
               <Text style={{ fontFamily: F.sans, fontSize: 13, color: C.gray }}>Off: nobody can invite you.</Text>
             </View>
             <Switch value={!data.invitesOff} onValueChange={(v) => void act({ action: "invitesOff", on: !v })} />
@@ -219,7 +219,7 @@ function Card({ l, children }: { l: LobbyOut; children: React.ReactNode }) {
         <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.black, fontSize: 18, color: C.ink, textTransform: "uppercase" }}>{l.title}</Text>
         <Text style={mono(10, l.state === "live" ? C.accent : C.gray)}>{l.state === "live" ? "Live" : until(l.startsAt)}</Text>
       </View>
-      <Text style={[mono(10), { marginTop: 4 }]}>{`${sameDay(l.startsAt, Date.now()) ? "" : `${dayWord(l.startsAt)} · `}${clock(l.startsAt)} · ${dist(l.meters)} · ${l.locked ? "Password" : l.private ? "Private" : "Public"} · host ${l.host.name}`}</Text>
+      <Text style={[mono(10), { marginTop: 4 }]}>{`${sameDay(l.startsAt, Date.now()) ? "" : `${dayWord(l.startsAt)} · `}${clock(l.startsAt)} · ${dist(l.meters)} · ${l.locked ? "Password" : l.private ? "Private" : "Public"} · director ${l.host.name}`}</Text>
       <Text style={{ fontFamily: F.sans, fontSize: 14, color: C.ink, marginTop: 8 }} numberOfLines={2}>
         {l.joined.length ? `${l.joined.length} in: ${l.joined.map((j) => (j.me ? "you" : j.name)).join(", ")}` : "Nobody yet."}
         {l.invited ? ` · ${l.invited} invited` : ""}
@@ -262,7 +262,7 @@ function OpenSheet({ move, onOpen, onClose }: { /* Moving this one: its time and
       <SafeAreaView style={{ flex: 1, backgroundColor: C.paper }}>
         <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-            <Text style={{ fontFamily: F.black, fontSize: 26, color: C.ink, textTransform: "uppercase" }}>{move ? "Change the lobby" : "Open a lobby"}</Text>
+            <Text style={{ fontFamily: F.black, fontSize: 26, color: C.ink, textTransform: "uppercase" }}>{move ? "Change the race" : "Start a race"}</Text>
             <Pressable onPress={onClose} hitSlop={10}>
               <Text style={mono(11, C.ink)}>Cancel</Text>
             </Pressable>
@@ -307,7 +307,7 @@ function OpenSheet({ move, onOpen, onClose }: { /* Moving this one: its time and
             }}
             style={({ pressed }) => ({ marginTop: 28, height: 56, borderRadius: 14, backgroundColor: C.ink, alignItems: "center", justifyContent: "center", opacity: !at || busy ? 0.4 : pressed ? 0.8 : 1 })}
           >
-            <Text style={{ fontFamily: F.black, fontSize: 18, color: C.paper, textTransform: "uppercase" }}>{busy ? "One moment" : move ? "Save" : "Open the lobby"}</Text>
+            <Text style={{ fontFamily: F.black, fontSize: 18, color: C.paper, textTransform: "uppercase" }}>{busy ? "One moment" : move ? "Save" : "Start the race"}</Text>
           </Pressable>
         </ScrollView>
       </SafeAreaView>

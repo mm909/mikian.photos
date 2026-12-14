@@ -119,7 +119,11 @@ export async function resolveViewer(): Promise<Viewer> {
      * only take a power away, never give one. */
     let asRower = false;
     try {
-      asRower = headers().get("x-row-view") === "rower";
+      /* "plain" (owner, 2026-12-13: "the production version of the app is not going to have any
+         of the dev features ... just as everyone else sees this app"): the store app drops the
+         admin the same way, but saves as itself; the middleware stops saves only for "rower". */
+      const view = headers().get("x-row-view");
+      asRower = view === "rower" || view === "plain";
     } catch {
       asRower = false;
     }

@@ -1,5 +1,6 @@
 import { PermissionsAndroid, Platform } from "react-native";
 import { BleManager, State, type Subscription } from "react-native-ble-plx";
+import { chunks } from "../pm5/csafe";
 import { PM5_UUID, SAMPLE_RATE } from "../pm5/pm5";
 import { LISTEN, type ErgLink, type Found, type Handlers } from "./link";
 
@@ -99,6 +100,9 @@ export async function connect(id: string | null, h: Handlers): Promise<ErgLink> 
   });
   return {
     name: device.name ?? device.localName ?? "PM5",
+    async send(bytes) {
+      for (const c of chunks(bytes)) await device.writeCharacteristicWithResponseForService(PM5_UUID.controlService, PM5_UUID.controlReceive, toBase64(c));
+    },
     stop() {
       stopped = true;
       subs.forEach((s) => s.remove());

@@ -293,8 +293,10 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   /* THE CONCEPT2 LOGBOOK: what is waiting goes as the app opens
    * (src/concept2.tsx). In development, an admin only. */
   useEffect(() => {
-    if (me.isAdmin) armConcept2();
-  }, [me.isAdmin]);
+    /* Every signed-in account: the site says whose Logbook link is open (concept2/gate.ts reads
+       the account itself), so the owner's rows still go to Concept2 from the store app. */
+    if (me.signedIn) armConcept2();
+  }, [me.signedIn]);
   /* LOG A ROW sits over everything. Once opened it stays mounted until the
    * row is logged, shown or not, so a form half filled survives a look at
    * the feed (the row in progress itself lives in useErg and needs no such

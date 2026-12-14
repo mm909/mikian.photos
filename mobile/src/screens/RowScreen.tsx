@@ -442,7 +442,7 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
         <Btn label="Free row" quiet onPress={() => setMode("free")} />
         {lobbies ? (
           <Btn
-            label="Row together"
+            label="Race"
             onPress={() => {
               setMode("free");
               setLobbyOpen(true);
@@ -661,7 +661,7 @@ function RowTogether({ onPress }: { onPress: () => void }) {
   return (
     <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, marginTop: 16, padding: 16, borderRadius: 14, backgroundColor: C.ink, opacity: pressed ? 0.85 : 1 })}>
       <View style={{ flex: 1 }}>
-        <Text style={{ fontFamily: F.black, fontSize: 20, color: C.paper, textTransform: "uppercase" }}>Row together</Text>
+        <Text style={{ fontFamily: F.black, fontSize: 20, color: C.paper, textTransform: "uppercase" }}>Races</Text>
         <Text style={{ fontFamily: F.mono, fontSize: 11, letterSpacing: 1.3, color: C.pale, textTransform: "uppercase", marginTop: 4 }}>{line}</Text>
       </View>
       <Text style={{ fontFamily: F.black, fontSize: 22, color: C.paper }}>›</Text>
