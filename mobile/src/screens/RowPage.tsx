@@ -229,7 +229,7 @@ export function RowPage({
           pace is second and no smaller than it needs to be; the time is the
           small one under it. */}
       {fresh && r.meters ? (
-        <Logged fresh={fresh} meters={r.meters} line={figures} onRower={onRower} pretend={!!fake} />
+        <Logged fresh={fresh} meters={r.meters} line={figures} onRower={onRower} pretend={!!fake} board={fake?.board} />
       ) : (
         <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", marginTop: 16 }}>
           {/* In the ink, not the blue (owner, 2026-11-23: "let's default it
@@ -422,6 +422,7 @@ function fakeRow(fake: Faked, fresh: Fresh, doc: TelemetryDoc | null, me: Me): R
     elite: false,
     mine: true,
     usual: null,
+    history: fake.history ?? null,
     canShare: false,
     canReel: false,
     avatar: me.avatar ?? null,
@@ -508,7 +509,7 @@ const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["
  * BOARD, the rower's own line among the five above and the one below. */
 
 
-function Logged({ fresh, meters, line, onRower, pretend }: { fresh: Fresh; meters: number; line: ReactNode; onRower: (n: number) => void; /* A demo row: the board has not had these meters, so the slice adds them. */ pretend?: boolean }) {
+function Logged({ fresh, meters, line, onRower, pretend, board }: { fresh: Fresh; meters: number; line: ReactNode; onRower: (n: number) => void; /* A demo row: the board has not had these meters, so the slice adds them. */ pretend?: boolean; /* The developer's replay: its own board, made up on the phone (erg/replay.ts). */ board?: BoardRow[] }) {
   const [go, setGo] = useState(false);
   useEffect(() => {
     const t = setTimeout(() => setGo(true), 250);
@@ -590,7 +591,7 @@ function Logged({ fresh, meters, line, onRower, pretend }: { fresh: Fresh; meter
         </Pop>
       ) : null}
 
-      {fresh.inMonth ? <Climb meters={meters} word={fresh.monthWord} onRower={onRower} pretend={pretend} /> : null}
+      {fresh.inMonth ? <Climb meters={meters} word={fresh.monthWord} onRower={onRower} pretend={pretend} board={board} /> : null}
     </View>
   );
 }
@@ -635,11 +636,12 @@ const ABOVE = 5;
 const BELOW = 1;
 const VIEW = ABOVE + 1 + BELOW;
 
-function Climb({ meters, word, onRower, pretend }: { meters: number; word: string; onRower: (n: number) => void; pretend?: boolean }) {
-  const { data } = useLoad(() => api<BoardData>("/api/row100k/app/board"), []);
-  const rows = useMemo(() => (pretend ? withMeters(data?.rows ?? [], meters) : (data?.rows ?? [])), [data, meters, pretend]);
+function Climb({ meters, word, onRower, pretend, board }: { meters: number; word: string; onRower: (n: number) => void; pretend?: boolean; board?: BoardRow[] }) {
+  const { data } = useLoad(() => (board ? Promise.resolve(null) : api<BoardData>("/api/row100k/app/board")), [!!board]);
+  const src = board ?? data?.rows ?? null;
+  const rows = useMemo(() => (pretend ? withMeters(src ?? [], meters) : (src ?? [])), [src, meters, pretend]);
   const at = rows.findIndex((x) => x.me);
-  if (!data || at < 0) return null;
+  if (!src || at < 0) return null;
   return <Slice rows={rows} at={at} meters={meters} word={word} onRower={onRower} />;
 }
 
@@ -689,20 +691,24 @@ function Slice({ rows, at, meters, word, onRower }: { rows: BoardRow[]; at: numb
    * row found the rower. */
   const p = useRef(new Animated.Value(s)).current;
   const q = useRef(new Animated.Value(s)).current;
+  /* THE CLIMB STARTS ONCE THE BAR HAS FILLED, and is slow enough to watch (owner, 2026-12-14:
+   * "Ideally, we literally see my bar like moving up the table"): the rower's line slides up over
+   * each line it passes, a third of a second or more a place. */
   const [go, setGo] = useState(false);
+  const [done, setDone] = useState(k === 0);
   useEffect(() => {
-    const t = setTimeout(() => setGo(true), 1400);
+    const t = setTimeout(() => setGo(true), 1800);
     return () => clearTimeout(t);
   }, []);
   useEffect(() => {
     if (!go || k === 0) return;
-    const d = Math.min(2600, 900 + k * 180);
+    const d = Math.min(3600, 1100 + k * 380);
     const ease = Easing.bezier(0.2, 0.7, 0.2, 1);
     const native = Platform.OS !== "web";
     Animated.parallel([
       Animated.timing(p, { toValue: at, duration: d, easing: ease, useNativeDriver: native }),
       Animated.timing(q, { toValue: at, duration: d, delay: k <= 4 ? Math.round(d * 0.4) : 0, easing: k <= 4 ? Easing.inOut(Easing.cubic) : ease, useNativeDriver: native }),
-    ]).start();
+    ]).start(() => setDone(true));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [go]);
   const mine = useCount(go ? me.meters : before, 1400);
@@ -711,7 +717,8 @@ function Slice({ rows, at, meters, word, onRower }: { rows: BoardRow[]; at: numb
   const places: (number | null)[] = [];
   let c = 0;
   for (const x of rows) places.push(x.unranked ? null : ++c);
-  const place = places[at];
+  /* The place in the head is where the row found the rower until the line has landed. */
+  const place = done ? places[at] : places[s];
 
   /* The others, in the board's order without the rower: other o is at slot
    * o while above the rower's line and o + 1 once under it. */
@@ -743,7 +750,7 @@ function Slice({ rows, at, meters, word, onRower }: { rows: BoardRow[]; at: numb
       accessibilityRole="link"
       accessibilityLabel={`Rower ${x.rowerNumber}, ${x.name}, ${x.blocks !== undefined ? "hidden" : `${fmtInt(x.me ? m : x.meters)} meters`}`}
       onPress={() => onRower(x.rowerNumber)}
-      style={{ height: ROW_H, flexDirection: "row", alignItems: "center", paddingLeft: 40, paddingRight: 6, backgroundColor: x.me ? C.pale : C.tint, borderBottomWidth: 1, borderColor: C.line }}
+      style={{ height: ROW_H, flexDirection: "row", alignItems: "center", paddingLeft: 40, paddingRight: 6, backgroundColor: x.me ? C.pale : C.tint, borderBottomWidth: 1, borderColor: C.line, borderLeftWidth: x.me ? 4 : 0, borderLeftColor: C.accent }}
     >
       <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.bold, fontSize: 15, color: C.ink }}>
         <Text style={{ fontFamily: x.me ? F.monoBold : F.mono, fontSize: 12, color: x.me ? C.accent : C.gray }}>{String(x.rowerNumber).padStart(3, "0")} · </Text>
@@ -761,26 +768,15 @@ function Slice({ rows, at, meters, word, onRower }: { rows: BoardRow[]; at: numb
 
   return (
     <View style={{ marginTop: 22 }}>
-      {/* PLACES JUMPED (owner, 2026-12-13: "I want to see how many people I've overtaken with this
-          row ... How many spots did I jump up? And I don't think I saw an animation"): big, popping
-          in as the line starts to climb, over the board so it is in view without a scroll. */}
-      {k ? (
-        <Pop delay={1400}>
-          <Text style={{ fontFamily: F.black, fontSize: 34, lineHeight: 38, color: C.accent, fontVariant: ["tabular-nums"] }}>
-            ▲ {k} {k === 1 ? "place" : "places"}
-          </Text>
-        </Pop>
-      ) : null}
+      {/* NO PLACES-JUMPED FIGURE (owner, 2026-12-14: "I don't want to say +3 or ... 3 places like that
+          in that big thing, but I instead want to indicate it probably on the table ... I want to see
+          on the table that it goes up"): the climb is the rower's own line, moving up the table. */}
       <View style={{ flexDirection: "row", alignItems: "baseline", flexWrap: "wrap", borderBottomWidth: 2, borderColor: C.ink, paddingBottom: 8 }}>
         <Text style={mono(11, true)}>{word} board</Text>
         <Dot size={11} />
-        {k ? <Text style={mono(11, true)}>Passed {k} · </Text> : null}
         {place ? (
           <>
-            <Text style={mono(11, true, C.accent)}>
-              {k ? "Now " : ""}
-              {ordinal(place)}
-            </Text>
+            <Text style={mono(11, true, C.accent)}>{ordinal(place)}</Text>
             <Text style={mono(11, false, C.gray)}> of {n}</Text>
           </>
         ) : (

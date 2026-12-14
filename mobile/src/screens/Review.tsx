@@ -23,6 +23,8 @@ import { spreadOf, strokeShapes } from "../pm5/shape";
 import { GradeTile, HighlightTiles, NumberSheet, Quadrant, RangeChart, wholePace, type NumId, type RangeRow } from "./readCharts";
 import { Pages } from "./Pages";
 import { Axes, Box, BOX_PAD, Key, Lab, PAD, pathOf } from "./reviewBits";
+import { readingOf, readStrokesOf, type PastRec } from "../erg/reading";
+import { devFor } from "../arcade/gate";
 
 /* THE READ (owner, 2026-11-14, of the website's saved-session screen: "this
  * needs to be a focus of the app ... make it really good"; and 2026-11-21,
@@ -128,6 +130,8 @@ export function Review({
   /* EVERY RECORDED ROW on this phone, its range (readCharts.tsx RangeChart):
    * only on the viewer's own row, read after the rest has drawn. */
   const [ranges, setRanges] = useState<RangeRow[] | null>(null);
+  /* The same recordings as figures, for THE READING's usual stroke (erg/reading.ts). */
+  const [recs, setRecs] = useState<PastRec[] | null>(null);
   useEffect(() => {
     let live = true;
     api<FieldAnswer>(FIELD_PATH).then(
@@ -201,12 +205,17 @@ export function Review({
         .sort((x, y) => (x.day === y.day ? y.at - x.at : x.day < y.day ? 1 : -1))
         .slice(0, 20);
       const out: RangeRow[] = [];
+      const figs: PastRec[] = [];
       for (const r of recs) {
         try {
           const d = r.id === row.id ? state.doc : await loadDoc(r.id);
           if (!live) return;
           if (!d) continue;
           const an = analyseSession({ doc: d, id: r.id, history: [], compare: null });
+          if (r.id !== row.id) {
+            const dr0 = an.driveRecovery;
+            figs.push({ id: r.id, day: r.day, s: an.tenths / 10, spm: an.avgSpm, mps: an.metresPerStroke, recS: dr0 ? dr0.recoveryS : null, sd: num(an.steady.paceSdTenths) ? an.steady.paceSdTenths / 10 : null });
+          }
           const pts = trimEnds(an.series.filter((x) => x.counted && num(x.paceTenths) && (x.paceTenths as number) > 0).map((x) => ({ x: x.n, y: (x.paceTenths as number) / 10 })));
           if (pts.length < 20) continue;
           const sm = smooth(pts, windowOf(pts.length)).map((p) => p.y);
@@ -216,7 +225,10 @@ export function Review({
           /* A recording that will not read is left off the chart. */
         }
       }
-      if (live) setRanges(out.reverse());
+      if (live) {
+        setRanges(out.reverse());
+        setRecs(figs.reverse());
+      }
     })();
     return () => {
       live = false;
@@ -231,6 +243,30 @@ export function Review({
       return null;
     }
   }, [state, row.id, rows]);
+
+  /* THE READING (owner, 2026-12-14: "let's put them in the dev app"): two sentences under the
+   * head, worked out here from the recording, against the rower's last ten rows and their rows at
+   * the distance (erg/reading.ts). In ROW Dev for now. */
+  const reading = useMemo(() => {
+    if (!a || !state || state === "missing" || !devFor(who)) return null;
+    try {
+      const hist = history ?? (rows.length ? rows.map((r) => ({ id: r.id, day: r.day, m: r.meters, s: r.seconds, at: r.at })) : null);
+      return readingOf({
+        id: row.id,
+        day: row.day,
+        meters: a.meters,
+        seconds: a.tenths / 10,
+        strokes: readStrokesOf(a, state.doc),
+        history: hist,
+        recs,
+        usualStroke: stroke ?? null,
+        sd: num(a.steady.paceSdTenths) ? a.steady.paceSdTenths / 10 : null,
+        today: phoneToday(),
+      });
+    } catch {
+      return null;
+    }
+  }, [a, state, who, history, rows, recs, stroke, row.id, row.day]);
 
   if (state === null)
     return (
@@ -389,6 +425,11 @@ export function Review({
           2026-11-21). Under it the highlights, since 2026-11-28 in place
           of the read's rank and pacing sentences. */}
       <Head a={a} onSplit={num(a.avgPaceTenths) ? () => setNum({ id: "pace", v: (a.avgPaceTenths as number) / 10 }) : undefined} />
+      {reading ? (
+        <Text accessibilityLabel={reading.text} style={{ fontFamily: F.sans, fontSize: 16, lineHeight: 23, color: C.ink, marginTop: 16, paddingTop: 12, borderTopWidth: 1, borderColor: C.line }}>
+          {reading.segs.map((g, i) => (g.b ? <Text key={i} style={{ fontFamily: F.bold }}>{g.t}</Text> : g.t))}
+        </Text>
+      ) : null}
 
       {/* HIGHLIGHTS AND THE ROWER TYPE, where the rank and the pacing
           sentences were (owner, 2026-11-28: "those generic analytic
@@ -413,17 +454,6 @@ export function Review({
           <HighlightTiles facts={highs} halves={a.halves} w={w} />
         </View>
       ) : null}
-      {/* THE ROWER TYPE AS A QUADRANT (owner, 2026-11-29: "I need to be
-          shown this on like a quadrant ... if I'm a long and low rower, who
-          are short and high rowers? ... how rare is that? Is that good? Is
-          that bad?"): every rower a dot, the four corners named, the share
-          in the rower's corner and one line on what it means. */}
-      {corner && meStroke && stats && w > 0 ? (
-        <Box title="Rower type" note={usualStroke ? `Usual stroke, ${fmtInt(usualStroke.rows)} rows` : "This row"}>
-          <Quadrant me={meStroke} f={stats} corner={corner} w={cw} who={name ?? "You"} />
-        </Box>
-      ) : null}
-
       {numbers.length ? (
         <>
           <Eye left="The numbers" right="Press one" />
@@ -584,6 +614,20 @@ export function Review({
             versus("work") && stats ? workPages(mine, stats, cw, ask("work")) : null,
           )
         : null}
+
+      {/* THE ROWER TYPE, THE LAST CHART (owner, 2026-12-14: "if it's not super interesting that
+          it's 41, it's like an even split. So let's just move this rower type down below work per
+          stroke. Let's have it be the last chart there"). */}
+      {/* THE ROWER TYPE AS A QUADRANT (owner, 2026-11-29: "I need to be
+          shown this on like a quadrant ... if I'm a long and low rower, who
+          are short and high rowers? ... how rare is that? Is that good? Is
+          that bad?"): every rower a dot, the four corners named, the share
+          in the rower's corner and one line on what it means. */}
+      {corner && meStroke && stats && w > 0 ? (
+        <Box title="Rower type" note={usualStroke ? `Usual stroke, ${fmtInt(usualStroke.rows)} rows` : "This row"}>
+          <Quadrant me={meStroke} f={stats} corner={corner} w={cw} who={name ?? "You"} />
+        </Box>
+      ) : null}
 
       {/* The splits as the monitor recorded them, or cut out of the tick
           stream and said so when the monitor sent none. A press on one

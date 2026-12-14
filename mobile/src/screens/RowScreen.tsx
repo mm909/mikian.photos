@@ -12,7 +12,8 @@ import { useSession } from "../session";
 import { panelOff, panelOn } from "../panelTime";
 import { liveView } from "../live/watch";
 import { mono } from "../site";
-import { ApiError, api, onRowsChanged, rowsChanged } from "../api";
+import { ApiError, api, onRowsChanged, rowsChanged, type BoardRow } from "../api";
+import type { HistRow } from "../erg/highlights";
 import { autoOf, onAuto, sendPiece, type Saved } from "../autolog";
 import * as ble from "../erg/ble";
 import { PENDING_MIN_M, dropPending, loadPending, loadPendingDoc, onPending, type Pending } from "../store";
@@ -88,7 +89,7 @@ export type Logged = { id: string; meters: number; seconds: number; day: string;
  * if it were sending, and it lands on the page a logged row lands on, with
  * the all-time meters, the bars and the board moving, but nothing leaves the
  * phone: no row, no photos, no recording. The page says so at the top. */
-export type Faked = { title: string; caption: string; seconds: number; photos: { full: string; thumb: string | null }[]; /* The day the form had (2026-11-29): the page said today, and read its date off the recording's UTC start, whatever day was picked. */ day?: string };
+export type Faked = { title: string; caption: string; seconds: number; photos: { full: string; thumb: string | null }[]; /* The day the form had (2026-11-29): the page said today, and read its date off the recording's UTC start, whatever day was picked. */ day?: string; /* The developer's replay of a row's end (erg/replay.ts, 2026-12-14): the board the page climbs and the rows the reading reads against, made up on the phone. */ board?: BoardRow[]; history?: HistRow[] };
 
 /* The demo row's distance, and how many times faster than a clock it runs. */
 const DEMO_METERS = 5000;
@@ -1770,8 +1771,12 @@ function LogForm({
             { k: "Time", v: timeOfDigits(time), on: typeTime, ph: "20:00", say: "Time. Type the digits: 2000 is 20 minutes" },
           ].map((r, i) => (
             <View key={r.k} style={{ flex: 1, minWidth: 0, paddingTop: 8, paddingLeft: i ? 12 : 0, paddingRight: i ? 0 : 12, borderLeftWidth: i ? 1 : 0, borderColor: C.line }}>
-              <Text style={{ fontFamily: F.sans, fontSize: 14, color: C.soft }}>{r.k}</Text>
-              <TextInput style={{ minWidth: 0, fontSize: 28, fontFamily: F.black, color: C.ink, paddingVertical: 6, paddingHorizontal: 0, fontVariant: ["tabular-nums"] }} keyboardType="number-pad" autoCorrect={false} maxLength={r.k === "Time" ? TIME_DIGITS + 2 : undefined} value={r.v} onChangeText={r.on} placeholder={r.ph} placeholderTextColor={C.line} accessibilityLabel={r.say} />
+              {/* THE WORD OVER ITS BOX, NEVER OVER ITS PLACEHOLDER (owner, 2026-12-14: "when I click log by
+                  hand, the meters label is covering the placeholder text 5,000 there"): the word has a line
+                  of its own, and the box a height that holds the big figure, so iOS does not draw the
+                  placeholder up into the word. */}
+              <Text style={{ fontFamily: F.sans, fontSize: 14, lineHeight: 18, color: C.soft, marginBottom: 2 }}>{r.k}</Text>
+              <TextInput style={{ minWidth: 0, height: 46, fontSize: 28, fontFamily: F.black, color: C.ink, paddingVertical: 0, paddingHorizontal: 0, textAlignVertical: "center", fontVariant: ["tabular-nums"] }} keyboardType="number-pad" autoCorrect={false} maxLength={r.k === "Time" ? TIME_DIGITS + 2 : undefined} value={r.v} onChangeText={r.on} placeholder={r.ph} placeholderTextColor={C.line} accessibilityLabel={r.say} />
             </View>
           ))}
         </View>

@@ -18,7 +18,8 @@ import { setXp } from "../arcade/progress";
 import { addBoxes, resetBoxes, resetRun } from "../arcade/run";
 import { useLookSwitch } from "../look";
 import { forgetSeen, GLOSSARY, setHighlight, useGloss } from "../glossary";
-import { arcadeFor } from "../arcade/gate";
+import { arcadeFor, devFor } from "../arcade/gate";
+import { REPLAYS, type ReplayKind } from "../erg/replay";
 import { openTelemetry } from "../telemetryDemo";
 import { useSession } from "../session";
 import { STAMP } from "../splash";
@@ -75,7 +76,7 @@ const KIND: Record<string, [string, string]> = {
 const WEB_NO_RING = (Platform.OS === "web" ? { outlineStyle: "none" } : {}) as object;
 const PATH = "/api/row100k/app/settings";
 
-export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, onLocker, onClub, onRower, onRow, onErg, onIntro }: { /* Replay the first touch (screens/Intro.tsx), nothing sent. */ onIntro?: () => void; page?: SettingsPage; /* All telemetry: a piece opens its row, or the saved session. */ onRow?: (id: string) => void; onErg?: (id: string) => void; /* A rower pressed on the usage page: their profile. */ onRower?: (num: number) => void; /* Row Club's lobby (screens/RowClub.tsx), for an admin to open one. */ onClub?: () => void; onPage: (p: SettingsPage) => void; onPeople: (list: PeopleList) => void; onSignedOut: () => void; /* The owner's wiki (screens/Wiki.tsx), for an admin only. */ onWiki?: () => void; /* The skins won from the arcade's chests (screens/Locker.tsx), for an admin only while the arcade is his. */ onLocker?: () => void }) {
+export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, onLocker, onClub, onRower, onRow, onErg, onIntro, onReplay }: { /* Replay the first touch (screens/Intro.tsx), nothing sent. */ onIntro?: () => void; /* Replay the end of a row (erg/replay.ts), nothing sent. */ onReplay?: (k: ReplayKind) => void; page?: SettingsPage; /* All telemetry: a piece opens its row, or the saved session. */ onRow?: (id: string) => void; onErg?: (id: string) => void; /* A rower pressed on the usage page: their profile. */ onRower?: (num: number) => void; /* Row Club's lobby (screens/RowClub.tsx), for an admin to open one. */ onClub?: () => void; onPage: (p: SettingsPage) => void; onPeople: (list: PeopleList) => void; onSignedOut: () => void; /* The owner's wiki (screens/Wiki.tsx), for an admin only. */ onWiki?: () => void; /* The skins won from the arcade's chests (screens/Locker.tsx), for an admin only while the arcade is his. */ onLocker?: () => void }) {
   const { refresh, signOut, me } = useSession();
   const look = useLookSwitch();
   const { data, error, reload } = useLoad(() => api<{ settings: SocialSettings }>(PATH), [], PATH);
@@ -278,6 +279,18 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
                 in the app ... horizontally as well as vertically"): the
                 prototype page, in the phone's browser sheet, free to turn. */}
             {arcadeFor(me) ? <Go label="Telemetry demo" sub="The rowing MMO prototype. Turn the phone either way. Keys 0–3 or DEMO." onPress={() => void openTelemetry()} /> : null}
+            {/* THE END OF A ROW, AGAIN (owner, 2026-12-14: "I need a way in the dev to simulate the end
+                of a row ... I need to be able to play through that dopamine loop a lot"): a finished
+                row made up on the phone, on the page a logged row lands on. Nothing is saved. */}
+            {onReplay && devFor(me) ? (
+              <>
+                <View style={{ height: 26 }} />
+                <Eye style={{ marginTop: 0, marginBottom: 0 }} left="End of a row" right="Nothing is saved" />
+                {REPLAYS.map((r) => (
+                  <Go key={r.kind} label={r.label} sub={r.sub} onPress={() => onReplay(r.kind)} />
+                ))}
+              </>
+            ) : null}
           </>
         ) : null}
         {me.isDev || me.isAdmin ? <DeveloperRows isDev={!!me.isDev} onPassword={() => onPage("password")} onReset={() => refresh()} /> : null}

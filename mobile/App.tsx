@@ -30,6 +30,8 @@ import { FeedScreen } from "./src/screens/Feed";
 import { BestsScreen, ProfileScreen } from "./src/screens/Profile";
 import { DragFactorScreen, TelemetryLogScreen } from "./src/screens/profileCards";
 import { DemoPage, ErgPage, RowPage, type Fresh } from "./src/screens/RowPage";
+import { replayOf } from "./src/erg/replay";
+import { localToday } from "./src/pacific";
 import type { TelemetryDoc } from "./src/pm5/session";
 import { RowScreen, type Faked, type Logged } from "./src/screens/RowScreen";
 import { SettingsScreen, type SettingsPage } from "./src/screens/Settings";
@@ -1067,7 +1069,11 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
     ) : o.kind === "rankings" ? (
       <RankingsScreen period={o.period} rec={o.rec} onRower={openRower} onRow={openRow} />
     ) : o.kind === "settings" ? (
-      <SettingsScreen page={o.page} onPage={(page) => push({ kind: "settings", page })} onPeople={openPeople} onSignedOut={() => setStack([])} onWiki={() => push({ kind: "wiki" })} onLocker={() => push({ kind: "locker" })} onClub={() => push({ kind: "club" })} onRower={openRower} onRow={openRow} onErg={(id) => push({ kind: "erg", id })} onIntro={() => setIntro("replay")} />
+      <SettingsScreen page={o.page} onPage={(page) => push({ kind: "settings", page })} onPeople={openPeople} onSignedOut={() => setStack([])} onWiki={() => push({ kind: "wiki" })} onLocker={() => push({ kind: "locker" })} onClub={() => push({ kind: "club" })} onRower={openRower} onRow={openRow} onErg={(id) => push({ kind: "erg", id })} onIntro={() => setIntro("replay")} onReplay={(k) => {
+          /* THE END OF A ROW, AGAIN (erg/replay.ts): a made-up finished row on the page a logged row lands on; nothing is sent. */
+          const sc = replayOf(k, me, localToday());
+          push({ kind: "row", id: "demo", fresh: sc.fresh, doc: sc.doc, fake: sc.fake });
+        }} />
     ) : o.kind === "club" ? (
       <RowClubScreen erg={erg} onRow={() => openLog()} />
     ) : o.kind === "locker" ? (
