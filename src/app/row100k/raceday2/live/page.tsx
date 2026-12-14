@@ -24,10 +24,12 @@ export const viewport: Viewport = { themeColor: "#000000" };
  * race (a lobby, lobbies.ts), read from api/row100k/races/screen. The key is the door: whoever has
  * the address (the race's host, from the app) sees it, signed in or not; the owner needs none.
  * &sim=N previews it with a made-up field. */
-export default async function LivePage({ searchParams }: { searchParams: { wave?: string; race?: string; sim?: string; speed?: string; overlay?: string; key?: string } }) {
+export default async function LivePage({ searchParams }: { searchParams: { wave?: string; race?: string; sim?: string; speed?: string; overlay?: string; key?: string; look?: string } }) {
   const viewer = await resolveViewer();
   const speed = Math.max(1, Math.min(60, Number(searchParams.speed) || 1));
   const overlay = searchParams.overlay === "1";
+  /* ?look=1..6: the room's TV in one of six looks (Looks.tsx, owner 2026-12-14); none, the board. */
+  const look = [1, 2, 3, 4, 5, 6].includes(Number(searchParams.look)) ? Number(searchParams.look) : 0;
   const fonts = `${archivo.variable} ${archivoBlack.variable} ${spaceMono.variable}`;
   if (searchParams.race) {
     const id = searchParams.race;
@@ -37,7 +39,7 @@ export default async function LivePage({ searchParams }: { searchParams: { wave?
     const sim = searchParams.sim ? Math.max(1, Math.min(2000, Number(searchParams.sim) || 0)) : 0;
     return (
       <div className={fonts}>
-        <Wall wave={0} race={{ id: l.id, key: raceScreenKey(l.id), code: raceCode(l) }} sim={sim} speed={speed} overlay={overlay} />
+        <Wall wave={0} race={{ id: l.id, key: raceScreenKey(l.id), code: raceCode(l) }} sim={sim} speed={speed} overlay={overlay} look={look} />
       </div>
     );
   }
@@ -49,7 +51,7 @@ export default async function LivePage({ searchParams }: { searchParams: { wave?
   const sim = (viewer.isAdmin || keyed || process.env.NODE_ENV !== "production") && searchParams.sim ? Math.max(1, Math.min(2000, Number(searchParams.sim) || 0)) : 0;
   return (
     <div className={fonts}>
-      <Wall wave={wave} sim={sim} speed={speed} overlay={overlay} keyParam={keyed ? searchParams.key ?? "" : ""} />
+      <Wall wave={wave} sim={sim} speed={speed} overlay={overlay} keyParam={keyed ? searchParams.key ?? "" : ""} look={look} />
     </div>
   );
 }
