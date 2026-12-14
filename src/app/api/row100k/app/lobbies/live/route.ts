@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { CHALLENGE } from "@/lib/row100k";
 import { rateLimit } from "@/lib/rateLimit";
 import { LOBBY_BASE, OPEN_AFTER_MS, codeOf, ergSetOf, lobbiesClosedTo, mayView } from "@/app/row100k/lobbies";
-import { boatLine, putLine, simSnapshot, snapOf } from "@/app/row100k/raceday2Live";
+import { simLine, trailOf, boatLine, putLine, simSnapshot, snapOf } from "@/app/row100k/raceday2Live";
 import { raceScreenPath } from "@/app/row100k/raceScreen";
 import { asRower, no } from "../../social";
 
@@ -35,6 +35,10 @@ export async function GET(req: Request) {
   const l = await db.rowLobby.findUnique({ where: { id: q.get("id") ?? "" }, select: SEL });
   if (!l || l.cancelledAt || !(await mayView(l, me.id))) return no("That lobby is gone.", 404);
   const n = LOBBY_BASE + l.num;
+  if (q.get("sim") && viewer.isAdmin && q.get("k")) {
+    const line = simLine(n, q.get("k") ?? "", Number(q.get("start")) || Date.now(), num(q.get("speed") ?? 1, 1, 60), l.meters);
+    return line ? NextResponse.json({ ok: true, line, now: Date.now() }, { headers: NO_STORE }) : no("Not on the water.", 404);
+  }
   if (q.get("sim") && viewer.isAdmin) {
     const snap = simSnapshot(n, Math.round(num(q.get("sim"), 1, 2000)), Number(q.get("start")) || Date.now() + 10_000, num(q.get("speed") ?? 1, 1, 60), undefined, { title: l.title, meters: l.meters });
     return NextResponse.json({ ok: true, ...snap }, { headers: NO_STORE });
@@ -87,6 +91,7 @@ export async function POST(req: Request) {
     watts: Math.round(num(body.watts, 0, 2000)),
     hr: body.hr == null ? null : Math.round(num(body.hr, 0, 250)),
     curve: Array.isArray(body.curve) ? (body.curve as unknown[]).slice(0, 48).map((x) => Math.round(num(x, 0, 2000))) : [],
+    trail: trailOf(body.trail),
   });
   /* The result, kept for the rower's history once they are home. */
   if (ended && m.seconds === null) await db.rowLobbyMember.update({ where: { lobbyId_participantId: { lobbyId: l.id, participantId: who.id } }, data: { meters: Math.round(meters), seconds: t, finishedAt: new Date() } });

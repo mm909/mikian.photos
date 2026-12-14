@@ -1,4 +1,5 @@
 import { fixedDistance, terminate } from "../pm5/csafe";
+import { Trail } from "./trail";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import { api } from "../api";
@@ -20,6 +21,8 @@ import type { Erg, ErgPhase } from "./useErg";
 
 export type LiveBoat = { k: string; name: string; room: boolean; m: number; t: number; spm: number; pace: number; ended: boolean; age: number; early?: boolean; best?: string | null };
 export type LiveSnap = { code?: string; director?: boolean; set?: { meters: number; at: number } | null; screen?: { tv: string; overlay: string }; ok: boolean; wave: number; format: "single" | "double"; title: string; startsAt: number; now: number; meters: number; boats: LiveBoat[]; room: number; remote: number; sim: boolean; me?: string; kept?: boolean; backend?: string; cap?: number; overlay?: string };
+/* This rower's race so far, sent with each line (erg/trail.ts). */
+const myTrail = new Trail();
 export type Sim = { count: number; start: number; speed: number };
 
 type State = {
@@ -99,7 +102,7 @@ export function useRaceDayFeed(erg: Erg): void {
         const where = st.lobby ? { id: st.lobby } : { wave: st.wave };
         if (st.sim) r = await api<LiveSnap>(`${read}&sim=${st.sim.count}&start=${st.sim.start}&speed=${st.sim.speed}`);
         else if (st.racing && e.phase === "live" && v.awake && !e.demo)
-          r = await api<LiveSnap>(st.lobby ? "/api/row100k/app/lobbies/live" : "/api/row100k/raceday2/live", { body: { ...where, m: v.meters, t: v.elapsedS, spm: v.spm, pace: v.pace, ended: v.ended, watts: v.watts, hr: v.hr, curve: v.curve.slice(0, 48) } });
+          r = await api<LiveSnap>(st.lobby ? "/api/row100k/app/lobbies/live" : "/api/row100k/raceday2/live", { body: { ...where, m: v.meters, t: v.elapsedS, spm: v.spm, pace: v.pace, ended: v.ended, watts: v.watts, hr: v.hr, curve: v.curve.slice(0, 48), trail: myTrail.add(v) } });
         else r = await api<LiveSnap>(read);
         if (!alive) return;
         const got = Date.now();

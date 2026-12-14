@@ -179,6 +179,15 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
    * LOOKING or a failed look is not started again behind the rower's back;
    * CONNECT starts it again. Looking stops when the log is put away. */
   const lookedFor = useRef(-1);
+  /* DISCONNECT (owner, 2026-12-13: "maybe I connected to the wrong rower ... I do need an option to
+   * like exit this like row screen and go back to the where I was connecting page ... disconnect and
+   * then connect to something else"): the monitor let go, the piece on it dropped (a row with
+   * meters asks first, on the pause page), and the connect page looks again at once, so the right
+   * monitor is a tap away. */
+  const disconnect = () => {
+    lookedFor.current = -1;
+    erg.discard();
+  };
   useEffect(() => {
     if (!shown || form !== "none" || !ble.hasScanList || lookedFor.current === opened) return;
     if (erg.phase !== "idle") return;
@@ -451,6 +460,7 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
           />
         ) : null}
         {arcadeFor(me) ? <Btn label="Play the arcade" onPress={() => setMode("arcade")} style={{ marginTop: 12 }} /> : null}
+        <Btn label={erg.demo ? "Stop the demo" : "Disconnect"} quiet onPress={disconnect} style={{ marginTop: 12 }} />
         <Pressable accessibilityRole="button" accessibilityLabel="Back to the app. The row keeps recording." onPress={leave} hitSlop={10} style={{ marginTop: 24, alignSelf: "center", paddingVertical: 8 }}>
           <Text style={{ fontFamily: F.monoBold, fontSize: 12, letterSpacing: 2.2, color: C.ink }}>← APP</Text>
         </Pressable>
@@ -515,6 +525,7 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
           onDemoRead(doc, meters);
         }}
         onLeave={leave}
+        onDisconnect={disconnect}
       />
       </View>
     );
@@ -744,7 +755,7 @@ const END_HOLD_MS = 1200;
 /* How long the top bar's way back stays after the last touch. */
 const BACK_MS = 4000;
 
-function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone, onRead, onLeave }: { erg: Erg; /* Counts each open of the log (RowScreen `opened`): a row held and come back to opens on the pause page. */ resumed: number; /* The arcade was picked over a free row (RowScreen, `mode`); the owner's alone for now. */ arcade: boolean; /* The page to open on, when the monitor is drawn again mid-row (a demo scrubbed). */ startPage?: number; onPage: (n: number) => void; /* LOG, on a piece that has not logged itself. */ onLog: () => void | Promise<void>; /* The row is logged: on to the form for its photos, or straight to its page. */ onAdd: () => void; onDone: () => void; onRead: () => void; onLeave: () => void }) {
+function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone, onRead, onLeave, onDisconnect }: { erg: Erg; /* Counts each open of the log (RowScreen `opened`): a row held and come back to opens on the pause page. */ resumed: number; /* The arcade was picked over a free row (RowScreen, `mode`); the owner's alone for now. */ arcade: boolean; /* The page to open on, when the monitor is drawn again mid-row (a demo scrubbed). */ startPage?: number; onPage: (n: number) => void; /* LOG, on a piece that has not logged itself. */ onLog: () => void | Promise<void>; /* The row is logged: on to the form for its photos, or straight to its page. */ onAdd: () => void; onDone: () => void; onRead: () => void; onLeave: () => void; /* Let the monitor go, back to the connect page (RowScreen disconnect). */ onDisconnect: () => void }) {
   const { live, name, error, demo, auto } = erg;
   /* The row's game (arcade/games.ts) is told the row's id once it has one. */
   const boundRow = useRef<string | null>(null);
@@ -925,7 +936,7 @@ function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone
       <View>
         {auto?.state === "waiting" ? said("Not sent yet", `${auto.error} The row is kept on this phone and sends itself when it can.`, C.accent) : auto?.state === "refused" ? said("Not logged", auto.error, C.accent) : null}
         <View style={{ flexDirection: "row", gap: 10 }}>
-          <Btn label="Discard" quiet onPress={erg.discard} style={{ flex: 1 }} />
+          <Btn label={canLog ? "Discard" : "Disconnect"} quiet onPress={onDisconnect} style={{ flex: 1 }} />
           <Btn label={auto ? "Try again" : canLog ? `Log ${fmtInt(meters)} m` : "Log 0 m"} onPress={log} disabled={!canLog} style={{ flex: 2 }} />
         </View>
         {/* THE CONNECTION WENT PART WAY (owner, 2026-11-24: "how does
@@ -1167,7 +1178,9 @@ function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone
               </>
             )}
             <Big label="Resume later" quiet onPress={onLeave} k={k} />
-            {auto?.state === "saved" || auto?.state === "saving" || asking ? null : <Big label={sureDrop ? "Sure? Discard" : "Discard"} quiet warn={sureDrop} disabled={!canLog} onPress={() => (sureDrop ? (setSureDrop(false), erg.discard()) : setSureDrop(true))} k={k} />}
+            {/* NOTHING ROWED, NOTHING TO ASK: DISCONNECT, back to the connect page for another monitor
+                (owner, 2026-12-13). With meters on it, DISCARD asks twice and then does the same. */}
+            {auto?.state === "saved" || auto?.state === "saving" || asking ? null : canLog ? <Big label={sureDrop ? "Sure? Discard" : "Discard"} quiet warn={sureDrop} onPress={() => (sureDrop ? (setSureDrop(false), onDisconnect()) : setSureDrop(true))} k={k} /> : <Big label={demo ? "Stop the demo" : "Disconnect"} quiet onPress={onDisconnect} k={k} />}
             {analytics}
           </View>
         </View>

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { Trail } from "./trail";
 import { api } from "../api";
 import * as ble from "./ble";
 import { simulate, type ErgLink, type Found } from "./link";
@@ -139,6 +140,8 @@ export const assign = (n: number, racer: { id: string; name: string } | null) =>
 
 /* SENDING: every slot with a racer and a monitor, to the race, every two seconds. */
 let timer: ReturnType<typeof setInterval> | null = null;
+/* Each erg's race so far (erg/trail.ts), by its place on the phone. */
+const trails = new Map<number, Trail>();
 export function setSending(on: boolean): void {
   put({ sending: on });
   if (timer) clearInterval(timer);
@@ -148,8 +151,10 @@ export function setSending(on: boolean): void {
     for (const s of st.slots) {
       const v = s.live;
       if (!s.racer || !v || s.state !== "on") continue;
-      const row = { m: v.meters, t: v.elapsedS, spm: v.spm, pace: v.pace, ended: v.ended, watts: v.watts, hr: v.hr, curve: v.curve.slice(0, 48) };
-      (st.race ? api("/api/row100k/app/lobbies/live", { body: { id: st.race.id, asNum: Number(s.racer.id), ...row } }) : api("/api/row100k/raceday2/live", { body: { wave: st.wave, as: `e:${s.racer.id}`, m: v.meters, t: v.elapsedS, spm: v.spm, pace: v.pace, ended: v.ended, watts: v.watts, hr: v.hr, curve: v.curve.slice(0, 48) } }))
+      const tr = trails.get(s.n) ?? new Trail();
+      trails.set(s.n, tr);
+      const row = { m: v.meters, t: v.elapsedS, spm: v.spm, pace: v.pace, ended: v.ended, watts: v.watts, hr: v.hr, curve: v.curve.slice(0, 48), trail: tr.add(v) };
+      (st.race ? api("/api/row100k/app/lobbies/live", { body: { id: st.race.id, asNum: Number(s.racer.id), ...row } }) : api("/api/row100k/raceday2/live", { body: { wave: st.wave, as: `e:${s.racer.id}`, m: v.meters, t: v.elapsedS, spm: v.spm, pace: v.pace, ended: v.ended, watts: v.watts, hr: v.hr, curve: v.curve.slice(0, 48), trail: row.trail } }))
         .then(() => put({ sent: st.sent + 1, error: "" }))
         .catch((e) => put({ error: e instanceof Error ? e.message : "Not sent." }));
     }

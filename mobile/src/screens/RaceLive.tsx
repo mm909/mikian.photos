@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Modal, Pressable, SafeAreaView, ScrollView, StatusBar, Text, TextInput, View, useWindowDimensions } from "react-native";
 import * as Haptics from "expo-haptics";
-import Svg, { Polyline } from "react-native-svg";
+import Svg, { Circle, Line, Polyline, Text as SvgText } from "react-native-svg";
 import { SITE, api } from "../api";
 import { copyText } from "../files";
 import { F } from "../theme";
@@ -324,7 +324,7 @@ export function RaceLive({ onClose, wave: first, lobby }: { onClose: () => void;
           </View>
         ) : null}
       </SafeAreaView>
-      {pick && snap ? <RacerSheet wave={snap.wave} lobbyId={lobby?.id} boat={boats.find((b) => b.k === pick) ?? null} meters={snap.meters} onClose={() => setPick(null)} /> : null}
+      {pick && snap ? <RacerSheet wave={snap.wave} lobbyId={lobby?.id} sim={s.sim ? { start: s.sim.start, speed: s.sim.speed } : null} boat={boats.find((b) => b.k === pick) ?? null} meters={snap.meters} onClose={() => setPick(null)} /> : null}
     </Modal>
   );
 }
@@ -333,15 +333,31 @@ export function RaceLive({ onClose, wave: first, lobby }: { onClose: () => void;
  * stroke data"): their pace, rate, watts, heart rate, where they will finish at this pace, and the
  * last stroke's force curve, read every two seconds while it is open. A made-up boat has no
  * strokes. */
-function RacerSheet({ wave, lobbyId, boat, meters, onClose }: { wave: number; lobbyId?: string; boat: (LiveBoat & { at: number }) | null; meters: number; onClose: () => void }) {
-  const [line, setLine] = useState<{ watts?: number; hr?: number | null; curve?: number[] } | null>(null);
+/* ONE ROWER IN FULL, LIVE (owner, 2026-12-12: "click on a racer and see special data from them";
+   2026-12-13: "Full live chart should come now"). The whole screen, black, read every two seconds:
+   the four figures, the finish they are on for, then the charts over the meters rowed so far, from
+   the trail their phone sends (erg/trail.ts): the force curve (this stroke bold, the few before it
+   faint), pace, rate, watts, peak force, and heart rate when a strap is on. A made-up rower in the
+   sim gets a made-up line, so the charts can be tried before anyone rows. */
+type BoatLine = { watts?: number; hr?: number | null; curve?: number[]; trail?: number[][] };
+function RacerSheet({ wave, lobbyId, sim, boat, meters, onClose }: { wave: number; lobbyId?: string; sim?: { start: number; speed: number } | null; boat: (LiveBoat & { at: number }) | null; meters: number; onClose: () => void }) {
+  const [line, setLine] = useState<BoatLine | null>(null);
+  const strokes = useRef<number[][]>([]);
   const k = boat?.k ?? "";
   useEffect(() => {
-    if (!k || k.startsWith("sim:")) return;
+    if (!k || (k.startsWith("sim:") && !sim)) return;
+    strokes.current = [];
     let alive = true;
+    const simQ = sim ? `&sim=1&start=${sim.start}&speed=${sim.speed}` : "";
     const read = () =>
-      api<{ ok: boolean; line: { watts?: number; hr?: number | null; curve?: number[] } }>(`${lobbyId ? `/api/row100k/app/lobbies/live?id=${encodeURIComponent(lobbyId)}` : `/api/row100k/raceday2/live?wave=${wave}`}&k=${encodeURIComponent(k)}`)
-        .then((r) => alive && setLine(r.line))
+      api<{ ok: boolean; line: BoatLine }>(`${lobbyId ? `/api/row100k/app/lobbies/live?id=${encodeURIComponent(lobbyId)}` : `/api/row100k/raceday2/live?wave=${wave}`}&k=${encodeURIComponent(k)}${simQ}`)
+        .then((r) => {
+          if (!alive) return;
+          const c = r.line.curve ?? [];
+          const prev = strokes.current[strokes.current.length - 1];
+          if (c.length > 2 && (!prev || prev.join() !== c.join())) strokes.current = [...strokes.current, c].slice(-6);
+          setLine(r.line);
+        })
         .catch(() => null);
     void read();
     const t = setInterval(read, 2000);
@@ -349,47 +365,136 @@ function RacerSheet({ wave, lobbyId, boat, meters, onClose }: { wave: number; lo
       alive = false;
       clearInterval(t);
     };
-  }, [wave, k, lobbyId]);
+  }, [wave, k, lobbyId, sim?.start, sim?.speed]);
   const { width } = useWindowDimensions();
   if (!boat) return null;
   const proj = boat.ended ? boat.t : boat.pace > 0 && boat.at > 0 ? boat.t + ((meters - boat.at) / 500) * boat.pace : 0;
-  const curve = line?.curve ?? [];
-  const cw = width - 44;
-  const ch = 120;
-  const top = Math.max(1, ...curve);
-  const pts = curve.map((v, i) => `${(i / Math.max(1, curve.length - 1)) * cw},${ch - (v / top) * (ch - 6)}`).join(" ");
+  const trail = line?.trail ?? [];
+  const cw = Math.min(width, 700) - 40;
+  const tint = boat.room ? K.room : K.ink;
+  const hrOn = trail.some((p) => p[5] > 0) || !!line?.hr;
   const fig = (v: string, l: string) => (
     <View style={{ flex: 1 }}>
-      <Text style={{ fontFamily: F.black, fontSize: 26, color: K.ink, fontVariant: ["tabular-nums"] }}>{v}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 28, color: K.ink, fontVariant: ["tabular-nums"] }}>{v}</Text>
       <Text style={kmono(9)}>{l}</Text>
     </View>
   );
+  const avg = boat.at > 0 && boat.t > 0 ? (boat.t / boat.at) * 500 : 0;
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable accessibilityLabel="Close" onPress={onClose} style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)" }} />
-      <View style={{ backgroundColor: "#0b0b0b", borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, borderColor: K.line, padding: 22, paddingBottom: 40 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Text style={{ fontFamily: F.black, fontSize: 24, color: K.ink, textTransform: "uppercase", flexShrink: 1 }} numberOfLines={1}>{boat.name}</Text>
-          {boat.room ? <Text style={kmono(10, K.room, 0.14)}>Room</Text> : null}
+    <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: K.bg }}>
+        <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 20, paddingTop: 12, paddingBottom: 8 }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Back to the race" onPress={onClose} hitSlop={12}>
+            <Text style={kmono(12, K.ink, 0.18)}>← Race</Text>
+          </Pressable>
+          <View style={{ flex: 1 }} />
+          {boat.ended ? <Text style={kmono(10, K.gray)}>Finished</Text> : <Text style={kmono(10, K.warn)}>● Live</Text>}
         </View>
-        <Text style={[kmono(10), { marginTop: 4 }]}>{`${Math.round(boat.at).toLocaleString("en-US")} m${boat.best ? ` · best 5K ${boat.best}` : ""}`}</Text>
-        <View style={{ flexDirection: "row", marginTop: 18 }}>
-          {fig(boat.pace > 0 ? whole(boat.pace) : "—", "Pace /500")}
-          {fig(boat.spm ? String(boat.spm) : "—", "Rate")}
-          {fig(line?.watts ? String(line.watts) : "—", "Watts")}
-          {fig(boat.at > 0 && boat.t > 0 ? whole((boat.t / boat.at) * 500) : "—", "Avg /500")}
-        </View>
-        <Text style={[kmono(10), { marginTop: 18 }]}>{boat.ended ? `Finished ${whole(boat.t)}` : proj ? `On pace to finish ${whole(proj)}` : "Waiting for the gun"}</Text>
-        <Text style={[kmono(10), { marginTop: 18, marginBottom: 8 }]}>Last stroke</Text>
-        {curve.length > 2 ? (
-          <Svg width={cw} height={ch}>
-            <Polyline points={pts} fill="none" stroke={boat.room ? K.room : K.ink} strokeWidth={3} strokeLinejoin="round" />
-          </Svg>
-        ) : (
-          <Text style={{ fontFamily: F.sans, fontSize: 14, color: K.gray }}>{k.startsWith("sim:") ? "A made-up boat has no strokes." : "Strokes show once they row."}</Text>
-        )}
-      </View>
+        <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 60, width: "100%", maxWidth: 740, alignSelf: "center" }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 6 }}>
+            <Text style={{ fontFamily: F.black, fontSize: 30, color: K.ink, textTransform: "uppercase", flexShrink: 1 }} numberOfLines={1}>{boat.name}</Text>
+            {boat.room ? <Text style={kmono(10, K.room, 0.14)}>Room</Text> : null}
+          </View>
+          <Text style={[kmono(10), { marginTop: 4 }]}>{`${Math.round(boat.at).toLocaleString("en-US")} of ${meters.toLocaleString("en-US")} m · ${whole(boat.t)}${boat.best ? ` · best ${boat.best}` : ""}`}</Text>
+          <View style={{ flexDirection: "row", marginTop: 18, gap: 8 }}>
+            {fig(boat.pace > 0 ? whole(boat.pace) : "—", "Pace /500")}
+            {fig(avg ? whole(avg) : "—", "Avg /500")}
+            {fig(boat.spm ? String(boat.spm) : "—", "Rate")}
+            {fig(line?.watts ? String(line.watts) : "—", "Watts")}
+            {hrOn ? fig(line?.hr ? String(line.hr) : "—", "Heart") : null}
+          </View>
+          <Text style={[kmono(11, K.ink), { marginTop: 16 }]}>{boat.ended ? `Finished ${whole(boat.t)}` : proj ? `On pace to finish ${whole(proj)}` : "Waiting for the gun"}</Text>
+
+          <ChartHead title="Force curve" value={line?.curve?.length ? `peak ${Math.max(...line.curve)}` : ""} />
+          {strokes.current.length ? <Curves list={strokes.current} w={cw} h={140} tint={tint} /> : <Empty k={k} sim={!!sim} />}
+
+          {trail.length > 1 ? (
+            <>
+              <ChartHead title="Pace /500" value={boat.pace > 0 ? whole(boat.pace) : ""} />
+              <Spark pts={trail.map((p) => [p[0], p[2]])} w={cw} h={120} tint={tint} meters={meters} invert fmt={whole} avg={avg || undefined} />
+              <ChartHead title="Rate" value={boat.spm ? `${boat.spm} spm` : ""} />
+              <Spark pts={trail.map((p) => [p[0], p[3]])} w={cw} h={90} tint={tint} meters={meters} fmt={(v) => String(Math.round(v))} />
+              <ChartHead title="Watts" value={line?.watts ? String(line.watts) : ""} />
+              <Spark pts={trail.map((p) => [p[0], p[4]])} w={cw} h={90} tint={tint} meters={meters} fmt={(v) => String(Math.round(v))} />
+              <ChartHead title="Peak force" value="" />
+              <Spark pts={trail.filter((p) => p[6] > 0).map((p) => [p[0], p[6]])} w={cw} h={90} tint={tint} meters={meters} fmt={(v) => String(Math.round(v))} />
+              {hrOn ? (
+                <>
+                  <ChartHead title="Heart rate" value={line?.hr ? `${line.hr} bpm` : ""} />
+                  <Spark pts={trail.filter((p) => p[5] > 0).map((p) => [p[0], p[5]])} w={cw} h={90} tint={K.warn} meters={meters} fmt={(v) => String(Math.round(v))} />
+                </>
+              ) : null}
+            </>
+          ) : (
+            <Text style={{ fontFamily: F.sans, fontSize: 14, color: K.gray, marginTop: 22 }}>{boat.at > 0 ? "The charts fill in every 100 m." : "The charts start at the gun."}</Text>
+          )}
+        </ScrollView>
+      </SafeAreaView>
     </Modal>
+  );
+}
+
+function ChartHead({ title, value }: { title: string; value: string }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "baseline", marginTop: 26, marginBottom: 8, borderTopWidth: 1, borderColor: K.line, paddingTop: 12 }}>
+      <Text style={[kmono(10, K.ink), { flex: 1 }]}>{title}</Text>
+      {value ? <Text style={{ fontFamily: F.bold, fontSize: 15, color: K.ink, fontVariant: ["tabular-nums"] }}>{value}</Text> : null}
+    </View>
+  );
+}
+
+function Empty({ k, sim }: { k: string; sim: boolean }) {
+  return <Text style={{ fontFamily: F.sans, fontSize: 14, color: K.gray }}>{k.startsWith("sim:") && !sim ? "A made-up boat has no strokes." : "Strokes show once they row."}</Text>;
+}
+
+/* This stroke bold, the ones before it fainter the older they are. */
+function Curves({ list, w, h, tint }: { list: number[][]; w: number; h: number; tint: string }) {
+  const top = Math.max(1, ...list.flat());
+  const line = (c: number[]) => c.map((v, i) => `${(i / Math.max(1, c.length - 1)) * w},${h - (v / top) * (h - 6)}`).join(" ");
+  return (
+    <Svg width={w} height={h}>
+      <Line x1={0} y1={h - 0.5} x2={w} y2={h - 0.5} stroke={K.line} strokeWidth={1} />
+      {list.map((c, i) => (
+        <Polyline key={i} points={line(c)} fill="none" stroke={tint} strokeOpacity={i === list.length - 1 ? 1 : 0.12 + (0.3 * i) / list.length} strokeWidth={i === list.length - 1 ? 3 : 1.5} strokeLinejoin="round" />
+      ))}
+    </Svg>
+  );
+}
+
+/* A figure over the meters rowed: the race's whole distance across, so the line grows to the right
+   as they go; the high and low at the left; the average, dashed, where there is one. Pace reads
+   faster up (invert). */
+function Spark({ pts, w, h, tint, meters, invert, fmt, avg }: { pts: number[][]; w: number; h: number; tint: string; meters: number; invert?: boolean; fmt: (v: number) => string; avg?: number }) {
+  if (pts.length < 2) return <Text style={{ fontFamily: F.sans, fontSize: 13, color: K.gray }}>Not yet.</Text>;
+  const ys = pts.map((p) => p[1]);
+  let lo = Math.min(...ys);
+  let hi = Math.max(...ys);
+  if (hi - lo < 1) {
+    hi += 1;
+    lo -= 1;
+  }
+  const pad = (hi - lo) * 0.1;
+  lo -= pad;
+  hi += pad;
+  const L = 44;
+  const pw = w - L;
+  const x = (m: number) => L + (Math.min(meters, m) / Math.max(1, meters)) * pw;
+  const y = (v: number) => {
+    const u = (v - lo) / (hi - lo);
+    return 4 + (invert ? u : 1 - u) * (h - 8);
+  };
+  const last = pts[pts.length - 1];
+  return (
+    <Svg width={w} height={h + 14}>
+      <Line x1={L} y1={h} x2={w} y2={h} stroke={K.line} strokeWidth={1} />
+      {avg ? <Line x1={L} y1={y(avg)} x2={w} y2={y(avg)} stroke={K.gray} strokeWidth={1} strokeDasharray="4 4" /> : null}
+      <SvgText x={0} y={invert ? h - 2 : 12} fill={K.gray} fontSize={10} fontFamily={F.mono}>{fmt(hi)}</SvgText>
+      <SvgText x={0} y={invert ? 12 : h - 2} fill={K.gray} fontSize={10} fontFamily={F.mono}>{fmt(lo)}</SvgText>
+      <Polyline points={pts.map((p) => `${x(p[0])},${y(p[1])}`).join(" ")} fill="none" stroke={tint} strokeWidth={2.5} strokeLinejoin="round" />
+      <Circle cx={x(last[0])} cy={y(last[1])} r={4} fill={tint} />
+      <SvgText x={L} y={h + 12} fill={K.dim} fontSize={9} fontFamily={F.mono}>0</SvgText>
+      <SvgText x={w} y={h + 12} fill={K.dim} fontSize={9} fontFamily={F.mono} textAnchor="end">{`${meters.toLocaleString("en-US")} m`}</SvgText>
+    </Svg>
   );
 }
 

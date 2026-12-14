@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { rateLimit } from "@/lib/rateLimit";
 import { resolveViewer } from "@/lib/row100kViewer";
 import { RACE2, waveOf } from "@/app/row100k/raceday2";
-import { boatLine, liveBackend, overlayKey, putLine, racerFor, remoteCap, remoteClosedTo, roomEntry, simSnapshot, snapshot, waveWindow } from "@/app/row100k/raceday2Live";
+import { simLine, trailOf, boatLine, liveBackend, overlayKey, putLine, racerFor, remoteCap, remoteClosedTo, roomEntry, simSnapshot, snapshot, waveWindow } from "@/app/row100k/raceday2Live";
 
 /* RACE DAY 2, LIVE (raceday2Live.ts). In development: the owner's alone in production.
  *
@@ -32,6 +32,10 @@ export async function GET(req: Request) {
   const n = Number(q.get("wave"));
   if (!waveOf(n)) return no("No such wave.", 404);
   /* A made-up field: the owner, local dev, or the overlay's key (its preview from the app, 2026-12-12). */
+  if (q.get("sim") && q.get("k") && (viewer.isAdmin || process.env.NODE_ENV !== "production")) {
+    const line = simLine(n, q.get("k") ?? "", Number(q.get("start")) || Date.now(), num(q.get("speed") ?? 1, 1, 60), RACE2.meters);
+    return line ? NextResponse.json({ ok: true, line, now: Date.now() }, { headers: NO_STORE }) : no("Not on the water.", 404);
+  }
   if (q.get("sim") && (viewer.isAdmin || process.env.NODE_ENV !== "production" || q.get("key") === overlayKey())) {
     const snap = simSnapshot(n, Math.round(num(q.get("sim"), 1, 2000)), Number(q.get("start")) || Date.now() + 10_000, num(q.get("speed") ?? 1, 1, 60));
     return NextResponse.json({ ok: true, ...snap, backend: liveBackend(), cap: remoteCap() }, { headers: NO_STORE });
@@ -82,6 +86,7 @@ export async function POST(req: Request) {
       watts: Math.round(num(body.watts, 0, 2000)),
       hr: body.hr == null ? null : Math.round(num(body.hr, 0, 250)),
       curve: Array.isArray(body.curve) ? (body.curve as unknown[]).slice(0, 48).map((x) => Math.round(num(x, 0, 2000))) : [],
+      trail: trailOf(body.trail),
     });
     const snap = await snapshot(n);
     return NextResponse.json({ ok: true, me: who.k, kept: put === "ok", ...snap }, { headers: NO_STORE });

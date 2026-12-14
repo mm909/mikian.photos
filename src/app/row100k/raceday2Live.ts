@@ -103,7 +103,16 @@ export async function tellOwnerRemote(what: "new" | "changed" | "withdrew", e: {
 
 /* One racer's word: m meters rowed, t seconds on the monitor, spm, pace a 500 m in seconds,
  * ended when their 5K is done; `at` when the site heard it (ms). */
-export type LiveLine = { k: string; name: string; room: boolean; m: number; t: number; spm: number; pace: number; ended: boolean; at: number; best?: string | null; watts?: number; hr?: number | null; curve?: number[] };
+export type LiveLine = { k: string; name: string; room: boolean; m: number; t: number; spm: number; pace: number; ended: boolean; at: number; best?: string | null; watts?: number; hr?: number | null; curve?: number[]; /* The race so far, a point every 100 m or so (mobile/src/erg/trail.ts): [m, s, pace, rate, watts, heart, peak force]. */ trail?: number[][] };
+/* A sent trail, kept to its shape: at most 100 points of 7 figures, each in range. */
+export function trailOf(x: unknown): number[][] {
+  if (!Array.isArray(x)) return [];
+  const caps = [100_000, 4 * 3600, 600, 80, 2000, 250, 2000];
+  return x
+    .slice(0, 100)
+    .filter((p): p is unknown[] => Array.isArray(p) && p.length === 7)
+    .map((p) => p.map((v, i) => (typeof v === "number" && Number.isFinite(v) ? Math.min(caps[i], Math.max(0, Math.round(v * 10) / 10)) : 0)));
+}
 
 /* Who may say where they are in wave n: a room entry in it (either of a double; the boat is the
  * pair's), a remote entry that picked it, or the owner (testing on his own phone). */
@@ -271,6 +280,57 @@ const seeded = (s: number) => () => {
 /* A field of `count` made-up racers, the first ten in the room, the gun `startMs` (the owner's
  * phone picks it, a few seconds ahead). Each has a 5K time between about 17:30 and 27:00, a fast
  * start, a middle that wanders and a sprint; `speed` runs the clock faster to see the finish. */
+/* One made-up rower at `el` seconds into the race, and how its meters go (simSnapshot, simLine). */
+function simOne(i: number, n: number, startMs: number, now: number, el: number, meters: number): { boat: LiveBoat; at: (s: number) => number; finish: number; spm: number } | null {
+  const rnd = seeded(i * 7919 + n * 104729);
+  /* THE LOBBY FILLS (owner, 2026-12-12: "a lobby that's about to start ... with people slowly
+     joining it"): each made-up rower connects somewhere in the ten minutes before the gun. */
+  const joins = startMs - (20 + rnd() * 580) * 1000;
+  if (now < joins) return null;
+  const finish = (1050 + rnd() * 570 + (i < 10 ? -60 : 0)) * (meters / 5000);
+  const wobble = rnd() * 6.28;
+  /* Meters at second s: a little quick off the line, a wander, a kick in the last 10%. */
+  const at = (s: number) => {
+    const u = Math.min(1, s / finish);
+    const m = meters * (u + 0.02 * Math.sin(u * 3.14) + 0.006 * Math.sin(u * 19 + wobble) - 0.012 * Math.max(0, u - 0.9) * 10 * (1 - u));
+    return Math.max(0, Math.min(meters, m));
+  };
+  const ended = el >= finish;
+  const m = ended ? meters : at(el);
+  const pace = ended ? (finish / meters) * 500 : Math.max(85, Math.min(200, 500 / Math.max(0.1, (at(el + 1) - at(Math.max(0, el - 1))) / 2)));
+  const name = `${FIRST[Math.floor(rnd() * FIRST.length)]} ${String.fromCharCode(65 + Math.floor(rnd() * 26))}.`;
+  const spm = Math.round(26 + rnd() * 8);
+  return { boat: { k: `sim:${i}`, name, room: i < 10, m: el <= 0 ? 0 : m, t: ended ? Math.round(finish * 10) / 10 : el, spm: el <= 0 ? 0 : spm, pace: el <= 0 ? 0 : ended ? pace : Math.round(pace * 10) / 10, ended, age: 0, early: i === 13, best: fmtRaceSeconds(Math.round(finish - 20 + rnd() * 40)) }, at, finish, spm };
+}
+
+/* A MADE-UP ROWER IN FULL (owner, 2026-12-13: "Full live chart should come now"): the line the
+ * sheet reads, with a trail drawn from the same meters the board shows, so the director can try
+ * the charts on the sim before anyone rows. */
+export function simLine(n: number, k: string, startMs: number, speed: number, meters: number): LiveLine | null {
+  const i = Number(k.replace(/^sim:/, ""));
+  if (!k.startsWith("sim:") || !Number.isInteger(i) || i < 0 || i > 2000) return null;
+  const now = Date.now();
+  const el = Math.max(0, ((now - startMs) / 1000) * speed);
+  const one = simOne(i, n, startMs, now, el, meters);
+  if (!one) return null;
+  const { boat, at, finish, spm } = one;
+  const paceAt = (s: number) => Math.max(85, Math.min(200, 500 / Math.max(0.1, (at(s + 1) - at(Math.max(0, s - 1))) / 2)));
+  const curveAt = (w: number, s: number) => Array.from({ length: 32 }, (_, j) => Math.round(Math.sin((j / 31) * Math.PI) ** 1.4 * (0.9 + 0.1 * Math.sin(j / 4 + s)) * (w * 0.62 + 60)));
+  const wattsOf = (p: number) => Math.round(2.8 / (p / 500) ** 3);
+  const trail: number[][] = [];
+  const end = Math.min(el, finish);
+  for (let s = 1; s <= end; s += 1) {
+    const m = at(s);
+    if (m - (trail.length ? trail[trail.length - 1][0] : -Infinity) < 100) continue;
+    const p = paceAt(s);
+    const w = wattsOf(p);
+    trail.push([Math.round(m), s, Math.round(p * 10) / 10, spm + Math.round(Math.sin(s / 40) * 1.5 + (m > meters * 0.9 ? 3 : 0)), w, Math.round(120 + 60 * Math.min(1, s / 240) + (m / meters) * 12), Math.max(...curveAt(w, s))]);
+  }
+  const p = boat.pace || 120;
+  const w = wattsOf(p);
+  return { ...boat, at: boat.m, watts: boat.ended ? 0 : w, hr: Math.round(180 + (boat.m / meters) * 12), curve: boat.ended ? [] : curveAt(w, el), trail };
+}
+
 export function simSnapshot(n: number, count: number, startMs: number, speed = 1, r: Race2 = RACE2, meta?: { title: string; meters: number }): LiveSnap | null {
   const w = waveOf(n, r) ?? (meta ? { n, format: "single" as const, at: startMs } : null);
   if (!w) return null;
@@ -279,24 +339,8 @@ export function simSnapshot(n: number, count: number, startMs: number, speed = 1
   const el = Math.max(0, ((now - startMs) / 1000) * speed);
   const boats: LiveBoat[] = [];
   for (let i = 0; i < count; i++) {
-    const rnd = seeded(i * 7919 + n * 104729);
-    /* THE LOBBY FILLS (owner, 2026-12-12: "a lobby that's about to start ... with people slowly
-       joining it"): each made-up rower connects somewhere in the ten minutes before the gun. */
-    const joins = startMs - (20 + rnd() * 580) * 1000;
-    if (now < joins) continue;
-    const finish = (1050 + rnd() * 570 + (i < 10 ? -60 : 0)) * (r.meters / 5000);
-    const wobble = rnd() * 6.28;
-    /* Meters at second s: a little quick off the line, a wander, a kick in the last 10%. */
-    const at = (s: number) => {
-      const u = Math.min(1, s / finish);
-      const m = r.meters * (u + 0.02 * Math.sin(u * 3.14) + 0.006 * Math.sin(u * 19 + wobble) - 0.012 * Math.max(0, u - 0.9) * 10 * (1 - u));
-      return Math.max(0, Math.min(r.meters, m));
-    };
-    const ended = el >= finish;
-    const m = ended ? r.meters : at(el);
-    const pace = ended ? (finish / r.meters) * 500 : Math.max(85, Math.min(200, 500 / Math.max(0.1, (at(el + 1) - at(Math.max(0, el - 1))) / 2)));
-    const name = `${FIRST[Math.floor(rnd() * FIRST.length)]} ${String.fromCharCode(65 + Math.floor(rnd() * 26))}.`;
-    boats.push({ k: `sim:${i}`, name, room: i < 10, m: el <= 0 ? 0 : m, t: ended ? Math.round(finish * 10) / 10 : el, spm: el <= 0 ? 0 : Math.round(26 + rnd() * 8), pace: el <= 0 ? 0 : ended ? pace : Math.round(pace * 10) / 10, ended, age: 0, early: i === 13, best: fmtRaceSeconds(Math.round(finish - 20 + rnd() * 40)) });
+    const one = simOne(i, n, startMs, now, el, r.meters);
+    if (one) boats.push(one.boat);
   }
   boats.sort(order);
   return { wave: n, format: w.format, title: meta?.title ?? `Wave ${n} · ${FORMAT_WORD[w.format]}`, startsAt: startMs, now, meters: r.meters, boats, room: boats.filter((b) => b.room).length, remote: boats.filter((b) => !b.room).length, sim: true };
