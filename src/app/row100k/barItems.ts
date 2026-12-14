@@ -66,7 +66,9 @@ const SOMETIMES: NavKey[] = [STAMP, "raceday", ...SEPTEMBER_ONLY];
 /* THE APP FIRST (owner, 2026-12-13: "we can hide the stats ... we don't want them to be able to
  * like browse stuff or other people"): BOARD, RANKINGS, STATS, FEED and PARTNERS leave the rail and
  * the menus; their pages show the app instead (GetTheApp.tsx appOnly). Empty this to bring them back. */
-const IN_THE_APP: NavKey[] = ["board", "rankings", "stats", "feed", "partners"];
+/* M2D off the bar too (owner, 2026-12-14: "should we keep the M2D on there? I think no. ... we really
+ * just want this to be a bare bones functionality and point them at the app"). /m2d stays up. */
+const IN_THE_APP: NavKey[] = ["board", "rankings", "stats", "feed", "partners", "m2d"];
 
 export function railItems(raceOpen: boolean): NavItem[] {
   void raceOpen;

@@ -9,6 +9,15 @@
 
 export const LAST_SITE_LOG_DAY = "January 31";
 
+/* LOGGING ON THE SITE ENDS (owner, 2026-12-14: "Yes, let's confirm we're turning it off on February
+ * 1st"). From midnight Pacific on Feb 1, 2027 the site's own log form is gone and the rows route
+ * refuses a browser session; the app (a bearer token on the same route) logs as before. */
+export const SITE_LOG_END_MS = Date.UTC(2027, 1, 1, 8, 0, 0);
+
+export function siteLogOpen(now: number = Date.now()): boolean {
+  return now < SITE_LOG_END_MS;
+}
+
 const asCss = `
 .row100k .asb{background:var(--water);color:#fff}
 .row100k .asb-in{display:flex;align-items:center;gap:14px;padding:10px 20px;max-width:1040px;margin:0 auto}
@@ -33,8 +42,8 @@ export function AppStrip() {
         {/* Plain about the end (owner, 2026-12-11: "make it clear that the logging on the site is
             getting deprecated. Like you will no longer be able to log on the site after January 31st"). */}
         <span className="asb-t">
-          <b>{`Logging on the site ends ${LAST_SITE_LOG_DAY}.`}</b>
-          {` After that you can only log rows in the app. Android is coming.`}
+          <b>{siteLogOpen() ? `Logging on the site ends ${LAST_SITE_LOG_DAY}.` : `Logging on the site ended ${LAST_SITE_LOG_DAY}.`}</b>
+          {siteLogOpen() ? ` After that you can only log rows in the app.` : ` Log rows in the app.`}
         </span>
         <a className="asb-cta" href="/app">
           Get the app →
