@@ -4,6 +4,8 @@ import { getEffectiveActor } from "@/lib/permissions";
 import { CHALLENGE, isRow100kAdmin, nowMs, validateEntry } from "@/lib/row100k";
 import { findTwin, saveRow } from "@/app/row100k/logEntry";
 import { rowerZone, sentZone } from "@/lib/rowZone";
+import { bearerOf } from "@/lib/appToken";
+import { LAST_SITE_LOG_DAY, siteLogOpen } from "@/app/row100k/AppStrip";
 
 export const runtime = "nodejs";
 
@@ -33,6 +35,14 @@ export async function POST(req: Request) {
     return NextResponse.json(
       { ok: false, error: "Sign in with Google first." },
       { status: 401 },
+    );
+  }
+
+  /* The site's last day (AppStrip.tsx SITE_LOG_END_MS): after it only the app logs. Admins still can. */
+  if (!siteLogOpen() && !bearerOf(req.headers.get("authorization")) && !isRow100kAdmin(actor.email, actor.roles)) {
+    return NextResponse.json(
+      { ok: false, error: `Logging on the site ended ${LAST_SITE_LOG_DAY}. Log rows in the ROW app.` },
+      { status: 403 },
     );
   }
 

@@ -288,6 +288,34 @@ export function planWaves<T extends { id: string; gender: string; createdAt: num
   return out;
 }
 
+/* A RACER'S OWN ASK (owner, 2026-12-14, of Viri, who asked for "wave 2" by DM because she gets off
+ * work at 6:30: "she meant the second wave ... let's just assign her at wave 3. We need a way to be
+ * able to know that ... we just want to make sure that we remember that request"). The ask lives in
+ * the entry's note, which the console shows, as "Asked: wave N" and then the why. PLAN keeps every
+ * ask: it swaps the asker with a rower of the same gender already dealt to the asked wave, so the
+ * waves keep their counts and their balance. */
+export function askedWave(note: string): number | null {
+  const m = /^asked:\s*wave\s*(\d+)/i.exec(note.trim());
+  return m ? Number(m[1]) : null;
+}
+
+export function keepAsks<T extends { id: string; gender: string; note: string }>(plan: Map<string, number>, entries: T[]): Map<string, number> {
+  const out = new Map(plan);
+  const pinned = new Set<string>();
+  for (const e of entries) {
+    const want = askedWave(e.note);
+    const got = out.get(e.id);
+    if (want === null || got === undefined) continue;
+    pinned.add(e.id);
+    if (got === want) continue;
+    const there = entries.filter((x) => out.get(x.id) === want && !pinned.has(x.id) && askedWave(x.note) === null);
+    const other = there.find((x) => x.gender === e.gender) ?? there[0];
+    if (other) out.set(other.id, got);
+    out.set(e.id, want);
+  }
+  return out;
+}
+
 /* When to be in the door: ARRIVE_MIN before the wave, and never
  * before the doors open (the first wave's rowers are told 6:00). */
 export function arriveBy(w: Wave2, r: Race2 = RACE2): string {

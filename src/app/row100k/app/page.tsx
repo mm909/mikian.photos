@@ -18,6 +18,7 @@ import { LiveMeters } from "./LiveMeters";
 import { LiveStrokes } from "./LiveStrokes";
 import { ForceLive, PaceLive } from "./LiveCharts";
 import { ForceVsCard, LengthVsCard, LifetimeCard, PacingVsCard, RateLengthCard, SameVsCard, SplitsCard, SpreadVsCard, SteadyCard, WorkCard } from "./ReadCharts";
+import { StoreBadges } from "../StoreBadges";
 
 export const dynamic = "force-dynamic";
 
@@ -132,9 +133,8 @@ export const metadata: Metadata = {
  * and dead. Put each one in the day its store approves it.
  * THE APP STORE IS LIVE (owner, 2026-12-11: "now that we have our app on the App Store, let's make
  * sure we update the button ... to work"): the listing's address with no country in it, so Apple
- * opens each visitor's own store. Google Play is still a closed test. */
-const APP_STORE_URL: string | null = "https://apps.apple.com/app/id6838906689";
-const PLAY_URL: string | null = null;
+ * opens each visitor's own store. Google Play is still a closed test. Both addresses now live in
+ * ../StoreBadges.tsx (APP_STORE_URL, PLAY_URL). */
 
 /* THE CONCEPT2 LOGBOOK, WRITTEN BACK TO. Not live on ROW yet; its section
  * stays off the page until it is. Turn this on the day it is. */
@@ -323,29 +323,10 @@ function Bar() {
   );
 }
 
-/* Store-style buttons in the site's own type (not the stores' badge art). */
+/* The stores' own badges (owner, 2026-12-14: "two normal get the app buttons"), in the row of the
+ * old al-stores so the page's alignment rules still place them. */
 function Stores() {
-  const stores = [
-    { href: APP_STORE_URL, small: "Download on the", big: "App Store" },
-    { href: PLAY_URL, small: "Get it on", big: "Google Play" },
-  ];
-  return (
-    <div className="al-stores">
-      {stores.map((s) =>
-        s.href ? (
-          <a key={s.big} className="al-store" href={s.href}>
-            <small>{s.small}</small>
-            <b>{s.big}</b>
-          </a>
-        ) : (
-          <span key={s.big} className="al-store al-store-off" aria-disabled="true">
-            <small>{s.small}</small>
-            <b>{s.big}</b>
-          </span>
-        ),
-      )}
-    </div>
-  );
+  return <StoreBadges className="al-stores" />;
 }
 
 /* A screen of the app in a thin dark frame: a still, or a clip over its

@@ -1,9 +1,10 @@
 import { cache } from "react";
 import { barProps, resolveViewer } from "@/lib/row100kViewer";
-import { LAST_SITE_LOG_DAY } from "./AppStrip";
+import { LAST_SITE_LOG_DAY, siteLogOpen } from "./AppStrip";
 import { RowBar } from "./RowBar";
 import { RowFooter } from "./RowFooter";
 import { SignInWord } from "./SignInWord";
+import { StoreBadges } from "./StoreBadges";
 import { archivo, archivoBlack, spaceMono, css } from "./theme";
 
 /* THE SITE POINTS AT THE APP (owner, 2026-12-13: "the main page needs to be very simplified, and
@@ -18,7 +19,7 @@ import { archivo, archivoBlack, spaceMono, css } from "./theme";
  *     block with a way back, instead of the page. A rower's own page and rows stay theirs.
  * Lift the gate by deleting the appOnly() line at the top of a page. No address in any of it. */
 
-export const APP_STORE_URL = "https://apps.apple.com/app/id6838906689";
+export { APP_STORE_URL } from "./StoreBadges";
 
 const gaCss = `
 .row100k .ga{padding:44px 0 8px}
@@ -45,17 +46,12 @@ export function GetTheApp({ signedOut, heading = "Get the ROW app" }: { signedOu
       <section className="ga">
         <h1 className="ga-h">{heading}</h1>
         <p className="ga-t">The board, the stats and every rower are in the app now.</p>
-        <div className="ga-go">
-          <a className="ga-store" href={APP_STORE_URL}>
-            <small>Download on the</small>
-            <b>App Store</b>
-          </a>
-          <a className="ga-and" href="/android">
-            On Android? Test it early →
-          </a>
-        </div>
+        {/* The stores' own badges (StoreBadges.tsx); Google Play faded until it is in production. */}
+        <StoreBadges className="ga-go" />
       </section>
-      {signedOut ? (
+      {!siteLogOpen() ? (
+        <p className="ga-end">{`Logging on the site ended ${LAST_SITE_LOG_DAY}.`}</p>
+      ) : signedOut ? (
         <section className="ga-site">
           <p className="ga-k">Or log meters on the site</p>
           <SignInWord />
