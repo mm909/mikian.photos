@@ -59,10 +59,10 @@ export function waveWindow(n: number, r: Race2 = RACE2): { open: boolean; at: nu
 
 /* ---------------------------------------------------------------- remote */
 
-export type Remote2 = { id: string; userId: string; name: string; email: string; gender: string; kind: string; partnerName: string; partnerEmail: string; partnerGender: string; waves: number[]; withdrewAt: Date | null; createdAt: Date };
+export type Remote2 = { id: string; userId: string; name: string; email: string; gender: string; kind: string; partnerName: string; partnerEmail: string; partnerGender: string; team: string; waves: number[]; withdrewAt: Date | null; createdAt: Date };
 
 export async function listRemote(r: Race2 = RACE2): Promise<Remote2[]> {
-  return db.rowRaceRemote.findMany({ where: { race: r.slug }, select: { id: true, userId: true, name: true, email: true, gender: true, kind: true, partnerName: true, partnerEmail: true, partnerGender: true, waves: true, withdrewAt: true, createdAt: true }, orderBy: { createdAt: "asc" } });
+  return db.rowRaceRemote.findMany({ where: { race: r.slug }, select: { id: true, userId: true, name: true, email: true, gender: true, kind: true, partnerName: true, partnerEmail: true, partnerGender: true, team: true, waves: true, withdrewAt: true, createdAt: true }, orderBy: { createdAt: "asc" } });
 }
 
 export type RemoteWave = { n: number; format: RaceFormat; at: number; time: string; remote: number; full: boolean };
@@ -76,7 +76,7 @@ export function remoteWaves(rows: Remote2[], r: Race2 = RACE2): RemoteWave[] {
 
 /* A note to the owner on every save (CLAUDE.md, every sign-up tells the owner): the push, and the
  * email only when the push could not go, as the room's entries do (raceday2Data tellOwner). */
-export async function tellOwnerRemote(what: "new" | "changed" | "withdrew", e: { name: string; email: string; waves: number[]; partnerName?: string }, r: Race2 = RACE2): Promise<void> {
+export async function tellOwnerRemote(what: "new" | "changed" | "withdrew", e: { name: string; email: string; waves: number[]; partnerName?: string; team?: string }, r: Race2 = RACE2): Promise<void> {
   if (CHALLENGE !== CHALLENGE_LIVE) return;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -84,7 +84,7 @@ export async function tellOwnerRemote(what: "new" | "changed" | "withdrew", e: {
     const total = rows.filter((x) => !x.withdrewAt).length;
     const verb = what === "new" ? "signed up to race race day 2 remote" : what === "changed" ? "changed their remote entry" : "backed out of racing remote";
     const waves = e.waves.length ? ` Waves ${e.waves.join(" and ")}.` : "";
-    const who = e.partnerName ? `${e.name} and ${e.partnerName}` : e.name;
+    const who = e.team ? `${e.name} (team ${e.team})` : e.partnerName ? `${e.name} and ${e.partnerName}` : e.name;
     const line = `${who} ${verb}.${what === "withdrew" ? "" : waves} ${total} remote in all.`;
     const capped = new Promise<false>((resolve) => {
       timer = setTimeout(() => resolve(false), 4000);
@@ -261,9 +261,10 @@ async function racerOf(n: number, v: { userId: string | null; email: string | nu
   if (room) return { k: `e:${room.id}`, name: room.format === "double" && room.partnerName ? `${publicName(room.name)} & ${publicName(room.partnerName)}` : publicName(room.name), room: true };
   const rem = await db.rowRaceRemote.findFirst({
     where: { race: r.slug, withdrewAt: null, OR: [{ userId: v.userId }, ...(email ? [{ partnerEmail: email }] : [])] },
-    select: { id: true, name: true, kind: true, partnerName: true, waves: true },
+    select: { id: true, name: true, kind: true, partnerName: true, team: true, waves: true },
   });
-  if (rem && rem.waves.includes(n)) return { k: `r:${rem.id}`, name: rem.kind === "double" && rem.partnerName ? `${publicName(rem.name)} & ${publicName(rem.partnerName)}` : publicName(rem.name), room: false };
+  /* A remote double races under its team name (12-14). */
+  if (rem && rem.waves.includes(n)) return { k: `r:${rem.id}`, name: rem.kind === "double" && rem.team ? rem.team : rem.kind === "double" && rem.partnerName ? `${publicName(rem.name)} & ${publicName(rem.partnerName)}` : publicName(rem.name), room: false };
   if (v.isAdmin) return { k: `a:${v.userId}`, name: publicName(v.name || "Owner"), room: false };
   return null;
 }

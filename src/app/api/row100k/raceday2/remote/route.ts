@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { rateLimit } from "@/lib/rateLimit";
 import { resolveViewer } from "@/lib/row100kViewer";
-import { RACE2, isEmail, isGender, signupOpen } from "@/app/row100k/raceday2";
+import { RACE2, isGender, signupOpen } from "@/app/row100k/raceday2";
 import { listRemote, remoteClosedTo, remoteWaves, tellOwnerRemote } from "@/app/row100k/raceday2Live";
 import { simState } from "@/app/row100k/devSims";
 
@@ -22,6 +22,16 @@ const NO_STORE = { "Cache-Control": "private, no-store" };
 const no = (error: string, status = 400) => NextResponse.json({ ok: false, error }, { status, headers: NO_STORE });
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().replace(/\s+/g, " ").slice(0, max) : "");
 
+/* The account's name (the rower's full name, else their display name, else the account's) and
+ * address: who a remote racer races as. */
+async function accountOf(userId: string): Promise<{ name: string; email: string }> {
+  const [u, p] = await Promise.all([
+    db.photographer.findUnique({ where: { id: userId }, select: { name: true, email: true } }),
+    db.rowParticipant.findFirst({ where: { userId }, orderBy: { createdAt: "desc" }, select: { fullName: true, displayName: true } }),
+  ]);
+  return { name: (p?.fullName || p?.displayName || u?.name || "Rower").trim(), email: (u?.email ?? "").toLowerCase() };
+}
+
 async function answer(userId: string | null, isAdmin = false) {
   const rows = await listRemote();
   /* THE DEV APP'S RACE DAY (row100k/devSims.ts): for an admin, the simulated wave is on the water. */
@@ -33,7 +43,9 @@ async function answer(userId: string | null, isAdmin = false) {
       open: signupOpen(),
       meters: RACE2.meters,
       waves: remoteWaves(rows).map(({ remote: _r, ...w }) => (sim && w.n === sim.n ? { ...w, at: sim.start } : w)),
-      mine: mine ? { kind: mine.kind, name: mine.name, email: mine.email, gender: mine.gender, partnerName: mine.partnerName, partnerEmail: mine.partnerEmail, partnerGender: mine.partnerGender, waves: mine.waves } : null,
+      mine: mine ? { kind: mine.kind, name: mine.name, email: mine.email, gender: mine.gender, partnerName: mine.partnerName, partnerEmail: mine.partnerEmail, partnerGender: mine.partnerGender, team: mine.team, waves: mine.waves } : null,
+      /* Who they race as: the account, not typed (12-14). */
+      me: userId ? await accountOf(userId) : null,
     },
     { headers: NO_STORE },
   );
@@ -70,31 +82,29 @@ export async function POST(req: Request) {
       return await answer(actor.photographerId);
     }
     if (body.action !== "enter") return no("Say enter or withdraw.");
-    const name = str(body.name, 60);
-    const email = str(body.email, 120).toLowerCase();
-    const gender = str(body.gender, 2);
-    if (name.split(" ").length < 2) return no("Your first and last name.");
-    if (!isEmail(email)) return no("That email doesn't look right.");
-    if (!isGender(gender)) return no("Pick women or men.");
+    /* NAME AND EMAIL ARE THE ACCOUNT'S (owner, 2026-12-14: "the name and email should actually be
+     * auto filled (they dont need to and cant change it b/c to opt in they need an account"). A
+     * double gives its team name and Men's, Women's or Mixed; no partner's details. */
+    const acct = await accountOf(actor.photographerId);
+    const name = acct.name;
+    const email = acct.email;
     const kind = body.kind === "double" ? "double" : "single";
-    const po = (body.partner && typeof body.partner === "object" ? body.partner : {}) as Record<string, unknown>;
-    const partnerName = kind === "double" ? str(po.name, 60) : "";
-    const partnerEmail = kind === "double" ? str(po.email, 120).toLowerCase() : "";
-    if (kind === "double" && partnerName.split(" ").length < 2) return no("Your partner's first and last name.");
-    if (kind === "double" && !isEmail(partnerEmail)) return no("Your partner's email doesn't look right.");
-    if (kind === "double" && partnerEmail === email) return no("Your partner's email is your own.");
-    /* The partner's division too (owner, 2026-12-12: "We only have a spot to fill in the gender of yourself"). */
-    const partnerGender = kind === "double" ? str(po.gender, 2) : "";
-    if (kind === "double" && !isGender(partnerGender)) return no("Pick women or men for your partner.");
+    const gender = str(body.gender, 2);
+    if (kind === "single" ? !isGender(gender) : !["F", "M", "X"].includes(gender)) return no(kind === "single" ? "Pick women or men." : "Pick men's, women's or mixed.");
+    const team = kind === "double" ? str(body.team, 40) : "";
+    if (kind === "double" && team.length < 2) return no("Give your team a name.");
+    const partnerName = "";
+    const partnerEmail = "";
+    const partnerGender = "";
     const picked = [...new Set((Array.isArray(body.waves) ? body.waves : []).map(Number))].filter((n) => RACE2.waves.some((w) => w.n === n && w.format === kind)).sort();
     if (!picked.length) return no("Pick a wave.");
     /* The soft cap: a wave they are not already in that is full refuses them. */
     const had = own && !own.withdrewAt ? own.waves : [];
     const full = remoteWaves(rows.filter((x) => x.id !== own?.id)).filter((w) => w.full && picked.includes(w.n) && !had.includes(w.n));
     if (full.length) return no(`Wave ${full[0].n} is full. Pick another.`, 409);
-    const data = { participantId: viewer.myParticipantId, kind, name, email, gender, partnerName, partnerEmail, partnerGender, waves: picked, withdrewAt: null };
+    const data = { participantId: viewer.myParticipantId, kind, name, email, gender, partnerName, partnerEmail, partnerGender, team, waves: picked, withdrewAt: null };
     await db.rowRaceRemote.upsert({ where: { race_userId: { race: RACE2.slug, userId: actor.photographerId } }, create: { race: RACE2.slug, userId: actor.photographerId, ...data }, update: data });
-    await tellOwnerRemote(own && !own.withdrewAt ? "changed" : "new", { name, email, waves: picked, partnerName });
+    await tellOwnerRemote(own && !own.withdrewAt ? "changed" : "new", { name, email, waves: picked, team });
     return await answer(actor.photographerId);
   } catch (err) {
     console.error("raceday2 remote: save failed", err);

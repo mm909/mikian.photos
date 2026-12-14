@@ -2164,6 +2164,11 @@ model RowRaceRemote {
   partnerName   String    @default("")
   partnerEmail  String    @default("")
   partnerGender String    @default("")
+  /// A double's team name (owner, 2026-12-14: "if they are signing double up then they will have
+  /// their info auto filled and just need the name of their team ... we dont need the partners first
+  /// and last, just the team name and maybe a mens/womens/mixed selection"). The division is `gender`
+  /// (F, M, or X for mixed) on a double.
+  team          String    @default("")
   waves         Int[]     @default([])
   withdrewAt    DateTime?
   createdAt     DateTime  @default(now())

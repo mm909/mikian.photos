@@ -40,7 +40,7 @@ const kmono = (size: number, color = K.gray, track = 0.14) => ({ fontFamily: F.m
 const LEAD = 10;
 
 type RemoteWave = { n: number; format: "single" | "double"; at: number; time: string; full: boolean };
-type RemoteState = { ok: boolean; open: boolean; meters: number; waves: RemoteWave[]; mine: { kind: string; name: string; email: string; gender: string; partnerName: string; partnerEmail: string; partnerGender?: string; waves: number[] } | null };
+type RemoteState = { ok: boolean; open: boolean; meters: number; waves: RemoteWave[]; mine: { kind: string; name: string; email: string; gender: string; partnerName: string; partnerEmail: string; partnerGender?: string; team?: string; waves: number[] } | null; me?: { name: string; email: string } | null };
 const RD_PATH = "/api/row100k/raceday2";
 const REMOTE = "/api/row100k/raceday2/remote";
 
@@ -703,30 +703,26 @@ export function RemoteSignup({ onClose }: { onClose: () => void }) {
   const { data, reload } = useLoad(() => api<RemoteState>(REMOTE), [], REMOTE);
   /* The signed-in rower's own details to start from (owner, 2026-12-12: "We can bring the auto fill
      back if they are signed in"): the race day sign-up's prefill, empty when signed out. */
+  /* The division to start from: the race day sign-up's prefill (their profile), when signed in. */
   const rd = useLoad(() => api<{ signedIn?: boolean; prefill?: { name: string; email: string; gender: string } }>(RD_PATH), [], RD_PATH);
   const pre = rd.data?.signedIn ? rd.data.prefill : undefined;
-  const [pGender, setPGender] = useState<string | null>(null);
-  const [name, setName] = useState<string | null>(null);
-  const [email, setEmail] = useState<string | null>(null);
   const [gender, setGender] = useState<string | null>(null);
   const [waves, setWaves] = useState<number[] | null>(null);
   const [kind, setKind] = useState<string | null>(null);
-  const [pName, setPName] = useState<string | null>(null);
-  const [pEmail, setPEmail] = useState<string | null>(null);
+  const [team, setTeam] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [bad, setBad] = useState("");
   const [race, setRace] = useState(false);
   const mine = data?.mine ?? null;
-  /* Their own entry, opened again, shows what they gave; a new one starts from their account. */
-  const n = name ?? mine?.name ?? pre?.name ?? "";
-  const e = email ?? mine?.email ?? pre?.email ?? "";
-  const g = gender ?? mine?.gender ?? pre?.gender ?? "";
-  /* Singles or doubles (owner, 2026-12-12: "you can do doubles online as well ... if you're racing
-     doubles, then there's 2 of you there"): a kind rows its own waves. */
+  /* WHO THEY RACE AS IS THEIR ACCOUNT (owner, 2026-12-14: "the name and email should actually be
+     auto filled (they dont need to and cant change it b/c to opt in they need an account"): shown,
+     not typed. A double names its team and picks men's, women's or mixed ("we dont need the
+     partners first and last, just the team name and maybe a mens/womens/mixed selection"). */
+  const me = data?.me ?? (mine ? { name: mine.name, email: mine.email } : null);
   const k = kind ?? mine?.kind ?? "single";
-  const pn = pName ?? mine?.partnerName ?? "";
-  const pe = pEmail ?? mine?.partnerEmail ?? "";
-  const pg = pGender ?? mine?.partnerGender ?? "";
+  const sameKind = (mine?.kind ?? "single") === k;
+  const g = gender ?? (sameKind ? mine?.gender : undefined) ?? (k === "single" ? pre?.gender : "") ?? "";
+  const tn = team ?? mine?.team ?? "";
   const w = (waves ?? mine?.waves ?? []).filter((n) => data?.waves.find((x) => x.n === n)?.format === k);
   const send = async (body: Record<string, unknown>) => {
     setBusy(true);
@@ -734,14 +730,10 @@ export function RemoteSignup({ onClose }: { onClose: () => void }) {
     try {
       await api<RemoteState>(REMOTE, { body });
       await reload();
-      setName(null);
-      setEmail(null);
       setGender(null);
       setWaves(null);
       setKind(null);
-      setPName(null);
-      setPEmail(null);
-      setPGender(null);
+      setTeam(null);
     } catch (err) {
       setBad(err instanceof Error ? err.message : "That didn't save.");
     }
@@ -793,34 +785,33 @@ export function RemoteSignup({ onClose }: { onClose: () => void }) {
                   );
                 });
               })()}
-              <Text style={[kmono(11), { marginTop: 8 }]}>You</Text>
-              <TextInput accessibilityLabel="Your name" value={n} onChangeText={(t) => setName(t.slice(0, 60))} placeholder="First and last" placeholderTextColor={K.dim} autoCorrect={false} autoComplete="off" textContentType="none" style={input} />
-              <TextInput accessibilityLabel="Email" value={e} onChangeText={(t) => setEmail(t.slice(0, 120))} placeholder="you@example.com" placeholderTextColor={K.dim} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="off" style={input} />
+              <Text style={[kmono(11), { marginTop: 8 }]}>{k === "double" ? "Your team" : "You"}</Text>
+              {me ? (
+                <View style={{ paddingVertical: 4 }}>
+                  <Text style={{ fontFamily: F.black, fontSize: 18, color: K.ink }}>{me.name}</Text>
+                  <Text style={{ fontFamily: F.sans, fontSize: 14, color: K.gray, marginTop: 2 }}>{me.email}</Text>
+                </View>
+              ) : null}
+              {k === "double" ? (
+                <TextInput accessibilityLabel="Team name" value={tn} onChangeText={(t) => setTeam(t.slice(0, 40))} placeholder="Team name" placeholderTextColor={K.dim} autoCorrect={false} autoComplete="off" textContentType="none" style={input} />
+              ) : null}
               <View style={{ flexDirection: "row", gap: 8 }}>
-                {[
-                  ["F", "Women"],
-                  ["M", "Men"],
-                ].map(([v, l]) => (
+                {(k === "double"
+                  ? [
+                      ["M", "Men's"],
+                      ["F", "Women's"],
+                      ["X", "Mixed"],
+                    ]
+                  : [
+                      ["F", "Women"],
+                      ["M", "Men"],
+                    ]
+                ).map(([v, l]) => (
                   <Chip key={v} label={l} on={g === v} onPress={() => setGender(v)} />
                 ))}
               </View>
-              {k === "double" ? (
-                <>
-                  <Text style={[kmono(11), { marginTop: 8 }]}>Your partner</Text>
-                  <TextInput accessibilityLabel="Their name" value={pn} onChangeText={(t) => setPName(t.slice(0, 60))} placeholder="First and last" placeholderTextColor={K.dim} autoCorrect={false} autoComplete="off" textContentType="none" style={input} />
-                  <TextInput accessibilityLabel="Their email" value={pe} onChangeText={(t) => setPEmail(t.slice(0, 120))} placeholder="For their wave time" placeholderTextColor={K.dim} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="off" style={input} />
-                  <View style={{ flexDirection: "row", gap: 8 }}>
-                    {[
-                      ["F", "Women"],
-                      ["M", "Men"],
-                    ].map(([v, l]) => (
-                      <Chip key={v} label={l} on={pg === v} onPress={() => setPGender(v)} />
-                    ))}
-                  </View>
-                </>
-              ) : null}
               {bad ? <Text style={[kmono(11, K.warn, 0.08), { textAlign: "center" }]}>{bad}</Text> : null}
-              <Btn label={busy ? "Saving" : mine ? "Save changes" : "Opt in"} onPress={() => void send({ action: "enter", kind: k, name: n, email: e, gender: g, partner: { name: pn, email: pe, gender: pg }, waves: w })} />
+              <Btn label={busy ? "Saving" : mine ? "Save changes" : "Opt in"} onPress={() => void send({ action: "enter", kind: k, gender: g, team: tn, waves: w })} />
               {mine ? <Btn label="See the race" ghost onPress={() => setRace(true)} /> : null}
               {mine ? (
                 <Pressable onPress={() => void send({ action: "withdraw" })} hitSlop={8} style={{ alignItems: "center", paddingVertical: 10 }}>
