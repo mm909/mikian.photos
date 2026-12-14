@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { resolveViewer } from "@/lib/row100kViewer";
-import { DEFAULT_MESSAGE, FORMAT_WORD, MESSAGE_FIELDS, RACE2, UNSET, WAVES_BY, capacityOf, clock, fillMessage, hours, placesIn, planWaves, waveOf } from "@/app/row100k/raceday2";
+import { DEFAULT_MESSAGE, FORMAT_WORD, MESSAGE_FIELDS, RACE2, UNSET, WAVES_BY, capacityOf, clock, fillMessage, hours, keepAsks, placesIn, planWaves, waveOf } from "@/app/row100k/raceday2";
 import { adminBoard, listEntries, recipients, sendToField } from "@/app/row100k/raceday2Data";
 
 /* RACE DAY 2, THE OWNER'S CONSOLE (owner, 2026-12-09, of the app's
@@ -119,9 +119,13 @@ export async function POST(req: Request) {
         if (!f) return no("Plan which, singles or doubles?");
         if (body.confirm !== true) return no("Confirm first.");
         const live = rows.filter((e) => e.format === f && !e.withdrewAt);
-        const plan = planWaves(
-          f,
-          live.map((e) => ({ id: e.id, gender: e.gender, createdAt: e.createdAt.getTime() })),
+        /* A racer's own ask (keepAsks, raceday2.ts) holds through the plan. */
+        const plan = keepAsks(
+          planWaves(
+            f,
+            live.map((e) => ({ id: e.id, gender: e.gender, createdAt: e.createdAt.getTime() })),
+          ),
+          live.map((e) => ({ id: e.id, gender: e.gender, note: e.note })),
         );
         await db.$transaction(live.map((e) => db.rowRaceEntry.update({ where: { id: e.id }, data: { wave: plan.get(e.id) ?? UNSET, slot: null } })));
         return answer();
