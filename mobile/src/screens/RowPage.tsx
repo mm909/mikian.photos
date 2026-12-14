@@ -706,7 +706,8 @@ function Slice({ rows, at, meters, word, onRower }: { rows: BoardRow[]; at: numb
     const ease = Easing.bezier(0.2, 0.7, 0.2, 1);
     const native = Platform.OS !== "web";
     Animated.parallel([
-      Animated.timing(p, { toValue: at, duration: d, easing: ease, useNativeDriver: native }),
+      /* A short climb eases in and out, so the line is seen going past each one it passes. */
+      Animated.timing(p, { toValue: at, duration: d, easing: k <= 4 ? Easing.inOut(Easing.cubic) : ease, useNativeDriver: native }),
       Animated.timing(q, { toValue: at, duration: d, delay: k <= 4 ? Math.round(d * 0.4) : 0, easing: k <= 4 ? Easing.inOut(Easing.cubic) : ease, useNativeDriver: native }),
     ]).start(() => setDone(true));
     // eslint-disable-next-line react-hooks/exhaustive-deps
