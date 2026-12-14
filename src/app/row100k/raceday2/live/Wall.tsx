@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { TvLook } from "./Looks";
 
 /* The room's screen (page.tsx). Every boat in a lane, the leader on top. Room boats blue and
  * marked ROOM; from home, white. Sized to be read across a room (memory: monitor pages are read
@@ -81,7 +82,7 @@ const ORD = ["1ST", "2ND", "3RD"];
 /* Seconds as +1.4 s, or +1:05 past a minute. */
 const plus = (s: number) => (s < 60 ? `+${Math.max(0, s).toFixed(1)} s` : `+${whole(s)}`);
 
-export function Wall({ wave, sim, speed, overlay = false, keyParam = "", race }: { wave: number; sim: number; speed: number; overlay?: boolean; keyParam?: string; race?: RaceRef }) {
+export function Wall({ wave, sim, speed, overlay = false, keyParam = "", race, look = 0 }: { wave: number; sim: number; speed: number; overlay?: boolean; keyParam?: string; race?: RaceRef; /* ?look=1..6, the room's TV in one of six looks (Looks.tsx); 0 the board as it was. */ look?: number }) {
   const [snap, setSnap] = useState<Snap | null>(null);
   const [got, setGot] = useState(0);
   const [skew, setSkew] = useState(0);
@@ -156,6 +157,21 @@ export function Wall({ wave, sim, speed, overlay = false, keyParam = "", race }:
   const handOn = () => {
     hands.current = Date.now();
   };
+  if (look && !overlay)
+    return (
+      <TvLook
+        look={look}
+        boats={boats}
+        meters={meters}
+        title={snap?.title ?? (race ? "" : `Wave ${wave}`)}
+        eyebrow={`${race ? `Race ${code} · live` : "Race day 2 · live"}${snap?.sim ? " · simulated" : ""} · ${meters.toLocaleString("en-US")} m`}
+        toGun={toGun}
+        raceS={raceS}
+        room={snap?.room ?? 0}
+        remote={snap?.remote ?? 0}
+        hasSnap={!!snap}
+      />
+    );
   if (overlay)
     return (
       <div className="r2o">
