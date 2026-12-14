@@ -2,6 +2,7 @@ import Constants from "expo-constants";
 import { IgFollowPage } from "./IgFollow";
 import { RaceDayAdmin, RaceDaySignup } from "./RaceDay";
 import { M2dPlanner, M2dReturn } from "./M2D";
+import { EventsLayoutPicker } from "./Events";
 import { AppUsage } from "./Usage";
 import { GameTuning } from "../crawler/GameTuning";
 import { TelemetryLogScreen } from "./profileCards";
@@ -263,6 +264,10 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
             {/* ROW CLUB (owner, 2026-11-28): the host opens a lobby from here;
                 a rower finds an open one on the plus at the top. */}
             {onClub ? <Go label="Row Club" sub="Open a lobby and start a row for everyone." onPress={onClub} /> : null}
+            <View style={{ height: 26 }} />
+            {/* THE EVENTS TAB'S LAYOUTS, to pick one from (owner, 2026-12-14; screens/Events.tsx). */}
+            <Eye style={{ marginTop: 0, marginBottom: 0 }} left="Events layout" right="In development" />
+            <EventsLayoutPicker />
             <View style={{ height: 26 }} />
             <Eye style={{ marginTop: 0, marginBottom: 0 }} left="Analytics" right="Only you" />
             <AnalyticsRows onPage={onPage} />

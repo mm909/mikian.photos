@@ -11,7 +11,8 @@ import { useLiveRaceFeed } from "./src/erg/liveRace";
 import { useRaceDayFeed } from "./src/erg/raceDayLive";
 import * as Updates from "expo-updates";
 import { RaceDayEvent } from "./src/screens/RaceDayEvent";
-import { EventsScreen, PastEvents, type EventKey } from "./src/screens/Events";
+import { EventsScreen, PastEvents, monthName, type EventKey } from "./src/screens/Events";
+import { EventRace } from "./src/screens/EventRace";
 import { RaceDay1Results } from "./src/screens/RaceDay1";
 import { devFor } from "./src/arcade/gate";
 import { useLiveBeat } from "./src/live/watch";
@@ -775,8 +776,10 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
             }}
           />
           {evt ? (
-            <EventPop key={`${JSON.stringify(evt)}-${stamp}`} onGone={() => setEvt(null)}>
-              {evt.kind === "rd2" ? (
+            <EventPop key={`${JSON.stringify(evt)}-${stamp}`} dark={evt.kind === "rd2" || evt.kind === "rd1" || evt.kind === "race"} onGone={() => setEvt(null)}>
+              {evt.kind === "race" ? (
+                <EventRace id={evt.id} onScrollDir={setAway} />
+              ) : evt.kind === "rd2" ? (
                 <RaceDayEvent onScrollDir={setAway} />
               ) : evt.kind === "rd1" ? (
                 <RaceDay1Results onScrollDir={setAway} />
@@ -886,6 +889,10 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
     if (t === "board" && events && evt?.kind === "rd2") return { mark: "RACE DAY 2", kind: "word" };
     if (t === "board" && events && evt?.kind === "rd1") return { mark: "RACE DAY 1", kind: "word" };
     if (t === "board" && events && evt?.kind === "past") return { mark: "PAST", kind: "word" };
+    if (t === "board" && events && evt?.kind === "race") return { mark: "RACE", kind: "word" };
+    /* A month is its number on the events tab, "1226" (owner, 2026-12-14: "I like just calling it
+       with the number. The like 1026, 1126, 0926"). */
+    if (t === "board" && events && evt?.kind === "month") return { mark: monthName(evt.key), kind: "month" };
     if (t === "board" && (events ? evt?.kind === "m2d" : m2dOn)) return { mark: "M2D", kind: "word" };
     /* The board's month, "11/26", with the month in the blue (owner,
      * 2026-11-23: "where the 100K is ... that's where we should put the
@@ -937,7 +944,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   /* RACE DAY'S PAGES ARE BLACK TO THE TOP (owner, 2026-12-13: "When we open up a race day page, the
      top isn't black ... it doesn't extend all the way up to the top"): the head and the strip over
      it go black, white on black, while race day 1 or 2 is open on the middle tab. */
-  const blackTop = events && (evt?.kind === "rd1" || evt?.kind === "rd2");
+  const blackTop = events && (evt?.kind === "rd1" || evt?.kind === "rd2" || evt?.kind === "race");
   const plusFor = (t: Tab) => (t === "board" && blackTop ? plusBlack : plusButton);
   const plusButton = (
     <Pressable accessibilityRole="button" accessibilityLabel={rowing ? "Back to the row in progress" : clubOpen ? "Row Club is open" : "Log a row"} onPress={tapPlus} hitSlop={8} style={raceDayLook ? (st) => [typeof press === "function" ? press(st) : press, { backgroundColor: "#000", borderRadius: 9, padding: 3 }] : press}>
@@ -1030,7 +1037,9 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
               hitSlop={8}
               style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
             >
-              {events && evt ? <Text style={{ fontFamily: F.black, fontSize: 22, color: blackTop ? "#F5F5F5" : C.ink, marginRight: 2 }}>‹</Text> : null}
+              {/* No arrow by the title (owner, 2026-12-14: "we have like a little arrow that goes to the
+                  left on the center item where it says like M2D. Let's remove that"): the title, the
+                  tab and a swipe still go back. */}
               {blackTop ? <Text accessibilityRole="header" style={{ fontFamily: F.black, fontSize: 22, letterSpacing: 0.5, color: "#F5F5F5" }}>{m.mark}</Text> : <Mark label={m.mark} kind={m.kind} />}
             </Pressable>
           ) : (
@@ -1147,8 +1156,12 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
         (ui.tsx setSideDrag); when that lift was never told to the drag, the scroll stayed off
         until a tab swipe turned it back on. Now the last finger off the screen turns it back on,
         whoever was told. */}
-    <SafeAreaView style={{ flex: 1, backgroundColor: C.paper }} onTouchEnd={freeTouches} onTouchCancel={freeTouches}>
-      {/* The strip over the head, black under a race day page (blackTop). */}
+    <SafeAreaView style={{ flex: 1, backgroundColor: blackTop && tab === "board" && !over ? "#000" : C.paper }} onTouchEnd={freeTouches} onTouchCancel={freeTouches}>
+      {/* The strip over the head, black under a race day page (blackTop). NO SEAM (owner,
+          2026-12-14: "since race day 2 is white on black, there's ... a bounce ... up at the top where
+          it connects with the header, there's some white lines that appear"): while a black page is
+          open the whole ground is black, the app's, the tab's and the page's, so a bounce or a head
+          tucking half way shows black where it parts. */}
       {blackTop && tab === "board" && !over ? <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, height: (insets.top || 60) + 54, backgroundColor: "#000" }} /> : null}
       <StatusBar style={dark || (blackTop && tab === "board" && !over) ? "light" : "dark"} hidden={monitor && wide} />
       <View style={{ flex: 1, marginLeft: out ? -out.left : 0, marginRight: out ? -out.right : 0, marginBottom: out ? -out.bottom : 0, marginTop: out ? -out.top : 0 }}>
@@ -1192,7 +1205,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
              been held still since 2026-11-29 "let's have it consistent
              everywhere"): its room closes as it slides up out of it, so the
              page under it rises with it rather than jumping. */
-          <Animated.View style={{ overflow: "hidden", height: tuck.interpolate({ inputRange: [0, 1], outputRange: [54, 0] }) }}>
+          <Animated.View style={{ overflow: "hidden", backgroundColor: blackTop && tab === "board" && !over ? "#000" : undefined, height: tuck.interpolate({ inputRange: [0, 1], outputRange: [54, 0] }) }}>
           <Animated.View style={{ height: 54, opacity: tuck.interpolate({ inputRange: [0, 0.7, 1], outputRange: [1, 0.3, 0] }), transform: [{ translateY: tuck.interpolate({ inputRange: [0, 1], outputRange: [0, -54] }) }] }}>
             {/* THE TABS' OWN HEADS, side by side, each moved by `pos` with
                 its pane, and dragged with it (the same swipe). */}
@@ -1293,7 +1306,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
           >
             {TABS.map((t, i) =>
               t.id === tab || t.id === peek || built.has(t.id) ? (
-                <Animated.View key={t.id} pointerEvents={t.id === tab ? "auto" : "none"} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: C.paper, transform: [{ translateX: pos.interpolate({ inputRange: [0, TABS.length - 1], outputRange: [i * paneW, (i - (TABS.length - 1)) * paneW] }) }] }}>
+                <Animated.View key={t.id} pointerEvents={t.id === tab ? "auto" : "none"} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: t.id === "board" && blackTop ? "#000" : C.paper, transform: [{ translateX: pos.interpolate({ inputRange: [0, TABS.length - 1], outputRange: [i * paneW, (i - (TABS.length - 1)) * paneW] }) }] }}>
                   <ScrollTop.Provider value={tops[t.id] ?? 0}>{pane(t.id)}</ScrollTop.Provider>
                 </Animated.View>
               ) : null,
@@ -1468,7 +1481,7 @@ function BleedProbe() {
  * that it springs back). Only the one on top can be touched. */
 /* AN EVENT, OPENED FROM THE EVENTS TAB (owner, 2026-12-13): it pops open over the list, and a drag
  * to the right anywhere on it pulls it away, back to the list. Not under a chart's scrub. */
-function EventPop({ children, onGone }: { children: ReactNode; onGone: () => void }) {
+function EventPop({ children, onGone, dark }: { children: ReactNode; onGone: () => void; /* A white on black page: its ground black too. */ dark?: boolean }) {
   const width = useWindowDimensions().width;
   const native = Platform.OS !== "web";
   const pop = useRef(new Animated.Value(0)).current;
@@ -1494,7 +1507,7 @@ function EventPop({ children, onGone }: { children: ReactNode; onGone: () => voi
     }),
   ).current;
   return (
-    <Animated.View {...pan.panHandlers} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: C.paper, opacity: pop, transform: [{ translateX: x }, { scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }) }] }}>
+    <Animated.View {...pan.panHandlers} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: dark ? "#000" : C.paper, opacity: pop, transform: [{ translateX: x }, { scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }) }] }}>
       {children}
     </Animated.View>
   );
