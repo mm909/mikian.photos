@@ -9,6 +9,9 @@ import { useLoad } from "../ui";
 import { Wordmark } from "../wordmark";
 import { useSession } from "../session";
 import { setAllPiece } from "../erg/roomErgs";
+import { strokeOf } from "../erg/trail";
+import { C } from "../theme";
+import { WorkoutPicker } from "./WorkoutPicker";
 import { carried, setLobby, setRacing, setSim, setWatching, setWave, useRaceLive, type LiveBoat } from "../erg/raceDayLive";
 
 /* RACE DAY 2, THE RACE SCREEN AND THE REMOTE SIGN-UP (owner, 2026-12-11: "a much better race
@@ -22,8 +25,13 @@ import { carried, setLobby, setRacing, setSim, setWatching, setWave, useRaceLive
  *              boat across the line stops on it. The rower's own boat is always on the screen:
  *              under the leaders when it is not among them.
  *   THE CLOCK  the gun counted down, then the race's own clock.
- *   RACING     the rower's PM5 on, they say "I'm racing", and the phone tells the race where they
- *              are every two seconds (erg/raceDayLive.ts) while they row.
+ *   RACING     the rower in the race with their PM5 on: the phone tells the race where they are, a
+ *              stroke at a time (erg/raceDayLive.ts), with no button to press (owner, 2026-12-14:
+ *              "We don't need the I'm ready button").
+ *   THE HEAD   before the gun, the wait; while racing, the clock, the leader and the meters to go,
+ *              and where the rower stands; after, the winner and the rower's place (owner,
+ *              2026-12-14: "we probably would want to show something different when the race
+ *              actually starts ... what's the most important while the race is going").
  *   SIM        the owner's made-up field of 30, 300 or 1,000, gun ten seconds off, at 1x or 10x. */
 
 const K = { bg: "#000000", ink: "#F5F5F5", gray: "#8C8C8C", dim: "#5c5c5c", line: "#262626", card: "#0d0d0d", room: "#2b9ad6", warn: "#ff8a80" };
@@ -55,6 +63,16 @@ const toGo = (s: number) => {
   if (d) return `${d}d ${h}h`;
   if (h) return `${h}h ${m}m`;
   return whole(v);
+};
+
+const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
+/* Where a boat finishes at the pace it is rowing now. */
+const projOf = (b: LiveBoat & { at: number }, meters: number): number => (b.ended ? b.t : b.pace > 0 && b.at > 0 ? b.t + ((meters - b.at) / 500) * b.pace : 0);
+/* "18:44" or "1:02:03" (a best as the site writes it) in seconds. */
+const secondsOf = (v: string | null | undefined): number => {
+  if (!v) return 0;
+  const p = v.split(":").map(Number);
+  return p.some((x) => !Number.isFinite(x)) ? 0 : p.reduce((a, x) => a * 60 + x, 0);
 };
 
 /* `lobby`: a lobby's race (Lobbies.tsx) instead of race day's waves: no wave picker, and the rower,
@@ -114,6 +132,27 @@ export function RaceLive({ onClose, wave: first, lobby }: { onClose: () => void;
   const mine = remote.data?.mine ?? null;
   const inWave = !!lobby || admin || !!mine?.waves.includes(s.wave);
   const want = lobby ? snap?.meters ?? 5000 : 5000;
+  /* RACING WITH NOTHING TO PRESS: in the race and the PM5 on is racing. */
+  const autoRace = inWave && !s.sim && s.phase === "live";
+  useEffect(() => {
+    if (s.racing !== autoRace) setRacing(autoRace);
+  }, [autoRace, s.racing]);
+  const phase: "none" | "pre" | "live" | "done" = !snap ? "none" : toGun > 0 ? "pre" : boats.length > 0 && boats.every((b) => b.ended) ? "done" : "live";
+  const meB = meIdx >= 0 ? boats[meIdx] : null;
+  /* PASSING (owner, 2026-12-14: "the way that you root for them is seeing them go fast and seeing them
+     pass other people"): a boat that moved up the order wears a mark for four seconds. */
+  const places = useRef(new Map<string, number>());
+  const passedAt = useRef(new Map<string, number>());
+  if (phase === "live") {
+    boats.forEach((b, i) => {
+      const was = places.current.get(b.k);
+      if (was !== undefined && i < was && !b.ended && b.at > 50) passedAt.current.set(b.k, Date.now());
+      places.current.set(b.k, i);
+    });
+  }
+  const justPassed = (k: string) => Date.now() - (passedAt.current.get(k) ?? 0) < 4000;
+  /* THE DIRECTOR'S SET ALL, from the workout picker (12-14). */
+  const [setAllOpen, setSetAllOpen] = useState(false);
 
   const gap = (b: LiveBoat & { at: number }): string => {
     if (b.ended) return whole(b.t);
@@ -151,6 +190,7 @@ export function RaceLive({ onClose, wave: first, lobby }: { onClose: () => void;
             <Text numberOfLines={1} style={{ fontFamily: me ? F.black : F.bold, fontSize: 13, color: K.ink, flexShrink: 1, textTransform: me ? "uppercase" : "none" }}>{me ? "You" : b.name}</Text>
             {b.room ? <Text style={kmono(8.5, K.room, 0.14)}>Room</Text> : null}
             {b.early ? <Text style={kmono(8.5, K.warn, 0.14)}>Early</Text> : null}
+            {justPassed(b.k) ? <Text style={kmono(9, K.ink, 0.1)}>▲ Up</Text> : null}
           </View>
           {coach(b) ? <Text numberOfLines={1} style={[kmono(9, K.gray, 0.06), { marginTop: 2, fontVariant: ["tabular-nums"] }]}>{coach(b)}</Text> : null}
           <View style={{ height: 14, justifyContent: "center", marginTop: 3 }}>
@@ -194,17 +234,46 @@ export function RaceLive({ onClose, wave: first, lobby }: { onClose: () => void;
             })}
           </View>}
 
-          {/* THE CLOCK: the gun counted down, then the race's own. */}
-          <View style={{ marginTop: 18, flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" }}>
-            <View>
-              <Text style={kmono(10)}>{!snap ? "" : toGun > 0 ? "Gun in" : "Race clock"}</Text>
-              <Text style={{ fontFamily: F.black, fontSize: 44, lineHeight: 48, color: K.ink, fontVariant: ["tabular-nums"] }}>{!snap ? "—" : toGun > 0 ? toGo(toGun) : clockOf(raceS).replace(/\.\d$/, "")}</Text>
+          {/* THE HEAD: before the gun, the wait; while racing, what matters live; after, the result. */}
+          {phase === "live" && leader ? (
+            <View style={{ marginTop: 18 }}>
+              <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" }}>
+                <View>
+                  <Text style={kmono(10)}>Race clock</Text>
+                  <Text style={{ fontFamily: F.black, fontSize: 44, lineHeight: 48, color: K.ink, fontVariant: ["tabular-nums"] }}>{clockOf(raceS).replace(/\.\d$/, "")}</Text>
+                </View>
+                <View style={{ alignItems: "flex-end", flexShrink: 1, marginLeft: 12 }}>
+                  <Text style={kmono(10)}>Leader</Text>
+                  <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: 18, color: K.ink, textTransform: "uppercase" }}>{leader.k === snap?.me ? "You" : leader.name}</Text>
+                  <Text style={[kmono(11, K.ink, 0.06), { fontVariant: ["tabular-nums"] }]}>{leader.ended ? `Home ${whole(leader.t)}` : `${Math.max(0, Math.round((snap?.meters ?? 5000) - leader.at)).toLocaleString("en-US")} m to go`}</Text>
+                </View>
+              </View>
+              {meB ? (
+                <View style={{ marginTop: 10, flexDirection: "row", justifyContent: "space-between", borderTopWidth: 1, borderColor: K.line, paddingTop: 8 }}>
+                  <Text style={kmono(11, K.ink, 0.08)}>{`You · ${ordinal(meIdx + 1)} of ${boats.length}`}</Text>
+                  <Text style={[kmono(11, K.gray, 0.06), { fontVariant: ["tabular-nums"] }]}>{meB.ended ? `Home ${whole(meB.t)}` : `${Math.max(0, Math.round((snap?.meters ?? 5000) - meB.at)).toLocaleString("en-US")} m to go${projOf(meB, snap?.meters ?? 5000) ? ` · on ${whole(projOf(meB, snap?.meters ?? 5000))}` : ""}`}</Text>
+                </View>
+              ) : null}
             </View>
-            <View style={{ alignItems: "flex-end" }}>
-              <Text style={kmono(10, K.room, 0.12)}>{`${snap?.room ?? 0} in the room`}</Text>
-              <Text style={kmono(10, K.ink, 0.12)}>{`${snap?.remote ?? 0} remote`}</Text>
+          ) : phase === "done" && leader ? (
+            <View style={{ marginTop: 18 }}>
+              <Text style={kmono(10)}>Winner</Text>
+              <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: 30, color: K.ink, textTransform: "uppercase" }}>{leader.k === snap?.me ? "You" : leader.name}</Text>
+              <Text style={{ fontFamily: F.black, fontSize: 44, lineHeight: 48, color: K.ink, fontVariant: ["tabular-nums"] }}>{whole(leader.t)}</Text>
+              {meB && meIdx > 0 ? <Text style={[kmono(11, K.ink, 0.08), { marginTop: 6 }]}>{`You · ${ordinal(meIdx + 1)} of ${boats.length} · ${whole(meB.t)}`}</Text> : null}
             </View>
-          </View>
+          ) : (
+            <View style={{ marginTop: 18, flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" }}>
+              <View>
+                <Text style={kmono(10)}>{!snap ? "" : toGun > 0 ? "Gun in" : "Race clock"}</Text>
+                <Text style={{ fontFamily: F.black, fontSize: 44, lineHeight: 48, color: K.ink, fontVariant: ["tabular-nums"] }}>{!snap ? "—" : toGun > 0 ? toGo(toGun) : clockOf(raceS).replace(/\.\d$/, "")}</Text>
+              </View>
+              <View style={{ alignItems: "flex-end" }}>
+                <Text style={kmono(10, K.room, 0.12)}>{`${snap?.room ?? 0} in the room`}</Text>
+                <Text style={kmono(10, K.ink, 0.12)}>{`${snap?.remote ?? 0} remote`}</Text>
+              </View>
+            </View>
+          )}
 
           {/* RACING: the PM5, and the word to the race. */}
           {inWave && !s.sim ? (
@@ -216,9 +285,8 @@ export function RaceLive({ onClose, wave: first, lobby }: { onClose: () => void;
                 </>
               ) : (
                 <>
-                  <Text style={{ fontFamily: F.sans, fontSize: 14, color: s.targetM === want ? K.gray : K.warn }}>{s.targetM === want ? `PM5 connected, set to ${want.toLocaleString("en-US")} m.` : `PM5 connected. Set it to ${want.toLocaleString("en-US")} m before the gun.`}</Text>
+                  <Text style={{ fontFamily: F.sans, fontSize: 14, color: s.targetM === want ? K.gray : K.warn }}>{s.targetM === want ? `PM5 on, set to ${want.toLocaleString("en-US")} m. You're racing.` : `PM5 on. Set it to ${want.toLocaleString("en-US")} m before the gun.`}</Text>
                   {lobby && s.setSaid ? <Text style={kmono(10, K.ink, 0.1)}>{s.setSaid}</Text> : null}
-                  <Btn label={s.racing ? "Racing · tap to stop" : lobby ? "I'm racing" : `I'm racing wave ${s.wave}`} ghost={s.racing} onPress={() => setRacing(!s.racing)} />
                 </>
               )}
               {s.racing && snap && snap.kept === false ? <Text style={kmono(10, K.warn, 0.1)}>The race is full. Your row still counts on your monitor.</Text> : null}
@@ -233,11 +301,30 @@ export function RaceLive({ onClose, wave: first, lobby }: { onClose: () => void;
             <View style={{ marginTop: 16, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: K.line, backgroundColor: K.card, gap: 10 }}>
               <Text style={kmono(10)}>Director</Text>
               <Text style={{ fontFamily: F.sans, fontSize: 14, color: K.gray }}>{snap.set ? `Every erg set to ${snap.set.meters.toLocaleString("en-US")} m at ${new Date(snap.set.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}. Each racer's phone passes it to their PM5.` : "Set every erg in the race, here and remote, before the gun."}</Text>
-              <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
-                {[...new Set([snap.meters, 2000, 5000, 10000])].map((m) => (
-                  <Chip key={m} label={`Set all ${m % 1000 === 0 ? `${m / 1000}K` : `${m} m`}`} on={snap.set?.meters === m} onPress={() => void api("/api/row100k/app/lobbies", { body: { action: "set", id: lobby.id, meters: m } }).then(() => setAllPiece(m)).catch(() => null)} />
-                ))}
-              </View>
+              {/* 12-14 WIRING (race agent): Set all opens the workout picker, distance only (a race is a
+                  distance), on the race's meters; the pick goes the same way the chips went: the race's
+                  set (each racer's phone passes it on) and this phone's own ergs. */}
+              <Chip label={snap.set ? `Set all · ${snap.set.meters.toLocaleString("en-US")} m` : "Set all"} on={false} onPress={() => setSetAllOpen(true)} />
+              {setAllOpen ? (
+                <Modal visible transparent animationType="slide" onRequestClose={() => setSetAllOpen(false)}>
+                  <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)" }} onPress={() => setSetAllOpen(false)} />
+                  <View style={{ backgroundColor: C.paper, padding: 20, paddingBottom: 36, borderTopLeftRadius: 18, borderTopRightRadius: 18 }}>
+                    <Text style={{ fontFamily: F.black, fontSize: 24, color: C.ink, marginBottom: 14 }}>Set every erg</Text>
+                    <WorkoutPicker
+                      only={["distance"]}
+                      start={{ distance: snap.set?.meters ?? snap.meters }}
+                      cta="Set all"
+                      onGo={(w) => {
+                        if (w.kind !== "distance") return;
+                        setSetAllOpen(false);
+                        void api("/api/row100k/app/lobbies", { body: { action: "set", id: lobby.id, meters: w.meters } })
+                          .then(() => setAllPiece(w.meters, w))
+                          .catch(() => null);
+                      }}
+                    />
+                  </View>
+                </Modal>
+              ) : null}
               {snap.screen ? (
                 <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
                   <Chip label={copied ? "Copied" : "Copy TV link"} on={false} onPress={() => void copyText(`${SITE}${snap.screen!.tv}`).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); })} />
@@ -324,41 +411,58 @@ export function RaceLive({ onClose, wave: first, lobby }: { onClose: () => void;
           </View>
         ) : null}
       </SafeAreaView>
-      {pick && snap ? <RacerSheet wave={snap.wave} lobbyId={lobby?.id} sim={s.sim ? { start: s.sim.start, speed: s.sim.speed } : null} boat={boats.find((b) => b.k === pick) ?? null} meters={snap.meters} onClose={() => setPick(null)} /> : null}
+      {pick && snap ? <RacerSheet wave={snap.wave} lobbyId={lobby?.id} sim={s.sim ? { start: s.sim.start, speed: s.sim.speed } : null} boat={boats.find((b) => b.k === pick) ?? null} boats={boats} me={snap.me} meters={snap.meters} onClose={() => setPick(null)} /> : null}
     </Modal>
   );
 }
 
-/* ONE RACER, TAPPED (owner, 2026-12-12: "click on a racer and see special data from them, like their
- * stroke data"): their pace, rate, watts, heart rate, where they will finish at this pace, and the
- * last stroke's force curve, read every two seconds while it is open. A made-up boat has no
- * strokes. */
 /* ONE ROWER IN FULL, LIVE (owner, 2026-12-12: "click on a racer and see special data from them";
-   2026-12-13: "Full live chart should come now"). The whole screen, black, read every two seconds:
-   the four figures, the finish they are on for, then the charts over the meters rowed so far, from
-   the trail their phone sends (erg/trail.ts): the force curve (this stroke bold, the few before it
-   faint), pace, rate, watts, peak force, and heart rate when a strap is on. A made-up rower in the
-   sim gets a made-up line, so the charts can be tried before anyone rows. */
-type BoatLine = { watts?: number; hr?: number | null; curve?: number[]; trail?: number[][] };
-function RacerSheet({ wave, lobbyId, sim, boat, meters, onClose }: { wave: number; lobbyId?: string; sim?: { start: number; speed: number } | null; boat: (LiveBoat & { at: number }) | null; meters: number; onClose: () => void }) {
+   2026-12-13: "Full live chart should come now"; 2026-12-14: "on the spectator screen when you're
+   viewing someone who's currently in a race, we should see who they're racing by ... the closest
+   person that they're in front of and the closest person that they're behind ... the expected time
+   they're going to finish ... relative to my personal best ... my current speed ... I want someone to
+   look at the screen and be rooting for this person ... seeing them go fast and seeing them pass
+   other people"; "if we don't get heart rate data, let's not show that heart rate thing").
+   The whole screen, black, read every two seconds:
+     THE FIGURES   pace now, where they finish at it, that against their best at the distance, rate;
+                   heart rate only when a strap is sending.
+     WHO'S NEAR    the nearest boat ahead and behind, and the gap in meters and seconds; a pass is
+                   said big for four seconds (PASSED AVA K.), with a tap on the phone.
+     THE CHARTS    every stroke the race has (erg/trail.ts): the force curve (this stroke bold, the
+                   few before it faint), pace, rate, watts, stroke length, drive and recovery, peak
+                   force, heart rate with a strap. Only the strokes after the last one held are asked
+                   for. A rower whose phone sends no strokes (an app before 12-14) has the 100 m trail.
+   A made-up rower in the sim gets made-up strokes, so the charts can be tried before anyone rows. */
+type BoatLine = { watts?: number; hr?: number | null; curve?: number[]; trail?: number[][]; pid?: string; strokes?: number[][] };
+type Boat = LiveBoat & { at: number };
+function RacerSheet({ wave, lobbyId, sim, boat, boats, meters, me, onClose }: { wave: number; lobbyId?: string; sim?: { start: number; speed: number } | null; boat: Boat | null; boats: Boat[]; meters: number; me?: string; onClose: () => void }) {
   const [line, setLine] = useState<BoatLine | null>(null);
-  const strokes = useRef<number[][]>([]);
+  /* Every stroke so far, and the piece they belong to. */
+  const [strokes, setStrokes] = useState<number[][]>([]);
+  const held = useRef<{ pid: string; list: number[][] }>({ pid: "", list: [] });
   const k = boat?.k ?? "";
   useEffect(() => {
     if (!k || (k.startsWith("sim:") && !sim)) return;
-    strokes.current = [];
+    held.current = { pid: "", list: [] };
+    setStrokes([]);
     let alive = true;
     const simQ = sim ? `&sim=1&start=${sim.start}&speed=${sim.speed}` : "";
-    const read = () =>
-      api<{ ok: boolean; line: BoatLine }>(`${lobbyId ? `/api/row100k/app/lobbies/live?id=${encodeURIComponent(lobbyId)}` : `/api/row100k/raceday2/live?wave=${wave}`}&k=${encodeURIComponent(k)}${simQ}`)
+    const read = () => {
+      const h = held.current;
+      const from = h.list.length ? h.list[h.list.length - 1][0] + 1 : 0;
+      return api<{ ok: boolean; line: BoatLine }>(`${lobbyId ? `/api/row100k/app/lobbies/live?id=${encodeURIComponent(lobbyId)}` : `/api/row100k/raceday2/live?wave=${wave}`}&k=${encodeURIComponent(k)}&from=${from}${simQ}`)
         .then((r) => {
           if (!alive) return;
-          const c = r.line.curve ?? [];
-          const prev = strokes.current[strokes.current.length - 1];
-          if (c.length > 2 && (!prev || prev.join() !== c.join())) strokes.current = [...strokes.current, c].slice(-6);
+          const got = r.line.strokes ?? [];
+          const pid = r.line.pid ?? "";
+          /* A piece started again starts the charts again. */
+          const list = pid !== h.pid ? got : [...h.list, ...got.filter((x) => x[0] >= from)];
+          held.current = { pid, list };
+          if (got.length || pid !== h.pid) setStrokes(list);
           setLine(r.line);
         })
         .catch(() => null);
+    };
     void read();
     const t = setInterval(read, 2000);
     return () => {
@@ -366,20 +470,62 @@ function RacerSheet({ wave, lobbyId, sim, boat, meters, onClose }: { wave: numbe
       clearInterval(t);
     };
   }, [wave, k, lobbyId, sim?.start, sim?.speed]);
+
+  /* Who is near, and the moment they go by someone. */
+  const idx = boat ? boats.findIndex((b) => b.k === boat.k) : -1;
+  const ahead = idx > 0 ? boats[idx - 1] : null;
+  const behind = idx >= 0 && idx < boats.length - 1 ? boats[idx + 1] : null;
+  const [passed, setPassed] = useState<{ name: string; at: number } | null>(null);
+  const was = useRef<{ idx: number; behind: string } | null>(null);
+  useEffect(() => {
+    if (!boat || idx < 0) return;
+    const w = was.current;
+    if (w && idx < w.idx && !boat.ended && boat.at > 50 && behind) {
+      setPassed({ name: behind.k === me ? "You" : behind.name, at: Date.now() });
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => null);
+    }
+    was.current = { idx, behind: behind?.k ?? "" };
+  }, [idx]);
+  useEffect(() => {
+    if (!passed) return;
+    const t = setTimeout(() => setPassed(null), 4000);
+    return () => clearTimeout(t);
+  }, [passed]);
+
   const { width } = useWindowDimensions();
   if (!boat) return null;
-  const proj = boat.ended ? boat.t : boat.pace > 0 && boat.at > 0 ? boat.t + ((meters - boat.at) / 500) * boat.pace : 0;
+  const proj = projOf(boat, meters);
+  const best = secondsOf(boat.best);
+  const vsBest = proj && best ? proj - best : null;
+  const st = strokes.map(strokeOf);
   const trail = line?.trail ?? [];
   const cw = Math.min(width, 700) - 40;
   const tint = boat.room ? K.room : K.ink;
-  const hrOn = trail.some((p) => p[5] > 0) || !!line?.hr;
-  const fig = (v: string, l: string) => (
+  const hrOn = st.some((x) => x.hr > 0) || trail.some((p) => p[5] > 0) || !!line?.hr;
+  const curves = st.filter((x) => x.curve.length > 2).slice(-6).map((x) => x.curve);
+  if (!curves.length && line?.curve && line.curve.length > 2) curves.push(line.curve);
+  const fig = (v: string, l: string, color = K.ink) => (
     <View style={{ flex: 1 }}>
-      <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 28, color: K.ink, fontVariant: ["tabular-nums"] }}>{v}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 28, color, fontVariant: ["tabular-nums"] }}>{v}</Text>
       <Text style={kmono(9)}>{l}</Text>
     </View>
   );
   const avg = boat.at > 0 && boat.t > 0 ? (boat.t / boat.at) * 500 : 0;
+  const speed = boat.pace > 0 ? 500 / boat.pace : 0;
+  const near = (b: Boat | null, side: "Ahead" | "Behind") => {
+    if (!b) return <View style={{ flex: 1 }} />;
+    const m = Math.abs(b.at - boat.at);
+    const secs = speed > 0 ? m / speed : 0;
+    return (
+      <View style={{ flex: 1, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: K.line, backgroundColor: K.card }}>
+        <Text style={kmono(9)}>{`${side} · ${ordinal(boats.indexOf(b) + 1)}`}</Text>
+        <Text numberOfLines={1} style={{ fontFamily: F.bold, fontSize: 15, color: K.ink, marginTop: 4 }}>{b.k === me ? "You" : b.name}</Text>
+        <Text style={[kmono(12, K.ink, 0.04), { marginTop: 4, fontVariant: ["tabular-nums"] }]}>{b.ended && boat.ended ? `${b.t > boat.t ? "+" : "−"}${whole(Math.abs(b.t - boat.t))}` : b.ended ? `home ${whole(b.t)}` : `${Math.round(m)} m${secs ? ` · ${secs.toFixed(1)} s` : ""}`}</Text>
+      </View>
+    );
+  };
+  const strokeCharts = st.length > 1;
+  const pts = (f: (x: ReturnType<typeof strokeOf>) => number) => st.filter((x) => f(x) > 0).map((x) => [x.m, f(x)]);
   return (
     <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
       <SafeAreaView style={{ flex: 1, backgroundColor: K.bg }}>
@@ -392,23 +538,51 @@ function RacerSheet({ wave, lobbyId, sim, boat, meters, onClose }: { wave: numbe
         </View>
         <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 60, width: "100%", maxWidth: 740, alignSelf: "center" }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 6 }}>
-            <Text style={{ fontFamily: F.black, fontSize: 30, color: K.ink, textTransform: "uppercase", flexShrink: 1 }} numberOfLines={1}>{boat.name}</Text>
+            <Text style={{ fontFamily: F.black, fontSize: 30, color: K.ink, textTransform: "uppercase", flexShrink: 1 }} numberOfLines={1}>{boat.k === me ? "You" : boat.name}</Text>
             {boat.room ? <Text style={kmono(10, K.room, 0.14)}>Room</Text> : null}
           </View>
-          <Text style={[kmono(10), { marginTop: 4 }]}>{`${Math.round(boat.at).toLocaleString("en-US")} of ${meters.toLocaleString("en-US")} m · ${whole(boat.t)}${boat.best ? ` · best ${boat.best}` : ""}`}</Text>
+          <Text style={[kmono(10), { marginTop: 4 }]}>{`${idx >= 0 ? `${ordinal(idx + 1)} of ${boats.length} · ` : ""}${Math.round(boat.at).toLocaleString("en-US")} of ${meters.toLocaleString("en-US")} m · ${whole(boat.t)}`}</Text>
           <View style={{ flexDirection: "row", marginTop: 18, gap: 8 }}>
-            {fig(boat.pace > 0 ? whole(boat.pace) : "—", "Pace /500")}
-            {fig(avg ? whole(avg) : "—", "Avg /500")}
-            {fig(boat.spm ? String(boat.spm) : "—", "Rate")}
-            {fig(line?.watts ? String(line.watts) : "—", "Watts")}
+            {fig(boat.pace > 0 && !boat.ended ? whole(boat.pace) : avg ? whole(avg) : "—", boat.ended ? "Avg /500" : "Pace /500")}
+            {fig(proj ? whole(proj) : "—", boat.ended ? "Time" : "Finish on")}
+            {fig(vsBest === null ? "—" : `${vsBest <= 0 ? "−" : "+"}${whole(Math.abs(vsBest))}`, best ? `vs best ${boat.best}` : "No best yet", vsBest !== null && vsBest <= 0 ? "#7CE38B" : K.ink)}
+            {fig(boat.spm && !boat.ended ? String(boat.spm) : "—", "Rate")}
             {hrOn ? fig(line?.hr ? String(line.hr) : "—", "Heart") : null}
           </View>
-          <Text style={[kmono(11, K.ink), { marginTop: 16 }]}>{boat.ended ? `Finished ${whole(boat.t)}` : proj ? `On pace to finish ${whole(proj)}` : "Waiting for the gun"}</Text>
 
-          <ChartHead title="Force curve" value={line?.curve?.length ? `peak ${Math.max(...line.curve)}` : ""} />
-          {strokes.current.length ? <Curves list={strokes.current} w={cw} h={140} tint={tint} /> : <Empty k={k} sim={!!sim} />}
+          {ahead || behind ? (
+            <View style={{ flexDirection: "row", gap: 8, marginTop: 18 }}>
+              {near(ahead, "Ahead")}
+              {near(behind, "Behind")}
+            </View>
+          ) : null}
 
-          {trail.length > 1 ? (
+          <ChartHead title="Force curve" value={curves.length ? `peak ${Math.max(...curves[curves.length - 1])}` : ""} />
+          {curves.length ? <Curves list={curves} w={cw} h={140} tint={tint} /> : <Empty k={k} sim={!!sim} />}
+
+          {strokeCharts ? (
+            <>
+              <ChartHead title="Pace /500" value={boat.pace > 0 ? whole(boat.pace) : ""} />
+              <Spark pts={pts((x) => x.pace)} w={cw} h={120} tint={tint} meters={meters} invert fmt={whole} avg={avg || undefined} />
+              <ChartHead title="Rate" value={boat.spm ? `${boat.spm} spm` : ""} />
+              <Spark pts={pts((x) => x.spm)} w={cw} h={90} tint={tint} meters={meters} fmt={(v) => String(Math.round(v))} />
+              <ChartHead title="Watts" value={st.length ? String(st[st.length - 1].watts) : ""} />
+              <Spark pts={pts((x) => x.watts)} w={cw} h={90} tint={tint} meters={meters} fmt={(v) => String(Math.round(v))} />
+              <ChartHead title="Stroke length" value={st.length && st[st.length - 1].lenCm ? `${(st[st.length - 1].lenCm / 100).toFixed(2)} m` : ""} />
+              <Spark pts={pts((x) => x.lenCm / 100)} w={cw} h={90} tint={tint} meters={meters} fmt={(v) => v.toFixed(2)} />
+              <ChartHead title="Drive · recovery" value={st.length && st[st.length - 1].driveCs ? `${(st[st.length - 1].driveCs / 100).toFixed(2)} · ${(st[st.length - 1].recCs / 100).toFixed(2)} s` : ""} />
+              <Spark pts={pts((x) => x.recCs / 100)} pts2={pts((x) => x.driveCs / 100)} w={cw} h={90} tint={tint} meters={meters} fmt={(v) => v.toFixed(2)} />
+              <ChartHead title="Peak force" value="" />
+              <Spark pts={pts((x) => x.peak)} w={cw} h={90} tint={tint} meters={meters} fmt={(v) => String(Math.round(v))} />
+              {hrOn ? (
+                <>
+                  <ChartHead title="Heart rate" value={line?.hr ? `${line.hr} bpm` : ""} />
+                  <Spark pts={pts((x) => x.hr)} w={cw} h={90} tint={K.warn} meters={meters} fmt={(v) => String(Math.round(v))} />
+                </>
+              ) : null}
+              <Text style={[kmono(9, K.dim), { marginTop: 18 }]}>{`${st.length} strokes`}</Text>
+            </>
+          ) : trail.length > 1 ? (
             <>
               <ChartHead title="Pace /500" value={boat.pace > 0 ? whole(boat.pace) : ""} />
               <Spark pts={trail.map((p) => [p[0], p[2]])} w={cw} h={120} tint={tint} meters={meters} invert fmt={whole} avg={avg || undefined} />
@@ -416,19 +590,17 @@ function RacerSheet({ wave, lobbyId, sim, boat, meters, onClose }: { wave: numbe
               <Spark pts={trail.map((p) => [p[0], p[3]])} w={cw} h={90} tint={tint} meters={meters} fmt={(v) => String(Math.round(v))} />
               <ChartHead title="Watts" value={line?.watts ? String(line.watts) : ""} />
               <Spark pts={trail.map((p) => [p[0], p[4]])} w={cw} h={90} tint={tint} meters={meters} fmt={(v) => String(Math.round(v))} />
-              <ChartHead title="Peak force" value="" />
-              <Spark pts={trail.filter((p) => p[6] > 0).map((p) => [p[0], p[6]])} w={cw} h={90} tint={tint} meters={meters} fmt={(v) => String(Math.round(v))} />
-              {hrOn ? (
-                <>
-                  <ChartHead title="Heart rate" value={line?.hr ? `${line.hr} bpm` : ""} />
-                  <Spark pts={trail.filter((p) => p[5] > 0).map((p) => [p[0], p[5]])} w={cw} h={90} tint={K.warn} meters={meters} fmt={(v) => String(Math.round(v))} />
-                </>
-              ) : null}
             </>
           ) : (
-            <Text style={{ fontFamily: F.sans, fontSize: 14, color: K.gray, marginTop: 22 }}>{boat.at > 0 ? "The charts fill in every 100 m." : "The charts start at the gun."}</Text>
+            <Text style={{ fontFamily: F.sans, fontSize: 14, color: K.gray, marginTop: 22 }}>{boat.at > 0 ? "The charts fill in stroke by stroke." : "The charts start at the gun."}</Text>
           )}
         </ScrollView>
+        {passed ? (
+          <View pointerEvents="none" style={{ position: "absolute", left: 16, right: 16, top: "38%", alignItems: "center", paddingVertical: 18, borderRadius: 16, backgroundColor: K.ink }}>
+            <Text style={kmono(11, K.bg, 0.2)}>Passed</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 40, color: K.bg, textTransform: "uppercase", paddingHorizontal: 12 }}>{passed.name}</Text>
+          </View>
+        ) : null}
       </SafeAreaView>
     </Modal>
   );
@@ -464,9 +636,9 @@ function Curves({ list, w, h, tint }: { list: number[][]; w: number; h: number; 
 /* A figure over the meters rowed: the race's whole distance across, so the line grows to the right
    as they go; the high and low at the left; the average, dashed, where there is one. Pace reads
    faster up (invert). */
-function Spark({ pts, w, h, tint, meters, invert, fmt, avg }: { pts: number[][]; w: number; h: number; tint: string; meters: number; invert?: boolean; fmt: (v: number) => string; avg?: number }) {
+function Spark({ pts, pts2, w, h, tint, meters, invert, fmt, avg }: { pts: number[][]; /* A second line, fainter (drive under recovery). */ pts2?: number[][]; w: number; h: number; tint: string; meters: number; invert?: boolean; fmt: (v: number) => string; avg?: number }) {
   if (pts.length < 2) return <Text style={{ fontFamily: F.sans, fontSize: 13, color: K.gray }}>Not yet.</Text>;
-  const ys = pts.map((p) => p[1]);
+  const ys = [...pts, ...(pts2 ?? [])].map((p) => p[1]);
   let lo = Math.min(...ys);
   let hi = Math.max(...ys);
   if (hi - lo < 1) {
@@ -490,7 +662,8 @@ function Spark({ pts, w, h, tint, meters, invert, fmt, avg }: { pts: number[][];
       {avg ? <Line x1={L} y1={y(avg)} x2={w} y2={y(avg)} stroke={K.gray} strokeWidth={1} strokeDasharray="4 4" /> : null}
       <SvgText x={0} y={invert ? h - 2 : 12} fill={K.gray} fontSize={10} fontFamily={F.mono}>{fmt(hi)}</SvgText>
       <SvgText x={0} y={invert ? 12 : h - 2} fill={K.gray} fontSize={10} fontFamily={F.mono}>{fmt(lo)}</SvgText>
-      <Polyline points={pts.map((p) => `${x(p[0])},${y(p[1])}`).join(" ")} fill="none" stroke={tint} strokeWidth={2.5} strokeLinejoin="round" />
+      {pts2 && pts2.length > 1 ? <Polyline points={pts2.map((p) => `${x(p[0])},${y(p[1])}`).join(" ")} fill="none" stroke={tint} strokeOpacity={0.45} strokeWidth={2} strokeLinejoin="round" /> : null}
+      <Polyline points={pts.map((p) => `${x(p[0])},${y(p[1])}`).join(" ")} fill="none" stroke={tint} strokeWidth={pts.length > 200 ? 1.5 : 2.5} strokeLinejoin="round" />
       <Circle cx={x(last[0])} cy={y(last[1])} r={4} fill={tint} />
       <SvgText x={L} y={h + 12} fill={K.dim} fontSize={9} fontFamily={F.mono}>0</SvgText>
       <SvgText x={w} y={h + 12} fill={K.dim} fontSize={9} fontFamily={F.mono} textAnchor="end">{`${meters.toLocaleString("en-US")} m`}</SvgText>
