@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { rateLimit } from "@/lib/rateLimit";
 import { resolveViewer } from "@/lib/row100kViewer";
 import { RACE2, waveOf } from "@/app/row100k/raceday2";
+import { simState } from "@/app/row100k/devSims";
 import { simLine, trailOf, boatLine, liveBackend, overlayKey, putLine, racerFor, remoteCap, remoteClosedTo, roomEntry, simSnapshot, snapshot, waveWindow } from "@/app/row100k/raceday2Live";
 
 /* RACE DAY 2, LIVE (raceday2Live.ts). In development: the owner's alone in production.
@@ -39,6 +40,17 @@ export async function GET(req: Request) {
   if (q.get("sim") && (viewer.isAdmin || process.env.NODE_ENV !== "production" || q.get("key") === overlayKey())) {
     const snap = simSnapshot(n, Math.round(num(q.get("sim"), 1, 2000)), Number(q.get("start")) || Date.now() + 10_000, num(q.get("speed") ?? 1, 1, 60));
     return NextResponse.json({ ok: true, ...snap, backend: liveBackend(), cap: remoteCap() }, { headers: NO_STORE });
+  }
+  /* THE DEV APP'S RACE DAY (row100k/devSims.ts): the simulated wave, made up off its gun, for an admin. */
+  const devSim = viewer.isAdmin && !q.get("sim") ? (await simState()).wave : undefined;
+  if (devSim && devSim.n === n) {
+    const k = q.get("k");
+    if (k) {
+      const line = simLine(n, k, devSim.start, 1, RACE2.meters);
+      return line ? NextResponse.json({ ok: true, line, now: Date.now() }, { headers: NO_STORE }) : no("Not on the water.", 404);
+    }
+    const snap = simSnapshot(n, 300, devSim.start, 1);
+    return NextResponse.json({ ok: true, ...snap, sim: false, backend: liveBackend(), cap: remoteCap() }, { headers: NO_STORE });
   }
   try {
     const k = q.get("k");

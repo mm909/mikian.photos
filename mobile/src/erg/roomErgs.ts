@@ -44,6 +44,23 @@ export const useRoom = (): Store => useSyncExternalStore(listen, () => st, () =>
 export const setRoomWave = (w: number) => put({ wave: w, race: null, slots: st.slots.map((x) => ({ ...x, racer: null })) });
 export const setRoomRace = (r: { id: string; title: string }) => put({ race: r, slots: st.slots.map((x) => ({ ...x, racer: null })) });
 
+/* A HEAT ONTO THE ERGS (owner, 2026-12-14: "load up that like config sheet"): the race's config
+   sheet for one heat (screens/RaceDirector.tsx), each rower onto the erg of the same number; an erg
+   with nobody in the heat is emptied. The monitors stay paired. */
+export function loadHeat(race: { id: string; title: string }, seats: { erg: number; rowerNumber: number; name: string }[]): void {
+  put({ race, slots: st.slots.map((x) => {
+    const s = seats.find((y) => y.erg === x.n);
+    return { ...x, racer: s ? { id: String(s.rowerNumber), name: s.name } : null };
+  }) });
+}
+
+/* EVERY PM5 WE CONNECT TO (owner, 2026-12-14: "We need to keep track of rowers that we are
+   connected to"): its name, said to the site once a connection (api/row100k/app/ergs). */
+export function noteErg(name: string): void {
+  if (!name || /simulat|practice|demo/i.test(name)) return;
+  void api("/api/row100k/app/ergs", { body: { device: name } }).catch(() => null);
+}
+
 /* Every PM5 in reach, for the PAIR sheet. */
 let stopScan: (() => void) | null = null;
 export async function startScan(): Promise<void> {
@@ -81,6 +98,7 @@ export async function pair(n: number, d: Found): Promise<void> {
       onDrop: (why) => putSlot(n, { state: "dropped", error: why, link: null }),
     });
     putSlot(n, { link, state: "on", live: model.get() });
+    noteErg(d.name);
   } catch (e) {
     putSlot(n, { state: "dropped", error: e instanceof Error ? e.message : "Couldn't connect." });
   }

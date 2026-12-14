@@ -8,6 +8,7 @@ import { localToday } from "../pacific";
 import { PENDING_MIN_M, dropPending, putPending } from "../store";
 import { sendHeld } from "../upload";
 import { armAuto, autoOf, logsItself, onAuto, sendPiece, sweep, type AutoState } from "../autolog";
+import { noteErg } from "./roomErgs";
 
 /* THE ROW IN PROGRESS, held above the screens (owner, 2026-11-20: "allow me
  * to go to another part of the app and have it not disrupt the logging of
@@ -289,6 +290,8 @@ export function useErg(): Erg {
     isDemo.current = demoRow;
     who.current = l.name || "PM5";
     model.sign(who.current, demoRow);
+    /* Every PM5 we connect to, kept (erg/roomErgs.ts noteErg; owner, 2026-12-14). */
+    if (!demoRow) noteErg(who.current);
     setName(l.name);
     setDemo(demoRow);
     setPhase("live");

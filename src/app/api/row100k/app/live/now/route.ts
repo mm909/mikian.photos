@@ -3,6 +3,7 @@ import { CHALLENGE } from "@/lib/row100k";
 import { followingIds } from "@/lib/rowSocial";
 import { asRower, people, yes, type Person } from "../../social";
 import { LIVE_S, hiddenFrom } from "../watching";
+import { SIM_PERSON, simState, soloLine } from "@/app/row100k/devSims";
 
 /* WHO IS ROWING NOW, for the feed's ROWING NOW strip and the LIVE marks on
  * a profile and a line of people (owner, 2026-11-29: "when someone is
@@ -53,6 +54,14 @@ export async function GET() {
       const avg = l.distance > 0 ? (l.elapsed / l.distance) * 500 : 0;
       return { ...f, m: Math.floor(l.distance), t: Math.round(l.elapsed * 10) / 10, pace: l.pace && l.pace > 0 ? l.pace : Math.round(avg * 10) / 10, spm: l.spm };
     });
+    /* THE DEV APP'S MADE-UP ROWER (row100k/devSims.ts), first, for an admin alone. */
+    if (got.viewer.isAdmin) {
+      const sim = (await simState()).solo;
+      if (sim) {
+        const v = soloLine(sim.start);
+        rowers.unshift({ ...SIM_PERSON, m: v.m, t: v.t, pace: v.pace, spm: v.spm });
+      }
+    }
     return yes({ rowers });
   } catch (err) {
     console.error("row app live now: failed", err);

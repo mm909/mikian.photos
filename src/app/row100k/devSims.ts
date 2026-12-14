@@ -1,0 +1,58 @@
+import { db } from "@/lib/db";
+
+/* THE DEV APP'S SIMULATIONS (owner, 2026-12-14: "I need on the dev app, I need sample races to be
+ * live, like going ... simulating what it would look like for someone to be rowing live ... I want
+ * to see that there's a person just rowing live and what that would look like if I clicked on them.
+ * And then I also want to see that there's like a lobby that someone's opens ... and what it would
+ * look like for someone to click on race day as it's going"). Three, each turned on from ROW Dev
+ * (Settings › Developer › Simulations, api/row100k/app/dev/sims) and shown where a real one is, to
+ * an admin alone, with no rower behind it and nothing written but this switch:
+ *
+ *   SOLO     a made-up rower on a 5K right now: first on the feed's ROWING NOW (live/now), and
+ *            tapped, the watch screen (live/watch?num=SIM_NUM). Rows on a loop while it is on.
+ *   LOBBY    a public race opened by "Sim director" four minutes off, its field coming onto the
+ *            water (lobbies.ts SIM_HOST): under Open now on the races screen.
+ *   RACEDAY  race day 2's wave 2 on the water, eight minutes in (raceday2/remote moves the wave's
+ *            gun for the admin; raceday2/live makes up its 300): LIVE NOW on the race day page.
+ *
+ * SERVER ONLY. Kept as one setting, not a table. */
+
+export type SimState = { solo?: { start: number }; wave?: { n: number; start: number }; lobby?: string };
+const SPACE = "devsim";
+const KEY = "state";
+
+export async function simState(): Promise<SimState> {
+  const r = await db.rowSetting.findUnique({ where: { challenge_key: { challenge: SPACE, key: KEY } }, select: { value: true } }).catch(() => null);
+  try {
+    return r ? (JSON.parse(r.value) as SimState) : {};
+  } catch {
+    return {};
+  }
+}
+export async function putSimState(v: SimState): Promise<void> {
+  const value = JSON.stringify(v);
+  await db.rowSetting.upsert({ where: { challenge_key: { challenge: SPACE, key: KEY } }, create: { challenge: SPACE, key: KEY, value }, update: { value } });
+}
+
+/* ---- the solo rower ---------------------------------------------------- */
+
+/* Not a rower number anyone holds (the board's numbers are three figures). */
+export const SIM_NUM = 999_999;
+const SOLO_M = 5000;
+const SOLO_S = 1150;
+export const SIM_PERSON = { rowerNumber: SIM_NUM, numStr: "SIM", name: "Sam Sim", instagram: "", isPrivate: false, following: "none" as const, followsYou: "none" as const, me: false, avatar: null, meters: null };
+
+/* Where the made-up rower is now: a 5K in about 19:10 with a wander and a kick, then straight
+   round again, so it is always on the water. */
+export function soloLine(start: number, now = Date.now()) {
+  const lap = SOLO_S;
+  const el = (((now - start) / 1000) % lap + lap) % lap;
+  const rowing = el < SOLO_S;
+  const u = Math.min(1, el / SOLO_S);
+  const mAt = (x: number) => SOLO_M * (x + 0.015 * Math.sin(x * 3.14) - 0.01 * Math.max(0, x - 0.9) * 10 * (1 - x));
+  const m = rowing ? Math.max(0, mAt(u)) : SOLO_M;
+  const v = Math.max(0.1, (mAt(Math.min(1, u + 1 / SOLO_S)) - mAt(Math.max(0, u - 1 / SOLO_S))) / 2);
+  const pace = Math.max(95, Math.min(160, 500 / v + 2 * Math.sin(el / 13)));
+  const t = rowing ? el : SOLO_S;
+  return { m: Math.floor(m), t: Math.round(t * 10) / 10, spm: rowing ? Math.round(28 + 2 * Math.sin(el / 30) + (u > 0.9 ? 4 : 0)) : 0, pace: Math.round(pace * 10) / 10, avgPace: m > 0 ? Math.round((t / m) * 5000) / 10 : 0, watts: rowing ? Math.round(2.8 / (pace / 500) ** 3) : null, hr: rowing ? Math.round(150 + 30 * u) : null, ended: !rowing, age: 0.5 };
+}

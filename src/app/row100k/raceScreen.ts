@@ -16,5 +16,12 @@ export function raceScreenPath(lobbyId: string, overlay: boolean): string {
   return `/raceday2/live?race=${encodeURIComponent(lobbyId)}&key=${raceScreenKey(lobbyId)}${overlay ? "&overlay=1" : ""}`;
 }
 
-/* A race's four-digit code, as the app shows it. */
-export const raceCode = (num: number): string => String(num).padStart(4, "0");
+/* A RACE'S CODE, the one format everywhere it is made or shown (owner, 2026-12-14: "it was only
+   numbers ... that's totally fine"): digits, four or more, as the app's code keypad takes them.
+   A race made since 2026-12-14 carries four random digits (lobbies.ts newCode); one made before
+   is its number, padded to four. */
+export const raceCode = (l: { num: number; code?: string | null }): string => (l.code && /^\d{4,8}$/.test(l.code) ? l.code : String(l.num).padStart(4, "0"));
+
+/* The link a race is shared by, to follow it or (a private one) to join it: www.rowtember.com/race/CODE
+   (owner, 2026-12-14: "give your friend this link that they can follow along the race with"). */
+export const raceFollowPath = (code: string): string => `/race/${encodeURIComponent(code)}`;

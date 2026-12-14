@@ -2,9 +2,9 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { CHALLENGE } from "@/lib/row100k";
 import { rateLimit } from "@/lib/rateLimit";
-import { LOBBY_BASE, OPEN_AFTER_MS, codeOf, ergSetOf, lobbiesClosedTo, mayView } from "@/app/row100k/lobbies";
+import { LOBBY_SEL, OPEN_AFTER_MS, SIM_FIELD, SIM_HOST, codeOf, ergSetOf, heatKey, heatOf, lobbiesClosedTo, mayView } from "@/app/row100k/lobbies";
 import { simLine, trailOf, boatLine, putLine, simSnapshot, snapOf } from "@/app/row100k/raceday2Live";
-import { raceScreenPath } from "@/app/row100k/raceScreen";
+import { raceFollowPath, raceScreenPath } from "@/app/row100k/raceScreen";
 import { asRower, no } from "../../social";
 
 /* A LOBBY'S RACE, LIVE: race day's live store (raceday2Live.ts) under LOBBY_BASE + the lobby's
@@ -15,7 +15,13 @@ import { asRower, no } from "../../social";
  * THE DIRECTOR'S ERGS (owner, 2026-12-13): the director may send for a rower on a monitor on their
  * own phone, `asNum` the rower's number, when that rower is in the race (erg/roomErgs.ts).
  * Every answer carries the race's code, whether the reader directs it, and the director's last
- * SET EVERY ERG (lobbies.ts ergSetOf). */
+ * SET EVERY ERG (lobbies.ts ergSetOf).
+ *
+ * HEATS (owner, 2026-12-14: "the viewers of the race are always just viewing whatever the current
+ * live status is"): the read is the heat on the water now, with `heat` and `heats`; &heat=N reads an
+ * earlier heat's board for its results. `seated`: the reader is on an erg in this heat, so their own
+ * PM5 is not asked for. `follow`: the link to share; `screen` (the director's): the TV board's and
+ * the stream overlay's. The simulator's race (SIM_HOST) is made up off its gun. */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -24,7 +30,7 @@ const num = (v: unknown, lo: number, hi: number) => {
   const n = Number(v);
   return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : lo;
 };
-const SEL = { id: true, num: true, hostId: true, title: true, startsAt: true, meters: true, private: true, passHash: true, cancelledAt: true } as const;
+const SEL = LOBBY_SEL;
 
 export async function GET(req: Request) {
   const got = await asRower();
@@ -33,23 +39,42 @@ export async function GET(req: Request) {
   if (lobbiesClosedTo(viewer.isAdmin)) return no("Not found.", 404);
   const q = new URL(req.url).searchParams;
   const l = await db.rowLobby.findUnique({ where: { id: q.get("id") ?? "" }, select: SEL });
-  if (!l || l.cancelledAt || !(await mayView(l, me.id))) return no("That lobby is gone.", 404);
-  const n = LOBBY_BASE + l.num;
+  if (!l || l.cancelledAt || (l.hostId === SIM_HOST && !viewer.isAdmin) || !(await mayView(l, me.id))) return no("That lobby is gone.", 404);
+  const cur = heatOf(l);
+  const want = Math.round(Number(q.get("heat")));
+  const heat = Number.isInteger(want) && want >= 1 && want < cur ? want : cur;
+  const past = heat !== cur ? await db.rowLobbyHeat.findUnique({ where: { lobbyId_n: { lobbyId: l.id, n: heat } } }) : null;
+  const gun = past?.startsAt?.getTime() ?? l.startsAt.getTime();
+  const meters = past?.meters ?? l.meters;
+  const n = heatKey(l.num, heat);
+  const heats = Math.max(cur, (await db.rowLobbyHeat.aggregate({ where: { lobbyId: l.id }, _max: { n: true } }))._max.n ?? 1);
+  const seat = await db.rowLobbySeat.findFirst({ where: { lobbyId: l.id, heat: cur, participantId: me.id }, select: { erg: true } });
+  const extra = { code: codeOf(l), heat, heats, seated: seat ? { erg: seat.erg } : null, follow: raceFollowPath(codeOf(l)), director: l.hostId === me.id, set: await ergSetOf(l.id), ...(l.hostId === me.id || viewer.isAdmin ? { screen: { tv: raceScreenPath(l.id, false), overlay: raceScreenPath(l.id, true) } } : {}) };
+  /* THE SIMULATOR'S RACE: its field made up off its own gun, for everyone who may see it. */
+  if (l.hostId === SIM_HOST && !q.get("sim")) {
+    const k = q.get("k");
+    if (k) {
+      const line = simLine(n, k, gun, 1, meters);
+      return line ? NextResponse.json({ ok: true, line, now: Date.now() }, { headers: NO_STORE }) : no("Not on the water.", 404);
+    }
+    const snap = simSnapshot(n, SIM_FIELD, gun, 1, undefined, { title: l.title, meters });
+    return NextResponse.json({ ok: true, ...snap, sim: false, me: `l:${me.id}`, ...extra }, { headers: NO_STORE });
+  }
   if (q.get("sim") && viewer.isAdmin && q.get("k")) {
-    const line = simLine(n, q.get("k") ?? "", Number(q.get("start")) || Date.now(), num(q.get("speed") ?? 1, 1, 60), l.meters);
+    const line = simLine(n, q.get("k") ?? "", Number(q.get("start")) || Date.now(), num(q.get("speed") ?? 1, 1, 60), meters);
     return line ? NextResponse.json({ ok: true, line, now: Date.now() }, { headers: NO_STORE }) : no("Not on the water.", 404);
   }
   if (q.get("sim") && viewer.isAdmin) {
-    const snap = simSnapshot(n, Math.round(num(q.get("sim"), 1, 2000)), Number(q.get("start")) || Date.now() + 10_000, num(q.get("speed") ?? 1, 1, 60), undefined, { title: l.title, meters: l.meters });
-    return NextResponse.json({ ok: true, ...snap }, { headers: NO_STORE });
+    const snap = simSnapshot(n, Math.round(num(q.get("sim"), 1, 2000)), Number(q.get("start")) || Date.now() + 10_000, num(q.get("speed") ?? 1, 1, 60), undefined, { title: l.title, meters });
+    return NextResponse.json({ ok: true, ...snap, ...extra }, { headers: NO_STORE });
   }
   const k = q.get("k");
   if (k) {
     const line = await boatLine(n, k);
     return line ? NextResponse.json({ ok: true, line, now: Date.now() }, { headers: NO_STORE }) : no("Not on the water.", 404);
   }
-  const snap = await snapOf(n, { format: "single", title: l.title, startsAt: l.startsAt.getTime(), meters: l.meters });
-  return NextResponse.json({ ok: true, ...snap, me: `l:${me.id}`, code: codeOf(l.num), director: l.hostId === me.id, set: await ergSetOf(l.id), screen: { tv: raceScreenPath(l.id, false), overlay: raceScreenPath(l.id, true) } }, { headers: NO_STORE });
+  const snap = await snapOf(n, { format: "single", title: l.title, startsAt: gun, meters });
+  return NextResponse.json({ ok: true, ...snap, me: `l:${me.id}`, ...extra }, { headers: NO_STORE });
 }
 
 export async function POST(req: Request) {
@@ -61,7 +86,9 @@ export async function POST(req: Request) {
   if (!body) return no("Send JSON.", 400);
   const l = await db.rowLobby.findUnique({ where: { id: String(body.id ?? "") }, select: SEL });
   if (!l || l.cancelledAt) return no("That lobby is gone.", 404);
+  if (l.hostId === SIM_HOST) return no("That race is the simulator's.", 409);
   const at = l.startsAt.getTime();
+  const heat = heatOf(l);
   if (Date.now() < at - 20 * 60_000 || Date.now() > at + OPEN_AFTER_MS) return no("That lobby is not on the water.", 409);
   /* The director, for a rower on a monitor on the director's phone. */
   const asNum = l.hostId === me.id && Number.isInteger(Number(body.asNum)) && body.asNum !== undefined ? Number(body.asNum) : null;
@@ -74,7 +101,7 @@ export async function POST(req: Request) {
   if (!m) return no(as === me.id ? "Join it first." : "Add them to the race first.", 403);
   const rl = await rateLimit({ key: `lobby-live:${me.id}`, limit: as === me.id ? 90 : 900, windowSec: 60 });
   if (!rl.ok) return no("Slow down.", 429);
-  const n = LOBBY_BASE + l.num;
+  const n = heatKey(l.num, heat);
   const meters = num(body.m, 0, l.meters);
   const t = num(body.t, 0, 4 * 3600);
   const ended = body.ended === true || meters >= l.meters;
@@ -95,6 +122,8 @@ export async function POST(req: Request) {
   });
   /* The result, kept for the rower's history once they are home. */
   if (ended && m.seconds === null) await db.rowLobbyMember.update({ where: { lobbyId_participantId: { lobbyId: l.id, participantId: who.id } }, data: { meters: Math.round(meters), seconds: t, finishedAt: new Date() } });
+  /* And on their erg in this heat, for the heat's results. */
+  if (ended) await db.rowLobbySeat.updateMany({ where: { lobbyId: l.id, heat, participantId: who.id, seconds: null }, data: { meters: Math.round(meters), seconds: t } });
   const snap = await snapOf(n, { format: "single", title: l.title, startsAt: at, meters: l.meters });
-  return NextResponse.json({ ok: true, me: `l:${me.id}`, kept: true, ...snap, code: codeOf(l.num), director: l.hostId === me.id, set: await ergSetOf(l.id) }, { headers: NO_STORE });
+  return NextResponse.json({ ok: true, me: `l:${me.id}`, kept: true, ...snap, code: codeOf(l), heat, director: l.hostId === me.id, set: await ergSetOf(l.id) }, { headers: NO_STORE });
 }

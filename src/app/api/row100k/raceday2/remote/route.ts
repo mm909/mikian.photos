@@ -4,6 +4,7 @@ import { rateLimit } from "@/lib/rateLimit";
 import { resolveViewer } from "@/lib/row100kViewer";
 import { RACE2, isEmail, isGender, signupOpen } from "@/app/row100k/raceday2";
 import { listRemote, remoteClosedTo, remoteWaves, tellOwnerRemote } from "@/app/row100k/raceday2Live";
+import { simState } from "@/app/row100k/devSims";
 
 /* RACE DAY 2, REMOTE (raceday2Live.ts). In development: the owner's alone in production.
  *
@@ -21,15 +22,17 @@ const NO_STORE = { "Cache-Control": "private, no-store" };
 const no = (error: string, status = 400) => NextResponse.json({ ok: false, error }, { status, headers: NO_STORE });
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().replace(/\s+/g, " ").slice(0, max) : "");
 
-async function answer(userId: string | null) {
+async function answer(userId: string | null, isAdmin = false) {
   const rows = await listRemote();
+  /* THE DEV APP'S RACE DAY (row100k/devSims.ts): for an admin, the simulated wave is on the water. */
+  const sim = isAdmin ? (await simState()).wave : undefined;
   const mine = userId ? rows.find((x) => x.userId === userId && !x.withdrewAt) ?? null : null;
   return NextResponse.json(
     {
       ok: true,
       open: signupOpen(),
       meters: RACE2.meters,
-      waves: remoteWaves(rows).map(({ remote: _r, ...w }) => w),
+      waves: remoteWaves(rows).map(({ remote: _r, ...w }) => (sim && w.n === sim.n ? { ...w, at: sim.start } : w)),
       mine: mine ? { kind: mine.kind, name: mine.name, email: mine.email, gender: mine.gender, partnerName: mine.partnerName, partnerEmail: mine.partnerEmail, partnerGender: mine.partnerGender, waves: mine.waves } : null,
     },
     { headers: NO_STORE },
@@ -40,7 +43,7 @@ export async function GET() {
   const viewer = await resolveViewer();
   if (remoteClosedTo(viewer.isAdmin)) return no("Not found.", 404);
   try {
-    return await answer(viewer.actor?.photographerId ?? null);
+    return await answer(viewer.actor?.photographerId ?? null, viewer.isAdmin);
   } catch (err) {
     console.error("raceday2 remote: read failed (table pushed?)", err);
     return no("That could not be read just now.", 503);

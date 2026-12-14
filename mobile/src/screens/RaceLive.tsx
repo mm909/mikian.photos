@@ -9,6 +9,7 @@ import { useLoad } from "../ui";
 import { Wordmark } from "../wordmark";
 import { useSession } from "../session";
 import { setAllPiece } from "../erg/roomErgs";
+import { RaceBar, type RaceExtra } from "./RaceDirector"; /* 12-14 director: share, ergs, settings, heats */
 import { carried, setLobby, setRacing, setSim, setWatching, setWave, useRaceLive, type LiveBoat } from "../erg/raceDayLive";
 
 /* RACE DAY 2, THE RACE SCREEN AND THE REMOTE SIGN-UP (owner, 2026-12-11: "a much better race
@@ -181,6 +182,7 @@ export function RaceLive({ onClose, wave: first, lobby }: { onClose: () => void;
           <Text style={kmono(11)}>{`${lobby ? "Race" : "Race day 2"} · live${snap?.sim ? " · simulated" : ""}`}</Text>
           {lobby ? <Text style={{ fontFamily: F.black, fontSize: 30, color: K.ink, textTransform: "uppercase", marginTop: 8 }}>{lobby.title}</Text> : null}
           {lobby && snap?.code ? <Text style={[kmono(11, K.ink, 0.2), { marginTop: 4 }]}>{`Code ${snap.code} · ${(snap.meters ?? 5000).toLocaleString("en-US")} m`}</Text> : null}
+          {lobby ? <RaceBar lobby={lobby} snap={snap as RaceExtra | null} /> : null /* 12-14 director */}
           {/* The four waves; the one on the water, or the rower's next, is picked. */}
           {lobby ? null : <View style={{ flexDirection: "row", gap: 6, marginTop: 12 }}>
             {(remote.data?.waves ?? [1, 2, 3, 4].map((n) => ({ n, time: "", format: "single" as const, at: 0, full: false }))).map((w) => {
@@ -207,7 +209,7 @@ export function RaceLive({ onClose, wave: first, lobby }: { onClose: () => void;
           </View>
 
           {/* RACING: the PM5, and the word to the race. */}
-          {inWave && !s.sim ? (
+          {inWave && !s.sim && !(lobby && (snap as RaceExtra | null)?.seated) /* 12-14 director: on an erg already */ ? (
             <View style={{ marginTop: 16, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: K.line, backgroundColor: K.card, gap: 10 }}>
               {s.phase !== "live" ? (
                 <>
@@ -231,19 +233,13 @@ export function RaceLive({ onClose, wave: first, lobby }: { onClose: () => void;
               racer's own phone; the TV and the stream's overlay, to open on a computer. */}
           {lobby && snap?.director ? (
             <View style={{ marginTop: 16, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: K.line, backgroundColor: K.card, gap: 10 }}>
-              <Text style={kmono(10)}>Director</Text>
-              <Text style={{ fontFamily: F.sans, fontSize: 14, color: K.gray }}>{snap.set ? `Every erg set to ${snap.set.meters.toLocaleString("en-US")} m at ${new Date(snap.set.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}. Each racer's phone passes it to their PM5.` : "Set every erg in the race, here and remote, before the gun."}</Text>
+              <Text style={kmono(10)}>{snap.set ? `Director · ergs set to ${snap.set.meters.toLocaleString("en-US")} m` : "Director" /* 12-14 director: less text */}</Text>
               <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
                 {[...new Set([snap.meters, 2000, 5000, 10000])].map((m) => (
                   <Chip key={m} label={`Set all ${m % 1000 === 0 ? `${m / 1000}K` : `${m} m`}`} on={snap.set?.meters === m} onPress={() => void api("/api/row100k/app/lobbies", { body: { action: "set", id: lobby.id, meters: m } }).then(() => setAllPiece(m)).catch(() => null)} />
                 ))}
               </View>
-              {snap.screen ? (
-                <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
-                  <Chip label={copied ? "Copied" : "Copy TV link"} on={false} onPress={() => void copyText(`${SITE}${snap.screen!.tv}`).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); })} />
-                  <Chip label="Copy stream overlay link" on={false} onPress={() => void copyText(`${SITE}${snap.screen!.overlay}`).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); })} />
-                </View>
-              ) : null}
+              {/* 12-14 director: the TV and overlay links moved to the director's Settings (RaceDirector.tsx). */}
             </View>
           ) : null}
 
