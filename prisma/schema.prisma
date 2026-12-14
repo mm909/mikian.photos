@@ -2216,11 +2216,18 @@ model RowLobby {
   private     Boolean   @default(false)
   /// A private lobby's password, hashed (row100k/lobbies.ts passOf); null: invite only.
   passHash    String?
+  /// The race's code, four random digits (owner, 2026-12-14: "it was only numbers ... that's
+  /// totally fine"); null on races made before, whose code is their number (raceScreen.ts).
+  code        String?
+  /// The heat on the water now (owner, 2026-12-14: "race day is multiple races ... back to back
+  /// to back"); null is heat 1. Each heat is its own race in the live store (lobbies.ts heatKey).
+  heat        Int?
   cancelledAt DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
   @@index([startsAt])
+  @@index([code])
   @@index([hostId])
 }
 
@@ -2239,4 +2246,42 @@ model RowLobbyMember {
 
   @@id([lobbyId, participantId])
   @@index([participantId])
+}
+
+/// A RACE'S HEATS, back to back in one room on one code (owner, 2026-12-14: "this race lobby ...
+/// could reset ... and will reset"). One line a heat: its distance and its gun once loaded. Additive.
+model RowLobbyHeat {
+  lobbyId   String
+  n         Int
+  meters    Int
+  startsAt  DateTime?
+  createdAt DateTime  @default(now())
+
+  @@id([lobbyId, n])
+}
+
+/// WHO IS ON WHICH ERG IN A HEAT, the director's config sheet (owner, 2026-12-14: "assign them to
+/// rowers before ... load up that like config sheet"). Assigned is credited: the rower is put in
+/// the race and keeps the meters unless they say "This wasn't me". Their result, once home. Additive.
+model RowLobbySeat {
+  lobbyId       String
+  heat          Int
+  erg           Int
+  participantId String
+  meters        Int?
+  seconds       Float?
+
+  @@id([lobbyId, heat, erg])
+  @@index([participantId])
+}
+
+/// EVERY PM5 THE APP HAS CONNECTED TO (owner, 2026-12-14: "We need to keep track of rowers that we
+/// are connected to"): the monitor's name as the phone saw it ("PM5 430123456"), when first and
+/// last, how many times, and who last. Additive.
+model RowErgSeen {
+  device   String   @id
+  firstAt  DateTime @default(now())
+  lastAt   DateTime @default(now())
+  connects Int      @default(1)
+  lastBy   String?
 }

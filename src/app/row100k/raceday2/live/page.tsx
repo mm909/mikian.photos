@@ -32,12 +32,12 @@ export default async function LivePage({ searchParams }: { searchParams: { wave?
   if (searchParams.race) {
     const id = searchParams.race;
     if (searchParams.key !== raceScreenKey(id) && !viewer.isAdmin) notFound();
-    const l = await db.rowLobby.findUnique({ where: { id }, select: { id: true, num: true, cancelledAt: true } });
+    const l = await db.rowLobby.findUnique({ where: { id }, select: { id: true, num: true, cancelledAt: true, code: true } });
     if (!l || l.cancelledAt) notFound();
     const sim = searchParams.sim ? Math.max(1, Math.min(2000, Number(searchParams.sim) || 0)) : 0;
     return (
       <div className={fonts}>
-        <Wall wave={0} race={{ id: l.id, key: raceScreenKey(l.id), code: raceCode(l.num) }} sim={sim} speed={speed} overlay={overlay} />
+        <Wall wave={0} race={{ id: l.id, key: raceScreenKey(l.id), code: raceCode(l) }} sim={sim} speed={speed} overlay={overlay} />
       </div>
     );
   }

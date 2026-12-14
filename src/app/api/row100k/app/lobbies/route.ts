@@ -2,7 +2,8 @@ import { db } from "@/lib/db";
 import { rateLimit } from "@/lib/rateLimit";
 import { blockedIds } from "@/lib/rowSocial";
 import { notifyLobbyInvite } from "@/lib/rowNotify";
-import { LOBBY_METERS, OPEN_AFTER_MS, codeOf, ergSetOf, putErgSet, inWithout, invitesOff, passOf, lobbiesClosedTo, lobbiesOut, mayView, setInvitesOff, type LobbyRow } from "@/app/row100k/lobbies";
+import { LOBBY_SEL, OPEN_AFTER_MS, SIM_HOST, byCode, codeOf, creditIn, ergSetOf, heatOf, heatsOut, putErgSet, inWithout, invitesOff, passOf, lobbiesClosedTo, lobbiesOut, mayView, newCode, setInvitesOff, type LobbyRow } from "@/app/row100k/lobbies";
+import { raceFollowPath, raceScreenPath } from "@/app/row100k/raceScreen";
 import { asRower, no, yes } from "../social";
 
 /* LOBBIES (row100k/lobbies.ts). In development: the owner's alone in production.
@@ -10,32 +11,41 @@ import { asRower, no, yes } from "../social";
  * GET              { open, invites, mine, history, invitesOff }
  *                  open: public lobbies not yet done; invites: lobbies this rower was asked to;
  *                  mine: lobbies they host or joined, not done; history: done ones they rowed
- * GET ?id=         { lobby } one lobby, with results once it is done
+ * GET ?id=         { lobby, heats, follow, screen? } one lobby, with results once it is done, its
+ *                  heats and who is on which erg, the link to follow it, and (its director) the
+ *                  TV board's and the stream overlay's
  * POST { action }
- *   open    { title, startsAt (ms), meters, private, password? }   a new lobby, its host in it;
- *                                                        a private one with a password is listed locked
+ *   open    { title, startsAt (ms), meters, private }   a new race, its director in it, its code
+ *                                                        four random digits; any distance 100 m
+ *                                                        to 50 km (owner, 2026-12-14: "an autofill
+ *                                                        ... but then letting us input something")
  *   edit    { id, startsAt?, title?, private? }          the host: move it, rename it
  *   cancel  { id }                                       the host: gone, and its invites with it
  *   join    { id, password? }   leave { id }   decline { id }
  *   invite  { id, rowerNumbers: number[] }               anyone in the lobby; not across a block,
  *                                                        not one who turned invites off
  *   add     { id, rowerNumbers: number[] }               the director: puts them IN the race (owner,
- *                                                        2026-12-13: "we're just going to allow them to
- *                                                        assign anyone ... similar to tagging someone on
- *                                                        Instagram ... the safeguard is going to be you
- *                                                        saying this was not me"); not across a block,
- *                                                        not one who turned "others can add me" off
- *   notme   { id }                                       out of a race someone put them in, result and all
- *   code    { code }                                     join by the race's four-figure code: having it
- *                                                        is being invited (owner: "those are basically
- *                                                        the same thing")
+ *                                                        2026-12-13: "similar to tagging someone on
+ *                                                        Instagram"); lobbies.ts creditIn
+ *   notme   { id }                                       out of a race someone put them in, result,
+ *                                                        erg and all
+ *   code    { code }                                     join by the race's code: having it is being
+ *                                                        invited
  *   set     { id, meters }                               the director: every monitor in the race to this
  *                                                        piece, through each racer's phone (ergSetOf)
+ *   seats   { id, heat, seats: [{ erg, rowerNumber }] }  the director: who is on which erg in a heat,
+ *                                                        each one credited (creditIn); answers who
+ *                                                        could not be put in
+ *   heat    { id, n, inS? }                              the director: heat n on the water, its gun
+ *                                                        inS seconds off (three minutes)
+ *   gun     { id, inS }                                  the director: the heat on the water starts
+ *                                                        inS seconds from now
  *   invitesOff { on } */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const SEL = { id: true, num: true, hostId: true, title: true, startsAt: true, meters: true, private: true, passHash: true, cancelledAt: true } as const;
+const SEL = LOBBY_SEL;
+const ERGS = 10;
 
 export async function GET(req: Request) {
   const got = await asRower();
@@ -45,14 +55,17 @@ export async function GET(req: Request) {
   const id = new URL(req.url).searchParams.get("id");
   if (id) {
     const l = await db.rowLobby.findUnique({ where: { id }, select: SEL });
-    if (!l || l.cancelledAt || !(await mayView(l, me.id))) return no("That lobby is gone.", 404);
+    if (!l || l.cancelledAt || (l.hostId === SIM_HOST && !viewer.isAdmin) || !(await mayView(l, me.id))) return no("That lobby is gone.", 404);
     const [out] = await lobbiesOut([l], me.id, true);
-    return yes({ lobby: out, set: await ergSetOf(l.id) });
+    const host = l.hostId === me.id;
+    return yes({ lobby: out, set: await ergSetOf(l.id), heats: await heatsOut(l, me.id), follow: raceFollowPath(codeOf(l)), ...(host || viewer.isAdmin ? { screen: { tv: raceScreenPath(l.id, false), overlay: raceScreenPath(l.id, true) } } : {}) });
   }
   const since = new Date(Date.now() - OPEN_AFTER_MS);
   const blocked = await blockedIds(me.id).catch(() => [] as string[]);
+  /* The simulator's races, an admin's alone. */
+  const hidden = viewer.isAdmin ? blocked : [...blocked, SIM_HOST];
   const [open, myRows] = await Promise.all([
-    db.rowLobby.findMany({ where: { cancelledAt: null, OR: [{ private: false }, { passHash: { not: null } }], startsAt: { gt: since }, hostId: { notIn: blocked } }, select: SEL, orderBy: { startsAt: "asc" }, take: 50 }),
+    db.rowLobby.findMany({ where: { cancelledAt: null, OR: [{ private: false }, { passHash: { not: null } }], startsAt: { gt: since }, hostId: { notIn: hidden } }, select: SEL, orderBy: { startsAt: "asc" }, take: 50 }),
     db.rowLobbyMember.findMany({ where: { participantId: me.id }, select: { lobbyId: true, joinedAt: true, invitedAt: true, declinedAt: true } }),
   ]);
   const hosted = await db.rowLobby.findMany({ where: { hostId: me.id, cancelledAt: null }, select: SEL, orderBy: { startsAt: "desc" }, take: 60 });
@@ -71,6 +84,10 @@ export async function GET(req: Request) {
 }
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().replace(/\s+/g, " ").slice(0, max) : "");
+const distOf = (v: unknown): number | null => {
+  const m = Math.round(Number(v));
+  return Number.isFinite(m) && m >= 100 && m <= 50_000 ? m : null;
+};
 
 export async function POST(req: Request) {
   const got = await asRower();
@@ -79,7 +96,7 @@ export async function POST(req: Request) {
   if (lobbiesClosedTo(viewer.isAdmin)) return no("Not found.", 404);
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body) return no("Send JSON.", 400);
-  const rl = await rateLimit({ key: `lobbies:${me.id}`, limit: 120, windowSec: 3600 });
+  const rl = await rateLimit({ key: `lobbies:${me.id}`, limit: 240, windowSec: 3600 });
   if (!rl.ok) return no("Too many at once. Try again in a bit.", 429);
   const action = body.action;
   if (action === "invitesOff") {
@@ -87,25 +104,28 @@ export async function POST(req: Request) {
     return yes({ ok: true });
   }
   if (action === "open") {
-    const title = str(body.title, 40) || "Lobby";
+    const title = str(body.title, 40) || "Race";
     const startsAt = Number(body.startsAt);
     if (!Number.isFinite(startsAt) || startsAt < Date.now() - 60_000 || startsAt > Date.now() + 14 * 86_400_000) return no("Pick a start in the next two weeks.", 400);
-    const meters = LOBBY_METERS.includes(Number(body.meters)) ? Number(body.meters) : 5000;
+    const meters = distOf(body.meters);
+    if (!meters) return no("Pick a distance, 100 m to 50 km.", 400);
     const priv = body.private === true;
     const pw = priv ? str(body.password, 40) : "";
-    const l = await db.rowLobby.create({ data: { hostId: me.id, title, startsAt: new Date(startsAt), meters, private: priv } });
+    const code = await newCode();
+    const l = await db.rowLobby.create({ data: { hostId: me.id, title, startsAt: new Date(startsAt), meters, private: priv, code } });
     if (pw) await db.rowLobby.update({ where: { id: l.id }, data: { passHash: passOf(l.id, pw) } });
     await db.rowLobbyMember.create({ data: { lobbyId: l.id, participantId: me.id, joinedAt: new Date() } });
-    return yes({ ok: true, id: l.id });
+    await db.rowLobbyHeat.create({ data: { lobbyId: l.id, n: 1, meters, startsAt: new Date(startsAt) } });
+    return yes({ ok: true, id: l.id, code, follow: raceFollowPath(code) });
   }
   if (action === "code") {
-    const n = Number(str(body.code, 8).replace(/\D/g, ""));
-    const byCode = Number.isInteger(n) && n > 0 ? await db.rowLobby.findUnique({ where: { num: n }, select: SEL }) : null;
-    if (!byCode || byCode.cancelledAt || Date.now() >= byCode.startsAt.getTime() + OPEN_AFTER_MS) return no("No race has that code.", 404);
+    const found = await byCode(str(body.code, 12));
+    const l = found ? await db.rowLobby.findUnique({ where: { id: found }, select: SEL }) : null;
+    if (!l || l.cancelledAt || Date.now() >= l.startsAt.getTime() + OPEN_AFTER_MS || (l.hostId === SIM_HOST && !viewer.isAdmin)) return no("No race has that code.", 404);
     const blocked = await blockedIds(me.id).catch(() => [] as string[]);
-    if (blocked.includes(byCode.hostId)) return no("No race has that code.", 404);
-    await db.rowLobbyMember.upsert({ where: { lobbyId_participantId: { lobbyId: byCode.id, participantId: me.id } }, create: { lobbyId: byCode.id, participantId: me.id, joinedAt: new Date() }, update: { joinedAt: new Date(), declinedAt: null } });
-    return yes({ ok: true, id: byCode.id, code: codeOf(byCode.num) });
+    if (blocked.includes(l.hostId)) return no("No race has that code.", 404);
+    await db.rowLobbyMember.upsert({ where: { lobbyId_participantId: { lobbyId: l.id, participantId: me.id } }, create: { lobbyId: l.id, participantId: me.id, joinedAt: new Date() }, update: { joinedAt: new Date(), declinedAt: null } });
+    return yes({ ok: true, id: l.id, code: codeOf(l) });
   }
   const id = str(body.id, 40);
   const l = await db.rowLobby.findUnique({ where: { id }, select: SEL });
@@ -113,6 +133,7 @@ export async function POST(req: Request) {
   const host = l.hostId === me.id;
   const started = Date.now() >= l.startsAt.getTime();
   const key = { lobbyId_participantId: { lobbyId: l.id, participantId: me.id } };
+  const told = (pid: string) => notifyLobbyInvite(pid, { id: me.id, displayName: me.displayName }, { id: l.id, title: l.title, startsAt: l.startsAt.getTime() });
   switch (action) {
     case "edit": {
       if (!host) return no("Only the host can change it.", 403);
@@ -126,6 +147,7 @@ export async function POST(req: Request) {
       if (typeof body.title === "string") data.title = str(body.title, 40) || l.title;
       if (typeof body.private === "boolean") data.private = body.private;
       await db.rowLobby.update({ where: { id: l.id }, data });
+      if (data.startsAt) await db.rowLobbyHeat.upsert({ where: { lobbyId_n: { lobbyId: l.id, n: heatOf(l) } }, create: { lobbyId: l.id, n: heatOf(l), meters: l.meters, startsAt: data.startsAt }, update: { startsAt: data.startsAt } });
       return yes({ ok: true });
     }
     case "cancel": {
@@ -151,14 +173,17 @@ export async function POST(req: Request) {
       return yes({ ok: true });
     }
     case "notme": {
+      /* THIS WASN'T ME (owner, 2026-12-14: "only if they ever click like this isn't me, then we can
+         say cool, you've been removed"): out of the race, off every erg in it, the meters gone. */
       if (host) return no("The director cancels instead.", 409);
       await db.rowLobbyMember.updateMany({ where: { lobbyId: l.id, participantId: me.id }, data: { joinedAt: null, declinedAt: new Date(), meters: null, seconds: null, finishedAt: null } });
-      return yes({ ok: true });
+      await db.rowLobbySeat.deleteMany({ where: { lobbyId: l.id, participantId: me.id } });
+      return yes({ ok: true, removed: true });
     }
     case "set": {
       if (!host) return no("Only the director sets the ergs.", 403);
-      const meters = Math.round(Number(body.meters));
-      if (!Number.isFinite(meters) || meters < 100 || meters > 50_000) return no("Pick a distance.", 400);
+      const meters = distOf(body.meters);
+      if (!meters) return no("Pick a distance.", 400);
       return yes({ ok: true, set: await putErgSet(l.id, meters) });
     }
     case "add": {
@@ -167,19 +192,70 @@ export async function POST(req: Request) {
       const nums = (Array.isArray(body.rowerNumbers) ? body.rowerNumbers : []).map(Number).filter((n) => Number.isInteger(n) && n >= 0).slice(0, 30);
       if (!nums.length) return no("Pick someone.", 400);
       const people = await db.rowParticipant.findMany({ where: { rowerNumber: { in: nums } }, select: { id: true } });
-      const blocked = new Set(await blockedIds(me.id).catch(() => [] as string[]));
-      const added: string[] = [];
-      for (const p of people) {
-        if (blocked.has(p.id) || (p.id !== me.id && (await invitesOff(p.id)))) continue;
-        const k2 = { lobbyId_participantId: { lobbyId: l.id, participantId: p.id } };
-        const had = await db.rowLobbyMember.findUnique({ where: k2 });
-        /* Said "not me" to this race once: not put back. */
-        if (had?.declinedAt && had.invitedBy) continue;
-        await db.rowLobbyMember.upsert({ where: k2, create: { lobbyId: l.id, participantId: p.id, invitedBy: me.id, invitedAt: new Date(), joinedAt: new Date() }, update: { joinedAt: had?.joinedAt ?? new Date(), invitedBy: had?.joinedAt ? had.invitedBy : me.id, invitedAt: had?.invitedAt ?? new Date() } });
-        if (p.id !== me.id && !had?.joinedAt) await notifyLobbyInvite(p.id, { id: me.id, displayName: me.displayName }, { id: l.id, title: l.title, startsAt: l.startsAt.getTime() });
-        added.push(p.id);
+      let added = 0;
+      for (const p of people) if (await creditIn(l, me, p.id, told)) added++;
+      return yes({ ok: true, added });
+    }
+    case "seats": {
+      /* THE CONFIG SHEET (owner, 2026-12-14: "ideally we assign them to rowers before, and then we're
+         able to just like load up that like config sheet ... we'll need the ability to change who's
+         on which rower on race day"): a heat's whole sheet at once, so a swap is one save. */
+      if (!host) return no("Only the director puts rowers on ergs.", 403);
+      const heat = Math.round(Number(body.heat));
+      if (!Number.isInteger(heat) || heat < 1 || heat > 30) return no("No such heat.", 400);
+      const raw = (Array.isArray(body.seats) ? body.seats : []) as { erg?: unknown; rowerNumber?: unknown }[];
+      const want = raw.map((s) => ({ erg: Math.round(Number(s.erg)), num: Math.round(Number(s.rowerNumber)) })).filter((s) => s.erg >= 1 && s.erg <= ERGS && Number.isInteger(s.num) && s.num >= 0);
+      const nums = [...new Set(want.map((s) => s.num))];
+      const people = await db.rowParticipant.findMany({ where: { rowerNumber: { in: nums } }, select: { id: true, rowerNumber: true, displayName: true } });
+      const byNum = new Map(people.map((p) => [p.rowerNumber, p]));
+      const refused: string[] = [];
+      const seats: { lobbyId: string; heat: number; erg: number; participantId: string }[] = [];
+      const ergs = new Set<number>();
+      const placed = new Set<string>();
+      for (const s of want) {
+        const p = byNum.get(s.num);
+        if (!p || ergs.has(s.erg) || placed.has(p.id)) continue;
+        if (!(await creditIn(l, me, p.id, told))) {
+          refused.push(p.displayName);
+          continue;
+        }
+        ergs.add(s.erg);
+        placed.add(p.id);
+        seats.push({ lobbyId: l.id, heat, erg: s.erg, participantId: p.id });
       }
-      return yes({ ok: true, added: added.length });
+      /* Results already in stay with whoever rowed them. */
+      const before = await db.rowLobbySeat.findMany({ where: { lobbyId: l.id, heat } });
+      await db.$transaction([
+        db.rowLobbySeat.deleteMany({ where: { lobbyId: l.id, heat } }),
+        db.rowLobbySeat.createMany({ data: seats.map((s) => ({ ...s, ...(() => { const b = before.find((x) => x.participantId === s.participantId); return b ? { meters: b.meters, seconds: b.seconds } : {}; })() })) }),
+      ]);
+      await db.rowLobbyHeat.upsert({ where: { lobbyId_n: { lobbyId: l.id, n: heat } }, create: { lobbyId: l.id, n: heat, meters: l.meters, startsAt: heat === heatOf(l) ? l.startsAt : null }, update: {} });
+      return yes({ ok: true, placed: seats.length, refused });
+    }
+    case "heat": {
+      /* THE NEXT HEAT (owner, 2026-12-14: "when we reset it to 5K, we kind of go back to who's in the
+         lobby"): the same race, code, link and TV board; the board now shows this heat. */
+      if (!host) return no("Only the director runs the heats.", 403);
+      const n = Math.round(Number(body.n));
+      if (!Number.isInteger(n) || n < 1 || n > 30) return no("No such heat.", 400);
+      const inS = Math.max(10, Math.min(24 * 3600, Math.round(Number(body.inS ?? 180)) || 180));
+      const at = new Date(Date.now() + inS * 1000);
+      const h = await db.rowLobbyHeat.findUnique({ where: { lobbyId_n: { lobbyId: l.id, n } } });
+      const meters = distOf(body.meters) ?? h?.meters ?? l.meters;
+      /* The heat leaving keeps its gun, for its results. */
+      await db.rowLobbyHeat.upsert({ where: { lobbyId_n: { lobbyId: l.id, n: heatOf(l) } }, create: { lobbyId: l.id, n: heatOf(l), meters: l.meters, startsAt: l.startsAt }, update: { startsAt: l.startsAt } });
+      await db.rowLobbyHeat.upsert({ where: { lobbyId_n: { lobbyId: l.id, n } }, create: { lobbyId: l.id, n, meters, startsAt: at }, update: { meters, startsAt: at } });
+      await db.rowLobby.update({ where: { id: l.id }, data: { heat: n, startsAt: at, meters } });
+      return yes({ ok: true, heat: n, startsAt: at.getTime() });
+    }
+    case "gun": {
+      if (!host) return no("Only the director starts it.", 403);
+      const inS = Math.max(5, Math.min(24 * 3600, Math.round(Number(body.inS)) || 0));
+      if (!inS) return no("Say when.", 400);
+      const at = new Date(Date.now() + inS * 1000);
+      await db.rowLobby.update({ where: { id: l.id }, data: { startsAt: at } });
+      await db.rowLobbyHeat.upsert({ where: { lobbyId_n: { lobbyId: l.id, n: heatOf(l) } }, create: { lobbyId: l.id, n: heatOf(l), meters: l.meters, startsAt: at }, update: { startsAt: at } });
+      return yes({ ok: true, startsAt: at.getTime() });
     }
     case "invite": {
       const inIt = host || !!(await db.rowLobbyMember.findFirst({ where: { lobbyId: l.id, participantId: me.id, joinedAt: { not: null } } }));
@@ -195,7 +271,7 @@ export async function POST(req: Request) {
         const had = await db.rowLobbyMember.findUnique({ where: { lobbyId_participantId: { lobbyId: l.id, participantId: p.id } } });
         if (had?.joinedAt) continue;
         await db.rowLobbyMember.upsert({ where: { lobbyId_participantId: { lobbyId: l.id, participantId: p.id } }, create: { lobbyId: l.id, participantId: p.id, invitedBy: me.id, invitedAt: new Date() }, update: { invitedBy: me.id, invitedAt: new Date(), declinedAt: null } });
-        await notifyLobbyInvite(p.id, { id: me.id, displayName: me.displayName }, { id: l.id, title: l.title, startsAt: l.startsAt.getTime() });
+        await told(p.id);
         sent++;
       }
       return yes({ ok: true, sent });

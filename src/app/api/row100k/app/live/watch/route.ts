@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { asRower, no, people, rowerByNum, yes } from "../../social";
 import { LIVE_S, SHOWN_S, hiddenFrom, viewOf } from "../watching";
+import { SIM_NUM, SIM_PERSON, simState, soloLine } from "@/app/row100k/devSims";
 
 /* ONE ROWER, WATCHED (owner, 2026-11-29: "see their current live stats and
  * where they are in the game", on an iPad passed around: "where he's at,
@@ -27,6 +28,13 @@ export async function GET(req: Request) {
     const got = await asRower();
     if ("denied" in got) return got.denied;
     const { me } = got;
+    /* THE DEV APP'S MADE-UP ROWER (row100k/devSims.ts), for an admin alone. */
+    if (Number(new URL(req.url).searchParams.get("num")) === SIM_NUM && got.viewer.isAdmin) {
+      const sim = (await simState()).solo;
+      if (!sim) return yes({ person: SIM_PERSON, status: "off", line: null });
+      const { ended, ...v } = soloLine(sim.start);
+      return yes({ person: SIM_PERSON, status: ended ? "finished" : "live", line: { ...v, ended, view: viewOf({ page: "race", pieceM: 5000 }) } });
+    }
     const who = await rowerByNum(new URL(req.url).searchParams.get("num"));
     if (!who) return no("No such rower.", 404);
     if (who.id !== me.id) {

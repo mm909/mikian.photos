@@ -20,6 +20,7 @@ import { useLookSwitch } from "../look";
 import { forgetSeen, GLOSSARY, setHighlight, useGloss } from "../glossary";
 import { arcadeFor, devFor } from "../arcade/gate";
 import { REPLAYS, type ReplayKind } from "../erg/replay";
+import { AddMeSetting, ErgsPage, SimsPage } from "./DevRaces"; /* 12-14 director */
 import { openTelemetry } from "../telemetryDemo";
 import { useSession } from "../session";
 import { STAMP } from "../splash";
@@ -63,7 +64,7 @@ import { useNameCheck } from "../nameCheck";
  * account's reset, and the way to PASSWORD. */
 /* An admin's ten-minute pass, then the page in the browser sheet; the phone
  * turns freely until the sheet is closed. */
-export type SettingsPage = "account" | "privacy" | "notifications" | "appearance" | "concept2" | "developer" | "password" | "planner" | "return" | "m2d" | "usage" | "analytics" | "costs" | "churn" | "utilities" | "plan" | "about" | "arcade" | "glossary" | "tuning" | "telemetry" | "igfollow" | "raceday";
+export type SettingsPage = "sims" | "ergs" | "account" | "privacy" | "notifications" | "appearance" | "concept2" | "developer" | "password" | "planner" | "return" | "m2d" | "usage" | "analytics" | "costs" | "churn" | "utilities" | "plan" | "about" | "arcade" | "glossary" | "tuning" | "telemetry" | "igfollow" | "raceday";
 
 const KIND: Record<string, [string, string]> = {
   passed: ["A rower I follow passes me", "At most one a day, however many passed."],
@@ -264,6 +265,9 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
             {/* ROW CLUB (owner, 2026-11-28): the host opens a lobby from here;
                 a rower finds an open one on the plus at the top. */}
             {onClub ? <Go label="Row Club" sub="Open a lobby and start a row for everyone." onPress={onClub} /> : null}
+            {/* 12-14 director: the made-up races and the PM5s we know, in ROW Dev (DevRaces.tsx). */}
+            {devFor(me) ? <Go label="Simulations" sub="A rower live, a race about to start, race day mid-race" onPress={() => onPage("sims")} /> : null}
+            {devFor(me) ? <Go label="Ergs" sub="Every PM5 we have data from" onPress={() => onPage("ergs")} /> : null}
             <View style={{ height: 26 }} />
             <Eye style={{ marginTop: 0, marginBottom: 0 }} left="Analytics" right="Only you" />
             <AnalyticsRows onPage={onPage} />
@@ -297,6 +301,8 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
       </>,
     );
   }
+  if (page === "sims") return wrap(devFor(me) ? <SimsPage /> : null);
+  if (page === "ergs") return wrap(devFor(me) ? <ErgsPage /> : null);
   if (page === "glossary") return wrap(<GlossaryPage />);
   if (page === "appearance") {
     return wrap(<Setting title="Dark mode" body="Ink for the page, cream for the type. Only on this phone." on={look.dark} onChange={look.setDark} />);
@@ -307,6 +313,7 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
     return wrap(
       <>
         <Setting title="Private account" body="Your rows and photos are shown only to followers you accept. You stay on the board, and your page keeps your totals." on={s.isPrivate} onChange={(v) => save({ isPrivate: v })} />
+        {devFor(me) ? <AddMeSetting /> /* 12-14 director: races, in ROW Dev */ : null}
         <View style={{ height: 18 }} />
         <Go label="Muted rowers" onPress={() => onPeople("muted")} />
         <Go label="Blocked rowers" onPress={() => onPeople("blocked")} />

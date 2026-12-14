@@ -29,6 +29,8 @@ export const ROW_SEGMENTS: ReadonlySet<string> = new Set([
   "posters",
   "preview",
   "r",
+  /* A race to follow (2026-12-14), in development: race/[code]/page.tsx. */
+  "race",
   "race-admin",
   "raceday",
   /* Race day 2 (2026-12-09), in development: raceday2/page.tsx. */
