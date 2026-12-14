@@ -3576,8 +3576,16 @@ const rowtemberSplits: ShareCard = {
    * mark, under the bars. */
   draw(ctx, data, fonts) {
     const row = data.row;
-    const all = row?.splits ?? [];
-    if (!row || all.length < 2) return;
+    const raw = row?.splits ?? [];
+    if (!row || raw.length < 2) return;
+    /* EACH ONE AS A PACE (owner, 2026-12-13: "If we don't finish a 500 ... we only did like 140
+       meters at the end, and so it says we did it in 30 seconds, but that wasn't our split pace. It
+       should just show our pace on each one"): a split's time over its own meters, per 500, so a
+       short last piece reads at the pace it was rowed. */
+    const all = raw.map((s, i) => {
+      const len = s.endMeters - (i ? raw[i - 1].endMeters : 0);
+      return { endMeters: s.endMeters, seconds: len > 0 ? (s.seconds * 500) / len : s.seconds };
+    });
     /* At most twelve bars: a long row is shown by its first eleven and its last. */
     const splits = all.length > 12 ? [...all.slice(0, 11), all[all.length - 1]] : all;
     const fastest = Math.min(...splits.map((s) => s.seconds));

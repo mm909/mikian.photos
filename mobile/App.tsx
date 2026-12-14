@@ -6,7 +6,7 @@ import { useFonts } from "expo-font";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ComponentType, type ReactNode } from "react";
 import { ActivityIndicator, Animated, Easing, PanResponder, Platform, Pressable, SafeAreaView, Text, TextInput, View, useWindowDimensions } from "react-native";
-import { api, warm } from "./src/api";
+import { ME_PATH, api, warm } from "./src/api";
 import { useLiveRaceFeed } from "./src/erg/liveRace";
 import { useRaceDayFeed } from "./src/erg/raceDayLive";
 import * as Updates from "expo-updates";
@@ -817,11 +817,30 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
    * after these are taken). A recording is kept on the phone too, so THE
    * READ opens even where the site did not take it. */
   const logged = async (r: Logged) => {
+    const inMonth = !!me.month && r.day.startsWith(me.month.key);
+    /* THE TOTALS BEFORE, FROM THE SITE (owner, 2026-12-13: "I should be at an even 700K, but I think
+     * it's showing me at 700,000 plus what I just did"). A row that logged itself on the monitor is
+     * on the site, and the app's copy of the totals may have been read again since (the app coming
+     * back to the front reads it), so "before" was already "after" and the row went on twice. Now
+     * the site's totals, which hold the row, less the row; the app's copy only if the site is slow. */
+    let lifeBefore = me.totals?.meters ?? 0;
+    let monthBefore = me.totals?.monthMeters ?? 0;
+    if (!r.fake) {
+      try {
+        const now = await Promise.race([api<typeof me>(ME_PATH), new Promise<null>((ok) => setTimeout(() => ok(null), 2500))]);
+        if (now?.totals) {
+          lifeBefore = Math.max(0, now.totals.meters - r.meters);
+          monthBefore = Math.max(0, now.totals.monthMeters - (inMonth ? r.meters : 0));
+        }
+      } catch {
+        /* The app's own copy stands. */
+      }
+    }
     const fresh: Fresh = {
       meters: r.meters,
-      monthBefore: me.totals?.monthMeters ?? 0,
-      lifeBefore: me.totals?.meters ?? 0,
-      inMonth: !!me.month && r.day.startsWith(me.month.key),
+      monthBefore,
+      lifeBefore,
+      inMonth,
       goal: me.month?.goal ?? 100_000,
       monthWord: me.month?.label.split(" ")[0] ?? "This month",
     };

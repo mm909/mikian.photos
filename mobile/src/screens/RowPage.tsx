@@ -507,11 +507,6 @@ const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["
  * month's 100K bar only while the month is still short of it; and THE
  * BOARD, the rower's own line among the five above and the one below. */
 
-/* The stretch a row's mark bar spans: the smallest round step at least four
- * times the row, so the row fills between a tenth and a quarter of it, and
- * crosses at most one mark. */
-const STEPS = [5_000, 10_000, 25_000, 50_000, 100_000, 250_000, 500_000, 1_000_000];
-const stepFor = (meters: number) => STEPS.find((s) => s >= meters * 4) ?? STEPS[STEPS.length - 1];
 
 function Logged({ fresh, meters, line, onRower, pretend }: { fresh: Fresh; meters: number; line: ReactNode; onRower: (n: number) => void; /* A demo row: the board has not had these meters, so the slice adds them. */ pretend?: boolean }) {
   const [go, setGo] = useState(false);
@@ -528,15 +523,12 @@ function Logged({ fresh, meters, line, onRower, pretend }: { fresh: Fresh; meter
   const newTag = tagNow?.tag && tagNow.tag !== tagBefore ? tagNow.tag : "";
   const club = fresh.inMonth && fresh.monthBefore < fresh.goal && monthAfter >= fresh.goal;
 
-  /* THE NEXT MARK. A row that crosses one shows the stretch it finished,
-   * filled to the end; otherwise the stretch it is in. */
-  const step = stepFor(meters);
-  const crossed = Math.floor(lifeAfter / step) > Math.floor(fresh.lifeBefore / step);
-  const markLo = crossed ? Math.floor(lifeAfter / step) * step - step : Math.floor(fresh.lifeBefore / step) * step;
-  const markHi = markLo + step;
-
-  /* THE RUNG: its bar starts where the rower stood at the start of this
-   * month, or at the rung below, whichever is later. */
+  /* ONE BAR (owner, 2026-12-13: "we should only have one of these progress bars, and it should be
+   * probably their month. And then if they finish their month, then we can go to their all time";
+   * of a 2,725 bar beside a 1,000,000 one: "this just doesn't look very good"). The month's 100K
+   * while the month is short of it, or this row is the one that gets there; past it, the next
+   * all-time tag, from where the rower stood at the start of the month or the tag below. */
+  const monthBar = fresh.inMonth && fresh.monthBefore < fresh.goal;
   const rungBelow = LADDER.filter((l) => l.meters <= lifeAfter).pop() ?? null;
   const monthStart = fresh.inMonth ? Math.max(0, fresh.lifeBefore - fresh.monthBefore) : 0;
   const fromMonth = fresh.inMonth && monthStart > (rungBelow?.meters ?? 0);
@@ -561,53 +553,7 @@ function Logged({ fresh, meters, line, onRower, pretend }: { fresh: Fresh; meter
       <Text style={mono(10, false, C.gray, 0.14)}>All time</Text>
       {line}
 
-      <View style={{ marginTop: 22 }}>
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", marginBottom: 8 }}>
-          <Text style={mono(11, true)}>{crossed ? fmtInt(markHi) : `To ${fmtInt(markHi)}`}</Text>
-          {crossed ? (
-            <Pop delay={1500}>
-              <Text style={mono(11, true, C.accent)}>Passed</Text>
-            </Pop>
-          ) : (
-            <Text style={mono(11, false, C.gray)}>
-              <Text style={{ fontFamily: F.monoBold, color: C.ink }}>{fmtInt(markHi - lifeAfter)}</Text> m to go
-            </Text>
-          )}
-        </View>
-        <Fill from={(fresh.lifeBefore - markLo) / step} to={(lifeAfter - markLo) / step} go={go} height={12} />
-        <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 6 }}>
-          <Text style={mono(9, false, C.gray, 0.08)}>{fmtInt(markLo)}</Text>
-          <Text style={mono(9, false, C.gray, 0.08)}>{fmtInt(markHi)}</Text>
-        </View>
-      </View>
-
-      {next ? (
-        <View style={{ marginTop: 18 }}>
-          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", marginBottom: 8 }}>
-            <Text style={mono(11, true)}>To {next.tag}</Text>
-            <Text style={mono(11, false, C.gray)}>
-              <Text style={{ fontFamily: F.monoBold, color: C.ink }}>{fmtInt(next.meters - lifeAfter)}</Text> m to go
-            </Text>
-          </View>
-          <Fill from={(fresh.lifeBefore - rungLo) / Math.max(1, next.meters - rungLo)} to={(lifeAfter - rungLo) / Math.max(1, next.meters - rungLo)} go={go} height={6} />
-          <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 6 }}>
-            <Text style={mono(9, false, C.gray, 0.08)}>{fromMonth ? `${fmtInt(rungLo)} · start of ${fresh.monthWord}` : rungBelow ? rungBelow.tag : "0"}</Text>
-            <Text style={mono(9, false, C.gray, 0.08)}>{next.tag}</Text>
-          </View>
-        </View>
-      ) : null}
-      {newTag ? (
-        <Pop delay={1700}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 14 }}>
-            <Text style={{ fontFamily: F.monoBold, fontSize: 14, letterSpacing: 1, color: C.onAccent, backgroundColor: C.accent, paddingHorizontal: 9, paddingVertical: 3 }}>{newTag}</Text>
-            <Text style={mono(11, true)}>New tag</Text>
-          </View>
-        </Pop>
-      ) : null}
-
-      {/* The month's 100K, only while the month is short of it (or this row
-          is the one that gets there): past it, the board says the month. */}
-      {fresh.inMonth && fresh.monthBefore < fresh.goal ? (
+      {monthBar ? (
         <View style={{ marginTop: 22 }}>
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", marginBottom: 8 }}>
             <Text style={mono(11, true)}>{fresh.monthWord}</Text>
@@ -622,10 +568,26 @@ function Logged({ fresh, meters, line, onRower, pretend }: { fresh: Fresh; meter
                 THE <Text style={{ color: C.accent }}>100K</Text> CLUB
               </Text>
             </Pop>
-          ) : (
-            <Text style={[mono(11, false, C.gray), { marginTop: 8 }]}>{fmtInt(fresh.goal - monthAfter)} m to 100K</Text>
-          )}
+          ) : null}
         </View>
+      ) : next ? (
+        <View style={{ marginTop: 22 }}>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", marginBottom: 8 }}>
+            <Text style={mono(11, true)}>To {next.tag}</Text>
+            <Text style={mono(11, false, C.gray)}>
+              <Text style={{ fontFamily: F.monoBold, color: C.ink }}>{fmtInt(next.meters - lifeAfter)}</Text> m to go
+            </Text>
+          </View>
+          <Fill from={(fresh.lifeBefore - rungLo) / Math.max(1, next.meters - rungLo)} to={(lifeAfter - rungLo) / Math.max(1, next.meters - rungLo)} go={go} height={12} />
+        </View>
+      ) : null}
+      {newTag ? (
+        <Pop delay={1700}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 14 }}>
+            <Text style={{ fontFamily: F.monoBold, fontSize: 14, letterSpacing: 1, color: C.onAccent, backgroundColor: C.accent, paddingHorizontal: 9, paddingVertical: 3 }}>{newTag}</Text>
+            <Text style={mono(11, true)}>New tag</Text>
+          </View>
+        </Pop>
       ) : null}
 
       {fresh.inMonth ? <Climb meters={meters} word={fresh.monthWord} onRower={onRower} pretend={pretend} /> : null}
@@ -798,7 +760,17 @@ function Slice({ rows, at, meters, word, onRower }: { rows: BoardRow[]; at: numb
   const gap = ahead && ahead.blocks === undefined && ahead.shape === undefined ? ahead.meters - me.meters : null;
 
   return (
-    <View style={{ marginTop: 26 }}>
+    <View style={{ marginTop: 22 }}>
+      {/* PLACES JUMPED (owner, 2026-12-13: "I want to see how many people I've overtaken with this
+          row ... How many spots did I jump up? And I don't think I saw an animation"): big, popping
+          in as the line starts to climb, over the board so it is in view without a scroll. */}
+      {k ? (
+        <Pop delay={1400}>
+          <Text style={{ fontFamily: F.black, fontSize: 34, lineHeight: 38, color: C.accent, fontVariant: ["tabular-nums"] }}>
+            ▲ {k} {k === 1 ? "place" : "places"}
+          </Text>
+        </Pop>
+      ) : null}
       <View style={{ flexDirection: "row", alignItems: "baseline", flexWrap: "wrap", borderBottomWidth: 2, borderColor: C.ink, paddingBottom: 8 }}>
         <Text style={mono(11, true)}>{word} board</Text>
         <Dot size={11} />
