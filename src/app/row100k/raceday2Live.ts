@@ -103,7 +103,7 @@ export async function tellOwnerRemote(what: "new" | "changed" | "withdrew", e: {
 
 /* One racer's word: m meters rowed, t seconds on the monitor, spm, pace a 500 m in seconds,
  * ended when their 5K is done; `at` when the site heard it (ms). */
-export type LiveLine = { k: string; name: string; room: boolean; m: number; t: number; spm: number; pace: number; ended: boolean; at: number; best?: string | null; watts?: number; hr?: number | null; curve?: number[]; /* The race so far, a point every 100 m or so (mobile/src/erg/trail.ts): [m, s, pace, rate, watts, heart, peak force]. */ trail?: number[][] };
+export type LiveLine = { k: string; name: string; room: boolean; m: number; t: number; spm: number; pace: number; ended: boolean; at: number; best?: string | null; watts?: number; hr?: number | null; curve?: number[]; /* The race so far, a point every 100 m (app builds before 12-14; mobile/src/erg/trail.ts): [m, s, pace, rate, watts, heart, peak force]. */ trail?: number[][]; /* The piece its strokes are kept under (putStrokes), new each time the monitor starts again. */ pid?: string };
 /* A sent trail, kept to its shape: at most 100 points of 7 figures, each in range. */
 export function trailOf(x: unknown): number[][] {
   if (!Array.isArray(x)) return [];
@@ -112,6 +112,104 @@ export function trailOf(x: unknown): number[][] {
     .slice(0, 100)
     .filter((p): p is unknown[] => Array.isArray(p) && p.length === 7)
     .map((p) => p.map((v, i) => (typeof v === "number" && Number.isFinite(v) ? Math.min(caps[i], Math.max(0, Math.round(v * 10) / 10)) : 0)));
+}
+
+/* ---------------------------------------------------------------- every stroke */
+
+/* EVERY STROKE (owner, 2026-12-14: "can we do it more than every 100 meters? ... Can we just send it
+ * all?"). Each line from a racing phone carries the strokes the race has not had (mobile/src/erg/
+ * trail.ts): [n, m, t, pace, spm, watts, hr, drive length cm, drive cs, recovery cs, peak lbf,
+ * ...curve]. Kept apart from the line, so the wave's snapshot (read every second by everyone) stays
+ * the size of the field, and the strokes are read only by someone watching that one rower, and then
+ * only the ones after the last they have. Redis: a list a boat and piece; Postgres: RowRaceStroke.
+ *
+ * SIZE (measured 12-14: the simulator's packets through the app's own reader and stroke log): 146
+ * bytes a stroke with its 32-point curve (49 without), a 5K of ~584 strokes 83 KB a rower, 30 rowers
+ * 2.5 MB a race, a full wave of 1,000 remote ~83 MB (gone three hours after). A line is ~300 bytes
+ * with no trail in it, so the wave's snapshot stays small however long the race. */
+export const STROKE_HEAD = 11;
+const STROKE_CAPS = [20_000, 100_000, 4 * 3600, 600, 80, 2000, 250, 300, 500, 1000, 2000];
+export function strokesOf(x: unknown): number[][] {
+  if (!Array.isArray(x)) return [];
+  return x
+    .slice(0, 60)
+    .filter((p): p is unknown[] => Array.isArray(p) && p.length >= STROKE_HEAD && p.length <= STROKE_HEAD + 64)
+    .map((p) =>
+      p.map((v, i) => {
+        const n = typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.min(STROKE_CAPS[i] ?? 2000, v)) : 0;
+        return i >= 1 && i <= 3 ? Math.round(n * 10) / 10 : Math.round(n);
+      }),
+    )
+    .filter((p) => p[0] > 0);
+}
+export const pidOf = (x: unknown): string => (typeof x === "string" && /^[a-z0-9]{1,16}$/.test(x) ? x : "");
+const skey = (n: number, r: Race2, k: string, pid: string) => `r2s:${r.slug}:${n}:${k}|${pid}`;
+
+export async function putStrokes(n: number, k: string, pid: string, strokes: number[][], r: Race2 = RACE2): Promise<void> {
+  if (!pid || !strokes.length) return;
+  if (redisEnv()) {
+    const key = skey(n, r, k, pid);
+    /* Upstash counts commands: the list's clock is set with its first strokes only. */
+    await redis([["RPUSH", key, ...strokes.map((x) => JSON.stringify(x))], ...(strokes[0][0] <= 60 ? [["EXPIRE", key, KEEP_S]] : [])]);
+    return;
+  }
+  await db.rowRaceStroke.createMany({ data: strokes.map((x) => ({ wave: n, key: `${k}|${pid}`, n: x[0], data: x })), skipDuplicates: true });
+  /* A day on, they go. */
+  if (Math.random() < 0.002) await db.rowRaceStroke.deleteMany({ where: { at: { lt: new Date(Date.now() - 24 * 3600_000) } } }).catch(() => null);
+}
+
+/* A boat's strokes from stroke `from` on, in order, once each. */
+export async function readStrokes(n: number, k: string, pid: string, from = 0, r: Race2 = RACE2): Promise<number[][]> {
+  if (!pid) return [];
+  const tidy = (list: number[][]) => {
+    const seen = new Set<number>();
+    return list
+      .filter((x) => x[0] >= from && !seen.has(x[0]) && (seen.add(x[0]), true))
+      .sort((a, b) => a[0] - b[0]);
+  };
+  if (redisEnv()) {
+    const key = skey(n, r, k, pid);
+    const parse = (raw: unknown) =>
+      ((raw ?? []) as string[]).flatMap((v) => {
+        try {
+          return [JSON.parse(v) as number[]];
+        } catch {
+          return [];
+        }
+      });
+    /* A watcher already holding the race asks for the newest few: the tail of the list. */
+    if (from > 0) {
+      const [tail] = await redis([["LRANGE", key, -120, -1]]);
+      const got = parse(tail.result);
+      if (!got.length || got[0][0] <= from) return tidy(got);
+    }
+    const [all] = await redis([["LRANGE", key, 0, -1]]);
+    return tidy(parse(all.result));
+  }
+  const rows = await db.rowRaceStroke.findMany({ where: { wave: n, key: `${k}|${pid}`, n: { gte: from } }, orderBy: { n: "asc" }, select: { data: true } });
+  return tidy(rows.map((x) => x.data as unknown as number[]));
+}
+
+/* A ROWER'S BEST AT THE RACE'S DISTANCE (owner, 2026-12-14: "what's that relative to my personal
+ * best"): their fastest logged row within half a percent of it. */
+const bestMemo = new Map<string, { at: number; s: number | null }>();
+export async function bestAt(participantId: string, meters: number): Promise<number | null> {
+  const mk = `${participantId}|${meters}`;
+  const kept = bestMemo.get(mk);
+  if (kept && Date.now() - kept.at < 10 * 60_000) return kept.s;
+  let s: number | null = null;
+  try {
+    if (meters === 5000) s = (await bestFives([participantId])).get(participantId) ?? null;
+    else {
+      const slack = Math.max(5, Math.round(meters * 0.005));
+      const g = await db.rowEntry.aggregate({ where: { participantId, meters: { gte: meters - slack, lte: meters + slack }, seconds: { gt: 0 } }, _min: { seconds: true } });
+      s = g._min.seconds ?? null;
+    }
+  } catch {
+    s = null;
+  }
+  bestMemo.set(mk, { at: Date.now(), s });
+  return s;
 }
 
 /* Who may say where they are in wave n: a room entry in it (either of a double; the boat is the
@@ -306,7 +404,7 @@ function simOne(i: number, n: number, startMs: number, now: number, el: number, 
 /* A MADE-UP ROWER IN FULL (owner, 2026-12-13: "Full live chart should come now"): the line the
  * sheet reads, with a trail drawn from the same meters the board shows, so the director can try
  * the charts on the sim before anyone rows. */
-export function simLine(n: number, k: string, startMs: number, speed: number, meters: number): LiveLine | null {
+export function simLine(n: number, k: string, startMs: number, speed: number, meters: number, from = 0): (LiveLine & { strokes: number[][] }) | null {
   const i = Number(k.replace(/^sim:/, ""));
   if (!k.startsWith("sim:") || !Number.isInteger(i) || i < 0 || i > 2000) return null;
   const now = Date.now();
@@ -314,21 +412,34 @@ export function simLine(n: number, k: string, startMs: number, speed: number, me
   const one = simOne(i, n, startMs, now, el, meters);
   if (!one) return null;
   const { boat, at, finish, spm } = one;
+  /* A third of the made-up field rows with no heart rate strap (owner, 2026-12-14: "if we don't get
+     heart rate data, let's not show that heart rate thing"). */
+  const strap = i % 3 !== 2;
   const paceAt = (s: number) => Math.max(85, Math.min(200, 500 / Math.max(0.1, (at(s + 1) - at(Math.max(0, s - 1))) / 2)));
-  const curveAt = (w: number, s: number) => Array.from({ length: 32 }, (_, j) => Math.round(Math.sin((j / 31) * Math.PI) ** 1.4 * (0.9 + 0.1 * Math.sin(j / 4 + s)) * (w * 0.62 + 60)));
+  const curveAt = (w: number, s: number) => Array.from({ length: 40 }, (_, j) => Math.round(Math.sin((j / 39) * Math.PI) ** 1.4 * (0.9 + 0.1 * Math.sin(j / 4 + s)) * (w * 0.62 + 60)));
   const wattsOf = (p: number) => Math.round(2.8 / (p / 500) ** 3);
-  const trail: number[][] = [];
+  const hrAt = (s: number, m: number) => (strap ? Math.round(120 + 60 * Math.min(1, s / 240) + (m / meters) * 12) : 0);
+  /* A stroke every 60/rate seconds, each with its curve, as a phone on a PM5 sends them. */
+  const strokes: number[][] = [];
   const end = Math.min(el, finish);
-  for (let s = 1; s <= end; s += 1) {
+  let sn = 0;
+  for (let s = 60 / spm; s <= end; ) {
     const m = at(s);
-    if (m - (trail.length ? trail[trail.length - 1][0] : -Infinity) < 100) continue;
-    const p = paceAt(s);
-    const w = wattsOf(p);
-    trail.push([Math.round(m), s, Math.round(p * 10) / 10, spm + Math.round(Math.sin(s / 40) * 1.5 + (m > meters * 0.9 ? 3 : 0)), w, Math.round(120 + 60 * Math.min(1, s / 240) + (m / meters) * 12), Math.max(...curveAt(w, s))]);
+    const rate = spm + Math.round(Math.sin(s / 40) * 1.5 + (m > meters * 0.9 ? 3 : 0));
+    sn += 1;
+    if (sn >= from) {
+      const p = paceAt(s);
+      const w = wattsOf(p);
+      const c = curveAt(w, s);
+      const cycle = 60 / rate;
+      const drive = Math.round((0.78 + 0.04 * Math.sin(s / 30)) * 100);
+      strokes.push([sn, Math.round(m * 10) / 10, Math.round(s * 10) / 10, Math.round(p * 10) / 10, rate, w, hrAt(s, m), Math.round(142 + 4 * Math.sin(s / 50)), drive, Math.round(cycle * 100) - drive, Math.max(...c), ...c]);
+    }
+    s += 60 / rate;
   }
   const p = boat.pace || 120;
   const w = wattsOf(p);
-  return { ...boat, at: boat.m, watts: boat.ended ? 0 : w, hr: Math.round(180 + (boat.m / meters) * 12), curve: boat.ended ? [] : curveAt(w, el), trail };
+  return { ...boat, at: boat.m, watts: boat.ended ? 0 : w, hr: strap ? Math.round(180 + (boat.m / meters) * 12) : null, curve: boat.ended ? [] : curveAt(w, el), pid: "sim", strokes };
 }
 
 export function simSnapshot(n: number, count: number, startMs: number, speed = 1, r: Race2 = RACE2, meta?: { title: string; meters: number }): LiveSnap | null {
@@ -353,6 +464,15 @@ export async function boatLine(n: number, k: string, r: Race2 = RACE2): Promise<
   if (k.startsWith("sim:")) return null;
   const lines = await readLines(n, r);
   return lines.find((l) => l.k === k) ?? null;
+}
+
+/* The line and the strokes from `from` on (every stroke, 12-14): what the watcher's sheet reads
+ * every two seconds, asking each time only for what it has not got. */
+export async function boatFull(n: number, k: string, from = 0, r: Race2 = RACE2): Promise<(LiveLine & { strokes: number[][] }) | null> {
+  const line = await boatLine(n, k, r);
+  if (!line) return null;
+  const strokes = await readStrokes(n, k, line.pid ?? "", from, r).catch(() => []);
+  return { ...line, strokes };
 }
 
 /* THE STREAM'S OVERLAY KEY (owner, 2026-12-12: "whatever we need for the ... overlay"): the

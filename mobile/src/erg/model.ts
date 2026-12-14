@@ -30,6 +30,7 @@ import {
   type StrokeData,
   type WorkoutSummary,
 } from "../pm5/pm5";
+import { pieceFor } from "./workout";
 import { buildTelemetryDoc, fitTelemetryDoc, type TelemetryCurve, type TelemetryDoc, type TelemetryModel, type TelemetrySplit } from "../pm5/session";
 
 /* WHAT THE MONITOR IS SAYING, AND EVERYTHING IT SAID. Every packet off a
@@ -77,6 +78,8 @@ export type Live = {
   driving: boolean;
   driveS: number;
   recoveryS: number;
+  /* The last stroke's drive length, meters (the race's stroke log, erg/trail.ts). */
+  driveM: number;
 };
 
 export const EMPTY_LIVE: Live = {
@@ -102,6 +105,7 @@ export const EMPTY_LIVE: Live = {
   driving: false,
   driveS: 0,
   recoveryS: 0,
+  driveM: 0,
 };
 
 /* A phone holds a long row; past these the oldest detail is not the worry,
@@ -193,6 +197,7 @@ export function createLive(onNewPiece?: (was: Live, doc: TelemetryDoc | undefine
     live.strokes = s.strokeCount;
     if (s.driveTimeS > 0) live.driveS = s.driveTimeS;
     if (s.recoveryTimeS > 0) live.recoveryS = s.recoveryTimeS;
+    if (s.driveLengthM > 0) live.driveM = s.driveLengthM;
     const row = {
       n: s.strokeCount,
       elapsedS: s.elapsedS,
@@ -265,7 +270,11 @@ export function createLive(onNewPiece?: (was: Live, doc: TelemetryDoc | undefine
       forces,
       rec: { startedAt, packets: { length: packets, [Math.max(0, packets - 1)]: { t: lastAt } }, dropped: 0 },
     };
-    return fitTelemetryDoc(buildTelemetryDoc(model));
+    const doc = fitTelemetryDoc(buildTelemetryDoc(model));
+    /* What was rowed (erg/workout.ts): the picker's piece when the monitor is on it, else the monitor's own. */
+    if (!gen) return doc;
+    const p = pieceFor(gen.workoutType, gen.workoutDuration, gen.workoutDurationType);
+    return { ...doc, piece: p.piece, pieceFrom: p.from };
   };
 
   return {

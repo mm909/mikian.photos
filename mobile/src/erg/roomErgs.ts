@@ -1,10 +1,10 @@
 import { useSyncExternalStore } from "react";
-import { Trail } from "./trail";
+import { StrokeLog } from "./trail";
 import { api } from "../api";
 import * as ble from "./ble";
 import { simulate, type ErgLink, type Found } from "./link";
 import { createLive, type Live } from "./model";
-import { fixedDistance, terminate } from "../pm5/csafe";
+import { sendWorkout, type Workout } from "./workout";
 
 /* THE ROOM'S ERGS ON ONE PHONE (owner, 2026-12-12: "I connect to all 10 of the rowers with just my
  * phone, and then that reports the data live ... I don't want to force my racers to download the
@@ -73,6 +73,7 @@ export async function pair(n: number, d: Found): Promise<void> {
     const link = await ble.connect(d.id, {
       onPacket: (p) => {
         model.feed(p);
+        logOf(n).feed(model.get());
         if (Date.now() - shown > 250) {
           shown = Date.now();
           putSlot(n, { live: { ...model.get() } });
@@ -89,16 +90,16 @@ export async function pair(n: number, d: Found): Promise<void> {
 /* SET EVERY ERG TO ONE PIECE (owner, 2026-12-13: "reset everyone to a 5K piece"): each monitor on a
  * slot is stopped and handed a fixed distance, left on its ready screen (pm5/csafe.ts). Answers
  * how many took it and the first refusal, said on the screen. */
-export async function setAllPiece(meters: number): Promise<{ done: number; tried: number; error: string }> {
+export async function setAllPiece(meters: number, workout?: Workout): Promise<{ done: number; tried: number; error: string }> {
+  /* Any workout off the picker (erg/workout.ts, 12-14); a distance when only meters are given. */
+  const w: Workout = workout ?? { kind: "distance", meters };
   const on = st.slots.filter((s) => s.state === "on" && s.link?.send && !s.practice);
   let done = 0;
   let error = "";
   await Promise.all(
     on.map(async (s) => {
       try {
-        await s.link!.send!(terminate());
-        await new Promise((r) => setTimeout(r, 250));
-        await s.link!.send!(fixedDistance(meters));
+        await sendWorkout(s.link!.send!, w);
         done++;
       } catch (e) {
         error ||= `Erg ${s.n}: ${e instanceof Error ? e.message : "the monitor said no"}`;
@@ -118,6 +119,7 @@ export function practice(): void {
       {
         onPacket: (p) => {
           model.feed(p);
+          logOf(s.n).feed(model.get());
           if (Date.now() - shown > 250) {
             shown = Date.now();
             putSlot(s.n, { live: { ...model.get() } });
@@ -140,8 +142,13 @@ export const assign = (n: number, racer: { id: string; name: string } | null) =>
 
 /* SENDING: every slot with a racer and a monitor, to the race, every two seconds. */
 let timer: ReturnType<typeof setInterval> | null = null;
-/* Each erg's race so far (erg/trail.ts), by its place on the phone. */
-const trails = new Map<number, Trail>();
+/* Each erg's every stroke (erg/trail.ts), by its place on the phone, fed with every packet. */
+const logs = new Map<number, StrokeLog>();
+function logOf(n: number): StrokeLog {
+  let l = logs.get(n);
+  if (!l) logs.set(n, (l = new StrokeLog()));
+  return l;
+}
 export function setSending(on: boolean): void {
   put({ sending: on });
   if (timer) clearInterval(timer);
@@ -151,11 +158,15 @@ export function setSending(on: boolean): void {
     for (const s of st.slots) {
       const v = s.live;
       if (!s.racer || !v || s.state !== "on") continue;
-      const tr = trails.get(s.n) ?? new Trail();
-      trails.set(s.n, tr);
-      const row = { m: v.meters, t: v.elapsedS, spm: v.spm, pace: v.pace, ended: v.ended, watts: v.watts, hr: v.hr, curve: v.curve.slice(0, 48), trail: tr.add(v) };
-      (st.race ? api("/api/row100k/app/lobbies/live", { body: { id: st.race.id, asNum: Number(s.racer.id), ...row } }) : api("/api/row100k/raceday2/live", { body: { wave: st.wave, as: `e:${s.racer.id}`, m: v.meters, t: v.elapsedS, spm: v.spm, pace: v.pace, ended: v.ended, watts: v.watts, hr: v.hr, curve: v.curve.slice(0, 48), trail: row.trail } }))
-        .then(() => put({ sent: st.sent + 1, error: "" }))
+      const log = logOf(s.n);
+      if (v.ended) log.finish();
+      const strokes = log.pending();
+      const row = { m: v.meters, t: v.elapsedS, spm: v.spm, pace: v.pace, ended: v.ended, watts: v.watts, hr: v.hr, curve: v.curve.slice(0, 64), pid: log.pid, strokes };
+      (st.race ? api("/api/row100k/app/lobbies/live", { body: { id: st.race.id, asNum: Number(s.racer.id), ...row } }) : api("/api/row100k/raceday2/live", { body: { wave: st.wave, as: `e:${s.racer.id}`, ...row } }))
+        .then(() => {
+          log.ack(strokes.length);
+          put({ sent: st.sent + 1, error: "" });
+        })
         .catch((e) => put({ error: e instanceof Error ? e.message : "Not sent." }));
     }
   }, 2000);

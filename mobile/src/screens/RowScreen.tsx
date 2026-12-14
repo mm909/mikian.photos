@@ -7,6 +7,8 @@ import type { DemoCtl, Erg } from "../erg/useErg";
 import type { TelemetryDoc } from "../pm5/session";
 import { arcadeFor, devFor } from "../arcade/gate";
 import { LOBBIES_PATH, LobbiesScreen, clock, type LobbyList } from "./Lobbies";
+import { WorkoutPicker } from "./WorkoutPicker";
+import { choose, keepLast, sendWorkout, type Workout } from "../erg/workout";
 import { ArcadeLink, ArcadePage } from "../crawler/ArcadeOptions";
 import { useSession } from "../session";
 import { panelOff, panelOn } from "../panelTime";
@@ -207,6 +209,28 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
   /* ROW TOGETHER, the lobbies (Lobbies.tsx), over this screen. In development: the owner's. */
   const lobbies = devFor(me);
   const [lobbyOpen, setLobbyOpen] = useState(false);
+  /* THE WORKOUT, WRITTEN TO THE PM5 (WorkoutPicker.tsx, erg/workout.ts; owner, 2026-12-14). In
+     development: the owner's. A demo row is not written to (the simulator takes no commands); the
+     piece is still named on its recording. */
+  const [setting, setSetting] = useState(false);
+  const [setSaid, setSetSaid] = useState("");
+  const goRow = async (w: Workout) => {
+    keepLast(w);
+    choose(w);
+    if (!erg.demo && !setSaid) {
+      setSetting(true);
+      try {
+        await sendWorkout(erg.send, w);
+      } catch {
+        setSetting(false);
+        setSetSaid("Your PM5 didn't take it. Set it on the monitor.");
+        return;
+      }
+      setSetting(false);
+    }
+    setSetSaid("");
+    setMode("free");
+  };
   const lobbySheet = lobbyOpen ? (
     <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setLobbyOpen(false)}>
       <LobbiesScreen
@@ -222,6 +246,7 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
   useEffect(() => {
     if (erg.phase !== "idle") return;
     setMode(null);
+    setSetSaid("");
     fromForm.current = false;
   }, [erg.phase]);
   /* The piece as it stood when LOG was pressed: the monitor may still be
@@ -442,14 +467,14 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
   if (erg.phase === "live" && (arcadeFor(me) || lobbies) && mode === null) {
     return (
       /* A phone's width of column on an iPad (src/layout.ts): the monitor takes the whole screen, its picker does not. */
-      <View style={{ flex: 1, padding: 20, justifyContent: "center", width: "100%", maxWidth: MAX_W, alignSelf: "center" }}>
+      <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, padding: 20, justifyContent: "center", width: "100%", maxWidth: MAX_W, alignSelf: "center" }}>
         <Eyebrow>{erg.demo ? "Demo" : `Connected · ${erg.name || "PM5"}`}</Eyebrow>
         {!erg.demo && ergTally(erg.name) ? <Text style={{ fontFamily: F.sans, fontSize: 13, color: C.gray, marginTop: 4 }}>{ergTally(erg.name)}</Text> : null}
         <Text style={{ fontFamily: F.black, fontSize: 34, lineHeight: 38, color: C.ink, marginTop: 6, marginBottom: 24 }}>
           What are you <Text style={{ color: C.accent }}>rowing</Text>?
         </Text>
         {lobbySheet}
-        <Btn label="Free row" quiet onPress={() => setMode("free")} />
+        {lobbies ? <WorkoutPicker cta={setSaid ? "Row anyway" : "Row"} busy={setting} said={setSaid} onGo={(w) => void goRow(w)} /> : <Btn label="Free row" quiet onPress={() => setMode("free")} />}
         {lobbies ? (
           <Btn
             label="Race"
@@ -465,7 +490,7 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
         <Pressable accessibilityRole="button" accessibilityLabel="Back to the app. The row keeps recording." onPress={leave} hitSlop={10} style={{ marginTop: 24, alignSelf: "center", paddingVertical: 8 }}>
           <Text style={{ fontFamily: F.monoBold, fontSize: 12, letterSpacing: 2.2, color: C.ink }}>← APP</Text>
         </Pressable>
-      </View>
+      </ScrollView>
     );
   }
   if (erg.phase === "live") {
