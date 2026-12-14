@@ -4,6 +4,7 @@ import { notifyOwner } from "@/lib/rowNotify";
 import { sendOwnerNotification } from "@/lib/email";
 import { RACE2, clock, waveOf, FORMAT_WORD, type Race2, type RaceFormat } from "./raceday2";
 import { createHash } from "node:crypto";
+import { unstable_cache } from "next/cache";
 import { bestFives, keyFor, publicName } from "./raceday2Data";
 import { fmtRaceSeconds } from "./raceday2";
 
@@ -310,7 +311,15 @@ export async function putLine(n: number, line: LiveLine, r: Race2 = RACE2): Prom
   return "ok";
 }
 
-async function readLines(n: number, r: Race2): Promise<LiveLine[]> {
+/* ONE READ A SECOND FOR EVERYONE (owner, 2026-12-14, on what a long race costs: "Make both of
+ * those cheap fixes"). Every board, TV, overlay and racer sheet asks for the race's lines; they are
+ * kept in the host's shared cache for a second, so all of the site's servers together read the
+ * live store about once a second a race, however many are watching. */
+function readLines(n: number, r: Race2): Promise<LiveLine[]> {
+  return unstable_cache(() => readLinesNow(n, r), ["race-lines", r.slug, String(n)], { revalidate: 1 })();
+}
+
+async function readLinesNow(n: number, r: Race2): Promise<LiveLine[]> {
   if (redisEnv()) {
     const [all] = await redis([["HGETALL", rkey(n, r)]]);
     const flat = (all.result ?? []) as string[];
@@ -467,10 +476,11 @@ export async function boatLine(n: number, k: string, r: Race2 = RACE2): Promise<
 
 /* The line and the strokes from `from` on (every stroke, 12-14): what the watcher's sheet reads
  * every two seconds, asking each time only for what it has not got. */
-export async function boatFull(n: number, k: string, from = 0, r: Race2 = RACE2): Promise<(LiveLine & { strokes: number[][] }) | null> {
+/* `withStrokes` false: the line alone (the sheet asks for strokes every other read, 12-14). */
+export async function boatFull(n: number, k: string, from = 0, r: Race2 = RACE2, withStrokes = true): Promise<(LiveLine & { strokes: number[][] }) | null> {
   const line = await boatLine(n, k, r);
   if (!line) return null;
-  const strokes = await readStrokes(n, k, line.pid ?? "", from, r).catch(() => []);
+  const strokes = withStrokes ? await readStrokes(n, k, line.pid ?? "", from, r).catch(() => []) : [];
   return { ...line, strokes };
 }
 

@@ -443,10 +443,14 @@ function RacerSheet({ wave, lobbyId, sim, boat, boats, meters, me, onClose }: { 
     setStrokes([]);
     let alive = true;
     const simQ = sim ? `&sim=1&start=${sim.start}&speed=${sim.speed}` : "";
+    /* The figures every 2.5 s, the strokes every other read (5 s): each stroke read is a command
+       the live store bills (owner, 2026-12-14: "Make both of those cheap fixes"). */
+    let reads = 0;
     const read = () => {
       const h = held.current;
       const from = h.list.length ? h.list[h.list.length - 1][0] + 1 : 0;
-      return api<{ ok: boolean; line: BoatLine }>(`${lobbyId ? `/api/row100k/app/lobbies/live?id=${encodeURIComponent(lobbyId)}` : `/api/row100k/raceday2/live?wave=${wave}`}&k=${encodeURIComponent(k)}&from=${from}${simQ}`)
+      const lineOnly = reads++ % 2 === 1 ? "&strokes=0" : "";
+      return api<{ ok: boolean; line: BoatLine }>(`${lobbyId ? `/api/row100k/app/lobbies/live?id=${encodeURIComponent(lobbyId)}` : `/api/row100k/raceday2/live?wave=${wave}`}&k=${encodeURIComponent(k)}&from=${from}${lineOnly}${simQ}`)
         .then((r) => {
           if (!alive) return;
           const got = r.line.strokes ?? [];
@@ -460,7 +464,7 @@ function RacerSheet({ wave, lobbyId, sim, boat, boats, meters, me, onClose }: { 
         .catch(() => null);
     };
     void read();
-    const t = setInterval(read, 2000);
+    const t = setInterval(read, 2500);
     return () => {
       alive = false;
       clearInterval(t);

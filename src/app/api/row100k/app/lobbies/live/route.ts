@@ -72,7 +72,7 @@ export async function GET(req: Request) {
   }
   const k = q.get("k");
   if (k) {
-    const line = await boatFull(n, k, num(q.get("from") ?? 0, 0, 20_000));
+    const line = await boatFull(n, k, num(q.get("from") ?? 0, 0, 20_000), undefined, q.get("strokes") !== "0");
     return line ? NextResponse.json({ ok: true, line, now: Date.now() }, { headers: NO_STORE }) : no("Not on the water.", 404);
   }
   const snap = await snapOf(n, { format: "single", title: l.title, startsAt: gun, meters });
