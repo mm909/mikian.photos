@@ -1912,3 +1912,21 @@ Asked (12-15): "Let's get live working and live on prod. We can push the ability
 **No new reads.** The graphs are still the lines the screen already reads; the row is looked up only once a line is no longer live, a find kept, a miss asked again ten seconds on at most.
 
 Open: the hand-off lands on the row's page as the feed opens it, not the rower's own after-the-row page (that one is drawn on the rower's phone from the recording and the new bests: a watcher has neither); whether the head's word LIVE should also read LIVE TELEMETRY (left as is, the tag says it); a real PM5's force curve on the watch screen is still untried.
+
+## Round 12-15 · Drag factor
+
+Asked (12-15): "can we have a chart for my drag factor, especially if it changes? If my drag factor stays the same, then that's okay ... We should note what their drag factor is for a given row ... But if it changes, then we should show a graph of that. Like it can be underneath the work per stroke, but above rower type probably. And we probably only need to do that if it changes. We don't want to see just a solid line."
+
+**Where the drag comes from.** Every recording already carries it: the PM5 sends its drag factor on every status tick (0x0031) and the document keeps it on each sample (`samples[].drag`), beside the row's average (`totals.dragFactor`). Nothing new is recorded and nothing in the schema changed.
+
+**Stated, always.** The row's drag factor was already in THE NUMBERS ("Drag factor · the damper", pressable to its sheet), and on the profile's stats (DragLine, the drag factor page). Left as it was.
+
+**The chart, only when it moved** (`erg/dragAlong.ts`, `Review.tsx` DragAlong). Ticks of 0 (before the first stroke) are left out; the rest is a running median and a short mean over it, the first and last 3% cut where the reading settles and where the flywheel spins down. It is drawn when that line spans **3 or more**: a damper nobody touched reads within a point or two of itself and the median holds it there, and one notch of the damper moves it about ten, so three is past the wobble and well under a notch. A steady row gets no card ("We don't want to see just a solid line"). Between Work per stroke and Rower type, in its own box like its neighbours: one ink line by the meter, the row's average dashed, the low and the high at the top right. Never drawn less than ten drag tall, so a three-point move is not a cliff. A finger across it reads the drag at that meter (the hairline and dot of the other charts); a split pressed in the table narrows it to that split, and the card stays.
+
+**In ROW Dev only** (`devFor`).
+
+## Round 12-15 · Profile tab on the stats
+
+Asked (12-15): "if I'm on the user profile, but I'm looking at the stats tab and I click the user profile on the navigation bar again, it should probably go to the gallery."
+
+The second press of the profile tab already moved a count every tab hears (`ui.tsx` ScrollTop: the page to its top). The profile now hears it too (`Profile.tsx`): on your own profile with Stats showing, the page goes to its top and slides to the gallery. On the gallery, or any other sub-tab, it is the top as before. No change to `App.tsx`. In ROW Dev only (`devFor`).

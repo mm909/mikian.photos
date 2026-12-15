@@ -13,6 +13,7 @@ Every feature built behind `devFor` (src/arcade/gate.ts) has a line here until i
 ## Still in dev
 | What | Where | Waiting on |
 |---|---|---|
+| Drag factor chart on a row's analytics, only when the drag moved (range 3+); profile tab pressed on Stats goes to the gallery | Review.tsx DragAlong, erg/dragAlong.ts; Profile.tsx | His look (12-15, dec15-drag) |
 | Live races / lobbies (Race under the plus, codes, start-time wheels, heats, director sheet) | RowScreen.tsx `lobbies`, RaceLive.tsx | Step 2: join flow, the hourly race, spectate list → one-rower view (12-15 round, dec15-races) |
 | The hourly race (10K every hour × 5) | RaceLive.tsx, lobbies.ts | Step 2 |
 | Workout picker, What are you rowing (shows only after a PM5 connects) | WorkoutPicker.tsx, RowScreen.tsx | Step 3 |
