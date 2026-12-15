@@ -3,7 +3,6 @@ import Constants from "expo-constants";
 import { IgFollowPage } from "./IgFollow";
 import { RaceDayAdmin, RaceDaySignup } from "./RaceDay";
 import { M2dPlanner, M2dReturn } from "./M2D";
-import { EventsLayoutPicker } from "./Events";
 import { AppUsage } from "./Usage";
 import { GameTuning } from "../crawler/GameTuning";
 import { TelemetryLogScreen } from "./profileCards";
@@ -271,10 +270,6 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
             {devFor(me) ? <Go label="Simulations" sub="A rower live, a race about to start, race day mid-race" onPress={() => onPage("sims")} /> : null}
             {devFor(me) ? <Go label="Ergs" sub="Every PM5 we have data from" onPress={() => onPage("ergs")} /> : null}
             {devFor(me) ? <Go label="Connect test" sub="Several ergs at once" onPress={() => onPage("connect")} /> : null}
-            <View style={{ height: 26 }} />
-            {/* THE EVENTS TAB'S LAYOUTS, to pick one from (owner, 2026-12-14; screens/Events.tsx). */}
-            <Eye style={{ marginTop: 0, marginBottom: 0 }} left="Events layout" right="In development" />
-            <EventsLayoutPicker />
             <View style={{ height: 26 }} />
             <Eye style={{ marginTop: 0, marginBottom: 0 }} left="Analytics" right="Only you" />
             <AnalyticsRows onPage={onPage} />
