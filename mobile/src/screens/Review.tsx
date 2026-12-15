@@ -24,6 +24,8 @@ import { GradeTile, HighlightTiles, NumberSheet, Quadrant, RangeChart, wholePace
 import { Pages } from "./Pages";
 import { Axes, Box, BOX_PAD, Key, Lab, PAD, pathOf } from "./reviewBits";
 import { readingOf, readStrokesOf, type PastRec } from "../erg/reading";
+import { dragAlong } from "../erg/dragAlong";
+import { devFor } from "../arcade/gate";
 
 import { TelemetryBox } from "../TelemetryBox";
 
@@ -269,6 +271,10 @@ export function Review({
       return null;
     }
   }, [a, state, history, rows, recs, stroke, row.id, row.day]);
+
+  /* THE DRAG FACTOR ALONG THE ROW, in ROW Dev (erg/dragAlong.ts): read off the whole recording,
+   * so a split pressed in the table narrows the picture but never takes the card away. */
+  const dragLine = useMemo(() => (state && state !== "missing" && devFor(who) ? dragAlong(state.doc.samples) : null), [state, who]);
 
   if (state === null)
     return (
@@ -620,6 +626,18 @@ export function Review({
             versus("work") && stats ? workPages(mine, stats, cw, ask("work")) : null,
           )
         : null}
+
+      {/* THE DRAG FACTOR, ONLY WHEN IT MOVED (owner, 2026-12-15: "if it changes, then we should show
+          a graph of that. Like it can be underneath the work per stroke, but above rower type
+          probably ... We don't want to see just a solid line"). The figure itself is in THE NUMBERS. */}
+      {w > 0 && dragLine && dragLine.moves ? (() => {
+        const pts = thinPoints(range ? dragLine.pts.filter((p) => p.x > range.from && p.x <= range.to + 0.5) : dragLine.pts);
+        return pts.length >= 3 ? (
+          <Box title="Drag factor" note={only || `${fmtInt(dragLine.lo)} to ${fmtInt(dragLine.hi)}`}>
+            <DragAlong pts={pts} avg={num(a.dragFactor) ? a.dragFactor : null} w={cw} />
+          </Box>
+        ) : null;
+      })() : null}
 
       {/* THE ROWER TYPE, THE LAST CHART (owner, 2026-12-14: "if it's not super interesting that
           it's 41, it's like an even split. So let's just move this rower type down below work per
@@ -1249,6 +1267,62 @@ function WorkPerStroke({ pts: all, avg, trend, usual, w }: { pts: XY[]; avg: XY[
         {usual && usual.length > 1 ? <Key color={C.accent} label="Your other rows at this distance" dotted /> : null}
       </View>
     </>
+  );
+}
+
+/* THE DRAG FACTOR ALONG THE ROW (erg/dragAlong.ts): the monitor's own figure, smoothed, by the
+ * meter; the dashed rule is the row's average. A finger across it reads the drag at that meter. */
+function DragAlong({ pts, avg, w }: { pts: XY[]; avg: number | null; w: number }) {
+  const [at, setAt] = useState<number | null>(null);
+  const H = 190;
+  const pw = w - PAD.l - PAD.r;
+  const ph = H - PAD.t - PAD.b;
+  const x0 = pts.length ? pts[0].x : 0;
+  const x1 = pts.length ? Math.max(pts[pts.length - 1].x, x0 + 1) : 1;
+  const drag = useDrag((px) => setAt(x0 + Math.max(0, Math.min(1, (px - PAD.l) / Math.max(1, pw))) * (x1 - x0)));
+  if (pw < 40 || pts.length < 3) return null;
+  const ys = pts.map((p) => p.y);
+  let lo = Math.min(...ys, ...(avg !== null ? [avg] : []));
+  let hi = Math.max(...ys, ...(avg !== null ? [avg] : []));
+  /* Never less than ten drag tall: a three-point move is not drawn as a cliff. */
+  if (hi - lo < 10) {
+    const mid = (hi + lo) / 2;
+    lo = mid - 5;
+    hi = mid + 5;
+  }
+  const air = (hi - lo) * 0.14;
+  lo -= air;
+  hi += air;
+  const sx = (x: number) => PAD.l + ((x - x0) / (x1 - x0)) * pw;
+  const sy = (v: number) => PAD.t + (1 - (v - lo) / (hi - lo)) * ph;
+  const held = at !== null ? nearestByX(pts, at) : null;
+  return (
+    <View>
+      <Svg width={w} height={H}>
+        <Axes W={w} H={H} pad={PAD} ys={ticks(lo, hi, 4)} sy={sy} fmt={whole} />
+        {avg !== null ? <Line x1={PAD.l} x2={w - PAD.r} y1={sy(avg)} y2={sy(avg)} stroke={C.gray} strokeWidth={1.2} strokeDasharray="5 4" /> : null}
+        {avg !== null && !held ? <Lab x={w - PAD.r} y={sy(avg) - 4} anchor="end" size={8} color={C.soft}>{`AVERAGE ${Math.round(avg)}`}</Lab> : null}
+        <Path d={pathOf(pts, sx, sy)} stroke={C.ink} strokeWidth={2.2} fill="none" strokeLinejoin="round" strokeLinecap="round" />
+        {held ? (
+          <>
+            <Line x1={sx(held.x)} x2={sx(held.x)} y1={PAD.t} y2={H - PAD.b} stroke={C.gray} strokeWidth={1} />
+            <Circle cx={sx(held.x)} cy={sy(held.y)} r={4} fill={C.accent} />
+          </>
+        ) : null}
+        {ticks(x0, x1, 3).map((v) => (
+          <Lab key={v} x={sx(v)} y={H - PAD.b + 12} anchor="middle">
+            {fmtInt(v)}
+          </Lab>
+        ))}
+        <Lab x={PAD.l} y={PAD.t - 5} size={8} color={held ? C.ink : undefined} bold={!!held}>
+          {held ? `${fmtInt(Math.round(held.x))} M · DRAG ${Math.round(held.y)}` : "DRAG FACTOR"}
+        </Lab>
+        <Lab x={w - PAD.r} y={H - 2} anchor="end" size={8}>
+          METERS
+        </Lab>
+      </Svg>
+      <Hit drag={drag} label="Drag factor along the row. Drag across the chart to read it." />
+    </View>
   );
 }
 

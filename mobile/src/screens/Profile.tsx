@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Alert, Animated, BackHandler, Easing, Image, PanResponder, Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { pulled } from "../buzz";
 import { ROWER_URL } from "../files";
@@ -6,14 +6,14 @@ import Svg, { Line, Path, Rect } from "react-native-svg";
 import { api, edits, onRowsChanged, type Best, type Blocked, type Counts, type FiveK, type LogRow, type Person, type Profile, type Rel } from "../api";
 import { HourGrid, MonthGrid, PaceLine } from "../charts";
 import { ChevronIcon, M2dIcon, GridIcon, RingIcon, StatsIcon } from "../icons";
-import { arcadeFor } from "../arcade/gate";
+import { arcadeFor, devFor } from "../arcade/gate";
 import { M2dPanel } from "./M2D";
 import { useIsLive, useLiveNow } from "../live/watch";
 import { LiveTag } from "./Watch";
 import { useSession } from "../session";
 import { Chip, Ctl, Dash, Eye, WordMenu, mono } from "../site";
 import { C, F, MONTHS, fmtClock, fmtInt, isDark } from "../theme";
-import { Avatar, Blocks, Btn, FigTiles, LinkChip, PhotoViewer, RevealCtx, Waiting, modals, scrub, setSideDrag, Thumb, useLoad, useScrollDir } from "../ui";
+import { Avatar, Blocks, Btn, FigTiles, LinkChip, PhotoViewer, RevealCtx, Waiting, modals, scrub, ScrollTop, setSideDrag, Thumb, useLoad, useScrollDir } from "../ui";
 import { colW } from "../layout";
 import { RowGrid } from "./Feed";
 import { Join, SignIn } from "./Account";
@@ -404,6 +404,20 @@ export function ProfileScreen({
     },
     [glideTo, hold],
   );
+  /* THE PROFILE TAB PRESSED AGAIN ON THE STATS GOES TO THE GALLERY (owner, 2026-12-15: "if I'm on
+   * the user profile, but I'm looking at the stats tab and I click the user profile on the
+   * navigation bar again, it should probably go to the gallery"), in ROW Dev. The page goes to its
+   * top as on every second press (ui.tsx ScrollTop); on the gallery that is all it does. */
+  const topAsk = useContext(ScrollTop);
+  const topSeen = useRef(topAsk);
+  useEffect(() => {
+    if (topAsk === topSeen.current) return;
+    topSeen.current = topAsk;
+    if (!own || !devFor(me) || tabRef.current !== "stats") return;
+    scrollY.current = 0;
+    pickTab("rows");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [topAsk]);
   /* EVERY COLUMN READY BEFORE THE FINGER (owner, the same day: "laggy"): a
    * swipe used to build the column it moved toward as it began, and the
    * drag stuttered while it did. Once the page has settled, the others are
