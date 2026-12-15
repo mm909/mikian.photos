@@ -58,7 +58,9 @@ export function RaceBar({ lobby, snap }: { lobby: { id: string; title: string };
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10, alignItems: "center" }}>
         {snap.follow ? <Chip label="Share" fill onPress={() => void shareRace(lobby.title, snap.follow!)} /> : null}
         {snap.director ? <Chip label="Ergs" onPress={() => setOpen("ergs")} /> : null}
-        {snap.director ? <Chip label="Settings" onPress={() => setOpen("settings")} /> : null}
+        {/* The links (TV, overlay, follow) for the director, and for an admin on any race: the made-up
+            races too (owner, 2026-12-15: "go to settings and then click the TV link"). */}
+        {snap.director || snap.screen ? <Chip label="Settings" onPress={() => setOpen("settings")} /> : null}
         {/* THE NEXT HEAT (owner: "when we reset it to 5K, we kind of go back to who's in the lobby"). */}
         {snap.director && heats > heat ? <Chip label={`Heat ${heat + 1} ›`} onPress={() => setOpen("next")} /> : null}
         {heats > 1 || heat > 1 ? <Chip label={`Heat ${heat}${heats > heat ? ` of ${heats}` : ""}`} onPress={() => setOpen(heat > 1 ? "earlier" : snap.director ? "ergs" : null)} /> : null}

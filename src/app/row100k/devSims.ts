@@ -14,10 +14,17 @@ import { db } from "@/lib/db";
  *            water (lobbies.ts SIM_HOST): under Open now on the races screen.
  *   RACEDAY  race day 2's wave 2 on the water, eight minutes in (raceday2/remote moves the wave's
  *            gun for the admin; raceday2/live makes up its 300): LIVE NOW on the race day page.
+ *   RACE     a public 10K by "Sim director", 300 on the water, eight minutes in (owner, 2026-12-15:
+ *            "in the simulations, we should say simulate a race that has 300 racers in it in the
+ *            middle of it ... And then I can kick that off and go look at that specifically ... keep
+ *            the UI that I'm looking at really similar to the UI that's going to be seen in
+ *            production"): a real race row, so the races list, the race screen, its TV board, the
+ *            stream overlay and the follow page all read it as they would any race. Made up off its
+ *            gun on the server (raceday2Live.ts simSnapshot): no live store is read or written for it.
  *
  * SERVER ONLY. Kept as one setting, not a table. */
 
-export type SimState = { solo?: { start: number }; wave?: { n: number; start: number }; lobby?: string };
+export type SimState = { solo?: { start: number }; wave?: { n: number; start: number }; lobby?: string; race?: string };
 const SPACE = "devsim";
 const KEY = "state";
 
@@ -32,6 +39,21 @@ export async function simState(): Promise<SimState> {
 export async function putSimState(v: SimState): Promise<void> {
   const value = JSON.stringify(v);
   await db.rowSetting.upsert({ where: { challenge_key: { challenge: SPACE, key: KEY } }, create: { challenge: SPACE, key: KEY, value }, update: { value } });
+}
+
+/* ---- the races' fields ---------------------------------------------------- */
+
+/* How many a made-up race has on the water: the big race 300, the one about to start 12. Read off the
+   switch, held ten seconds (the TV board asks every second). */
+export const SIM_RACE_FIELD = 300;
+export const SIM_LOBBY_FIELD = 12;
+let held: { at: number; race: string } = { at: 0, race: "" };
+export async function simFieldOf(lobbyId: string): Promise<number> {
+  if (Date.now() - held.at > 10_000) held = { at: Date.now(), race: (await simState()).race ?? "" };
+  return held.race && held.race === lobbyId ? SIM_RACE_FIELD : SIM_LOBBY_FIELD;
+}
+export function forgetSimField(): void {
+  held = { at: 0, race: "" };
 }
 
 /* ---- the solo rower ---------------------------------------------------- */
@@ -66,6 +88,10 @@ export function soloLine(start: number, now = Date.now()) {
    screen reads its strokes as it would a rower's (RaceLive RacerSheet asks the race for them). */
 export function asDev<T extends { boats: { k: string }[] }>(snap: T): T {
   return { ...snap, boats: snap.boats.map((b) => ({ ...b, k: b.k.replace(/^sim:/, "dev:") })) };
+}
+/* A made-up race's boats are all from home: the room's blue is race day's alone. */
+export function asRace<T extends { boats: { room: boolean }[]; room: number; remote: number }>(snap: T): T {
+  return { ...snap, boats: snap.boats.map((b) => ({ ...b, room: false })), room: 0, remote: snap.boats.length };
 }
 export const simK = (k: string): string => k.replace(/^dev:/, "sim:");
 export function lineAsDev<T extends { k: string }>(line: T | null): T | null {

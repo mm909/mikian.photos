@@ -2,11 +2,11 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { CHALLENGE } from "@/lib/row100k";
 import { rateLimit } from "@/lib/rateLimit";
-import { LOBBY_BASE, LOBBY_SEL, OPEN_AFTER_MS, SIM_FIELD, SIM_HOST, codeOf, ergSetOf, heatKey, heatOf, lobbiesClosedTo, mayView } from "@/app/row100k/lobbies";
+import { LOBBY_BASE, LOBBY_SEL, OPEN_AFTER_MS, SIM_HOST, codeOf, followOf, ergSetOf, heatKey, heatOf, lobbiesClosedTo, mayView } from "@/app/row100k/lobbies";
 import { simLine, trailOf, boatFull, boatLine, bestAt, pidOf, putLine, putStrokes, simSnapshot, snapOf, strokesOf } from "@/app/row100k/raceday2Live";
-import { raceFollowPath, raceScreenPath } from "@/app/row100k/raceScreen";
+import { raceScreenPath } from "@/app/row100k/raceScreen";
 import { fmtRaceSeconds } from "@/app/row100k/raceday2";
-import { asDev, lineAsDev, simK } from "@/app/row100k/devSims";
+import { asDev, asRace, lineAsDev, simFieldOf, simK } from "@/app/row100k/devSims";
 import { asRower, no } from "../../social";
 
 /* A LOBBY'S RACE, LIVE: race day's live store (raceday2Live.ts) under LOBBY_BASE + the lobby's
@@ -51,16 +51,17 @@ export async function GET(req: Request) {
   const n = heatKey(l.num, heat);
   const heats = Math.max(cur, (await db.rowLobbyHeat.aggregate({ where: { lobbyId: l.id }, _max: { n: true } }))._max.n ?? 1);
   const seat = await db.rowLobbySeat.findFirst({ where: { lobbyId: l.id, heat: cur, participantId: me.id }, select: { erg: true } });
-  const extra = { code: codeOf(l), heat, heats, seated: seat ? { erg: seat.erg } : null, follow: raceFollowPath(codeOf(l)), director: l.hostId === me.id, set: await ergSetOf(l.id), ...(l.hostId === me.id || viewer.isAdmin ? { screen: { tv: raceScreenPath(l.id, false), overlay: raceScreenPath(l.id, true) } } : {}) };
+  const extra = { code: codeOf(l), heat, heats, seated: seat ? { erg: seat.erg } : null, follow: followOf(l), director: l.hostId === me.id, set: await ergSetOf(l.id), ...(l.hostId === me.id || viewer.isAdmin ? { screen: { tv: raceScreenPath(l.id, false), overlay: raceScreenPath(l.id, true) } } : {}) };
   /* THE SIMULATOR'S RACE: its field made up off its own gun, for everyone who may see it. */
   if (l.hostId === SIM_HOST && !q.get("sim")) {
     const k = q.get("k");
     if (k) {
-      const line = lineAsDev(simLine(n, simK(k), gun, 1, meters));
+      const sl = lineAsDev(simLine(n, simK(k), gun, 1, meters));
+      const line = sl ? { ...sl, room: false } : null;
       return line ? NextResponse.json({ ok: true, line, now: Date.now() }, { headers: NO_STORE }) : no("Not on the water.", 404);
     }
-    const snap = simSnapshot(n, SIM_FIELD, gun, 1, undefined, { title: l.title, meters });
-    return NextResponse.json({ ok: true, ...(snap ? asDev(snap) : {}), sim: false, me: `l:${me.id}`, ...extra }, { headers: NO_STORE });
+    const snap = simSnapshot(n, await simFieldOf(l.id), gun, 1, undefined, { title: l.title, meters });
+    return NextResponse.json({ ok: true, ...(snap ? asRace(asDev(snap)) : {}), sim: false, me: `l:${me.id}`, ...extra }, { headers: NO_STORE });
   }
   if (q.get("sim") && viewer.isAdmin && q.get("k")) {
     const line = simLine(n, q.get("k") ?? "", Number(q.get("start")) || Date.now(), num(q.get("speed") ?? 1, 1, 60), meters, num(q.get("from") ?? 0, 0, 20_000));

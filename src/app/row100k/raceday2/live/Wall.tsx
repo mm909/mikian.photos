@@ -208,7 +208,7 @@ export function Wall({ wave, sim, speed, overlay = false, keyParam = "", race, l
             </div>
           ))}
           <div className="r2o-foot">
-            <b>{snap?.room ?? 0} in the room</b> · {snap?.remote ?? 0} remote
+            {race && !snap?.room ? <>{snap?.remote ?? 0} on the water</> : <><b>{snap?.room ?? 0} in the room</b> · {snap?.remote ?? 0} remote</>}
           </div>
         </div>
       </div>
@@ -228,7 +228,7 @@ export function Wall({ wave, sim, speed, overlay = false, keyParam = "", race, l
           <div className="r2w-eye" style={{ textAlign: "right" }}>{!snap ? "" : toGun > 0 ? "Gun in" : "Race clock"}</div>
           <div className="r2w-clock">{!snap ? "—" : toGun > 0 ? whole(toGun) : whole(raceS)}</div>
           <div className="r2w-n">
-            <b>{snap?.room ?? 0} in the room</b> · {snap?.remote ?? 0} from anywhere
+            {race && !snap?.room ? <>{snap?.remote ?? 0} on the water</> : <><b>{snap?.room ?? 0} in the room</b> · {snap?.remote ?? 0} from anywhere</>}
           </div>
         </div>
       </div>

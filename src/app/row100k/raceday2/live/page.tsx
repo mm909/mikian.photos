@@ -7,6 +7,7 @@ import { RACE2 } from "../../raceday2";
 import { overlayKey, remoteClosedTo } from "../../raceday2Live";
 import { raceCode, raceScreenKey } from "../../raceScreen";
 import { Wall } from "./Wall";
+import { simState } from "../../devSims";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Race day 2 live (dev) — Rowtember", robots: { index: false, follow: false } };
@@ -47,7 +48,9 @@ export default async function LivePage({ searchParams }: { searchParams: { wave?
   if (remoteClosedTo(viewer.isAdmin) && !keyed) notFound();
   const now = Date.now();
   const onWater = RACE2.waves.find((w) => now >= w.at - 15 * 60_000 && now <= w.at + 40 * 60_000) ?? RACE2.waves.find((w) => w.at > now) ?? RACE2.waves[0];
-  const wave = RACE2.waves.some((w) => String(w.n) === searchParams.wave) ? Number(searchParams.wave) : onWater.n;
+  /* The dev app's simulated wave, when no wave is named (devSims.ts; the route shows it to the key). */
+  const simWave = !searchParams.wave && (viewer.isAdmin || keyed) ? (await simState()).wave : undefined;
+  const wave = RACE2.waves.some((w) => String(w.n) === searchParams.wave) ? Number(searchParams.wave) : simWave && Date.now() - simWave.start < 2 * 3600_000 ? simWave.n : onWater.n;
   const sim = (viewer.isAdmin || keyed || process.env.NODE_ENV !== "production") && searchParams.sim ? Math.max(1, Math.min(2000, Number(searchParams.sim) || 0)) : 0;
   return (
     <div className={fonts}>

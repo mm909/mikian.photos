@@ -43,8 +43,14 @@ export async function GET(req: Request) {
     const snap = simSnapshot(n, Math.round(num(q.get("sim"), 1, 2000)), Number(q.get("start")) || Date.now() + 10_000, num(q.get("speed") ?? 1, 1, 60));
     return NextResponse.json({ ok: true, ...snap, backend: liveBackend(), cap: remoteCap() }, { headers: NO_STORE });
   }
-  /* THE DEV APP'S RACE DAY (row100k/devSims.ts): the simulated wave, made up off its gun, for an admin. */
-  const devSim = viewer.isAdmin && !q.get("sim") ? (await simState()).wave : undefined;
+  /* THE DEV APP'S RACE DAY (row100k/devSims.ts): the simulated wave, made up off its gun, for an admin,
+     and for the TV board and the stream overlay opened by the key (owner, 2026-12-15: "when I go to
+     settings and then click the TV link, it still says boats come onto the water ... the stream
+     overlay, probably says the same thing"). The key's only while the switch is less than two hours
+     old, so a switch left on never reaches the real night's screens. */
+  const keyed = q.get("key") === overlayKey();
+  const sw = (viewer.isAdmin || keyed) && !q.get("sim") ? (await simState()).wave : undefined;
+  const devSim = sw && (viewer.isAdmin || Date.now() - sw.start < 2 * 3600_000) ? sw : undefined;
   if (devSim && devSim.n === n) {
     const k = q.get("k");
     if (k) {

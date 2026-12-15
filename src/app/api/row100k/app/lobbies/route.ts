@@ -2,8 +2,8 @@ import { db } from "@/lib/db";
 import { rateLimit } from "@/lib/rateLimit";
 import { blockedIds } from "@/lib/rowSocial";
 import { notifyLobbyInvite } from "@/lib/rowNotify";
-import { LOBBY_SEL, OPEN_AFTER_MS, SIM_HOST, byCode, codeOf, creditIn, ergSetOf, heatOf, heatsOut, putErgSet, inWithout, invitesOff, passOf, lobbiesClosedTo, lobbiesOut, mayView, newCode, setInvitesOff, type LobbyRow } from "@/app/row100k/lobbies";
-import { raceFollowPath, raceScreenPath } from "@/app/row100k/raceScreen";
+import { LOBBY_SEL, OPEN_AFTER_MS, SERIES_MAX, SIM_HOST, byCode, codeOf, followOf, seriesNow, creditIn, ergSetOf, heatOf, heatsOut, putErgSet, inWithout, invitesOff, passOf, lobbiesClosedTo, lobbiesOut, mayView, newCode, setInvitesOff, type LobbyRow } from "@/app/row100k/lobbies";
+import { raceScreenPath } from "@/app/row100k/raceScreen";
 import { asRower, no, yes } from "../social";
 
 /* Races a director may start in a day (see the open action). */
@@ -22,6 +22,9 @@ const RACES_A_DAY = 10;
  *                                                        four random digits; any distance 100 m
  *                                                        to 50 km (owner, 2026-12-14: "an autofill
  *                                                        ... but then letting us input something")
+ *           + repeat { times, everyMin, titles? }        a repeating race (lobbies.ts seriesNow): that
+ *                                                        many races, everyMin apart, one code
+ *   cancel  { id, all? }                                 all: the series' races still to come too
  *   edit    { id, startsAt?, title?, private? }          the host: move it, rename it
  *   cancel  { id }                                       the host: gone, and its invites with it
  *   join    { id, password? }   leave { id }   decline { id }
@@ -61,7 +64,7 @@ export async function GET(req: Request) {
     if (!l || l.cancelledAt || (l.hostId === SIM_HOST && !viewer.isAdmin) || !(await mayView(l, me.id))) return no("That lobby is gone.", 404);
     const [out] = await lobbiesOut([l], me.id, true);
     const host = l.hostId === me.id;
-    return yes({ lobby: out, set: await ergSetOf(l.id), heats: await heatsOut(l, me.id), follow: raceFollowPath(codeOf(l)), ...(host || viewer.isAdmin ? { screen: { tv: raceScreenPath(l.id, false), overlay: raceScreenPath(l.id, true) } } : {}) });
+    return yes({ lobby: out, set: await ergSetOf(l.id), heats: await heatsOut(l, me.id), follow: followOf(l), ...(host || viewer.isAdmin ? { screen: { tv: raceScreenPath(l.id, false), overlay: raceScreenPath(l.id, true) } } : {}) });
   }
   const since = new Date(Date.now() - OPEN_AFTER_MS);
   const blocked = await blockedIds(me.id).catch(() => [] as string[]);
@@ -74,8 +77,18 @@ export async function GET(req: Request) {
   const hosted = await db.rowLobby.findMany({ where: { hostId: me.id, cancelledAt: null }, select: SEL, orderBy: { startsAt: "desc" }, take: 60 });
   const memberOf = await db.rowLobby.findMany({ where: { id: { in: myRows.map((m) => m.lobbyId) }, cancelledAt: null }, select: SEL, orderBy: { startsAt: "desc" }, take: 60 });
   const all = new Map<string, LobbyRow>([...hosted, ...memberOf, ...open].map((l) => [l.id, l]));
-  const outs = await lobbiesOut([...all.values()], me.id, false);
+  const outs0 = await lobbiesOut([...all.values()], me.id, false);
   const done = (o: { startsAt: number }) => Date.now() >= o.startsAt + OPEN_AFTER_MS;
+  /* A REPEATING RACE IS ONE ITEM (lobbies.ts seriesNow): the hour on now or next; an hour the rower
+     is in stays too, and the done ones are history. */
+  const nowOf = new Map<string, string>();
+  for (const o of outs0) {
+    if (!o.series) continue;
+    const key = `${o.host.name}|${o.code}`;
+    if (nowOf.has(key)) continue;
+    nowOf.set(key, seriesNow(outs0.filter((x) => x.series && `${x.host.name}|${x.code}` === key))?.id ?? o.id);
+  }
+  const outs = outs0.filter((o) => !o.series || done(o) || o.mine === "joined" || nowOf.get(`${o.host.name}|${o.code}`) === o.id);
   const byStart = (a: { startsAt: number }, b: { startsAt: number }) => a.startsAt - b.startsAt;
   return yes({
     open: outs.filter((o) => !done(o) && (!o.private || o.locked) && o.mine === null).sort(byStart),
@@ -110,9 +123,13 @@ export async function POST(req: Request) {
     /* A SAFEGUARD ON COST (owner, 2026-12-14: "can we just set a limit of like, you can make up to 10
      * races? We definitely don't tell the racers ... unless they hit that limit"). Ten races a day a
      * director; said only to the one who hits it. Admins are not held to it. */
+    const rep = body.repeat && typeof body.repeat === "object" ? (body.repeat as Record<string, unknown>) : null;
+    const times = rep ? Math.max(1, Math.min(SERIES_MAX, Math.round(Number(rep.times)) || 1)) : 1;
+    const everyMin = rep ? Math.max(15, Math.min(24 * 60, Math.round(Number(rep.everyMin)) || 60)) : 60;
+    const titles = rep && Array.isArray(rep.titles) ? rep.titles.map((t) => str(t, 40)) : [];
     if (!viewer.isAdmin) {
       const today = await db.rowLobby.count({ where: { hostId: me.id, createdAt: { gte: new Date(Date.now() - 86_400_000) } } });
-      if (today >= RACES_A_DAY) return no(`That's ${RACES_A_DAY} races today. You can start another tomorrow.`, 429);
+      if (today + times > RACES_A_DAY) return no(`That's ${RACES_A_DAY} races today. You can start another tomorrow.`, 429);
     }
     const title = str(body.title, 40) || "Race";
     const startsAt = Number(body.startsAt);
@@ -121,12 +138,18 @@ export async function POST(req: Request) {
     if (!meters) return no("Pick a distance, 100 m to 50 km.", 400);
     const priv = body.private === true;
     const pw = priv ? str(body.password, 40) : "";
+    if (startsAt + (times - 1) * everyMin * 60_000 > Date.now() + 15 * 86_400_000) return no("Pick a start in the next two weeks.", 400);
     const code = await newCode();
-    const l = await db.rowLobby.create({ data: { hostId: me.id, title, startsAt: new Date(startsAt), meters, private: priv, code } });
-    if (pw) await db.rowLobby.update({ where: { id: l.id }, data: { passHash: passOf(l.id, pw) } });
-    await db.rowLobbyMember.create({ data: { lobbyId: l.id, participantId: me.id, joinedAt: new Date() } });
-    await db.rowLobbyHeat.create({ data: { lobbyId: l.id, n: 1, meters, startsAt: new Date(startsAt) } });
-    return yes({ ok: true, id: l.id, code, follow: raceFollowPath(code) });
+    let first: { id: string; num: number; code: string | null } | null = null;
+    for (let i = 0; i < times; i++) {
+      const at = new Date(startsAt + i * everyMin * 60_000);
+      const l = await db.rowLobby.create({ data: { hostId: me.id, title: titles[i] || title, startsAt: at, meters, private: priv, code } });
+      if (pw) await db.rowLobby.update({ where: { id: l.id }, data: { passHash: passOf(l.id, pw) } });
+      await db.rowLobbyMember.create({ data: { lobbyId: l.id, participantId: me.id, joinedAt: new Date() } });
+      await db.rowLobbyHeat.create({ data: { lobbyId: l.id, n: 1, meters, startsAt: at } });
+      first ??= l;
+    }
+    return yes({ ok: true, id: first!.id, code, follow: followOf(first!), times });
   }
   if (action === "code") {
     const found = await byCode(str(body.code, 12));
@@ -163,6 +186,8 @@ export async function POST(req: Request) {
     case "cancel": {
       if (!host) return no("Only the host can cancel it.", 403);
       await db.rowLobby.update({ where: { id: l.id }, data: { cancelledAt: new Date() } });
+      /* A repeating race: the hours still to come go with it. */
+      if (body.all === true && l.code) await db.rowLobby.updateMany({ where: { hostId: me.id, code: l.code, cancelledAt: null, startsAt: { gt: new Date() } }, data: { cancelledAt: new Date() } });
       return yes({ ok: true });
     }
     case "join": {
