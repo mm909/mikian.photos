@@ -15,6 +15,7 @@ import { useSession } from "../session";
 import { devFor } from "../arcade/gate";
 import { RaceLive, RemoteSignup } from "./RaceLive";
 import { RoomErgs } from "./RoomErgs";
+import { RaceDayPageModal } from "./RaceDayEvent";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 /* RACE DAY 2 IN THE APP (owner, 2026-12-09). Two pages under Settings:
@@ -50,12 +51,13 @@ const WEB_NO_RING = (Platform.OS === "web" ? { outlineStyle: "none" } : {}) as o
 const field = () => ({ borderWidth: 1, borderColor: C.line, backgroundColor: C.card, borderCurve: "continuous", borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10, fontFamily: F.sans, fontSize: 16, color: C.ink }) as const;
 const label = (t: string) => <Text style={[mono(10, false, C.gray, 0.14), { marginTop: 18, marginBottom: 6 }]}>{t}</Text>;
 
-type Format = "single" | "double";
+export type Format = "single" | "double";
 type WaveOpen = { n: number; format: Format; time: string; at: number; places: number; taken: number };
 type Gender = "F" | "M";
 type Racer = { name: string; email: string; birthday: string; gender: Gender | ""; shirt: string };
 type Mine = { id: string; format: Format; wave: number; time: string; arrive: string; choices: string; me: Racer; partner: Racer | null; waiver: boolean; asPartner: boolean; by: string };
 type Kind = { format: Format; word: string; line: string; places: number; taken: number; waves: string[]; choices: string };
+export type RaceState = State;
 type State = {
   race: { slug: string; title: string; when: string; year: number; venue: string; room: string; venueUrl: string; hours: string; meters: number; waiver: string; wavesBy: string; arriveMin: number; timeline: { at: string; what: string; format: Format | null; n: number | null }[] };
   open: boolean;
@@ -110,7 +112,10 @@ function problem(p: Racer, typed: string, who: "you" | "partner"): string | null
  * doubles right in the ad, then tap Opt in to go straight to the next step"), so the sign-up opens
  * on that kind's first step, or on the sign-in before it; a kind they are already in opens their
  * entry. Without it, the sign-up's own first page. */
-export function RaceDaySignup({ onClose, start }: { onClose: () => void; start?: Format | null }) {
+/* OPENED FROM THE ONE RACE DAY PAGE (RaceDayEvent.tsx, 2026-12-15, ROW Dev): the page is the
+ * entry, so the sign-up opens on the step asked for (a new entry's form, CHANGE's form, SHARE's
+ * cards) and whatever would have gone back to the sign-up's own first page closes it instead. */
+export function RaceDaySignup({ onClose, start, edit, share, fromPage }: { onClose: () => void; start?: Format | null; edit?: Format | null; share?: Format | null; fromPage?: boolean }) {
   const { data, error, reload } = useLoad(() => api<State>(PATH), [], PATH);
   const [s, setS] = useState<State | null>(data);
   const cur = s;
@@ -140,6 +145,7 @@ export function RaceDaySignup({ onClose, start }: { onClose: () => void; start?:
   }, [data]);
 
   const go = (to: Step) => {
+    if (fromPage && to === "home") return onClose();
     setBad("");
     dir.current = ORDER.indexOf(to) >= ORDER.indexOf(step) ? 1 : -1;
     setStep(to);
@@ -148,7 +154,7 @@ export function RaceDaySignup({ onClose, start }: { onClose: () => void; start?:
     Animated.timing(slide, { toValue: 1, duration: 340, easing: Easing.out(Easing.cubic), useNativeDriver: Platform.OS !== "web" }).start();
   };
   const back = () => {
-    if (step === "home") return onClose();
+    if (step === "home" || (fromPage && step === "done")) return onClose();
     if (step === "you" || step === "done" || step === "signin" || step === "invite") return go("home");
     if (step === "partner") return go("you");
     if (step === "night") return go(format === "double" ? "partner" : "you");
@@ -203,7 +209,17 @@ export function RaceDaySignup({ onClose, start }: { onClose: () => void; start?:
 
   const started = useRef(false);
   useEffect(() => {
-    if (started.current || !start || !s) return;
+    if (started.current || !s) return;
+    if (edit) {
+      started.current = true;
+      return begin(edit);
+    }
+    if (share) {
+      started.current = true;
+      setShareOf(share);
+      return go("done");
+    }
+    if (!start) return;
     started.current = true;
     if (s.mine.some((m) => m.format === start) || s.kinds[start].places - s.kinds[start].taken <= 0) return;
     begin(start);
@@ -352,6 +368,12 @@ export function useRaceDay() {
   const { data, reload } = useLoad(() => api<State>(PATH), [], PATH);
   /* An answer the phone kept from an older route is shown as nothing. */
   const s = data && data.race && Array.isArray(data.mine) && data.kinds ? data : null;
+  /* The iris is fetched as soon as the race is read, so the entry page has it on its first frame. */
+  const f0 = s?.mine[0]?.format;
+  const n0 = s?.mine[0]?.me.name ?? "";
+  useEffect(() => {
+    if (f0) void loadIris(f0, n0);
+  }, [f0, n0]);
   return { s, reload };
 }
 /* THE BANNER ON THE PROFILE (owner, 2026-12-11: "a banner ad at the top, underneath the like plus
@@ -421,6 +443,9 @@ export function RaceDayBanner() {
 export function RaceDayAd({ s, onClosed }: { s: State | null; onClosed: () => void }) {
   const [open, setOpen] = useState(false);
   const [pick, setPick] = useState<Format | null>(null);
+  /* ROW Dev: SEE YOUR ENTRY opens the one race day page, the events tab's (owner, 2026-12-15:
+     "these 2 should be the same page"); the store app keeps the sign-up's own entry page. */
+  const onePage = devFor(useSession().me);
   if (!s || (!s.open && !s.mine.length)) return null;
   const r = s.race;
   const inKinds = s.mine.map((m) => m.format);
@@ -431,7 +456,15 @@ export function RaceDayAd({ s, onClosed }: { s: State | null; onClosed: () => vo
   const btn = !s.open || selIn ? "See your entry" : selLeft <= 0 ? "Full" : "Opt in";
   return (
     <View style={{ backgroundColor: K.bg, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 18, borderBottomWidth: 6, borderColor: C.tint }}>
-      {open ? (
+      {open && onePage && !(s.open && sel && !selIn) ? (
+        <RaceDayPageModal
+          onClose={() => {
+            setOpen(false);
+            setPick(null);
+            onClosed();
+          }}
+        />
+      ) : open ? (
         <RaceDaySignup
           start={s.open && sel && !selIn ? sel : null}
           onClose={() => {
@@ -739,7 +772,7 @@ function Invite() {
 }
 
 /* Singles or doubles side by side, with the places left (the sign-up's first page and the feed's ad). */
-function Kinds({ s, pick, setPick, compact, inKinds = [], pickMine }: { s: State; pick: Format | null; setPick: (f: Format) => void; compact?: boolean; inKinds?: Format[]; pickMine?: boolean }) {
+export function Kinds({ s, pick, setPick, compact, inKinds = [], pickMine }: { s: State; pick: Format | null; setPick: (f: Format) => void; compact?: boolean; inKinds?: Format[]; pickMine?: boolean }) {
   return (
     <View style={{ flexDirection: "row", gap: compact ? 8 : 10, marginTop: compact ? 12 : 22 }}>
       {(["single", "double"] as Format[]).map((f) => {
@@ -837,7 +870,7 @@ function Home({ s, busy, onShare, onEdit, onWithdraw }: { s: State; busy: boolea
         <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: 12 }}>
           <Text style={{ fontFamily: F.black, fontSize: 64, lineHeight: 58, color: K.ink, textTransform: "uppercase", letterSpacing: -2, marginTop: 14, paddingTop: 6 }}>{"Race\nday 2"}</Text>
           {/* Their own iris (owner, 2026-12-10: "On the right, maybe we should put an iris there"). */}
-          <Mark format={s.mine[0].format} />
+          <Mark format={s.mine[0].format} name={s.mine[0].me.name} />
         </View>
       </View>
       {s.mine.map((m) => (
@@ -922,19 +955,44 @@ function Fact({ b, t }: { b: string; t: string }) {
 }
 
 /* The rower's own iris, drawn by the site (/card?style=mark), fetched with
- * their key. */
-function Mark({ format }: { format: Format }) {
-  const [uri, setUri] = useState("");
+ * their key. ON TIME (owner, 2026-12-15: "the iris just kind of like pops in ... we should make
+ * sure that loads on time"): fetched once per kind and name and kept for the app's life, started
+ * by useRaceDay as soon as the race is read (the feed, the events tab), so a page that draws it
+ * finds it ready; a new name keeps the old picture until the new one is in. */
+const irisKept = new Map<string, string>();
+const irisOut = new Map<string, Promise<string>>();
+const irisLast = new Map<Format, string>();
+const irisKey = (format: Format, name: string) => `${format}:${name.trim().toLowerCase()}`;
+export function loadIris(format: Format, name: string): Promise<string> {
+  const k = irisKey(format, name);
+  const had = irisKept.get(k);
+  if (had) return Promise.resolve(had);
+  const out = irisOut.get(k);
+  if (out) return out;
+  const file = `race-day-2-iris-${format}-${Math.abs([...k].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7))}.png`;
+  const p = fetchFile(`${API}${PATH}/card?style=mark&format=${format}`, file, 30_000)
+    .then(async (f) => {
+      if (Platform.OS === "web") await Image.prefetch(f.uri).catch(() => null);
+      irisKept.set(k, f.uri);
+      irisLast.set(format, f.uri);
+      return f.uri;
+    })
+    .finally(() => irisOut.delete(k));
+  irisOut.set(k, p);
+  return p;
+}
+export function Mark({ format, name = "", size = 118 }: { format: Format; name?: string; size?: number }) {
+  const [uri, setUri] = useState(() => irisKept.get(irisKey(format, name)) ?? irisLast.get(format) ?? "");
   useEffect(() => {
     let live = true;
-    fetchFile(`${API}${PATH}/card?style=mark&format=${format}`, "race-day-2-iris.png", 30_000)
-      .then((f) => live && setUri(f.uri))
+    loadIris(format, name)
+      .then((u) => live && setUri(u))
       .catch(() => null);
     return () => {
       live = false;
     };
-  }, [format]);
-  return uri ? <Image source={{ uri }} accessibilityIgnoresInvertColors style={{ width: 118, height: 118 }} /> : <View style={{ width: 118, height: 118 }} />;
+  }, [format, name]);
+  return uri ? <Image source={{ uri }} accessibilityIgnoresInvertColors style={{ width: size, height: size }} /> : <View style={{ width: size, height: size }} />;
 }
 
 /* Three cards, the plain one in the middle and showing first (owner,
@@ -1128,7 +1186,7 @@ function Bottom({ children }: { children: ReactNode }) {
   return <View style={{ marginTop: "auto", paddingTop: 28, gap: 12 }}>{children}</View>;
 }
 
-function Big({ label: l, onPress, busy, disabled, ghost, compact, half }: { label: string; onPress: () => void; busy?: boolean; disabled?: boolean; ghost?: boolean; compact?: boolean; half?: boolean }) {
+export function Big({ label: l, onPress, busy, disabled, ghost, compact, half }: { label: string; onPress: () => void; busy?: boolean; disabled?: boolean; ghost?: boolean; compact?: boolean; half?: boolean }) {
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!(disabled || busy), busy: !!busy }} disabled={disabled || busy} onPress={onPress} style={({ pressed }) => ({ height: compact ? 48 : 60, borderRadius: compact ? 12 : 14, borderCurve: "continuous", backgroundColor: ghost ? "transparent" : K.ink, borderWidth: ghost ? 1 : 0, borderColor: K.ink, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 10, opacity: disabled ? 0.4 : pressed ? 0.8 : 1, transform: [{ scale: pressed ? 0.985 : 1 }] })}>
       {busy ? <ActivityIndicator color={K.bg} /> : null}
@@ -1137,7 +1195,7 @@ function Big({ label: l, onPress, busy, disabled, ghost, compact, half }: { labe
   );
 }
 
-function Ghost({ label: l, onPress, fill, disabled }: { label: string; onPress: () => void; fill?: boolean; disabled?: boolean }) {
+export function Ghost({ label: l, onPress, fill, disabled }: { label: string; onPress: () => void; fill?: boolean; disabled?: boolean }) {
   return (
     <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={({ pressed }) => ({ height: 40, paddingHorizontal: 16, borderRadius: 10, borderWidth: 1, borderColor: fill ? K.ink : K.line, backgroundColor: fill ? K.ink : "transparent", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
       <Text style={kmono(12, fill ? K.bg : K.ink, 0.12)}>{l}</Text>
@@ -1148,7 +1206,7 @@ function Ghost({ label: l, onPress, fill, disabled }: { label: string; onPress: 
 /* The gym's waiver, after the spot is confirmed (owner, 2026-12-10: "maybe
  * we just have a link to sign the waiver at the bottom"); the owner ticks
  * it off in the console. */
-function Waiver({ url, center }: { url: string; center?: boolean }) {
+export function Waiver({ url, center }: { url: string; center?: boolean }) {
   return (
     <Pressable accessibilityRole="link" onPress={() => Linking.openURL(url).catch(() => null)} hitSlop={8} style={{ alignSelf: center ? "center" : "flex-start", marginTop: center ? 4 : 16, paddingVertical: 10 }}>
       <Text style={[kmono(12, K.ink, 0.12), { lineHeight: 18, textDecorationLine: "underline" }]}>{"Sign the gym's waiver →"}</Text>
