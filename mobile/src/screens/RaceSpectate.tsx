@@ -84,7 +84,7 @@ export function RaceSpectate({ boats, meters, me, width, lead, all, onAll, onPic
       {/* THE FIELD */}
       <View style={{ flexDirection: "row", alignItems: "center", marginTop: 16, paddingBottom: 6, borderBottomWidth: 1, borderColor: K.line }}>
         <Text style={[kmono(9), { width: 30 }]}>#</Text>
-        <Text style={[kmono(9), { flex: 1 }]}>{`${boats.length} racing`}</Text>
+        <Text style={[kmono(9), { flex: 1 }]}>{`${boats.length} ${boats.every((b) => b.ended) ? "home" : "racing"}`}</Text>
         <Text style={[kmono(9), { width: 62, textAlign: "right" }]}>Meters</Text>
         <Text style={[kmono(9), { width: 50, textAlign: "right" }]}>Split</Text>
         <Text style={[kmono(9), { width: 58, textAlign: "right" }]}>Gap</Text>
