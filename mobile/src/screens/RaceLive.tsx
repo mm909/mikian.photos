@@ -13,6 +13,7 @@ import { strokeOf } from "../erg/trail";
 import { C } from "../theme";
 import { WorkoutPicker } from "./WorkoutPicker";
 import { RaceBar, type RaceExtra } from "./RaceDirector"; /* 12-14 director: share, ergs, settings, heats */
+import { OneRower, pieceOf, useBeats, type Beat, type Ink } from "../live/OneRower";
 import { carried, setLobby, setRacing, setSim, setWatching, setWave, useRaceLive, type LiveBoat } from "../erg/raceDayLive";
 
 /* RACE DAY 2, THE RACE SCREEN AND THE REMOTE SIGN-UP (owner, 2026-12-11: "a much better race
@@ -36,6 +37,7 @@ import { carried, setLobby, setRacing, setSim, setWatching, setWave, useRaceLive
  *   SIM        the owner's made-up field of 30, 300 or 1,000, gun ten seconds off, at 1x or 10x. */
 
 const K = { bg: "#000000", ink: "#F5F5F5", gray: "#8C8C8C", dim: "#5c5c5c", line: "#262626", card: "#0d0d0d", room: "#2b9ad6", warn: "#ff8a80" };
+const RACE_INK: Ink = { bg: K.bg, ink: K.ink, gray: K.gray, line: K.line, pale: K.line, accent: K.room };
 const kmono = (size: number, color = K.gray, track = 0.14) => ({ fontFamily: F.mono, fontSize: size, letterSpacing: size * track, color, textTransform: "uppercase" as const });
 const LEAD = 10;
 
@@ -419,15 +421,17 @@ export function RaceLive({ onClose, wave: first, lobby }: { onClose: () => void;
    they're going to finish ... relative to my personal best ... my current speed ... I want someone to
    look at the screen and be rooting for this person ... seeing them go fast and seeing them pass
    other people"; "if we don't get heart rate data, let's not show that heart rate thing").
-   The whole screen, black, read every two seconds:
-     THE FIGURES   pace now, where they finish at it, that against their best at the distance, rate;
-                   heart rate only when a strap is sending.
+   The whole screen, black, read every two seconds, drawn by the one screen for watching anyone row
+   (live/OneRower.tsx, owner 2026-12-15: "we don't have to design like a new UI every time"):
+     THE FIGURES   the meters, the piece (the race's distance), FINISH ≈ at the pace now, split, rate,
+                   watts, time, heart only with a strap; then the finish against their best.
      WHO'S NEAR    the nearest boat ahead and behind, and the gap in meters and seconds; a pass is
                    said big for four seconds (PASSED AVA K.), with a tap on the phone.
-     THE CHARTS    every stroke the race has (erg/trail.ts): the force curve (this stroke bold, the
-                   few before it faint), pace, rate, watts, stroke length, drive and recovery, peak
-                   force, heart rate with a strap. Only the strokes after the last one held are asked
-                   for. A rower whose phone sends no strokes (an app before 12-14) has the 100 m trail.
+     THE GRAPHS    split, watts, rate and heart drawn as the strokes arrive (the last three minutes,
+                   or ALL), the force curve; then stroke length, drive and recovery and peak force over
+                   the race. Every stroke the race has (erg/trail.ts); only the strokes after the last
+                   one held are asked for. A phone that sends no strokes (before 12-14) has the 100 m
+                   trail; none at all, the figures as they are read.
    A made-up rower in the sim gets made-up strokes, so the charts can be tried before anyone rows. */
 type BoatLine = { watts?: number; hr?: number | null; curve?: number[]; trail?: number[][]; pid?: string; strokes?: number[][] };
 type Boat = LiveBoat & { at: number };
@@ -493,6 +497,7 @@ function RacerSheet({ wave, lobbyId, sim, boat, boats, meters, me, onClose }: { 
   }, [passed]);
 
   const { width } = useWindowDimensions();
+  const readBeats = useBeats(boat ? `race:${wave}:${lobbyId ?? ""}:${boat.k}` : "", boat && boat.at > 0 && !boat.ended ? { t: boat.t, m: boat.at, pace: boat.pace, spm: boat.spm, watts: line?.watts ?? 0, hr: line?.hr ?? 0 } : null);
   if (!boat) return null;
   const proj = projOf(boat, meters);
   const best = secondsOf(boat.best);
@@ -500,8 +505,8 @@ function RacerSheet({ wave, lobbyId, sim, boat, boats, meters, me, onClose }: { 
   const st = strokes.map(strokeOf);
   const trail = line?.trail ?? [];
   const cw = Math.min(width, 700) - 40;
+  const sheetW = Math.min(width, 740) - 4;
   const tint = boat.room ? K.room : K.ink;
-  const hrOn = st.some((x) => x.hr > 0) || trail.some((p) => p[5] > 0) || !!line?.hr;
   const curves = st.filter((x) => x.curve.length > 2).slice(-6).map((x) => x.curve);
   if (!curves.length && line?.curve && line.curve.length > 2) curves.push(line.curve);
   const fig = (v: string, l: string, color = K.ink, size = 24) => (
@@ -525,6 +530,9 @@ function RacerSheet({ wave, lobbyId, sim, boat, boats, meters, me, onClose }: { 
     );
   };
   const strokeCharts = st.length > 1;
+  /* The graphs' points: every stroke the race has; else the 100 m trail (a phone before 12-14); else
+     the figures as they are read (useBeats above). */
+  const beats: Beat[] = st.length > 1 ? st.filter((x) => x.m >= 50).map((x) => ({ t: x.t, m: x.m, pace: x.pace, spm: x.spm, watts: x.watts, hr: x.hr })) : trail.length > 1 ? trail.map((p) => ({ t: p[1], m: p[0], pace: p[2], spm: p[3], watts: p[4], hr: p[5] })) : readBeats;
   /* The first strokes off the line are not the race's pace: the charts start at 50 m. */
   const pts = (f: (x: ReturnType<typeof strokeOf>) => number) => st.filter((x) => x.m >= 50 && f(x) > 0).map((x) => [x.m, f(x)]);
   return (
@@ -543,61 +551,51 @@ function RacerSheet({ wave, lobbyId, sim, boat, boats, meters, me, onClose }: { 
             {boat.room ? <Text style={kmono(10, K.room, 0.14)}>Room</Text> : null}
           </View>
           <Text style={[kmono(10), { marginTop: 4 }]}>{`${idx >= 0 ? `${ordinal(idx + 1)} of ${boats.length} · ` : ""}${Math.round(boat.at).toLocaleString("en-US")} of ${meters.toLocaleString("en-US")} m · ${whole(boat.t)}`}</Text>
-          {/* What they finish on, and that against their best; then how fast now. */}
-          <View style={{ flexDirection: "row", marginTop: 18, gap: 12 }}>
-            {fig(proj ? whole(proj) : "—", boat.ended ? "Time" : "Finish on", K.ink, 44)}
-            {fig(vsBest === null ? "—" : Math.round(Math.abs(vsBest)) === 0 ? "Even" : `${vsBest < 0 ? "−" : "+"}${whole(Math.abs(vsBest))}`, best ? `vs best ${boat.best}` : "No best yet", vsBest !== null && vsBest <= 0 ? "#7CE38B" : K.ink, 44)}
+          {/* The one screen for watching anyone row (live/OneRower.tsx, owner 2026-12-15): the figures, the
+              piece and the finish, then their best and the boats either side, then the graphs. The finish
+              is the board's own (projOf: the pace now), so it agrees with the order and with the best. */}
+          <View style={{ marginHorizontal: -18 }}>
+            <OneRower
+              now={{ t: boat.t, m: boat.at, pace: boat.pace, avgPace: avg, spm: boat.spm, watts: line?.watts ?? (st.length ? st[st.length - 1].watts : null), hr: line?.hr ?? null, ended: boat.ended }}
+              piece={pieceOf(`dist:${meters}`)}
+              finish={!boat.ended && proj ? { label: "Finish ≈", value: whole(proj) } : null}
+              beats={beats}
+              curves={curves}
+              ink={RACE_INK}
+              k={1}
+              width={sheetW}
+              cols={sheetW >= 700 ? 3 : 2}
+              extra={
+                <View style={{ paddingHorizontal: 18 }}>
+                  <View style={{ flexDirection: "row", marginTop: 6, gap: 12 }}>
+                    {fig(boat.ended ? whole(boat.t) : proj ? whole(proj) : "—", boat.ended ? "Time" : "Finish on", K.ink, 30)}
+                    {fig(vsBest === null ? "—" : Math.round(Math.abs(vsBest)) === 0 ? "Even" : `${vsBest < 0 ? "−" : "+"}${whole(Math.abs(vsBest))}`, best ? `vs best ${boat.best}` : "No best yet", vsBest !== null && vsBest <= 0 ? "#7CE38B" : K.ink, 30)}
+                  </View>
+                  {ahead || behind ? (
+                    <View style={{ flexDirection: "row", gap: 8, marginTop: 14 }}>
+                      {near(ahead, "Ahead")}
+                      {near(behind, "Behind")}
+                    </View>
+                  ) : null}
+                </View>
+              }
+            >
+              <View style={{ paddingHorizontal: 18 }}>
+                {!beats.length && !curves.length ? <Text style={{ fontFamily: F.sans, fontSize: 14, color: K.gray, marginTop: 22 }}>{k.startsWith("sim:") && !sim ? "A made-up boat has no strokes." : boat.at > 0 ? "The charts fill in stroke by stroke." : "The charts start at the gun."}</Text> : null}
+                {strokeCharts ? (
+                  <>
+                    <ChartHead title="Stroke length" value={st[st.length - 1].lenCm ? `${(st[st.length - 1].lenCm / 100).toFixed(2)} m` : ""} />
+                    <Spark pts={pts((x) => x.lenCm / 100)} w={cw} h={90} tint={tint} meters={meters} fmt={(v) => v.toFixed(2)} />
+                    <ChartHead title="Drive · recovery" value={st[st.length - 1].driveCs ? `${(st[st.length - 1].driveCs / 100).toFixed(2)} · ${(st[st.length - 1].recCs / 100).toFixed(2)} s` : ""} />
+                    <Spark pts={pts((x) => x.recCs / 100)} pts2={pts((x) => x.driveCs / 100)} w={cw} h={90} tint={tint} meters={meters} fmt={(v) => v.toFixed(2)} />
+                    <ChartHead title="Peak force" value="" />
+                    <Spark pts={pts((x) => x.peak)} w={cw} h={90} tint={tint} meters={meters} fmt={(v) => String(Math.round(v))} />
+                    <Text style={[kmono(9, K.dim), { marginTop: 18 }]}>{`${st.length} strokes`}</Text>
+                  </>
+                ) : null}
+              </View>
+            </OneRower>
           </View>
-          <View style={{ flexDirection: "row", marginTop: 14, gap: 12 }}>
-            {fig(boat.pace > 0 && !boat.ended ? whole(boat.pace) : avg ? whole(avg) : "—", boat.ended ? "Avg /500" : "Pace /500")}
-            {fig(boat.spm && !boat.ended ? String(boat.spm) : "—", "Rate")}
-            {hrOn ? fig(line?.hr ? String(line.hr) : "—", "Heart") : <View style={{ flex: 1 }} />}
-          </View>
-
-          {ahead || behind ? (
-            <View style={{ flexDirection: "row", gap: 8, marginTop: 18 }}>
-              {near(ahead, "Ahead")}
-              {near(behind, "Behind")}
-            </View>
-          ) : null}
-
-          <ChartHead title="Force curve" value={curves.length ? `peak ${Math.max(...curves[curves.length - 1])}` : ""} />
-          {curves.length ? <Curves list={curves} w={cw} h={140} tint={tint} /> : <Empty k={k} sim={!!sim} />}
-
-          {strokeCharts ? (
-            <>
-              <ChartHead title="Pace /500" value={boat.pace > 0 ? whole(boat.pace) : ""} />
-              <Spark pts={pts((x) => x.pace)} w={cw} h={120} tint={tint} meters={meters} invert fmt={whole} avg={avg || undefined} />
-              <ChartHead title="Rate" value={boat.spm ? `${boat.spm} spm` : ""} />
-              <Spark pts={pts((x) => x.spm)} w={cw} h={90} tint={tint} meters={meters} fmt={(v) => String(Math.round(v))} />
-              <ChartHead title="Watts" value={st.length ? String(st[st.length - 1].watts) : ""} />
-              <Spark pts={pts((x) => x.watts)} w={cw} h={90} tint={tint} meters={meters} fmt={(v) => String(Math.round(v))} />
-              <ChartHead title="Stroke length" value={st.length && st[st.length - 1].lenCm ? `${(st[st.length - 1].lenCm / 100).toFixed(2)} m` : ""} />
-              <Spark pts={pts((x) => x.lenCm / 100)} w={cw} h={90} tint={tint} meters={meters} fmt={(v) => v.toFixed(2)} />
-              <ChartHead title="Drive · recovery" value={st.length && st[st.length - 1].driveCs ? `${(st[st.length - 1].driveCs / 100).toFixed(2)} · ${(st[st.length - 1].recCs / 100).toFixed(2)} s` : ""} />
-              <Spark pts={pts((x) => x.recCs / 100)} pts2={pts((x) => x.driveCs / 100)} w={cw} h={90} tint={tint} meters={meters} fmt={(v) => v.toFixed(2)} />
-              <ChartHead title="Peak force" value="" />
-              <Spark pts={pts((x) => x.peak)} w={cw} h={90} tint={tint} meters={meters} fmt={(v) => String(Math.round(v))} />
-              {hrOn ? (
-                <>
-                  <ChartHead title="Heart rate" value={line?.hr ? `${line.hr} bpm` : ""} />
-                  <Spark pts={pts((x) => x.hr)} w={cw} h={90} tint={K.warn} meters={meters} fmt={(v) => String(Math.round(v))} />
-                </>
-              ) : null}
-              <Text style={[kmono(9, K.dim), { marginTop: 18 }]}>{`${st.length} strokes`}</Text>
-            </>
-          ) : trail.length > 1 ? (
-            <>
-              <ChartHead title="Pace /500" value={boat.pace > 0 ? whole(boat.pace) : ""} />
-              <Spark pts={trail.map((p) => [p[0], p[2]])} w={cw} h={120} tint={tint} meters={meters} invert fmt={whole} avg={avg || undefined} />
-              <ChartHead title="Rate" value={boat.spm ? `${boat.spm} spm` : ""} />
-              <Spark pts={trail.map((p) => [p[0], p[3]])} w={cw} h={90} tint={tint} meters={meters} fmt={(v) => String(Math.round(v))} />
-              <ChartHead title="Watts" value={line?.watts ? String(line.watts) : ""} />
-              <Spark pts={trail.map((p) => [p[0], p[4]])} w={cw} h={90} tint={tint} meters={meters} fmt={(v) => String(Math.round(v))} />
-            </>
-          ) : (
-            <Text style={{ fontFamily: F.sans, fontSize: 14, color: K.gray, marginTop: 22 }}>{boat.at > 0 ? "The charts fill in stroke by stroke." : "The charts start at the gun."}</Text>
-          )}
         </ScrollView>
         {passed ? (
           <View pointerEvents="none" style={{ position: "absolute", left: 16, right: 16, top: "38%", alignItems: "center", paddingVertical: 18, borderRadius: 16, backgroundColor: K.ink }}>
@@ -616,24 +614,6 @@ function ChartHead({ title, value }: { title: string; value: string }) {
       <Text style={[kmono(10, K.ink), { flex: 1 }]}>{title}</Text>
       {value ? <Text style={{ fontFamily: F.bold, fontSize: 15, color: K.ink, fontVariant: ["tabular-nums"] }}>{value}</Text> : null}
     </View>
-  );
-}
-
-function Empty({ k, sim }: { k: string; sim: boolean }) {
-  return <Text style={{ fontFamily: F.sans, fontSize: 14, color: K.gray }}>{k.startsWith("sim:") && !sim ? "A made-up boat has no strokes." : "Strokes show once they row."}</Text>;
-}
-
-/* This stroke bold, the ones before it fainter the older they are. */
-function Curves({ list, w, h, tint }: { list: number[][]; w: number; h: number; tint: string }) {
-  const top = Math.max(1, ...list.flat());
-  const line = (c: number[]) => c.map((v, i) => `${(i / Math.max(1, c.length - 1)) * w},${h - (v / top) * (h - 6)}`).join(" ");
-  return (
-    <Svg width={w} height={h}>
-      <Line x1={0} y1={h - 0.5} x2={w} y2={h - 0.5} stroke={K.line} strokeWidth={1} />
-      {list.map((c, i) => (
-        <Polyline key={i} points={line(c)} fill="none" stroke={tint} strokeOpacity={i === list.length - 1 ? 1 : 0.12 + (0.3 * i) / list.length} strokeWidth={i === list.length - 1 ? 3 : 1.5} strokeLinejoin="round" />
-      ))}
-    </Svg>
   );
 }
 

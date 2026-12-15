@@ -32,8 +32,8 @@ export async function GET(req: Request) {
     if (Number(new URL(req.url).searchParams.get("num")) === SIM_NUM && got.viewer.isAdmin) {
       const sim = (await simState()).solo;
       if (!sim) return yes({ person: SIM_PERSON, status: "off", line: null });
-      const { ended, ...v } = soloLine(sim.start);
-      return yes({ person: SIM_PERSON, status: ended ? "finished" : "live", line: { ...v, ended, view: viewOf({ page: "race", pieceM: 5000 }) } });
+      const { ended, curve, ...v } = soloLine(sim.start);
+      return yes({ person: SIM_PERSON, status: ended ? "finished" : "live", line: { ...v, ended, view: viewOf({ page: "race", pieceM: 5000, piece: "dist:5000", curve }) } });
     }
     const who = await rowerByNum(new URL(req.url).searchParams.get("num"));
     if (!who) return no("No such rower.", 404);

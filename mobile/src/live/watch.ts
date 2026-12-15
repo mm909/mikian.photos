@@ -41,6 +41,9 @@ export type WatchView = {
   page: string | null;
   pieceM: number;
   pieceS: number;
+  /* What is being rowed (erg/workout.ts pieceKey) and the last stroke's force curve, from 12-15. */
+  piece?: string;
+  curve?: number[];
   race: { place: number; of: number; ahead: number | null; behind: number | null; pb: number | null } | null;
   crawl: { floor: number; room: number; rooms: number; hp: number; ko: number; mode: string } | null;
   club: { place: number; of: number } | null;
@@ -77,6 +80,15 @@ export function tellRace(leads: number[], bestLead: number | null): void {
 
 /* ---- the beat ------------------------------------------------------------ */
 
+/* The last force curve, cut to 32 points or fewer, whole pounds: about a hundred bytes a beat. */
+const curveOf = (c: number[]): number[] | undefined => {
+  if (c.length < 3) return undefined;
+  const step = Math.max(1, c.length / 32);
+  const out: number[] = [];
+  for (let i = 0; i < c.length && out.length < 32; i += step) out.push(Math.round(c[Math.floor(i)]));
+  return out;
+};
+
 /* Held at the app's root (App.tsx), so the beat goes on while the rower is
  * on another screen. */
 export function useLiveBeat(erg: Erg, signedIn: boolean): void {
@@ -111,6 +123,8 @@ export function useLiveBeat(erg: Erg, signedIn: boolean): void {
           page: liveView.page,
           pieceM: v.targetM,
           pieceS: v.targetS,
+          piece: v.piece,
+          curve: curveOf(v.curve),
           race: fresh ? liveView.race : null,
           crawl,
           club: k.on ? { place: 1 + k.field.filter((r) => r.m > v.meters).length, of: k.field.length + 1 } : null,

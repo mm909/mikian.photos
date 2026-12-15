@@ -50,6 +50,11 @@ export type View = {
   /* What the monitor is set to: a distance, a time, or neither (0, 0). */
   pieceM: number;
   pieceS: number;
+  /* What is being rowed, the recording's id (mobile/src/erg/workout.ts pieceKey: "dist:5000",
+   * "time:1200", "int:t30r30x8", "free"), and the last stroke's force curve, pounds, 32 points at
+   * most: for the watcher's piece, finish and curve (owner, 2026-12-15). Absent from older phones. */
+  piece?: string;
+  curve?: number[];
   /* The race page: the rower's place among the boats on the water, and the
    * seconds to the boat just ahead and just behind (null: none). `pb` is
    * the seconds the rower is up (+) or down on their best, when it races. */
@@ -77,6 +82,8 @@ export function viewOf(raw: unknown): View {
     page,
     pieceM: int(o.pieceM, 0, 100_000) ?? 0,
     pieceS: int(o.pieceS, 0, 86_400) ?? 0,
+    ...(typeof o.piece === "string" && /^[a-z0-9:]{1,40}$/.test(o.piece) ? { piece: o.piece } : {}),
+    ...(Array.isArray(o.curve) && o.curve.length > 2 && o.curve.length <= 64 && o.curve.every((x) => typeof x === "number" && x >= 0 && x <= 2000) ? { curve: (o.curve as number[]).map((x) => Math.round(x)) } : {}),
     race: r && rOf !== null && rPlace !== null && rPlace <= rOf ? { place: rPlace, of: rOf, ahead: tenth(r.ahead, 0, 3600), behind: tenth(r.behind, 0, 3600), pb: tenth(r.pb, -3600, 3600) } : null,
     crawl:
       c && cFloor !== null
