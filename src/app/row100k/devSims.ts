@@ -9,7 +9,8 @@ import { db } from "@/lib/db";
  * an admin alone, with no rower behind it and nothing written but this switch:
  *
  *   SOLO     a made-up rower on a 5K right now: first on the feed's ROWING NOW (live/now), and
- *            tapped, the watch screen (live/watch?num=SIM_NUM). Rows on a loop while it is on.
+ *            tapped, the watch screen (live/watch?num=SIM_NUM). Rows on a loop while it is on, a
+ *            minute finished between one 5K and the next.
  *   LOBBY    a public race opened by "Sim director" four minutes off, its field coming onto the
  *            water (lobbies.ts SIM_HOST): under Open now on the races screen.
  *   RACEDAY  race day 2's wave 2 on the water, eight minutes in (raceday2/remote moves the wave's
@@ -42,10 +43,11 @@ const SOLO_M = 5000;
 const SOLO_S = 1150;
 export const SIM_PERSON = { rowerNumber: SIM_NUM, numStr: "SIM", name: "Sam Sim", instagram: "", isPrivate: false, following: "none" as const, followsYou: "none" as const, me: false, avatar: null, meters: null };
 
-/* Where the made-up rower is now: a 5K in about 19:10 with a wander and a kick, then straight
-   round again, so it is always on the water. */
+/* Where the made-up rower is now: a 5K in about 19:10 with a wander and a kick, a minute finished
+   (the watcher is handed to the end of the row, 12-15), then round again. */
+const SOLO_REST_S = 60;
 export function soloLine(start: number, now = Date.now()) {
-  const lap = SOLO_S;
+  const lap = SOLO_S + SOLO_REST_S;
   const el = (((now - start) / 1000) % lap + lap) % lap;
   const rowing = el < SOLO_S;
   const u = Math.min(1, el / SOLO_S);

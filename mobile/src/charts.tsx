@@ -61,7 +61,7 @@ function area(xs: number[], ys: number[], sx: (x: number) => number, sy: (y: num
  * the finger has gone across the page since, which reads the same on a
  * phone and in a browser. `hold` refuses to give the touch up (a mouse
  * dragging a scroller in a browser). */
-type Touch = { x: number; dx: number; mouse: boolean; moved: boolean; taken: boolean };
+export type Touch = { x: number; dx: number; mouse: boolean; moved: boolean; taken: boolean };
 type TouchHandlers = {
   live: () => boolean;
   down: (t: Touch) => void;
@@ -71,7 +71,7 @@ type TouchHandlers = {
   hold?: (t: Touch) => boolean;
 };
 
-function useTouch(handlers: TouchHandlers) {
+export function useTouch(handlers: TouchHandlers) {
   const h = useRef(handlers);
   useEffect(() => {
     h.current = handlers;
