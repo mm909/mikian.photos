@@ -1964,3 +1964,28 @@ Asked (12-15, by voice): "I know that race day is happening. I open up the app. 
 Checked on the web build against the local sandbox: the card's wording, the page order, the test wave's lobby before the gun, OPT IN, + ADD ERG with practice monitors, a rower found by the search and a typed name on ergs 1 and 2, their lines reaching the wave, the gun, the spectate list, a racer tapped into OneRower with its strokes. Not checked: a real PM5 (the web build has no Bluetooth), the remote sign-up opened from a wave's OPT IN all the way through, several phones on the test wave.
 
 Open: whether a non-admin race director should get ADD ERG (the site would need to know who directs a wave); whether the phone's own PM5 should also be handed to someone else from the lobby (now: add it as an erg); the TV and overlay do not read the test wave.
+
+## Round 12-15 · Spectating one rower, five looks
+
+Asked (12-15, by voice), of the watch screen that went live that morning: "Give me like 5 different looks for how this page should look ... this single rower spectate page ... the idea is that we can reuse this page for whenever you click on a rower that's racing or doing a specific event. Like anytime we're spectating a single rower live, we would go to one of these pages."
+
+**Five looks, all working, all ROW Dev's** (`live/Looks.tsx`, picked under Settings › Developer › Spectate look, kept on the phone, `live/look.ts`). Both doors draw them: the watch screen (`Watch.tsx`, the feed's ROWING NOW) and the racer tapped in a race (`RaceLive.tsx` RacerSheet, through `OneRower`). The store app draws today's page as it was, whatever is picked (`useSpectate`: `devFor` false is look 1 as before 12-15, none of what follows).
+
+1. **Stacked.** Today's: the figures, then split, watts, rate, heart and the force curve down the page.
+2. **Tap a stat** ("Should I instead have this where I click on a stat and then it gives me that chart to scrub through? ... is there a view where we select these and then we get the graph?"): the meters, time and average, then the figures as tiles three across, each with its line small; the tile tapped goes black and its chart opens big under them. Scrubbing the chart moves every tile's figure to that moment.
+3. **One chart:** the meters, time and finish a thin strip; a switch (SPLIT · WATTS · RATE · HEART · CURVE) over one big chart, 300 tall; the other figures under it.
+4. **Race:** for a racer, the place big (5th / 300), the finish ≈ and vs best beside it, the boats ahead and behind with the gap in meters and seconds, a thick bar through the piece; alone (the watch screen with no race), the finish big and what is left. Then split, rate and watts, and the graphs as small cards; one tapped opens big.
+5. **Monitor:** the PM5's own face in ruled cells (time, meters; the split big, s/m; average, watts, heart, finish), the force curve large under it, the pace graph last. Turned on its side (or an iPad), the face and the curve side by side.
+
+**The ROW mark for a head** ("I don't like that we have live as the header, and then we also have live telemetry right there ... Maybe it's just the row logo ... because I think I like where the live telemetry is"): in ROW Dev the watch screen's head is the ROW mark (the curve and ROW, as the home tabs), not LIVE (`App.tsx`, one line). The LIVE TELEMETRY tag stays where it is. The racer sheet keeps its own head (← Race · ● Live).
+
+**LAST 500 M · ALL** ("We give the option of showing all versus 3 minutes ... I would say all versus 500 meters"; "I don't know what the x-axis, the range here is ... I feel like it should be the last 500 on this page, but we should be able to click on it and have us view it for the whole [piece]"): in ROW Dev the graphs run on meters, not the clock: the last 500 m by default (filling from the left until there are 500), ALL for the whole of what is held. The meters at either end are written under the graphs (7,004 m … 7,504 m).
+
+**The running average** ("I feel like I want to see like their running average on these charts"): a dashed line on every graph, and AVG beside the figure. For the split it is the piece's own average at each point (its time over its meters, the monitor's AVG /500m); for watts, rate and heart the mean of every point held so far.
+
+**The force curve, scrubbed** ("I can't scrub the force curve, and I want to be able to scrub the force curve"): the curves are kept with the moment each came (240 at most, kept for the app's life like the graphs' points). Under the curve a bar for each stroke, as tall as its peak. A finger across the curve or the bars picks a stroke: its curve in the blue over the faint others, its peak big, and STROKE 651 · 23:11 · 6,814 M (the stroke number where the race has it; the watch screen has the clock and meters). Scrubbing any graph picks the stroke of that moment too, and scrubbing the curve puts the hairline through the graphs; the finger up, all of it is live again.
+
+**Kept stable:** `OneRower`'s props are as they were; two optional ones were added (`race`, `curveLog`) that the racer sheet now passes. Nothing new is read from the server.
+
+Open: which look (or which parts of which) goes to the store app; whether a stat tile should stay open on finger-up or go back to the latest; the watch screen's force curve is one a read (every two seconds), not every stroke, so its stroke numbers are not shown there.
+
