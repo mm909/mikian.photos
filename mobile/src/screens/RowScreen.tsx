@@ -453,13 +453,20 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
       </Col>
     );
   }
+  /* LOG BY HAND IS THE PAGE A ROW OFF THE MONITOR OPENS ON (owner, 2026-12-15: "the log by hand
+   * screen should look very similar to the post row screen. Like these UIs should look pretty much
+   * identical"): EDIT ROW, as LOG ROW (EditRow.tsx byHand), for a row not on the site yet. */
   if (form === "manual") {
     return (
-      <LogForm
-        onCancel={() => setForm("none")}
-        onDone={(id, day, meters, seconds) => {
-          setForm("none");
-          onLogged({ id, meters, seconds, day, demo: false, device: "", strokes: 0, avgWatts: 0 });
+      <EditRow
+        row={{ id: "", day: localToday(), meters: 0, seconds: 0, title: demoTitle, caption: "", photos: [], photoKeys: [], telemetry: false }}
+        onClose={() => setForm("none")}
+        onSaved={() => setForm("none")}
+        byHand={{
+          onLogged: (id, day, meters, seconds) => {
+            setForm("none");
+            onLogged({ id, meters, seconds, day, demo: false, device: "", strokes: 0, avgWatts: 0 });
+          },
         }}
       />
     );
@@ -1564,7 +1571,7 @@ export function parseTime(text: string): number | null {
  * for the minutes, 2 for the seconds. If it's 5, 1 for the hour, 2 for the
  * minutes, 2 for the seconds"). Two digits or fewer are seconds; six at
  * most. "2000" is 20:00, "10230" is 1:02:30. */
-const TIME_DIGITS = 6;
+export const TIME_DIGITS = 6;
 export function timeOfDigits(d: string): string {
   if (d.length <= 2) return d;
   if (d.length <= 4) return `${d.slice(0, -2)}:${d.slice(-2)}`;
@@ -1947,7 +1954,7 @@ function Sending({ p, fake }: { p: Progress; fake?: boolean }) {
 }
 
 /* "Nov 23, 2026", off a day written 2026-11-23. */
-function dateWord(day: string): string {
+export function dateWord(day: string): string {
   const [y, m, d] = day.split("-").map(Number);
   return `${MONTHS[m - 1].slice(0, 3)} ${d}, ${y}`;
 }
@@ -1959,7 +1966,7 @@ function dateWord(day: string): string {
  * may be dated is the site's to say, as it was with the arrows. Made here
  * and not with the phone's own date wheel: that is a piece of the phone the
  * app would have to be built again to carry. */
-function DaySheet({ day, today, onPick, onClose }: { day: string; today: string; onPick: (d: string) => void; onClose: () => void }) {
+export function DaySheet({ day, today, onPick, onClose }: { day: string; today: string; onPick: (d: string) => void; onClose: () => void }) {
   const calWide = useWide();
   const cal = { wide: calWide, look: sheetLook(calWide) };
   const [ym, setYm] = useState(day.slice(0, 7));

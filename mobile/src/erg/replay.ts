@@ -20,8 +20,9 @@ export const REPLAYS: { kind: ReplayKind; label: string; sub: string }[] = [
   { kind: "usual", label: "A usual 5K", sub: "Your pace, one place up the board." },
   { kind: "best", label: "A new 5K best", sub: "Seven seconds under your best 5K." },
   /* Two bests at once (owner, 2026-12-15: "It needs to feel cool when you get a new best pace"):
-     the fastest 10K and the most meters in a week, for the NEW BEST stamp's second line. */
-  { kind: "bests", label: "Two new bests", sub: "A 10K nine seconds under your best, and your biggest week." },
+     the fastest 10K and, with a 5K rowed earlier the same day, the biggest day (12-15: only the
+     bests the records page keeps), for the NEW BEST stamp's second line. */
+  { kind: "bests", label: "Two new bests", sub: "A 10K nine seconds under your best, and your biggest day." },
   { kind: "pass3", label: "Passes three", sub: "A 5K that climbs three places." },
   { kind: "first", label: "First row ever", sub: "Nothing before it: no rows, no meters." },
 ];
@@ -66,8 +67,9 @@ export function replayOf(kind: ReplayKind, me: Me, today: string, now = Date.now
     doc = synthDoc({ meters, pace: flat(118), spm: flat(25), wobble: 0.3, seed: 45, startedAt });
     const s = doc.totals.tenths / 10;
     const five = s / 2 + 30;
-    /* Days back, meters, seconds: the 10Ks slower than this one, never two big days in one week. */
-    const past: [number, number, number][] = [[27, 10_000, s + 21], [23, 5000, five], [18, 10_000, s + 9], [13, 5000, five + 4], [8, 10_000, s + 14], [3, 5000, five - 2], [1, 5000, five + 1]];
+    /* Days back, meters, seconds: the 10Ks slower than this one, and a 5K this morning, so the
+       day comes to 15,000 m against 10,000 the most before. */
+    const past: [number, number, number][] = [[27, 10_000, s + 21], [23, 5000, five], [18, 10_000, s + 9], [13, 5000, five + 4], [8, 10_000, s + 14], [3, 5000, five - 2], [1, 5000, five + 1], [0, 5000, five + 3]];
     history = past.map(([d, m, sec], i) => ({ id: `replay-h${i}`, day: addDays(today, -d), m, s: sec, at: i }));
     monthBefore = 64_000;
     lifeBefore = Math.max(life, monthBefore + 240_000);

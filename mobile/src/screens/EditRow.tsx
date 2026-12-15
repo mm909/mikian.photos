@@ -6,8 +6,8 @@ import { mono } from "../site";
 import { forgetStickers } from "../stickers";
 import { C, F, fmtInt } from "../theme";
 import { TelemetryMark, useKeyboardHeight, useModalHold, holdTouches } from "../ui";
-import { pickPhoto, pickPhotos, uploadPhoto, type Picked } from "../upload";
-import { parseTime } from "./RowScreen";
+import { holdRow, logRow, offline, pickPhoto, pickPhotos, twinOf, uploadPhoto, localToday, type Picked } from "../upload";
+import { DaySheet, TIME_DIGITS, dateWord, parseTime, secondsOfDigits, timeOfDigits } from "./RowScreen";
 import { MAX_W } from "../layout";
 
 /* EDIT ROW, ALL OF IT (owner, 2026-11-21: "when I click edit row, I need to
@@ -56,13 +56,37 @@ type Slot = { kind: "kept"; key: string; uri: string } | { kind: "new"; pick: Pi
  * open: "choose the opposite one from that and make sure it goes to the
  * same page"). A row that logged itself opens here for its photos and
  * words, from the monitor and from a kept piece alike, and `onGone` puts
- * the delete-it-twice line under the page, as that form had. */
-export function EditRow({ row, onClose, onSaved, onGone }: { row: Editable; onClose: () => void; onSaved: () => void; onGone?: () => void }) {
+ * the delete-it-twice line under the page, as that form had.
+ *
+ * AND A ROW LOGGED BY HAND (owner, 2026-12-15: "the log by hand screen should look very similar to
+ * the post row screen. Like these UIs should look pretty much identical. The log by hand and also
+ * the screen that we see where we're putting in our photos and stuff. The one that we get post or
+ * real row just looks a little better than the one that's currently on the log by hand"). `byHand`:
+ * the same page for a row that is not on the site yet, LOG ROW at its head and LOG on its button:
+ * the two photos first, the description, the meters and the time (typed as digits on the number
+ * pad, as the old form took them), the title filled in as the site would name it, and the day it
+ * was rowed. LOG sends it as the old form did (upload.ts logRow: asked first if it is the same row
+ * twice; kept on the phone when there is no signal) and lands on the page a row lands on. No
+ * recording is behind it, so no TELEMETRY. */
+export type ByHand = { onLogged: (id: string, day: string, meters: number, seconds: number) => void };
+export function EditRow({ row, onClose, onSaved, onGone, byHand }: { row: Editable; onClose: () => void; onSaved: () => void; onGone?: () => void; byHand?: ByHand }) {
   useModalHold();
   const kb = useKeyboardHeight();
   const [text, setText] = useState(row.caption);
-  const [meters, setMeters] = useState(String(row.meters));
-  const [time, setTime] = useState(clock(row.seconds));
+  const [meters, setMeters] = useState(row.meters ? String(row.meters) : "");
+  const [time, setTime] = useState(row.seconds ? clock(row.seconds) : "");
+  /* By hand: the time as digits put in their places (RowScreen.tsx timeOfDigits), and the day. */
+  const [digits, setDigits] = useState("");
+  const typeDigits = (t: string) => {
+    let d = t.replace(/\D/g, "").replace(/^0+/, "").slice(0, TIME_DIGITS);
+    /* A colon rubbed out takes the digit before it with it, so the press does something. */
+    if (d === digits && t.length < timeOfDigits(digits).length) d = d.slice(0, -1);
+    setDigits(d);
+  };
+  const today = localToday();
+  const [day, setDay] = useState(row.day);
+  const [picking, setPicking] = useState(false);
+  const [held, setHeld] = useState(false);
   const [title, setTitle] = useState(row.title);
   const [slots, setSlots] = useState<Slot[]>(() => [0, 1].map((i) => (row.photoKeys[i] && row.photos[i] ? { kind: "kept" as const, key: row.photoKeys[i], uri: row.photos[i].full } : null)));
   const [busy, setBusy] = useState("");
@@ -87,13 +111,13 @@ export function EditRow({ row, onClose, onSaved, onGone }: { row: Editable; onCl
   const [sure, setSure] = useState(false);
 
   const m = Number(meters.replace(/[^\d]/g, ""));
-  const s = parseTime(time);
+  const s = byHand ? secondsOfDigits(digits) : parseTime(time);
   const photosChanged = slots.some((x, i) => (x?.kind === "kept" ? x.key !== row.photoKeys[i] : x !== null || !!row.photoKeys[i]));
   const numbersChanged = m !== row.meters || s !== row.seconds || title.trim() !== row.title;
   const wordsChanged = text.trim() !== row.caption.trim();
   const full = slots.every((x) => x !== null);
-  const ok = m > 0 && s !== null && s > 0 && (!photosChanged || full);
-  const dirty = photosChanged || numbersChanged || wordsChanged;
+  const ok = m > 0 && s !== null && s > 0 && (byHand ? full : !photosChanged || full);
+  const dirty = byHand ? !held : photosChanged || numbersChanged || wordsChanged;
 
   const put = (i: number, v: Slot) => setSlots((cur) => cur.map((x, k) => (k === i ? v : x)));
   /* ONE PRESS, THEN WHERE FROM (owner, 2026-12-01: "I don't like how we have camera and library
@@ -162,8 +186,50 @@ export function EditRow({ row, onClose, onSaved, onGone }: { row: Editable; onCl
     }
   };
 
+  /* LOG, by hand: the row as the old form sent it (upload.ts logRow), the bar told as it goes. */
+  const logIt = async (go: ByHand) => {
+    if (s === null || !slots[0] || slots[0].kind !== "new" || !slots[1] || slots[1].kind !== "new") return;
+    setError("");
+    /* THE SAME ROW TWICE (owner, 2026-12-01): said before a photo goes up. */
+    const twin = await twinOf(day, m, s);
+    if (twin) {
+      const sure = await new Promise<boolean>((done) => {
+        const words = `${twin.title} is already on your board: the same meters and time, the same day.`;
+        if (Platform.OS === "web") return done(typeof window !== "undefined" && window.confirm(`Already logged? ${words} Log this one too?`));
+        Alert.alert("Already logged?", words, [
+          { text: "Don't log", style: "cancel", onPress: () => done(false) },
+          { text: "Log it anyway", onPress: () => done(true) },
+        ], { cancelable: true, onDismiss: () => done(false) });
+      });
+      if (!sure) return;
+    }
+    /* The title as the site would give it goes as none, so the site numbers it where the rows are. */
+    const named = title.trim() === row.title ? "" : title.trim();
+    const newRow = { day, meters: m, seconds: s, title: named, caption: text, photos: [slots[0].pick, slots[1].pick] as [Picked, Picked], anyway: !!twin };
+    setBusy("Getting photo 1 ready");
+    setSteps({ done: 0, of: 1000 });
+    try {
+      const r = await logRow(newRow, (p) => {
+        setBusy(p.word);
+        setSteps({ done: Math.round(p.at * 1000), of: 1000 });
+      });
+      go.onLogged(r.id, day, m, s);
+    } catch (err) {
+      setBusy("");
+      setSteps({ done: 0, of: 0 });
+      /* No signal: the row waits on the phone and goes up by itself (upload.ts holdRow). */
+      if (offline(err)) {
+        await holdRow(newRow);
+        setHeld(true);
+        return;
+      }
+      setError(err instanceof Error ? err.message : "That did not work.");
+    }
+  };
+
   const save = async () => {
     if (!ok || busy) return;
+    if (byHand) return logIt(byHand);
     setError("");
     const ups = photosChanged ? slots.filter((x) => x?.kind === "new").length : 0;
     const total = ups + (photosChanged || numbersChanged ? 1 : 0) + (wordsChanged ? 1 : 0);
@@ -221,10 +287,10 @@ export function EditRow({ row, onClose, onSaved, onGone }: { row: Editable; onCl
               <CloseIcon color={C.ink} size={24} />
             </Pressable>
             <Text style={{ flex: 1, textAlign: "center", fontFamily: F.black, fontSize: 20, color: C.ink }}>
-              EDIT R<Text style={{ color: C.accent }}>O</Text>W
+              {byHand ? "LOG" : "EDIT"} R<Text style={{ color: C.accent }}>O</Text>W
             </Text>
-            <Pressable accessibilityRole="button" accessibilityLabel="Save" disabled={!ok || !dirty || !!busy} onPress={save} hitSlop={8} style={({ pressed }) => ({ width: 64, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: C.accent, opacity: !ok || !dirty || busy ? 0.35 : pressed ? 0.7 : 1 })}>
-              <Text style={mono(11, true, C.onAccent, 0.1)}>Save</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel={byHand ? "Log" : "Save"} disabled={!ok || !dirty || !!busy} onPress={save} hitSlop={8} style={({ pressed }) => ({ width: 64, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: C.accent, opacity: !ok || !dirty || busy ? 0.35 : pressed ? 0.7 : 1 })}>
+              <Text style={mono(11, true, C.onAccent, 0.1)}>{byHand ? "Log" : "Save"}</Text>
             </Pressable>
           </View>
 
@@ -264,18 +330,22 @@ export function EditRow({ row, onClose, onSaved, onGone }: { row: Editable; onCl
             <View style={{ flexDirection: "row", gap: 18, marginTop: 18 }}>
               <View style={{ flex: 1 }}>
                 {label("Meters")}
-                <TextInput accessibilityLabel="Meters" value={meters} onChangeText={setMeters} keyboardType="number-pad" style={figure} />
+                <TextInput accessibilityLabel="Meters" value={meters} onChangeText={setMeters} keyboardType="number-pad" placeholder={byHand ? "5000" : undefined} placeholderTextColor={C.line} style={figure} />
               </View>
               <View style={{ flex: 1 }}>
                 {label("Time")}
-                <TextInput accessibilityLabel="Time, as minutes and seconds" value={time} onChangeText={setTime} keyboardType="numbers-and-punctuation" autoCorrect={false} placeholder="20:00" placeholderTextColor={C.line} style={figure} />
+                {byHand ? (
+                  <TextInput accessibilityLabel="Time. Type the digits: 2000 is 20 minutes" value={timeOfDigits(digits)} onChangeText={typeDigits} keyboardType="number-pad" autoCorrect={false} maxLength={TIME_DIGITS + 2} placeholder="20:00" placeholderTextColor={C.line} style={figure} />
+                ) : (
+                  <TextInput accessibilityLabel="Time, as minutes and seconds" value={time} onChangeText={setTime} keyboardType="numbers-and-punctuation" autoCorrect={false} placeholder="20:00" placeholderTextColor={C.line} style={figure} />
+                )}
               </View>
             </View>
             {m > 0 && s ? (
               <Text style={[mono(10, false, C.gray, 0.1), { marginTop: 8 }]}>
                 {fmtInt(m)} m · {clock((s / m) * 500)} a 500
               </Text>
-            ) : (
+            ) : byHand && !meters && !digits ? null : (
               <Text style={[mono(10, false, C.accent, 0.1), { marginTop: 8 }]}>The meters, and a time such as 20:00.</Text>
             )}
 
@@ -284,9 +354,22 @@ export function EditRow({ row, onClose, onSaved, onGone }: { row: Editable; onCl
               <TextInput accessibilityLabel="Title" value={title} onChangeText={setTitle} maxLength={60} style={[{ borderBottomWidth: 1, borderColor: C.ink, fontFamily: F.bold, fontSize: 18, paddingVertical: 6, color: C.ink }, noRing]} />
             </View>
 
+            {/* THE DAY IT WAS ROWED, by hand only: a calendar behind it (RowScreen.tsx DaySheet). */}
+            {byHand ? (
+              <View style={{ marginTop: 22 }}>
+                {label("Date rowed")}
+                <Pressable accessibilityRole="button" accessibilityLabel={`Date rowed: ${dateWord(day)}. Change it`} onPress={() => setPicking(true)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderBottomWidth: 1, borderColor: C.ink, paddingVertical: 6, opacity: pressed ? 0.6 : 1 })}>
+                  <Text style={{ fontFamily: F.bold, fontSize: 18, color: C.ink, fontVariant: ["tabular-nums"] }}>{day === today ? "Today" : dateWord(day)}</Text>
+                  <Text style={{ fontFamily: F.bold, fontSize: 18, color: C.soft }}>›</Text>
+                </Pressable>
+              </View>
+            ) : null}
+            {picking ? <DaySheet day={day} today={today} onPick={setDay} onClose={() => setPicking(false)} /> : null}
+
             {bare ? null : <View style={{ marginTop: 24 }}>{pics()}</View>}
 
             {error ? <Text style={{ fontFamily: F.sans, fontSize: 14, lineHeight: 20, color: C.accent, marginTop: 18 }}>{error}</Text> : null}
+            {held ? <Text style={{ fontFamily: F.sans, fontSize: 14, lineHeight: 20, color: C.ink, marginTop: 18 }}>No signal. The row is kept on this phone and goes up by itself.</Text> : null}
             {onGone && !busy ? (
               <Text
                 accessibilityRole="button"
