@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { Modal, Pressable, SafeAreaView, ScrollView, Switch, Text, View } from "react-native";
-import { api } from "../api";
+import { Modal, Pressable, SafeAreaView, ScrollView, Switch, Text, TextInput, View } from "react-native";
+import { api, type Person } from "../api";
 import { F } from "../theme";
 import { useLoad } from "../ui";
 import { LOBBIES_PATH, type LobbyList } from "./Lobbies";
@@ -21,8 +21,17 @@ const whole = (s: number) => {
 type Line = { id: string; rower: { name: string }; partner: { name: string } | null };
 type Board = { waves: { n: number; format: string; time?: string; lines: Line[] }[]; pools?: { format: string; lines: Line[] }[] };
 
-export function RoomErgs({ onClose }: { onClose: () => void }) {
+/* `wave`: opened from a race day wave's lobby (RaceLive, 12-15, owner: "We need the ability to, on
+   this lobby page, add rowers and ergs"): the ergs are that wave's, no wave or race to pick, and they
+   go to the race from the start. */
+export function RoomErgs({ onClose, wave: lock, title }: { onClose: () => void; wave?: number; title?: string }) {
   const room = useRoom();
+  useEffect(() => {
+    if (lock === undefined) return;
+    if (room.race || room.wave !== lock) setRoomWave(lock);
+    if (!room.sending) setSending(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lock]);
   const board = useLoad(() => api<Board>("/api/row100k/raceday2/admin"), [], "/api/row100k/raceday2/admin");
   const [pairing, setPairing] = useState<number | null>(null);
   const [assigning, setAssigning] = useState<number | null>(null);
@@ -71,18 +80,18 @@ export function RoomErgs({ onClose }: { onClose: () => void }) {
           <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} hitSlop={10} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
             <Text style={{ fontSize: 22, color: K.ink }}>×</Text>
           </Pressable>
-          <Text style={kmono(11, K.ink)}>Ergs on this phone · dev</Text>
+          <Text style={kmono(11, K.ink)}>{lock !== undefined ? `Ergs · ${title ?? ""}` : "Ergs on this phone · dev"}</Text>
           <View style={{ width: 44 }} />
         </View>
         <ScrollView contentContainerStyle={{ paddingHorizontal: 22, paddingBottom: 40 }}>
-          <View style={{ flexDirection: "row", gap: 6 }}>
+          {lock !== undefined ? null : <View style={{ flexDirection: "row", gap: 6 }}>
             {[1, 2, 3, 4].map((n) => (
               <Pressable key={n} onPress={() => setRoomWave(n)} style={{ flex: 1, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: !room.race && room.wave === n ? K.ink : K.line, backgroundColor: !room.race && room.wave === n ? K.ink : "transparent", alignItems: "center" }}>
                 <Text style={kmono(10, !room.race && room.wave === n ? K.bg : K.ink)}>{`Wave ${n}`}</Text>
               </Pressable>
             ))}
-          </View>
-          {directing.length ? (
+          </View>}
+          {lock === undefined && directing.length ? (
             <View style={{ flexDirection: "row", gap: 6, marginTop: 6, flexWrap: "wrap" }}>
               {directing.map((l) => {
                 const on = room.race?.id === l.id;
@@ -149,7 +158,20 @@ export function RoomErgs({ onClose }: { onClose: () => void }) {
         />
       ) : null}
       {/* ASSIGN: the wave's room entries, anyone already on an erg left out. */}
-      {assigning !== null ? (
+      {assigning !== null && !room.race ? (
+        <PickRacer
+          title={`Erg ${assigning}`}
+          entries={entries.filter((e) => !taken.has(e.id))}
+          taken={taken}
+          has={!!room.slots.find((x) => x.n === assigning)?.racer}
+          onPick={(r) => {
+            assign(assigning, r);
+            setAssigning(null);
+          }}
+          onClose={() => setAssigning(null)}
+        />
+      ) : null}
+      {assigning !== null && room.race ? (
         <Sheet
           title={`Erg ${assigning}: who's on it`}
           sub={room.race ? room.race.title : wave ? `Wave ${wave.n}` : "Loading the wave"}
@@ -180,6 +202,48 @@ function Sheet({ title, sub, items, onPick, onClose }: { title: string; sub?: st
             </Pressable>
           ))}
           {items.length === 0 ? <Text style={{ fontFamily: F.sans, fontSize: 15, color: K.gray, paddingVertical: 14 }}>Nothing yet.</Text> : null}
+        </ScrollView>
+      </View>
+    </Modal>
+  );
+}
+
+/* WHO'S ON AN ERG, IN A WAVE (owner, 2026-12-15: "if I add an erg and I want to remove whoever's on
+   there or change whoever's on there, then I should be able to do that"): the wave's entries first;
+   typed, anyone on ROW by name or number (the director's sheet's search, RaceDirector.tsx), and the
+   name as typed for someone with no ROW account. */
+function PickRacer({ title, entries, taken, has, onPick, onClose }: { title: string; entries: { id: string; name: string }[]; taken: Set<string | undefined>; has: boolean; onPick: (r: { id: string; name: string } | null) => void; onClose: () => void }) {
+  const [q, setQ] = useState("");
+  const [found, setFound] = useState<Person[]>([]);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      if (!q.trim()) return setFound([]);
+      api<{ people: Person[] }>(`/api/row100k/app/people?q=${encodeURIComponent(q.trim())}`)
+        .then((r) => setFound(r.people.slice(0, 12)))
+        .catch(() => null);
+    }, 250);
+    return () => clearTimeout(t);
+  }, [q]);
+  const typed = q.trim();
+  const list: { id: string; name: string; sub?: string }[] = typed
+    ? [...entries.filter((e) => e.name.toLowerCase().includes(typed.toLowerCase())), ...found.map((p) => ({ id: `n:${p.rowerNumber}`, name: p.name, sub: `#${p.numStr}` })).filter((p) => !taken.has(p.id))]
+    : entries;
+  const row = (key: string, label: string, sub: string | undefined, go: () => void, color = K.ink) => (
+    <Pressable key={key} onPress={go} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", paddingVertical: 14, borderBottomWidth: 1, borderColor: K.line, opacity: pressed ? 0.6 : 1 })}>
+      <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.bold, fontSize: 16, color }}>{label}</Text>
+      {sub ? <Text style={kmono(10)}>{sub}</Text> : null}
+    </Pressable>
+  );
+  return (
+    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+      <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)" }} />
+      <View style={{ maxHeight: "75%", backgroundColor: "#0b0b0b", borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, borderColor: K.line, padding: 20, paddingBottom: 40 }}>
+        <Text style={{ fontFamily: F.black, fontSize: 20, color: K.ink, textTransform: "uppercase" }}>{title}</Text>
+        <TextInput value={q} onChangeText={setQ} placeholder="Name or rower number" placeholderTextColor={K.gray} autoCorrect={false} autoComplete="off" style={{ marginTop: 10, height: 44, borderRadius: 10, borderWidth: 1, borderColor: K.line, paddingHorizontal: 12, fontFamily: F.sans, fontSize: 16, color: K.ink }} />
+        <ScrollView style={{ marginTop: 6 }} keyboardShouldPersistTaps="handled">
+          {has ? row("none", "Nobody", undefined, () => onPick(null), K.gray) : null}
+          {list.map((e) => row(e.id, e.name, e.sub, () => onPick({ id: e.id, name: e.name })))}
+          {typed.length > 1 ? row("typed", `“${typed}”`, "as typed", () => onPick({ id: `t:${typed.slice(0, 40)}`, name: typed.slice(0, 40) })) : null}
         </ScrollView>
       </View>
     </Modal>

@@ -2,9 +2,9 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { rateLimit } from "@/lib/rateLimit";
 import { resolveViewer } from "@/lib/row100kViewer";
-import { RACE2, isGender, signupOpen } from "@/app/row100k/raceday2";
+import { RACE2, clock, isGender, signupOpen } from "@/app/row100k/raceday2";
 import { listRemote, remoteClosedTo, remoteWaves, tellOwnerRemote } from "@/app/row100k/raceday2Live";
-import { simState } from "@/app/row100k/devSims";
+import { TEST_WAVE, simState, testWaveOn } from "@/app/row100k/devSims";
 
 /* RACE DAY 2, REMOTE (raceday2Live.ts). In development: the owner's alone in production.
  *
@@ -35,14 +35,21 @@ async function accountOf(userId: string): Promise<{ name: string; email: string 
 async function answer(userId: string | null, isAdmin = false) {
   const rows = await listRemote();
   /* THE DEV APP'S RACE DAY (row100k/devSims.ts): for an admin, the simulated wave is on the water. */
-  const sim = isAdmin ? (await simState()).wave : undefined;
+  const sims = isAdmin ? await simState() : {};
+  const sim = sims.wave;
+  /* THE TEST WAVE (devSims.ts TestWave): listed to an admin alone, after the night's four, `test`. */
+  const test = isAdmin && testWaveOn(sims.test) ? sims.test : undefined;
   const mine = userId ? rows.find((x) => x.userId === userId && !x.withdrewAt) ?? null : null;
   return NextResponse.json(
     {
       ok: true,
       open: signupOpen(),
       meters: RACE2.meters,
-      waves: remoteWaves(rows).map(({ remote: _r, ...w }) => (sim && w.n === sim.n ? { ...w, at: sim.start } : w)),
+      waves: [
+        ...remoteWaves(rows).map(({ remote: _r, ...w }) => (sim && w.n === sim.n ? { ...w, at: sim.start } : w)),
+        ...(test ? [{ n: TEST_WAVE, format: test.format, at: test.start, time: clock(test.start), full: false, test: true }] : []),
+      ],
+      ...(test ? { testIn: !!userId && test.in.includes(userId) } : {}),
       mine: mine ? { kind: mine.kind, name: mine.name, email: mine.email, gender: mine.gender, partnerName: mine.partnerName, partnerEmail: mine.partnerEmail, partnerGender: mine.partnerGender, team: mine.team, waves: mine.waves } : null,
       /* Who they race as: the account, not typed (12-14). */
       me: userId ? await accountOf(userId) : null,
@@ -79,7 +86,7 @@ export async function POST(req: Request) {
       if (!own || own.withdrewAt) return no("You are not racing remote.", 409);
       await db.rowRaceRemote.update({ where: { id: own.id }, data: { withdrewAt: new Date() } });
       await tellOwnerRemote("withdrew", own);
-      return await answer(actor.photographerId);
+      return await answer(actor.photographerId, viewer.isAdmin);
     }
     if (body.action !== "enter") return no("Say enter or withdraw.");
     /* NAME AND EMAIL ARE THE ACCOUNT'S (owner, 2026-12-14: "the name and email should actually be
@@ -105,7 +112,7 @@ export async function POST(req: Request) {
     const data = { participantId: viewer.myParticipantId, kind, name, email, gender, partnerName, partnerEmail, partnerGender, team, waves: picked, withdrewAt: null };
     await db.rowRaceRemote.upsert({ where: { race_userId: { race: RACE2.slug, userId: actor.photographerId } }, create: { race: RACE2.slug, userId: actor.photographerId, ...data }, update: data });
     await tellOwnerRemote(own && !own.withdrewAt ? "changed" : "new", { name, email, waves: picked, team });
-    return await answer(actor.photographerId);
+    return await answer(actor.photographerId, viewer.isAdmin);
   } catch (err) {
     console.error("raceday2 remote: save failed", err);
     return no("That didn't save. Try again.", 503);

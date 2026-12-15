@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 import { rateLimit } from "@/lib/rateLimit";
 import { resolveViewer } from "@/lib/row100kViewer";
 import { RACE2, waveOf } from "@/app/row100k/raceday2";
-import { asDev, lineAsDev, simK, simState } from "@/app/row100k/devSims";
-import { simLine, trailOf, boatFull, boatLine, pidOf, putStrokes, strokesOf, liveBackend, overlayKey, putLine, racerFor, remoteCap, remoteClosedTo, roomEntry, simSnapshot, snapshot, waveWindow } from "@/app/row100k/raceday2Live";
+import { TEST_WAVE, asDev, lineAsDev, simK, simState, testWaveOn } from "@/app/row100k/devSims";
+import { asWho, testSnapshot, simLine, trailOf, boatFull, boatLine, pidOf, putStrokes, strokesOf, liveBackend, overlayKey, putLine, racerFor, remoteCap, remoteClosedTo, simSnapshot, snapshot, waveWindow } from "@/app/row100k/raceday2Live";
 
 /* RACE DAY 2, LIVE (raceday2Live.ts). In development: the owner's alone in production.
  *
@@ -33,6 +33,26 @@ export async function GET(req: Request) {
   const q = new URL(req.url).searchParams;
   if (remoteClosedTo(viewer.isAdmin) && q.get("key") !== overlayKey()) return no("Not found.", 404);
   const n = Number(q.get("wave"));
+  /* THE TEST WAVE (devSims.ts TestWave): an admin's alone, never the overlay's key nor anyone else's. */
+  if (n === TEST_WAVE) {
+    const t = viewer.isAdmin ? (await simState()).test : undefined;
+    if (!testWaveOn(t)) return no("No such wave.", 404);
+    const k = q.get("k");
+    if (k?.startsWith("dev:")) {
+      const line = lineAsDev(simLine(n, simK(k), t.start, 1, RACE2.meters, num(q.get("from") ?? 0, 0, 20_000)));
+      return line ? NextResponse.json({ ok: true, line, now: Date.now() }, { headers: NO_STORE }) : no("Not on the water.", 404);
+    }
+    try {
+      if (k) {
+        const line = await boatFull(n, k, num(q.get("from") ?? 0, 0, 20_000), undefined, q.get("strokes") !== "0");
+        return line ? NextResponse.json({ ok: true, line, now: Date.now() }, { headers: NO_STORE }) : no("Not on the water.", 404);
+      }
+      return NextResponse.json({ ok: true, ...(await testSnapshot(n, t)), test: true }, { headers: NO_STORE });
+    } catch (err) {
+      console.error("raceday2 live: test wave read failed", err);
+      return no("The race could not be read just now.", 503);
+    }
+  }
   if (!waveOf(n)) return no("No such wave.", 404);
   /* A made-up field: the owner, local dev, or the overlay's key (its preview from the app, 2026-12-12). */
   if (q.get("sim") && q.get("k") && (viewer.isAdmin || process.env.NODE_ENV !== "production")) {
@@ -82,7 +102,10 @@ export async function POST(req: Request) {
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body) return no("Send JSON.");
   const n = Number(body.wave);
-  const win = waveWindow(n);
+  /* The test wave takes words from an admin's phone alone (devSims.ts TestWave). */
+  const test = n === TEST_WAVE && viewer.isAdmin ? (await simState()).test : undefined;
+  if (n === TEST_WAVE && !testWaveOn(test)) return no("No such wave.", 404);
+  const win = testWaveOn(test) ? { open: true, at: test.start } : waveWindow(n);
   if (!win) return no("No such wave.", 404);
   if (!win.open && !viewer.isAdmin) return no("That wave is not on the water.", 409);
   /* Two seconds a word; a phone that says it faster is answered, not kept. */
@@ -92,8 +115,9 @@ export async function POST(req: Request) {
     /* THE ROOM'S ERGS ON THE OWNER'S PHONE (owner, 2026-12-12: "I connect to all 10 of the rowers
        with just my phone ... I can still assign them to rowers"): his phone says where each room
        erg is, as the entry on it (`as`: "e:<entry id>"). */
-    const as = typeof body.as === "string" && body.as.startsWith("e:") && viewer.isAdmin ? body.as.slice(2) : null;
-    const who = as ? await roomEntry(n, as) : await racerFor(n, { userId: actor.photographerId, email: actor.email, isAdmin: viewer.isAdmin, name: viewer.me?.displayName ?? actor.name ?? "", participantId: viewer.myParticipantId });
+    /* 12-15: anyone on ROW by number (n:), or a name typed in (t:), as well as a room entry (e:). */
+    const as = typeof body.as === "string" && /^[ent]:/.test(body.as) && viewer.isAdmin ? body.as.slice(0, 60) : null;
+    const who = as ? await asWho(n, as) : await racerFor(n, { userId: actor.photographerId, email: actor.email, isAdmin: viewer.isAdmin, name: viewer.me?.displayName ?? actor.name ?? "", participantId: viewer.myParticipantId });
     if (!who) return no("You are not in that wave.", 403);
     const put = await putLine(n, {
       ...who,
@@ -110,7 +134,7 @@ export async function POST(req: Request) {
       pid: pidOf(body.pid),
     });
     if (put === "ok") await putStrokes(n, who.k, pidOf(body.pid), strokesOf(body.strokes));
-    const snap = await snapshot(n);
+    const snap = testWaveOn(test) ? await testSnapshot(n, test) : await snapshot(n);
     return NextResponse.json({ ok: true, me: who.k, kept: put === "ok", ...snap }, { headers: NO_STORE });
   } catch (err) {
     console.error("raceday2 live: write failed", err);

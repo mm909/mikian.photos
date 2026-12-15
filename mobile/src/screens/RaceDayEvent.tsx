@@ -20,9 +20,10 @@ import { RaceLive, RemoteSignup } from "./RaceLive";
  *   THE HEAD    the date, RACE DAY 2 and the rower's iris beside it ("We want to show the iris"),
  *               ready on the first frame (RaceDay.tsx loadIris); the venue, hours and meters.
  *   LIVE NOW    while a wave is on the water, the race screen on that wave; the stream once set.
- *   THE NIGHT   the four waves, each done, live, next or the rower's own ("a summary of the night").
  *   THE ENTRY   each entry with SHARE, CHANGE and OPT OUT; not in yet, singles or doubles and OPT IN.
  *   ANYWHERE    race from anywhere during a wave, ROW Dev alone ("we don't want that to go live yet").
+ *   THE NIGHT   the four waves, each done, live, next or the rower's own, under the entry (12-15);
+ *               a wave pressed is its own race lobby (RaceLive on that wave).
  *   Then who's racing and the gym's waiver, as the entry page had them. */
 
 /* The stream's address on the night; empty until there is one. */
@@ -30,8 +31,8 @@ export const STREAM_URL = "";
 
 const K = { bg: "#000000", ink: "#F5F5F5", gray: "#8C8C8C", soft: "#cfcfcf", line: "#262626", card: "#0d0d0d", room: "#2b9ad6" };
 const kmono = (size: number, color = K.gray, track = 0.14) => ({ fontFamily: F.mono, fontSize: size, letterSpacing: size * track, color, textTransform: "uppercase" as const });
-type RemoteWave = { n: number; format: Format; at: number; time: string; full: boolean };
-type Remote = { waves: RemoteWave[]; mine: { waves: number[] } | null };
+type RemoteWave = { n: number; format: Format; at: number; time: string; full: boolean; test?: boolean };
+type Remote = { waves: RemoteWave[]; mine: { waves: number[] } | null; testIn?: boolean };
 const REMOTE = "/api/row100k/raceday2/remote";
 
 const until = (ms: number) => {
@@ -97,7 +98,7 @@ function RaceDayPage() {
   const next = list.find((w) => w.at > now && w !== live) ?? null;
   const mine = s?.mine ?? [];
   const myWaves = new Set(mine.map((m) => m.wave).filter((n) => n > 0));
-  const remoteWaves = new Set(remote.data?.mine?.waves ?? []);
+  const remoteWaves = new Set([...(remote.data?.mine?.waves ?? []), ...(remote.data?.testIn ? list.filter((w) => w.test).map((w) => w.n) : [])]);
   const other = s ? (["single", "double"] as Format[]).find((f) => !mine.some((m) => m.format === f)) ?? null : null;
   const otherLeft = s && other ? s.kinds[other].places - s.kinds[other].taken : 0;
 
@@ -152,7 +153,7 @@ function RaceDayPage() {
       {/* LIVE NOW, at the top while a wave is on the water. */}
       {live ? (
         <Pressable accessibilityRole="button" onPress={() => setOpen({ wave: live.n })} style={({ pressed }) => ({ marginTop: 20, padding: 16, borderRadius: 14, backgroundColor: K.ink, opacity: pressed ? 0.85 : 1 })}>
-          <Text style={kmono(10, "#3a3a3a")}>{now < live.at ? `Wave ${live.n} · gun ${until(live.at - now)}` : `Wave ${live.n} · live now`}</Text>
+          <Text style={kmono(10, "#3a3a3a")}>{`${live.test ? "Test" : `Wave ${live.n}`} · ${now < live.at ? `gun ${until(live.at - now)}` : "live now"}`}</Text>
           <Text style={{ fontFamily: F.black, fontSize: 22, color: K.bg, textTransform: "uppercase", marginTop: 4 }}>Watch the race ›</Text>
         </Pressable>
       ) : null}
@@ -161,22 +162,6 @@ function RaceDayPage() {
           <Text style={{ fontFamily: F.black, fontSize: 17, color: K.ink, textTransform: "uppercase" }}>Watch the stream ›</Text>
         </Pressable>
       ) : null}
-
-      {/* THE NIGHT: the waves, and which is theirs. */}
-      {list.length ? <Text style={[kmono(11), { marginTop: 26, marginBottom: 2 }]}>The night</Text> : null}
-      {list.map((w) => {
-        const done = now > w.at + 40 * 60_000;
-        const isLive = live?.n === w.n;
-        const isNext = next?.n === w.n;
-        const yours = myWaves.has(w.n) || remoteWaves.has(w.n);
-        return (
-          <Pressable key={w.n} accessibilityRole="button" onPress={() => setOpen({ wave: w.n })} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", paddingVertical: 12, borderBottomWidth: 1, borderColor: K.line, opacity: pressed ? 0.6 : done ? 0.5 : 1 })}>
-            <Text style={[kmono(12, K.gray, 0.06), { width: 78 }]}>{w.time}</Text>
-            <Text style={{ flex: 1, fontFamily: F.bold, fontSize: 16, color: K.ink }}>{`Wave ${w.n} · ${w.format === "double" ? "Doubles" : "Singles"}`}</Text>
-            <Text style={kmono(10, isLive ? K.room : yours ? K.ink : K.gray, 0.1)}>{done ? "Done" : isLive ? "Live" : yours ? "Yours" : isNext ? until(w.at - now) : ""}</Text>
-          </Pressable>
-        );
-      })}
 
       {/* THE ENTRY: theirs, with CHANGE and OPT OUT (owner, 2026-12-15: "there's not a change or opt
           out button on this events"). */}
@@ -233,13 +218,32 @@ function RaceDayPage() {
         <Pressable accessibilityRole="button" onPress={() => setOpen("remote")} style={({ pressed }) => ({ marginTop: 14, padding: 16, borderRadius: 14, borderWidth: 1, borderColor: K.line, backgroundColor: K.card, flexDirection: "row", alignItems: "center", opacity: pressed ? 0.7 : 1 })}>
           <View style={{ flex: 1 }}>
             <Text style={{ fontFamily: F.black, fontSize: 17, color: K.ink, textTransform: "uppercase" }}>Race from anywhere</Text>
-            {remoteWaves.size ? (
-              <Text style={[kmono(10, K.gray, 0.1), { marginTop: 4 }]}>{list.filter((w) => remoteWaves.has(w.n)).map((w) => `Wave ${w.n} · ${w.time}`).join("  ")}</Text>
+            {list.some((w) => !w.test && remoteWaves.has(w.n)) ? (
+              <Text style={[kmono(10, K.gray, 0.1), { marginTop: 4 }]}>{list.filter((w) => !w.test && remoteWaves.has(w.n)).map((w) => `Wave ${w.n} · ${w.time}`).join("  ")}</Text>
             ) : null}
           </View>
           <Text style={{ fontSize: 20, color: K.room }}>›</Text>
         </Pressable>
       ) : null}
+
+      {/* THE NIGHT: the waves, and which is theirs; under the entry (owner, 2026-12-15: "I feel like your
+          entry should come above the night"). Each wave opens as its own race lobby (RaceLive, one
+          wave): its gun, its field, OPT IN and the PM5 (owner: "treat race day 2, wave 1 singles as
+          its own race lobby"). The dev app's test wave is listed to an admin alone, last. */}
+      {list.length ? <Text style={[kmono(11), { marginTop: 26, marginBottom: 2 }]}>The night</Text> : null}
+      {list.map((w) => {
+        const done = now > w.at + 40 * 60_000;
+        const isLive = now >= w.at - 10 * 60_000 && now <= w.at + 40 * 60_000;
+        const isNext = next?.n === w.n;
+        const yours = myWaves.has(w.n) || remoteWaves.has(w.n);
+        return (
+          <Pressable key={w.n} accessibilityRole="button" onPress={() => setOpen({ wave: w.n })} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", paddingVertical: 12, borderBottomWidth: 1, borderColor: K.line, opacity: pressed ? 0.6 : done ? 0.5 : 1 })}>
+            <Text style={[kmono(12, K.gray, 0.06), { width: 78 }]}>{w.time}</Text>
+            <Text style={{ flex: 1, fontFamily: F.bold, fontSize: 16, color: K.ink }}>{`${w.test ? "Test" : `Wave ${w.n}`} · ${w.format === "double" ? "Doubles" : "Singles"}`}</Text>
+            <Text style={kmono(10, isLive ? K.room : yours ? K.ink : K.gray, 0.1)}>{done ? "Done" : isLive ? "Live" : yours ? "Yours" : isNext ? until(w.at - now) : ""}</Text>
+          </Pressable>
+        );
+      })}
 
       {/* WHO'S RACING and the waiver, from the entry as before (owner, 2026-12-11). */}
       {mine.length ? (

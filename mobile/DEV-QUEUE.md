@@ -19,6 +19,7 @@ Every feature built behind `devFor` (src/arcade/gate.ts) has a line here until i
 | Workout picker, What are you rowing (shows only after a PM5 connects) | WorkoutPicker.tsx, RowScreen.tsx | Step 3 |
 | Workouts written to the PM5; every recording says what was rowed | erg/workout.ts, pm5/csafe.ts | Step 3, a real-PM5 test |
 | Race day 2 remote (race from anywhere at a set time, team, double) | RaceDay.tsx, RaceDayEvent.tsx | Step 4 |
+| Race day waves are lobbies (a wave opens the race screen: Opt in, your PM5, + Add erg; the phone spectate list; test wave in 5 min) | RaceLive.tsx, RaceSpectate.tsx, RoomErgs.tsx, Settings › Developer › Simulations | Step 4, a real PM5 on the test wave |
 | One race day page (events tab, See your entry, search, Settings all open it in ROW Dev; iris preloaded; summary, Change, Opt out) | RaceDayEvent.tsx | Race day iteration |
 | Race screen, TV wall, stream overlay, follow link with a simulated race | RaceLive.tsx, lobbies.ts | Step 2 |
 | Simulations (a rower live, a race mid-race with 300, race day mid-race) | Settings › Developer › Simulations | Dev tool: stays |

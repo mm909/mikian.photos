@@ -1531,7 +1531,7 @@ function Gone({ l, busy, act }: { l: Line & { wave: number }; busy: boolean; act
   }, [sure]);
   return (
     <View style={{ flexDirection: "row", alignItems: "center", paddingVertical: 10, borderBottomWidth: 1, borderColor: C.line, gap: 10 }}>
-      <Text style={{ flex: 1, fontFamily: F.sans, fontSize: 15, color: C.gray }}>{`${l.rower.name}${l.partner ? ` & ${l.partner.name}` : ""} · wave ${l.wave}`}</Text>
+      <Text style={{ flex: 1, fontFamily: F.sans, fontSize: 15, color: C.gray }}>{`${l.rower.name}${l.partner ? ` & ${l.partner.name}` : ""}${l.wave ? ` · wave ${l.wave}` : ""}`}</Text>
       <Small label="Put back" disabled={busy} onPress={() => void act({ action: "restore", id: l.id })} />
       <Small label={sure ? "Sure? Delete" : "Delete"} disabled={busy} onPress={() => (sure ? void act({ action: "delete", id: l.id, confirm: true }).then(() => setSure(false)) : setSure(true))} />
     </View>

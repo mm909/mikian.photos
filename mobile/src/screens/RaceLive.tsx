@@ -14,6 +14,9 @@ import { WorkoutPicker } from "./WorkoutPicker";
 import { RaceBar, type RaceExtra } from "./RaceDirector"; /* 12-14 director: share, ergs, settings, heats */
 import { OneRower, pieceOf, useBeats, type Beat, type Ink } from "../live/OneRower";
 import { carried, setLobby, setRacing, setSim, setWatching, setWave, useRaceLive, type LiveBoat } from "../erg/raceDayLive";
+import { useRoom } from "../erg/roomErgs";
+import { RoomErgs } from "./RoomErgs";
+import { RaceSpectate } from "./RaceSpectate";
 
 /* RACE DAY 2, THE RACE SCREEN AND THE REMOTE SIGN-UP (owner, 2026-12-11: "a much better race
  * screen ... like those really big time trials ... the boats that just show the fastest person
@@ -44,10 +47,12 @@ const RACE_INK: Ink = { bg: K.bg, ink: K.ink, gray: K.gray, line: K.line, pale: 
 const kmono = (size: number, color = K.gray, track = 0.14) => ({ fontFamily: F.mono, fontSize: size, letterSpacing: size * track, color, textTransform: "uppercase" as const });
 const LEAD = 10;
 
-type RemoteWave = { n: number; format: "single" | "double"; at: number; time: string; full: boolean };
-type RemoteState = { ok: boolean; open: boolean; meters: number; waves: RemoteWave[]; mine: { kind: string; name: string; email: string; gender: string; partnerName: string; partnerEmail: string; partnerGender?: string; team?: string; waves: number[] } | null; me?: { name: string; email: string } | null };
+/* `test`: the dev app's test wave (Settings › Developer › Simulations), listed to an admin alone. */
+type RemoteWave = { n: number; format: "single" | "double"; at: number; time: string; full: boolean; test?: boolean };
+type RemoteState = { ok: boolean; open: boolean; meters: number; waves: RemoteWave[]; testIn?: boolean; mine: { kind: string; name: string; email: string; gender: string; partnerName: string; partnerEmail: string; partnerGender?: string; team?: string; waves: number[] } | null; me?: { name: string; email: string } | null };
 const RD_PATH = "/api/row100k/raceday2";
 const REMOTE = "/api/row100k/raceday2/remote";
+const SIMS = "/api/row100k/app/dev/sims";
 
 const clockOf = (s: number) => {
   const v = Math.max(0, s);
@@ -87,6 +92,17 @@ export function RaceLive({ onClose, wave: first, lobby }: { onClose: () => void;
   const s = useRaceLive();
   const admin = !!useSession().me.isAdmin;
   const remote = useLoad(() => api<RemoteState>(REMOTE), [], REMOTE);
+  /* The rower's room entries (race day 2's sign-up), for whether this wave is theirs. */
+  const rd = useLoad(() => api<{ mine?: { wave: number; format: string }[] }>(RD_PATH), [], RD_PATH);
+  const room = useRoom();
+  /* A RACE DAY WAVE IS ITS OWN LOBBY (owner, 2026-12-15: "We should treat race day 2, wave 1 singles as
+     its own race lobby ... if I click on this, then it should bring me to whatever the race lobby would
+     be"): opened on one wave, no wave picker, and the wave's own OPT IN, PM5 and ergs. */
+  const one = !lobby && !!first;
+  const [ergsOpen, setErgsOpen] = useState(false);
+  const [signup, setSignup] = useState(false);
+  const [joinBusy, setJoinBusy] = useState(false);
+  const [joinBad, setJoinBad] = useState("");
   const [all, setAll] = useState(false);
   /* The boat tapped, for its numbers and strokes (RacerSheet). */
   const [pick, setPick] = useState<string | null>(null);
@@ -135,7 +151,44 @@ export function RaceLive({ onClose, wave: first, lobby }: { onClose: () => void;
     if (beat !== null && beat <= 3) void Haptics.impactAsync(beat === 0 ? Haptics.ImpactFeedbackStyle.Heavy : Haptics.ImpactFeedbackStyle.Light).catch(() => null);
   }, [beat]);
   const mine = remote.data?.mine ?? null;
-  const inWave = !!lobby || admin || !!mine?.waves.includes(s.wave);
+  const wv = remote.data?.waves.find((w) => w.n === s.wave) ?? null;
+  const inRoom = (rd.data?.mine ?? []).some((m) => m.wave === s.wave);
+  const inRemote = !!mine?.waves.includes(s.wave);
+  const inTest = !!wv?.test && !!remote.data?.testIn;
+  /* In the room for this kind with no wave given yet: they are in, the wave comes from the owner
+     (no OPT IN to the remote sign-up for them). */
+  const roomNoWave = !!wv && !wv.test && (rd.data?.mine ?? []).some((m) => m.format === wv.format && !m.wave);
+  /* One wave: in it only once opted in (or in the room for it); the wave picker (the console's) as
+     before, where the owner may race any wave. */
+  const inWave = !!lobby || (one ? inRoom || inRemote || inTest : admin || inRemote);
+  /* OPT IN, from the wave itself (owner, 2026-12-15: "it's going to give you an option to opt in. And
+     so you can opt in and connect your rower"): the test wave keeps it in the dev switch; a remote
+     entry of the same kind takes one more wave; anyone else fills in the remote sign-up on it. */
+  const optIn = async (on: boolean) => {
+    if (!wv) return;
+    setJoinBusy(true);
+    setJoinBad("");
+    try {
+      if (wv.test) await api(SIMS, { body: { kind: "testwave-in", on } });
+      else if (!on) {
+        const left = (mine?.waves ?? []).filter((n) => n !== wv.n);
+        await api(REMOTE, { body: left.length ? { action: "enter", kind: mine?.kind, gender: mine?.gender, team: mine?.team, waves: left } : { action: "withdraw" } });
+      } else if (mine && mine.kind === wv.format) await api(REMOTE, { body: { action: "enter", kind: mine.kind, gender: mine.gender, team: mine.team, waves: [...mine.waves, wv.n] } });
+      else {
+        setSignup(true);
+        return;
+      }
+      await remote.reload();
+    } catch (e) {
+      setJoinBad(e instanceof Error ? e.message : "That didn't work.");
+    } finally {
+      setJoinBusy(false);
+    }
+  };
+  /* The ergs on this phone, for this wave (owner, 2026-12-15: "I think we can just add ergs"). */
+  const ours = !room.race && room.wave === s.wave;
+  const waveErgs = ours ? room.slots.filter((x) => x.racer) : [];
+  const pm5s = ours ? room.slots.filter((x) => x.state === "on").length : 0;
   const want = lobby ? snap?.meters ?? 5000 : 5000;
   /* RACING WITH NOTHING TO PRESS: in the race and the PM5 on is racing. */
   const autoRace = inWave && !s.sim && s.phase === "live";
@@ -226,12 +279,18 @@ export function RaceLive({ onClose, wave: first, lobby }: { onClose: () => void;
           <View style={{ width: 44 }} />
         </View>
         <ScrollView contentContainerStyle={{ paddingHorizontal: 22, paddingBottom: 40 }}>
-          <Text style={kmono(11)}>{`${lobby ? "Race" : "Race day 2"}${phase === "live" ? " · live" : phase === "done" ? " · finished" : ""}`}</Text>
+          <Text style={kmono(11)}>{`${lobby ? "Race" : one ? `Race day 2 · ${(snap?.meters ?? 5000).toLocaleString("en-US")} m` : "Race day 2"}${phase === "live" ? " · live" : phase === "done" ? " · finished" : ""}`}</Text>
+          {one && wv ? (
+            <>
+              <Text style={{ fontFamily: F.black, fontSize: 40, lineHeight: 42, color: K.ink, textTransform: "uppercase", marginTop: 8 }}>{`${wv.test ? "Test · " : ""}${wv.format === "double" ? "Doubles" : "Singles"}`}</Text>
+              <Text style={[kmono(11, K.ink, 0.16), { marginTop: 4 }]}>{`${wv.test ? "Test wave" : `Wave ${wv.n}`} · ${wv.time}`}</Text>
+            </>
+          ) : null}
           {lobby ? <Text style={{ fontFamily: F.black, fontSize: 30, color: K.ink, textTransform: "uppercase", marginTop: 8 }}>{lobby.title}</Text> : null}
           {lobby && snap?.code ? <Text style={[kmono(11, K.ink, 0.2), { marginTop: 4 }]}>{`Code ${snap.code} · ${(snap.meters ?? 5000).toLocaleString("en-US")} m`}</Text> : null}
           {lobby ? <RaceBar lobby={lobby} snap={snap as RaceExtra | null} /> : null /* 12-14 director */}
           {/* The four waves; the one on the water, or the rower's next, is picked. */}
-          {lobby ? null : <View style={{ flexDirection: "row", gap: 6, marginTop: 12 }}>
+          {lobby || one ? null : <View style={{ flexDirection: "row", gap: 6, marginTop: 12 }}>
             {(remote.data?.waves ?? [1, 2, 3, 4].map((n) => ({ n, time: "", format: "single" as const, at: 0, full: false }))).map((w) => {
               const on = w.n === s.wave;
               return (
@@ -293,8 +352,48 @@ export function RaceLive({ onClose, wave: first, lobby }: { onClose: () => void;
               to be prompted if you don't have a rower connected already ... So if our rower is
               connected, then rock on. We can indicate that"): the monitors found, tapped right here,
               then the race's distance to it. */}
+          {one && wv && roomNoWave && !inWave ? <Text style={[kmono(11, K.ink, 0.12), { marginTop: 18 }]}>{`You're in ${wv.format === "double" ? "doubles" : "singles"}`}</Text> : null}
+          {one && wv && !inWave && !roomNoWave && (phase === "pre" || phase === "none") ? (
+            <View style={{ marginTop: 18 }}>
+              <Btn label={joinBusy ? "Opting in" : "Opt in"} onPress={() => void optIn(true)} />
+              {joinBad ? <Text style={[kmono(10, K.warn, 0.08), { marginTop: 8 }]}>{joinBad}</Text> : null}
+            </View>
+          ) : null}
+          {one && wv && inWave ? (
+            <View style={{ flexDirection: "row", alignItems: "center", marginTop: 18 }}>
+              <Text style={[kmono(11, K.ink, 0.12), { flex: 1 }]}>{`You're in · ${inRoom ? "in the room" : wv.test ? "test" : "remote"}`}</Text>
+              {!inRoom && phase === "pre" ? (
+                <Pressable accessibilityRole="button" onPress={() => void optIn(false)} hitSlop={8}>
+                  <Text style={[kmono(10, K.gray, 0.1), { textDecorationLine: "underline" }]}>{joinBusy ? "Opting out" : "Opt out"}</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
           {inWave && !s.sim && !lobby?.sim && !(lobby && (snap as RaceExtra | null)?.seated) /* 12-14 director: on an erg already */ ? (
             <Pm5Box want={want} lobby={!!lobby} />
+          ) : null}
+          {/* ADD ERG (owner, 2026-12-15: "we're going to have one phone connecting all of the [ergs] ...
+              if you don't add an erg or change anything by default, you're going to be rowing on this
+              erg. But if I add an erg and I want to remove whoever's on there or change whoever's on
+              there, then I should be able to do that"): the room's ergs on this phone, for this wave
+              (erg/roomErgs.ts, the Connect test's ten), each with who is on it; the race director's
+              (an admin's: the race takes another rower's word from an admin's phone alone). */}
+          {one && admin && phase !== "done" ? (
+            <View style={{ marginTop: 12, borderRadius: 14, borderWidth: 1, borderColor: K.line, backgroundColor: K.card, paddingHorizontal: 14 }}>
+              {waveErgs.map((x) => (
+                <Pressable key={x.n} accessibilityRole="button" onPress={() => setErgsOpen(true)} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 12, borderBottomWidth: 1, borderColor: K.line }}>
+                  <Text style={{ fontFamily: F.black, fontSize: 16, color: K.ink, width: 26 }}>{x.n}</Text>
+                  <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.bold, fontSize: 15, color: x.racer ? K.ink : K.dim }}>{x.racer ? x.racer.name : "Nobody on it"}</Text>
+                  <Text numberOfLines={1} style={kmono(9, x.state === "dropped" ? K.warn : x.state === "on" ? K.gray : K.dim, 0.08)}>{x.state === "on" ? x.found?.name ?? "PM5" : x.state === "connecting" ? "Connecting" : x.state === "dropped" ? "Dropped" : "No PM5"}</Text>
+                </Pressable>
+              ))}
+              <Pressable accessibilityRole="button" onPress={() => setErgsOpen(true)} style={({ pressed }) => ({ paddingVertical: 14, opacity: pressed ? 0.6 : 1 })}>
+                <View style={{ flexDirection: "row", alignItems: "center" }}>
+                  <Text style={{ flex: 1, fontFamily: F.black, fontSize: 15, color: K.room, textTransform: "uppercase" }}>+ Add erg</Text>
+                  {pm5s ? <Text style={kmono(9, K.gray, 0.08)}>{`${pm5s} PM5${pm5s === 1 ? "" : "s"} ›`}</Text> : null}
+                </View>
+              </Pressable>
+            </View>
           ) : null}
           {s.racing && snap && snap.kept === false ? <Text style={[kmono(10, K.warn, 0.1), { marginTop: 8 }]}>The race is full. Your row still counts on your monitor.</Text> : null}
 
@@ -359,6 +458,11 @@ export function RaceLive({ onClose, wave: first, lobby }: { onClose: () => void;
           <View style={{ marginTop: snap && toGun > 0 && boats.length ? 8 : 18, borderTopWidth: 1, borderColor: K.line }}>
             {!snap ? (
               <View style={{ paddingVertical: 40, alignItems: "center", gap: 10 }}>{s.error ? <Text style={kmono(11, K.warn, 0.08)}>{s.error}</Text> : <ActivityIndicator color={K.ink} />}</View>
+            ) : (phase === "live" || phase === "done") && boats.length ? (
+              /* THE SPECTATE SCREEN (RaceSpectate.tsx): the course and the field once the gun has gone. */
+              <View style={{ marginTop: -18 }}>
+                <RaceSpectate boats={boats} meters={snap.meters ?? 5000} me={snap.me} width={Math.min(width, 740)} lead={LEAD} all={all} onAll={() => setAll(!all)} onPick={setPick} passed={justPassed} />
+              </View>
             ) : boats.length === 0 ? (
               <Text style={{ fontFamily: F.sans, fontSize: 15, color: K.gray, paddingVertical: 24 }}>{toGun > 0 ? "The boats come onto the water as their rowers connect." : "No one on the water in this wave."}</Text>
             ) : (
@@ -385,6 +489,16 @@ export function RaceLive({ onClose, wave: first, lobby }: { onClose: () => void;
           </View>
         ) : null}
       </SafeAreaView>
+      {ergsOpen && wv ? <RoomErgs wave={wv.n} title={`${wv.test ? "Test" : `Wave ${wv.n}`} · ${wv.format === "double" ? "Doubles" : "Singles"}`} onClose={() => setErgsOpen(false)} /> : null}
+      {signup && wv ? (
+        <RemoteSignup
+          wave={wv.n}
+          onClose={() => {
+            setSignup(false);
+            void remote.reload();
+          }}
+        />
+      ) : null}
       {pick && snap ? <RacerSheet wave={snap.wave} lobbyId={lobby?.id} sim={s.sim ? { start: s.sim.start, speed: s.sim.speed } : null} boat={boats.find((b) => b.k === pick) ?? null} boats={boats} me={snap.me} meters={snap.meters} onClose={() => setPick(null)} /> : null}
     </Modal>
   );
@@ -724,7 +838,8 @@ function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () 
 /* RACE FROM ANYWHERE (owner, 2026-12-11: "a way for people to sign up for them to race online ...
  * I don't need to assign a wave time ... they can pick which one they want to go to, or both ...
  * let's have it be 5Ks"). Name, email, women or men, and the waves: one or more. */
-export function RemoteSignup({ onClose }: { onClose: () => void }) {
+/* `wave`: opened from that wave's OPT IN (12-15): its kind and that wave picked to start. */
+export function RemoteSignup({ onClose, wave: from }: { onClose: () => void; wave?: number }) {
   const { data, reload } = useLoad(() => api<RemoteState>(REMOTE), [], REMOTE);
   /* The signed-in rower's own details to start from (owner, 2026-12-12: "We can bring the auto fill
      back if they are signed in"): the race day sign-up's prefill, empty when signed out. */
@@ -744,11 +859,12 @@ export function RemoteSignup({ onClose }: { onClose: () => void }) {
      not typed. A double names its team and picks men's, women's or mixed ("we dont need the
      partners first and last, just the team name and maybe a mens/womens/mixed selection"). */
   const me = data?.me ?? (mine ? { name: mine.name, email: mine.email } : null);
-  const k = kind ?? mine?.kind ?? "single";
+  const fromW = from ? data?.waves.find((x) => x.n === from && !x.test) : undefined;
+  const k = kind ?? fromW?.format ?? mine?.kind ?? "single";
   const sameKind = (mine?.kind ?? "single") === k;
   const g = gender ?? (sameKind ? mine?.gender : undefined) ?? (k === "single" ? pre?.gender : "") ?? "";
   const tn = team ?? mine?.team ?? "";
-  const w = (waves ?? mine?.waves ?? []).filter((n) => data?.waves.find((x) => x.n === n)?.format === k);
+  const w = (waves ?? (fromW ? [...new Set([...(mine?.kind === fromW.format ? mine.waves : []), fromW.n])] : mine?.waves) ?? []).filter((n) => data?.waves.find((x) => x.n === n && !x.test)?.format === k);
   const send = async (body: Record<string, unknown>) => {
     setBusy(true);
     setBad("");
@@ -794,7 +910,7 @@ export function RemoteSignup({ onClose }: { onClose: () => void }) {
               <Text style={kmono(11)}>Your wave</Text>
               {(() => {
                 const mineW = mine?.waves ?? [];
-                const ofKind = data.waves.filter((x) => x.format === k);
+                const ofKind = data.waves.filter((x) => x.format === k && !x.test);
                 const ok = ofKind.filter((x) => !x.full || mineW.includes(x.n));
                 const opts: { label: string; sub: string; ws: number[] }[] = ofKind.map((x) => ({ label: `Wave ${x.n} · ${x.time}`, sub: x.full && !mineW.includes(x.n) ? "Full" : `${new Date(x.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} your time`, ws: [x.n] }));
                 if (ok.length > 1) opts.push({ label: "Both", sub: "Row each one", ws: ok.map((x) => x.n) });

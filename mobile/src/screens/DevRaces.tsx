@@ -20,7 +20,7 @@ import { RaceLive } from "./RaceLive";
  *   ERGS         ("a list of rowers that we have data from, like how many rowers have we connected
  *                to"): every PM5 by its name, how many rows on it, the meters, when last, who. */
 
-type Sims = { race?: { id: string; title: string; startsAt: number; field: number } | null; solo: boolean; lobby: { id: string; title: string; startsAt: number } | null; raceday: { wave: number; start: number } | null };
+type Sims = { testwave?: { wave: number; start: number; format: string; in: number; mine: boolean } | null; race?: { id: string; title: string; startsAt: number; field: number } | null; solo: boolean; lobby: { id: string; title: string; startsAt: number } | null; raceday: { wave: number; start: number } | null };
 const SIMS = "/api/row100k/app/dev/sims";
 const label = (size: number, color = C.gray) => ({ fontFamily: F.mono, fontSize: size, letterSpacing: size * 0.12, color, textTransform: "uppercase" as const });
 
@@ -29,7 +29,8 @@ export function SimsPage() {
   const [busy, setBusy] = useState("");
   const [bad, setBad] = useState("");
   const [open, setOpen] = useState<{ id: string; title: string } | null>(null);
-  const flip = async (kind: "solo" | "lobby" | "raceday" | "race", on: boolean) => {
+  const [wave, setWave] = useState<number | null>(null);
+  const flip = async (kind: "solo" | "lobby" | "raceday" | "race" | "testwave", on: boolean) => {
     setBusy(kind);
     setBad("");
     try {
@@ -42,7 +43,7 @@ export function SimsPage() {
       setBusy("");
     }
   };
-  const row = (kind: "solo" | "lobby" | "raceday" | "race", title: string, where: string, on: boolean, go?: () => void) => (
+  const row = (kind: "solo" | "lobby" | "raceday" | "race" | "testwave", title: string, where: string, on: boolean, go?: () => void) => (
     <View key={kind} style={{ flexDirection: "row", alignItems: "center", paddingVertical: 14, borderBottomWidth: 1, borderColor: C.line }}>
       <View style={{ flex: 1, paddingRight: 12 }}>
         <Text style={{ fontFamily: F.bold, fontSize: 17, color: C.ink }}>{title}</Text>
@@ -62,6 +63,10 @@ export function SimsPage() {
       {!data ? <ActivityIndicator color={C.ink} style={{ marginTop: 20 }} /> : null}
       {data ? (
         <View style={{ marginTop: 8, borderTopWidth: 1, borderColor: C.line }}>
+          {/* RACE DAY WAVE IN 5 MINUTES (owner, 2026-12-15: "How do we test the remote racing?"): a wave of
+              its own on the race day page, an admin's alone (devSims.ts TestWave), opted into and
+              raced from the phone with its PM5, the ergs added on it, and six made-up rowers. */}
+          {row("testwave", "Race day wave in 5 minutes", data.testwave ? `Opt in › Race day 2 › Test · gun ${clock(data.testwave.start)}${data.testwave.mine ? " · you're in" : ""}` : "Opt in › Race day 2 › The night", !!data.testwave, data.testwave ? () => setWave(data.testwave!.wave) : undefined)}
           {row("race", `A race, ${data.race?.field ?? 300} racers, mid-race`, "+ › Races › Next up", !!data.race, data.race ? () => setOpen({ id: data.race!.id, title: data.race!.title }) : undefined)}
           {row("solo", "A rower rowing now", "Feed › Rowing now", data.solo)}
           {row("lobby", "A race about to start", data.lobby ? `+ › Races › Open now · gun ${clock(data.lobby.startsAt)}` : "+ › Races › Open now", !!data.lobby)}
@@ -70,6 +75,7 @@ export function SimsPage() {
       ) : null}
       {bad ? <Text style={[label(10, C.accent), { marginTop: 10 }]}>{bad}</Text> : null}
       {open ? <RaceLive lobby={{ ...open, sim: true }} onClose={() => setOpen(null)} /> : null}
+      {wave !== null ? <RaceLive wave={wave} onClose={() => { setWave(null); void reload(); }} /> : null}
     </View>
   );
 }
