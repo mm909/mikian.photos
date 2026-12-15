@@ -11,6 +11,8 @@ import { useLiveRaceFeed } from "./src/erg/liveRace";
 import { useRaceDayFeed } from "./src/erg/raceDayLive";
 import * as Updates from "expo-updates";
 import { RaceDayEvent } from "./src/screens/RaceDayEvent";
+import { RaceDaySignup } from "./src/screens/RaceDay";
+import { devFor } from "./src/arcade/gate";
 import { EventsScreen, PastEvents, monthName, type EventKey } from "./src/screens/Events";
 import { EventRace } from "./src/screens/EventRace";
 import { RaceDay1Results } from "./src/screens/RaceDay1";
@@ -766,7 +768,10 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
               {evt.kind === "race" ? (
                 <EventRace id={evt.id} onScrollDir={setAway} />
               ) : evt.kind === "rd2" ? (
-                <RaceDayEvent onScrollDir={setAway} />
+                /* The one race day page is ROW Dev's until race day's next round (owner, 2026-12-15: "I
+                   think race day needs another iteration, so let's not move anything live"); the store
+                   app opens the sign-up and its entry page, as the feed's ad does. */
+                devFor(me) ? <RaceDayEvent onScrollDir={setAway} /> : <RaceDaySignup onClose={() => setEvt(null)} />
               ) : evt.kind === "rd1" ? (
                 <RaceDay1Results onScrollDir={setAway} />
               ) : evt.kind === "past" ? (

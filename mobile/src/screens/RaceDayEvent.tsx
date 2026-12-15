@@ -163,7 +163,7 @@ function RaceDayPage() {
       ) : null}
 
       {/* THE NIGHT: the waves, and which is theirs. */}
-      <Text style={[kmono(11), { marginTop: 26, marginBottom: 2 }]}>The night</Text>
+      {list.length ? <Text style={[kmono(11), { marginTop: 26, marginBottom: 2 }]}>The night</Text> : null}
       {list.map((w) => {
         const done = now > w.at + 40 * 60_000;
         const isLive = live?.n === w.n;

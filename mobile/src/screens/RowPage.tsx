@@ -252,6 +252,10 @@ export function RowPage({
           </View>
         </View>
       )}
+      {/* NEW BEST on a row opened later too, from the feed or a profile (owner, 2026-12-15: "the new
+          best can show ... even after you see it later, like once you open it from your profile or
+          from the feed"). */}
+      {!(fresh && r.meters) && !r.masked && bestsOf(r.id, r.history).length ? <View style={{ marginTop: 14 }}><NewBest bests={bestsOf(r.id, r.history)} onOpen={onBest ? (key) => onBest(r.rowerNumber, key) : undefined} /></View> : null}
 
       <PhotoPair
         photos={r.photos}

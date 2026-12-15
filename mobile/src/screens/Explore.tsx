@@ -4,6 +4,8 @@ import Svg, { Defs, LinearGradient, Rect as SvgRect, Stop } from "react-native-s
 import { pulled } from "../buzz";
 import { M2D_PATH, totalOf, usd, type M2dView } from "./M2D";
 import { useSession } from "../session";
+import { devFor } from "../arcade/gate";
+import { RaceDayPageModal } from "./RaceDayEvent";
 import { api, peek, type Photo } from "../api";
 import { C, F, daysLeftIn, fmtClock, fmtInt, wholeSplit } from "../theme";
 import { Zeroed, zeroed } from "../splash";
@@ -222,6 +224,9 @@ function CommunityCard({ c, w, h, latest, race, onRow, onRower, onM2d }: { c: Co
   const raceOn = !!rs && (rs.open || rs.mine.length > 0);
   const raceIn = !!rs && rs.mine.length > 0;
   const [signup, setSignup] = useState(false);
+  /* ROW Dev: someone already in opens the one race day page (owner, 2026-12-15: "the search page
+     should link to the same one page"); the store app keeps the sign-up's entry page. */
+  const onePage = devFor(useSession().me) && raceIn;
   const [board, setBoard] = useState(false);
   const left = daysLeftIn(c.monthKey);
   const figures: Figure[] = [
@@ -342,7 +347,14 @@ function CommunityCard({ c, w, h, latest, race, onRow, onRower, onM2d }: { c: Co
           }
         />
       ) : null}
-      {signup ? (
+      {signup && onePage ? (
+        <RaceDayPageModal
+          onClose={() => {
+            setSignup(false);
+            void race.reload();
+          }}
+        />
+      ) : signup ? (
         <RaceDaySignup
           onClose={() => {
             setSignup(false);
