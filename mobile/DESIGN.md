@@ -1912,3 +1912,17 @@ Asked (12-15): "Let's get live working and live on prod. We can push the ability
 **No new reads.** The graphs are still the lines the screen already reads; the row is looked up only once a line is no longer live, a find kept, a miss asked again ten seconds on at most.
 
 Open: the hand-off lands on the row's page as the feed opens it, not the rower's own after-the-row page (that one is drawn on the rower's phone from the recording and the new bests: a watcher has neither); whether the head's word LIVE should also read LIVE TELEMETRY (left as is, the tag says it); a real PM5's force curve on the watch screen is still untried.
+
+## Round 12-15 · Events tab, second pass
+
+The cards layout went to the store app on 12-15; this pass is ROW Dev's alone (`devFor` in `screens/Events.tsx`), so the store app's tab stays as published.
+
+**M2D.** "Instead of meters to dollars, let's show this as M2D. And let's highlight that 2 with that color, or with that blue color." The card reads M2D, the 2 in the accent blue (`Title`), on the tab and on Past events once it is over.
+
+**Yours out of 100K, everyone's named.** "we don't need to say U 250. We don't need to say like U 80K ... I understand what the difference here is because we're showing like the total versus what you've done. How do we call that out? ... there's nowhere where it says out of 100K." A month's card: the rower's line is 59,174 / 100K over the bar, and the total under it reads EVERYONE · 2,034,298 M (the rowers' count dropped). M2D: the rower's own $2.37 · 59,174 m, then EVERYONE · $581.31. No "You:" anywhere. Past events' months read the same (yours on the right, everyone's under the name).
+
+**Race day 1 white on black.** "on the past events, let's color race day 1 with that white on black instead of the black on white." Its line under Past events is a black band with white type.
+
+**Races first.** "races go above these ones, at least race day 2 for sure ... when race day 2 goes live, I think we want to be able to click it ... this event page shows it as like happening now type of deal, or about to happen ... where we have live in 7 minutes." The order is race day 2, the races rowers start (already ROW Dev's), the month, M2D, then Past events. Race day 2 is on top always, not only while live, as he said "at least race day 2 for sure". Its card says LIVE IN 7 MIN in the hour before the first wave and LIVE from the first wave to the close, in bold blue at the top right; the Sign up line drops while it does. The times are read off the race's own timeline (Las Vegas wall clock, `rd2Clock`), no new read and no site change; the tab already ticks every 30 s in ROW Dev.
+
+Open: whether race day 2 should sit above the month all the time or only once it is near (built: all the time); whether the month card should keep the rowers' count next to everyone's meters.
