@@ -811,7 +811,9 @@ export function RowerDetailsView({ num }: { num: number }) {
             {line("Rower number", num3(r.rowerNumber))}
             {line("Name on the board", r.displayName)}
             {line("Instagram", r.instagram ? "@" + r.instagram : "", () => Linking.openURL(`https://instagram.com/${encodeURIComponent(r.instagram.replace(/^@/, ""))}`).catch(() => null))}
-            {line("Board", r.division === "M" ? "Men" : r.division === "F" ? "Women" : r.division)}
+            {/* Only Men or Women is ever picked; X is "not picked yet" (the app's name-only join), shown as a dash
+                (owner, 2026-12-14: "we should only be able to choose male or female on the board"). */}
+            {line("Board", r.division === "M" ? "Men" : r.division === "F" ? "Women" : "")}
             {line("Birthday", r.birthday ? onDay(r.birthday) : "")}
             {line("Height", inches ? `${Math.floor(inches / 12)} ft ${inches % 12} in` : "")}
             {line("Weight", r.weightKg ? `${Math.round(r.weightKg * 2.2046)} lb` : "")}
