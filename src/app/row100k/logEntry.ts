@@ -180,7 +180,7 @@ export async function saveRow(participant: SaveParticipant, input: EntryInput, p
     }
     /* NO ROW EMAIL (owner, 2026-12-14, of a row's email: "I don't need these emails anymore. I just
      * need the push notifications where applicable"). A row reaches him by push only (rowNotify.ts);
-     * the milestone note below still emails. */
+     * the milestone note below is off too. */
     void pushedOwner;
 
     // The milestone note: censored JUST FOR THE ELITE (owner, 2026-09-16,
@@ -190,11 +190,9 @@ export async function saveRow(participant: SaveParticipant, input: EntryInput, p
     // `censor` set); everyone else's rung is public on the board already,
     // so their note goes out window or no window. It prints every real
     // number, which is the point of it.
-    const crossed = crossedMilestones(prevTotal, totalNow);
-    if (crossed.length > 0 && censor.kind === "none") {
-      const star = milestoneMail(logged, crossed, daysElapsed());
-      await sendOwnerNotification(star.subject, star.text, undefined, notifyTo);
-    }
+    // NO MILESTONE EMAIL EITHER (owner, 2026-12-14: "Stop those emails as well"). Kept here, unsent,
+    // so it can come back with one line.
+    void [crossedMilestones, milestoneMail, daysElapsed, sendOwnerNotification, notifyTo, logged, censor, prevTotal];
   } catch (err) {
     console.error("row100k: row-logged notification failed", err);
   }
