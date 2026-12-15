@@ -59,6 +59,7 @@ const sameDay = (a: number, b: number) => new Date(a).toDateString() === new Dat
 export const dayOf = (ms: number) => (sameDay(ms, Date.now()) ? "Today" : sameDay(ms, Date.now() + 86_400_000) ? "Tomorrow" : new Date(ms).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }));
 export const distOf = (m: number) => (m % 1000 === 0 ? `${m / 1000}K` : `${m} m`);
 const SOON_MS = 30 * 60_000;
+const REMOTE_PATH = "/api/row100k/raceday2/remote";
 /* A race is live from its gun until the site says it is done (lobbies.ts OPEN_AFTER_MS). */
 export const raceLive = (r: Race, now = Date.now()) => r.state !== "done" && now >= r.startsAt;
 const raceSoon = (r: Race, now = Date.now()) => !raceLive(r, now) && r.startsAt - now <= SOON_MS;
@@ -77,6 +78,8 @@ function useEvents() {
   /* The races are the dev app's alone (devFor): nobody else's phone asks for them. */
   const races = devFor(me);
   const lobbies = useLoad(() => (races ? api<LobbyList>(LOBBIES_PATH) : Promise.resolve(null)), [mine, races], races ? LOBBIES_PATH : null);
+  /* Race from anywhere is the dev app's alone, as the races are: whether the rower races remote. */
+  const remote = useLoad(() => (races ? api<{ mine: { waves: number[] } | null }>(REMOTE_PATH) : Promise.resolve(null)), [mine, races], races ? REMOTE_PATH : null);
   const { months } = useBoardMonth();
   const keys = months.map((m) => m.key);
   /* WHAT WAS READ IS SHOWN AT ONCE (owner, 2026-12-13: "we just loaded them like 3 seconds ago ...
@@ -126,8 +129,14 @@ function useEvents() {
 
   let rd2Card: Card | null = null;
   if (rd2) {
-    const entry = rd2.mine[0];
-    rd2Card = { key: { kind: "rd2" }, when: rd2.race.when, live: false, title: "Race day 2", mine: entry ? `You're in · wave ${entry.wave} · ${entry.time}` : rd2.open ? "Sign up ›" : "Sign-up closed", all: `${rd2.race.venue} · ${fmtInt(rd2.race.meters)} m` };
+    /* WHAT THEY'RE IN, NOT A WAVE NUMBER (owner, 2026-12-15: "I don't like saying you're in wave 0. We
+       should probably say you're in singles, you're in doubles, you're in for singles and doubles,
+       you're in remote"): an entry not yet given its wave was "wave 0". The time once it has one. */
+    const kinds = (["single", "double"] as const).filter((f) => rd2.mine.some((m) => m.format === f)).map((f) => (f === "single" ? "singles" : "doubles"));
+    const timed = rd2.mine.length === 1 && rd2.mine[0].wave > 0 ? rd2.mine[0].time : "";
+    const remoteIn = !!remote.data?.mine?.waves.length;
+    const inWhat = kinds.length ? `You're in ${kinds.join(" and ")}${remoteIn ? " · remote" : ""}${timed ? ` · ${timed}` : ""}` : remoteIn ? "You're in remote" : "";
+    rd2Card = { key: { kind: "rd2" }, when: rd2.race.when, live: false, title: "Race day 2", mine: inWhat || (rd2.open ? "Sign up ›" : "Sign-up closed"), all: `${rd2.race.venue} · ${fmtInt(rd2.race.meters)} m` };
   }
   let rd1Card: Card | null = null;
   const b1 = rd1.data?.board;

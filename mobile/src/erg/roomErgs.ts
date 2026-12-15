@@ -157,6 +157,10 @@ export function unpair(n: number): void {
   putSlot(n, { found: null, link: null, live: null, state: "empty", practice: false, error: "" });
 }
 export const assign = (n: number, racer: { id: string; name: string } | null) => putSlot(n, { racer });
+/* Who a wave's erg speaks as (12-15): a room entry's id as it always was ("e:" put on it), or
+   "n:<rower number>" (anyone on ROW, found by the search) or "t:<name>" (a name typed in), as the
+   lobby's ADD ERG puts them on. */
+const asOf = (id: string) => (/^[nt]:/.test(id) ? id : `e:${id}`);
 
 /* SENDING: every slot with a racer and a monitor, to the race, every two seconds. */
 let timer: ReturnType<typeof setInterval> | null = null;
@@ -180,7 +184,7 @@ export function setSending(on: boolean): void {
       if (v.ended) log.finish();
       const strokes = log.pending();
       const row = { m: v.meters, t: v.elapsedS, spm: v.spm, pace: v.pace, ended: v.ended, watts: v.watts, hr: v.hr, curve: v.curve.slice(0, 64), pid: log.pid, strokes };
-      (st.race ? api("/api/row100k/app/lobbies/live", { body: { id: st.race.id, asNum: Number(s.racer.id), ...row } }) : api("/api/row100k/raceday2/live", { body: { wave: st.wave, as: `e:${s.racer.id}`, ...row } }))
+      (st.race ? api("/api/row100k/app/lobbies/live", { body: { id: st.race.id, asNum: Number(s.racer.id), ...row } }) : api("/api/row100k/raceday2/live", { body: { wave: st.wave, as: asOf(s.racer.id), ...row } }))
         .then(() => {
           log.ack(strokes.length);
           put({ sent: st.sent + 1, error: "" });
