@@ -54,7 +54,12 @@ export function soloLine(start: number, now = Date.now()) {
   const v = Math.max(0.1, (mAt(Math.min(1, u + 1 / SOLO_S)) - mAt(Math.max(0, u - 1 / SOLO_S))) / 2);
   const pace = Math.max(95, Math.min(160, 500 / v + 2 * Math.sin(el / 13)));
   const t = rowing ? el : SOLO_S;
-  return { m: Math.floor(m), t: Math.round(t * 10) / 10, spm: rowing ? Math.round(28 + 2 * Math.sin(el / 30) + (u > 0.9 ? 4 : 0)) : 0, pace: Math.round(pace * 10) / 10, avgPace: m > 0 ? Math.round((t / m) * 5000) / 10 : 0, watts: rowing ? Math.round(2.8 / (pace / 500) ** 3) : null, hr: rowing ? Math.round(150 + 30 * u) : null, ended: !rowing, age: 0.5 };
+  /* A force curve a stroke: a hump that peaks a third of the way through the drive, its height
+     moving with the watts and a little from stroke to stroke. */
+  const stroke = Math.floor(el / 2);
+  const peak = 150 + 1.1 * (2.8 / (pace / 500) ** 3 - 200) + 12 * Math.sin(stroke * 1.7);
+  const curve = rowing ? Array.from({ length: 24 }, (_, i) => Math.max(0, Math.round(peak * Math.sin(Math.PI * (i / 23) ** 0.8) ** 1.4))) : [];
+  return { curve, m: Math.floor(m), t: Math.round(t * 10) / 10, spm: rowing ? Math.round(28 + 2 * Math.sin(el / 30) + (u > 0.9 ? 4 : 0)) : 0, pace: Math.round(pace * 10) / 10, avgPace: m > 0 ? Math.round((t / m) * 5000) / 10 : 0, watts: rowing ? Math.round(2.8 / (pace / 500) ** 3) : null, hr: rowing ? Math.round(150 + 30 * u) : null, ended: !rowing, age: 0.5 };
 }
 
 /* A made-up boat shown as a real one: its key "dev:N", not the owner's preview's "sim:N", so the race

@@ -1804,3 +1804,23 @@ Asked (12-15): "I like the ending screens, like whenever we're done with a row .
 **Replays.** Settings › Developer › END OF A ROW: A new 5K best (one best) and, new, Two new bests (a 10K nine seconds under the best 10K, and the biggest week). A usual 5K, Passes three and First row ever show no stamp.
 
 Open: whether the stamp should also show when the row is opened later from the feed (now only right after logging); whether the fastest 500 and most watts should become bests (the site would send them per row).
+
+## Round 12-15 · Watching one rower
+
+Asked, of Settings › Developer › Simulations › A rower live: "I like the live rower view. I think that's probably ready to go live. But I would also like to see like graphs being drawn live ... this view can be reused for just anyone that is viewing someone who's rowing. Like we don't have to design like a new UI every time ... I think this first one is great ... except I need like an expected finish time as well ... maybe it should say like 5K, 10K intervals, free row ... it doesn't have to be big ... I need some graphs. I need a little bit more of this heartbeats type of deal."
+
+**One screen** (`live/OneRower.tsx`). Every place a viewer watches one person row draws it: the rower off the feed's ROWING NOW (`screens/Watch.tsx`, which the sim opens) and the racer tapped in a race (`RaceLive.tsx` RacerSheet). Same figures, same graphs; only what sits around them differs (the game's place on the one; the finish against their best and the boats either side on the other). The race sheet stays white on black, the watch screen ink on white.
+
+**The piece, small** ("it doesn't have to be big"): a boxed tag beside METERS: 5K, 10K, 2K, 5,500 M, 30 MIN, 15:30, 8 × 500 M, 8 × 30 S, 100 CAL, FREE ROW. Read off the recording's id (`erg/workout.ts` pieceKey), which the beat now carries (`Live.piece` in `erg/model.ts`, `view.piece` on `live/beat`); a phone before 12-15 sends only the monitor's distance or time, which stand in. A race's piece is its distance.
+
+**Expected finish** ("if we know what they're doing, then we can estimate when they're going to finish"): under the bar, beside what is left, FINISH ≈ 18:24 for a distance (the clock now, plus the meters left at their average pace so far), METERS ≈ 5,212 for a time. None for a free row, intervals (the rests are not in the pace), the first 50 m or 10 s, or a finished piece. In a race the sheet keeps the board's own projection (the pace now), so the finish agrees with the order and with "vs best".
+
+**The graphs** ("graphs being drawn live ... heartbeats"): under the figures, split (faster up), watts and rate, and heart only with a strap; each a smoothed line with a faint fill, its figure now at the right, the newest point at the line's end in the accent with a ring that blips each time a point lands. The last three minutes run across like a heart monitor (filling from the left until there are three); once a row passes three minutes, 3 MIN · ALL switches to the whole piece. Then the force curve, the latest in the accent over the five before it, fainter the older. The race sheet keeps stroke length, drive · recovery and peak force over the race under them.
+
+**No new reads** (the 12-14 cost work): the graphs are drawn from what each screen already reads, kept on the phone as it comes. The watch screen: the line it reads every two seconds (a point a read; kept for the app's life per rower, so looking away and back keeps them; a viewer who opens mid-row sees from when they opened). The race sheet: every stroke it already pulls every five seconds; a phone before 12-14 its 100 m trail; none, the figures as read. The force curve on the watch screen rides on the beat the rower's phone already sends every two seconds (32 points at most, about a hundred bytes; `view.curve`).
+
+**The sim** drives all of it: Sam Sim rows a 5K (`dist:5000`), so the tag says 5K and FINISH ≈ shows, with a made-up force curve each stroke, peak moving with the watts.
+
+In ROW Dev (`devFor`): the store app's watch screen is as it was (no tag, no finish, no graphs) until the owner says it goes live. The race sheet was already ROW Dev's.
+
+Open: whether the watch screen goes live (owner: "probably ready to go live") — one line, `plain={!dev}` and `dev ? <Graphs …>` in Watch.tsx; whether the finish should lean on the pace now rather than the average (the race sheet does, the watch screen does not); a real PM5's force curve on the watch screen is untried (the sim's is made up).

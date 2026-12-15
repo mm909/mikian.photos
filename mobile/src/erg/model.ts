@@ -62,6 +62,9 @@ export type Live = {
   targetM: number;
   /* The time the monitor is set to, seconds, when the workout is a fixed time; 0 otherwise. */
   targetS: number;
+  /* What is being rowed, as the recording will name it (erg/workout.ts pieceFor: "dist:5000",
+     "time:1200", "int:t30r30x8", "free"), for whoever watches (live/watch.ts, 12-15). */
+  piece?: string;
   /* Heart rate off a paired belt; null without one. */
   hr: number | null;
   /* The last whole force curve, pounds of force. */
@@ -177,6 +180,7 @@ export function createLive(onNewPiece?: (was: Live, doc: TelemetryDoc | undefine
     live.driving = g.strokeState === StrokeState.DRIVING;
     live.targetM = g.workoutDurationType === DurationType.DISTANCE && g.workoutDuration > 0 ? g.workoutDuration : 0;
     live.targetS = g.workoutDurationType === DurationType.TIME && g.workoutDuration > 0 ? g.workoutDuration / 100 : 0;
+    live.piece = pieceFor(g.workoutType, g.workoutDuration, g.workoutDurationType).piece;
     live.ended = isEnded(g.workoutState) && g.distanceM > 0;
     if (g.elapsedS > 0 && g.distanceM > 0 && !isEnded(g.workoutState) && samples.length < MAX_SAMPLES) {
       samples.push({ t: g.elapsedS, dist: g.distanceM, pace: la1?.currentPaceS ?? 0, avgPace: la1?.averagePaceS ?? 0, spm: la1?.strokeRate ?? 0, hr: la1?.heartRate ?? null, watts: live.watts > 0 ? live.watts : null, drag: g.dragFactor });

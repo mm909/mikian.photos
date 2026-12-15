@@ -3,8 +3,11 @@ import { Animated, Easing, Platform, Pressable, ScrollView, Text, View } from "r
 import { ApiError, api, peek } from "../api";
 import { useLiveNow, type Watched, type WatchLine } from "../live/watch";
 import { monitorScale, useLayout } from "../layout";
-import { C, F, fmtClock, fmtInt, fmtPace } from "../theme";
+import { C, F, fmtInt } from "../theme";
 import { Avatar, scrub } from "../ui";
+import { devFor } from "../arcade/gate";
+import { useSession } from "../session";
+import { Figures, Graphs, paperInk, pieceOf, useBeats, useCurves, type Now } from "../live/OneRower";
 
 /* ONE ROWER, WATCHED LIVE (owner, 2026-11-29): "Tap them and see their
  * current live stats and where they are in the game", not their exact
@@ -72,6 +75,11 @@ export function WatchScreen({ num, onRower }: { num: number; onRower: (n: number
   const k = monitorScale(width, height);
   const side = wide && width > height;
   const shown = useRunOn(got?.line ?? null, live, readAt.current);
+  const dev = devFor(useSession().me);
+  /* The graphs: each line as it is read, kept on the phone (no read more than the screen makes). */
+  const ln = got?.line ?? null;
+  const beats = useBeats(dev ? `watch:${num}` : "", ln ? { t: ln.t, m: ln.m, pace: ln.pace, spm: ln.spm, watts: ln.watts ?? 0, hr: ln.hr ?? 0 } : null);
+  const curves = useCurves(`watch:${num}`, dev ? ln?.view.curve : null);
 
   if (gone) return <Note text={gone} />;
   if (!got) return <Note text="" />;
@@ -102,15 +110,6 @@ export function WatchScreen({ num, onRower }: { num: number; onRower: (n: number
   }
 
   const v = line.view;
-  /* The unit rides with the name, so the figure has the tile's whole width. */
-  const tiles: { label: string; value: string }[] = [
-    { label: "SPLIT /500M", value: fmtSplit(line.pace) },
-    { label: "S/M", value: line.spm > 0 ? String(line.spm) : "--" },
-    { label: "WATTS", value: line.watts !== null && line.watts > 0 ? fmtInt(line.watts) : "--" },
-    { label: "TIME", value: fmtClock(shown.t, false) },
-    ...(line.hr !== null && line.hr > 0 ? [{ label: "HEART", value: String(line.hr) }] : []),
-    { label: "AVG /500M", value: fmtSplit(line.avgPace) },
-  ];
   const hasGame = !!(v.race || v.crawl || v.club);
   /* How wide the figures have: the whole screen, or on its side with a
    * game, the left of it. Every figure is sized to its room (a browser
@@ -119,40 +118,12 @@ export function WatchScreen({ num, onRower }: { num: number; onRower: (n: number
   /* Three across on an iPad either way up, so on its side the whole of it
    * is above the tab bar. */
   const cols = width >= 700 ? 3 : 2;
-  const tileW = (room - 20 * k) / cols - 16 * k;
-  const metersStr = fmtInt(Math.floor(shown.m));
-  const metersSize = Math.min(92 * k, (room - 36 * k) / (Math.max(5, metersStr.length) * 0.74));
-  const tileSize = Math.min(48 * k, tileW / 3.7);
-  const toGo = v.pieceM > 0 ? Math.max(0, v.pieceM - shown.m) : v.pieceS > 0 ? Math.max(0, v.pieceS - shown.t) : null;
-  const through = v.pieceM > 0 ? shown.m / v.pieceM : v.pieceS > 0 ? shown.t / v.pieceS : null;
+  /* The figures, the piece and the finish, and under it all the graphs (live/OneRower.tsx, the one
+   * screen for watching anyone row; in ROW Dev until the owner says, 12-15). */
+  const now: Now = { t: shown.t, m: shown.m, pace: line.pace, avgPace: line.avgPace, spm: line.spm, watts: line.watts, hr: line.hr, ended: !live };
   const numbers = (
     <View style={{ flex: side && hasGame ? 1.35 : undefined }}>
-      <View style={{ paddingHorizontal: 18 * k, paddingTop: 6 * k }}>
-        <Text style={label(k)}>METERS</Text>
-        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={{ fontFamily: F.black, fontSize: metersSize, lineHeight: metersSize * 1.1, color: C.ink, fontVariant: ["tabular-nums"], letterSpacing: -2 }}>
-          {metersStr}
-        </Text>
-        {through !== null && toGo !== null ? (
-          <View style={{ marginTop: 6 * k }}>
-            <View style={{ height: 8 * k, borderRadius: 4 * k, backgroundColor: C.pale, overflow: "hidden" }}>
-              <View style={{ width: `${Math.round(Math.min(1, through) * 1000) / 10}%`, height: "100%", backgroundColor: C.accent }} />
-            </View>
-            <Text style={[label(k), { marginTop: 6 * k }]}>
-              {v.pieceM > 0 ? `${fmtInt(toGo)} M TO GO` : `${fmtClock(toGo, false)} TO GO`}
-            </Text>
-          </View>
-        ) : null}
-      </View>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", paddingHorizontal: 10 * k, paddingTop: 10 * k }}>
-        {tiles.map((x) => (
-          <View key={x.label} style={{ width: `${100 / cols}%`, paddingHorizontal: 8 * k, paddingVertical: 10 * k }}>
-            <Text style={label(k)}>{x.label}</Text>
-            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={{ fontFamily: F.black, fontSize: tileSize, lineHeight: tileSize * 1.14, color: C.ink, fontVariant: ["tabular-nums"] }}>
-              {x.value}
-            </Text>
-          </View>
-        ))}
-      </View>
+      <Figures now={now} piece={pieceOf(v.piece, v.pieceM, v.pieceS)} ink={paperInk()} k={k} room={room} cols={cols} plain={!dev} />
     </View>
   );
   const game = hasGame ? <Game line={line} k={k} side={side} /> : null;
@@ -170,6 +141,7 @@ export function WatchScreen({ num, onRower }: { num: number; onRower: (n: number
           {game ? <View style={{ paddingHorizontal: 18 * k, paddingTop: 8 * k }}>{game}</View> : null}
         </>
       )}
+      {dev ? <Graphs beats={beats} curves={curves} ink={paperInk()} k={k} w={Math.min(width, 900)} /> : null}
     </ScrollView>
   );
 }
@@ -199,7 +171,6 @@ function useRunOn(line: WatchLine | null, live: boolean, readAt: number): { t: n
   return { t, m };
 }
 
-const fmtSplit = (s: number) => (s > 0 && s < 600 ? fmtPace(s).replace(/\.\d$/, "") : "--");
 const label = (k: number) => ({ fontFamily: F.monoBold, fontSize: 12 * k, letterSpacing: 2, color: C.gray });
 const ord = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "TH" : n % 10 === 1 ? "ST" : n % 10 === 2 ? "ND" : n % 10 === 3 ? "RD" : "TH"}`;
 const secs = (s: number) => (s >= 9.95 ? String(Math.round(s)) : s.toFixed(1));
