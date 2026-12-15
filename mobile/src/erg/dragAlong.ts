@@ -8,7 +8,7 @@ import type { TelemetrySample } from "../pm5/session";
  * on its samples, so a row carries the drag the whole way along: x is meters, y the drag.
  *
  * A tick of 0 (before the first stroke, nothing measured yet) or out of the monitor's range is left
- * out. The rest is a running MEDIAN, which takes out the one-tick wobble the monitor shows on a
+ * out. The rest is a running MEDIAN (then a short mean over it), which takes out the one-tick wobble the monitor shows on a
  * damper nobody touched, and the first and last few percent are cut, where the reading settles
  * and where it spins down.
  *
@@ -30,9 +30,15 @@ function median(vals: number[]): number {
 export function dragAlong(samples: readonly Pick<TelemetrySample, "distanceTenths" | "drag">[] | null | undefined): DragLine | null {
   const raw = (samples ?? []).filter((s) => s.drag >= 40 && s.drag <= 300 && s.distanceTenths > 0).map((s) => ({ x: s.distanceTenths / 10, y: s.drag }));
   if (raw.length < 20) return null;
-  const win = Math.max(9, Math.min(31, Math.round(raw.length / 100) | 1));
+  const win = Math.max(15, Math.min(41, Math.round(raw.length / 60) | 1));
   const half = win >> 1;
-  const sm = raw.map((p, i) => ({ x: p.x, y: median(raw.slice(Math.max(0, i - half), i + half + 1).map((q) => q.y)) }));
+  const med = raw.map((p, i) => median(raw.slice(Math.max(0, i - half), i + half + 1).map((q) => q.y)));
+  /* Then a short running mean over the medians, so what wobble is left draws as a soft line. */
+  const q = Math.max(2, half >> 1);
+  const sm = raw.map((p, i) => {
+    const part = med.slice(Math.max(0, i - q), i + q + 1);
+    return { x: p.x, y: part.reduce((a, b) => a + b, 0) / part.length };
+  });
   const cut = Math.max(2, Math.round(sm.length * 0.03));
   const pts = sm.slice(cut, sm.length - cut);
   if (pts.length < 10) return null;
