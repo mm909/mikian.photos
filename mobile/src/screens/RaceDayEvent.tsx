@@ -1,33 +1,38 @@
 import { useEffect, useState } from "react";
-import { Linking, Pressable, ScrollView, Text, View } from "react-native";
+import { Linking, Modal, Pressable, SafeAreaView, ScrollView, StatusBar, Text, View } from "react-native";
 import { api } from "../api";
 import { F } from "../theme";
 import { useLoad, useScrollDir } from "../ui";
 import { useSession } from "../session";
 import { devFor } from "../arcade/gate";
-import { RaceDaySignup, useRaceDay } from "./RaceDay";
+import { Wordmark } from "../wordmark";
+import { Big, Ghost, Kinds, Mark, RaceBoard, RaceDaySignup, Waiver, useRaceDay, type Format } from "./RaceDay";
 import { RaceLive, RemoteSignup } from "./RaceLive";
 
-/* RACE DAY 2 AS AN EVENT, on the middle tab (owner, 2026-12-12: "on the events page, we'll have
- * ... a card for race day 2 ... make sure that people are able to opt in / sign up ... see the
- * results afterwards ... see a live view of people racing and see who's next ... who's up, who is
- * racing and when ... eventually ... a link to watch it on YouTube"). White on black, the race
- * day look. IN DEVELOPMENT: reached from the tab's menu by the owner alone (Board.tsx MonthSheet).
+/* ONE RACE DAY PAGE (owner, 2026-12-15: "there's 2 different race days viewing screens ... one
+ * that I can access when I click the events page and then the event. And there's another that I
+ * access by clicking see your entry. And these 2 should be the same page"; "I think I like that the
+ * events version of this a little more ... let's try and have one single screen for viewing the
+ * entry. This is like the home page for viewing the entry of race day"). The events tab's race day
+ * 2 and the feed ad's SEE YOUR ENTRY both open this, in ROW Dev; the store app keeps the sign-up's
+ * own entry page (RaceDay.tsx Home) until the owner says. White on black, the race day look.
  *
- *   THE NIGHT   the four waves with their times, each marked done, live now or next, and how
- *               long until it; LIVE NOW opens the race screen on that wave.
- *   IN OR NOT   places left in each kind and OPT IN, or YOUR ENTRY; RACE FROM ANYWHERE opens the
- *               remote sign-up.
- *   THE STREAM  a WATCH THE STREAM button once STREAM_URL is set (YouTube, picked over Twitch).
- *   Race day 1 is its own card on the events tab (owner, 2026-12-13: "I don't think we need this race
- *   day 1 results on race day 2 anymore"). */
+ *   THE HEAD    the date, RACE DAY 2 and the rower's iris beside it ("We want to show the iris"),
+ *               ready on the first frame (RaceDay.tsx loadIris); the venue, hours and meters.
+ *   LIVE NOW    while a wave is on the water, the race screen on that wave; the stream once set.
+ *   THE NIGHT   the four waves, each done, live, next or the rower's own ("a summary of the night").
+ *   THE ENTRY   each entry with SHARE, CHANGE and OPT OUT; not in yet, singles or doubles and OPT IN.
+ *   ANYWHERE    race from anywhere during a wave, ROW Dev alone ("we don't want that to go live yet").
+ *   Then who's racing and the gym's waiver, as the entry page had them. */
 
 /* The stream's address on the night; empty until there is one. */
 export const STREAM_URL = "";
 
-const K = { bg: "#000000", ink: "#F5F5F5", gray: "#8C8C8C", dim: "#5c5c5c", line: "#262626", card: "#0d0d0d", room: "#2b9ad6" };
+const K = { bg: "#000000", ink: "#F5F5F5", gray: "#8C8C8C", soft: "#cfcfcf", line: "#262626", card: "#0d0d0d", room: "#2b9ad6" };
 const kmono = (size: number, color = K.gray, track = 0.14) => ({ fontFamily: F.mono, fontSize: size, letterSpacing: size * track, color, textTransform: "uppercase" as const });
-type RemoteWave = { n: number; format: "single" | "double"; at: number; time: string; full: boolean };
+type RemoteWave = { n: number; format: Format; at: number; time: string; full: boolean };
+type Remote = { waves: RemoteWave[]; mine: { waves: number[] } | null };
+const REMOTE = "/api/row100k/raceday2/remote";
 
 const until = (ms: number) => {
   const m = Math.round(ms / 60_000);
@@ -37,47 +42,112 @@ const until = (ms: number) => {
   return `in ${Math.round(h / 24)} days`;
 };
 
+type Open = null | { signup: { start?: Format; edit?: Format; share?: Format } } | "remote" | "board" | { wave: number };
+
 export function RaceDayEvent({ onScrollDir }: { onScrollDir?: (down: boolean) => void } = {}) {
+  /* The bar grows and shrinks with the scroll, as on every page (owner, 2026-12-13). */
+  const { style: underStyle, ...dir } = useScrollDir(onScrollDir);
+  return (
+    <ScrollView {...dir} style={[{ flex: 1, backgroundColor: K.bg }, underStyle]} contentContainerStyle={{ padding: 22, paddingBottom: 120 }}>
+      <RaceDayPage />
+    </ScrollView>
+  );
+}
+
+/* The same page over the whole screen, for the feed's ad (SEE YOUR ENTRY), with × to close. */
+export function RaceDayPageModal({ onClose }: { onClose: () => void }) {
+  return (
+    <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
+      <StatusBar barStyle="light-content" />
+      <SafeAreaView style={{ flex: 1, backgroundColor: K.bg }}>
+        <View style={{ height: 56, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 12 }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} hitSlop={10} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+            <Text style={{ fontSize: 22, color: K.ink }}>×</Text>
+          </Pressable>
+          <Wordmark cap={18} markColor={K.room} color={K.ink} />
+          <View style={{ width: 44 }} />
+        </View>
+        <ScrollView style={{ flex: 1, backgroundColor: K.bg }} contentContainerStyle={{ paddingHorizontal: 22, paddingTop: 6, paddingBottom: 60 }}>
+          <RaceDayPage />
+        </ScrollView>
+      </SafeAreaView>
+    </Modal>
+  );
+}
+
+function RaceDayPage() {
   const { s, reload } = useRaceDay();
-  const waves = useLoad(() => api<{ waves: RemoteWave[] }>("/api/row100k/raceday2/remote"), [], "/api/row100k/raceday2/remote");
+  const remote = useLoad(() => api<Remote>(REMOTE), [], REMOTE);
   const dev = devFor(useSession().me);
-  const [open, setOpen] = useState<null | "signup" | "remote" | { wave: number }>(null);
-  /* THE KIND BEING LOOKED AT (owner, 2026-12-13: "I should be able to select the doubles ... when
-     I'm selecting one that I'm already in, it says view your entry ... one that I haven't opted in
-     yet, then I can click the opt-in"): the one they are in, else singles. */
-  const [kind, setKind] = useState<"single" | "double" | null>(null);
+  const [open, setOpen] = useState<Open>(null);
+  /* THE KIND BEING LOOKED AT, not in yet (owner, 2026-12-13): the tap, else singles. */
+  const [kind, setKind] = useState<Format | null>(null);
+  const [leaving, setLeaving] = useState<Format | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [bad, setBad] = useState("");
   const [, tick] = useState(0);
   useEffect(() => {
     const t = setInterval(() => tick((n) => n + 1), 30_000);
     return () => clearInterval(t);
   }, []);
   const now = Date.now();
-  const list = waves.data?.waves ?? [];
-  /* A wave is live from its gun to forty minutes after; the next is the first still to come. */
+  const list = remote.data?.waves ?? [];
+  /* A wave is live from ten minutes before its gun to forty minutes after; the next is the first still to come. */
   const live = list.find((w) => now >= w.at - 10 * 60_000 && now <= w.at + 40 * 60_000) ?? null;
   const next = list.find((w) => w.at > now && w !== live) ?? null;
-  const picked = kind ?? (s?.mine[0]?.format === "double" ? "double" : "single");
-  const inn = !!s && s.mine.some((m) => m.format === picked);
-  const pickedLeft = s ? Math.max(0, s.kinds[picked].places - s.kinds[picked].taken) : 0;
-  /* The bar grows and shrinks with the scroll, as on every page (owner, 2026-12-13). */
-  const { style: underStyle, ...dir } = useScrollDir(onScrollDir);
+  const mine = s?.mine ?? [];
+  const myWaves = new Set(mine.map((m) => m.wave).filter((n) => n > 0));
+  const remoteWaves = new Set(remote.data?.mine?.waves ?? []);
+  const other = s ? (["single", "double"] as Format[]).find((f) => !mine.some((m) => m.format === f)) ?? null : null;
+  const otherLeft = s && other ? s.kinds[other].places - s.kinds[other].taken : 0;
+
+  const optOut = async (format: Format) => {
+    setBusy(true);
+    setBad("");
+    try {
+      await api("/api/row100k/raceday2", { body: { action: "withdraw", format } });
+      setLeaving(null);
+      await reload();
+    } catch (e) {
+      setBad(e instanceof Error ? e.message : "That did not work.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
-    <ScrollView {...dir} style={[{ flex: 1, backgroundColor: K.bg }, underStyle]} contentContainerStyle={{ padding: 22, paddingBottom: 120 }}>
-      {open === "signup" ? (
+    <>
+      {open && typeof open === "object" && "signup" in open ? (
         <RaceDaySignup
-          start={inn ? null : picked}
+          fromPage
+          start={open.signup.start ?? null}
+          edit={open.signup.edit ?? null}
+          share={open.signup.share ?? null}
           onClose={() => {
             setOpen(null);
+            setKind(null);
             void reload();
           }}
         />
       ) : null}
-      {open === "remote" ? <RemoteSignup onClose={() => setOpen(null)} /> : null}
-      {open && typeof open === "object" ? <RaceLive wave={open.wave} onClose={() => setOpen(null)} /> : null}
+      {open === "remote" ? (
+        <RemoteSignup
+          onClose={() => {
+            setOpen(null);
+            void remote.reload();
+          }}
+        />
+      ) : null}
+      {open === "board" ? <RaceBoard onClose={() => setOpen(null)} /> : null}
+      {open && typeof open === "object" && "wave" in open ? <RaceLive wave={open.wave} onClose={() => setOpen(null)} /> : null}
 
-      <Text style={kmono(11)}>{s ? `${s.race.when} · ${s.race.hours}` : "Race day 2"}</Text>
-      <Text style={{ fontFamily: F.black, fontSize: 64, lineHeight: 60, color: K.ink, textTransform: "uppercase", marginTop: 12, letterSpacing: -2 }}>{"Race\nday 2"}</Text>
-      <Text style={[kmono(11, K.ink, 0.1), { marginTop: 12 }]}>{s ? `${s.race.venue} · ${s.race.meters.toLocaleString("en-US")} m` : ""}</Text>
+      {/* THE HEAD, the iris on the right (owner, 2026-12-15: "We want to show the iris"). */}
+      <Text style={kmono(11)}>{s ? s.race.when : "Race day 2"}</Text>
+      <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: 12, marginTop: 10 }}>
+        <Text style={{ fontFamily: F.black, fontSize: 64, lineHeight: 60, color: K.ink, textTransform: "uppercase", letterSpacing: -2, paddingTop: 6 }}>{"Race\nday 2"}</Text>
+        <Mark format={mine[0]?.format ?? "single"} name={mine[0]?.me.name ?? ""} size={112} />
+      </View>
+      <Text style={[kmono(11, K.ink, 0.1), { marginTop: 12 }]}>{s ? `${s.race.venue} · ${s.race.hours} · ${s.race.meters.toLocaleString("en-US")} m` : ""}</Text>
 
       {/* LIVE NOW, at the top while a wave is on the water. */}
       {live ? (
@@ -92,50 +162,94 @@ export function RaceDayEvent({ onScrollDir }: { onScrollDir?: (down: boolean) =>
         </Pressable>
       ) : null}
 
-      {/* IN OR NOT. */}
-      {s ? (
-        <View style={{ flexDirection: "row", gap: 10, marginTop: 22 }}>
-          {(["single", "double"] as const).map((f) => {
-            const k = s.kinds[f];
-            const left = Math.max(0, k.places - k.taken);
-            const mine = s.mine.some((m) => m.format === f);
-            return (
-              <Pressable key={f} accessibilityRole="radio" accessibilityState={{ checked: picked === f }} onPress={() => setKind(f)} style={({ pressed }) => ({ flex: 1, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: picked === f ? K.ink : K.line, backgroundColor: picked === f ? "#1a1a1a" : K.card, opacity: pressed ? 0.8 : 1 })}>
-                <Text style={{ fontFamily: F.black, fontSize: 16, color: K.ink, textTransform: "uppercase" }}>{k.word}</Text>
-                <Text style={[kmono(10, mine ? K.ink : K.gray, 0.1), { marginTop: 6 }]}>{mine ? "You're in" : left <= 0 ? "Full" : `${left} of ${k.places} left`}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      ) : null}
-      {s?.open && (inn || pickedLeft > 0) ? (
-        <Pressable accessibilityRole="button" onPress={() => setOpen("signup")} style={({ pressed }) => ({ marginTop: 10, height: 52, borderRadius: 12, backgroundColor: inn ? "transparent" : K.ink, borderWidth: 1, borderColor: K.ink, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.8 : 1 })}>
-          <Text style={{ fontFamily: F.black, fontSize: 17, color: inn ? K.ink : K.bg, textTransform: "uppercase" }}>{inn ? "View your entry" : `Opt in · ${s.kinds[picked].word}`}</Text>
-        </Pressable>
-      ) : null}
-      {/* Remote is the dev app's only (owner, 2026-12-12: "Only for dev/testing"). */}
-      {dev ? (
-      <Pressable accessibilityRole="button" onPress={() => setOpen("remote")} style={({ pressed }) => ({ marginTop: 10, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: K.line, backgroundColor: K.card, opacity: pressed ? 0.7 : 1 })}>
-        <Text style={{ fontFamily: F.black, fontSize: 16, color: K.ink, textTransform: "uppercase" }}>Race from anywhere ›</Text>
-        <Text style={{ fontFamily: F.sans, fontSize: 14, color: K.gray, marginTop: 4 }}>Row a 5K at home during a wave and race the room live.</Text>
-      </Pressable>
-      ) : null}
-
-      {/* THE NIGHT: who is up, and when. */}
-      <Text style={[kmono(11), { marginTop: 28, marginBottom: 6 }]}>The night</Text>
+      {/* THE NIGHT: the waves, and which is theirs. */}
+      <Text style={[kmono(11), { marginTop: 26, marginBottom: 2 }]}>The night</Text>
       {list.map((w) => {
         const done = now > w.at + 40 * 60_000;
         const isLive = live?.n === w.n;
         const isNext = next?.n === w.n;
+        const yours = myWaves.has(w.n) || remoteWaves.has(w.n);
         return (
           <Pressable key={w.n} accessibilityRole="button" onPress={() => setOpen({ wave: w.n })} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", paddingVertical: 12, borderBottomWidth: 1, borderColor: K.line, opacity: pressed ? 0.6 : done ? 0.5 : 1 })}>
             <Text style={[kmono(12, K.gray, 0.06), { width: 78 }]}>{w.time}</Text>
             <Text style={{ flex: 1, fontFamily: F.bold, fontSize: 16, color: K.ink }}>{`Wave ${w.n} · ${w.format === "double" ? "Doubles" : "Singles"}`}</Text>
-            <Text style={kmono(10, isLive ? K.room : K.gray, 0.1)}>{done ? "Done" : isLive ? "Live" : isNext ? until(w.at - now) : ""}</Text>
+            <Text style={kmono(10, isLive ? K.room : yours ? K.ink : K.gray, 0.1)}>{done ? "Done" : isLive ? "Live" : yours ? "Yours" : isNext ? until(w.at - now) : ""}</Text>
           </Pressable>
         );
       })}
 
-    </ScrollView>
+      {/* THE ENTRY: theirs, with CHANGE and OPT OUT (owner, 2026-12-15: "there's not a change or opt
+          out button on this events"). */}
+      {s && mine.length ? (
+        <View style={{ marginTop: 26 }}>
+          <Text style={[kmono(11), { marginBottom: 8 }]}>Your entry</Text>
+          {mine.map((m) => (
+            <View key={m.id} style={{ borderWidth: 1, borderColor: K.line, borderRadius: 18, borderCurve: "continuous", backgroundColor: K.card, padding: 18, marginBottom: 10 }}>
+              <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 10 }}>
+                <Text style={{ fontFamily: F.black, fontSize: 22, color: K.ink, textTransform: "uppercase" }}>{s.kinds[m.format].word}</Text>
+                {m.asPartner ? <Text style={kmono(10)}>{`By ${m.by}`}</Text> : null}
+              </View>
+              <Text style={{ fontFamily: F.black, fontSize: 26, color: K.ink, marginTop: 8 }}>{m.wave ? m.time : m.choices}</Text>
+              <Text style={{ fontFamily: F.sans, fontSize: 15, lineHeight: 21, color: K.soft, marginTop: 6 }}>
+                {[m.wave ? `Wave ${m.wave}. In the door by ${m.arrive}.` : `Start times by ${s.race.wavesBy}.`, m.partner ? `With ${m.partner.name}.` : ""].filter(Boolean).join(" ")}
+              </Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 14 }}>
+                <Ghost label="Share" onPress={() => setOpen({ signup: { share: m.format } })} />
+                {!m.asPartner && s.open ? (
+                  <>
+                    <Ghost label="Change" onPress={() => setOpen({ signup: { edit: m.format } })} />
+                    {leaving === m.format ? (
+                      <Ghost label={busy ? "Opting out" : "Yes, opt out"} fill disabled={busy} onPress={() => void optOut(m.format)} />
+                    ) : (
+                      <Ghost label="Opt out" onPress={() => setLeaving(m.format)} />
+                    )}
+                  </>
+                ) : null}
+              </View>
+            </View>
+          ))}
+          {other && s.open && otherLeft > 0 ? (
+            <Pressable accessibilityRole="button" onPress={() => setOpen({ signup: { start: other } })} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", padding: 16, borderWidth: 1, borderStyle: "dashed", borderColor: "#3a3a3a", borderRadius: 18, opacity: pressed ? 0.7 : 1 })}>
+              <Text style={{ flex: 1, fontFamily: F.black, fontSize: 17, color: K.ink, textTransform: "uppercase" }}>{`Opt in to ${s.kinds[other].word.toLowerCase()}`}</Text>
+              <Text style={kmono(10, K.gray, 0.1)}>{`${otherLeft} left ›`}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : s ? (
+        <>
+          <Kinds s={s} pick={kind ?? "single"} setPick={setKind} />
+          {s.open ? (
+            <View style={{ marginTop: 10 }}>
+              <Big label="Opt in" compact disabled={s.kinds[kind ?? "single"].places - s.kinds[kind ?? "single"].taken <= 0} onPress={() => setOpen({ signup: { start: kind ?? "single" } })} />
+            </View>
+          ) : null}
+        </>
+      ) : null}
+      {bad ? <Text style={[kmono(11, "#ff8a80", 0.08), { marginTop: 10 }]}>{bad}</Text> : null}
+
+      {/* RACE FROM ANYWHERE, at a wave's time (owner, 2026-12-15: "we want to include the race from
+          anywhere at a certain time, but we don't want that to go live yet"): ROW Dev alone. */}
+      {dev && s?.open ? (
+        <Pressable accessibilityRole="button" onPress={() => setOpen("remote")} style={({ pressed }) => ({ marginTop: 14, padding: 16, borderRadius: 14, borderWidth: 1, borderColor: K.line, backgroundColor: K.card, flexDirection: "row", alignItems: "center", opacity: pressed ? 0.7 : 1 })}>
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontFamily: F.black, fontSize: 17, color: K.ink, textTransform: "uppercase" }}>Race from anywhere</Text>
+            {remoteWaves.size ? (
+              <Text style={[kmono(10, K.gray, 0.1), { marginTop: 4 }]}>{list.filter((w) => remoteWaves.has(w.n)).map((w) => `Wave ${w.n} · ${w.time}`).join("  ")}</Text>
+            ) : null}
+          </View>
+          <Text style={{ fontSize: 20, color: K.room }}>›</Text>
+        </Pressable>
+      ) : null}
+
+      {/* WHO'S RACING and the waiver, from the entry as before (owner, 2026-12-11). */}
+      {mine.length ? (
+        <View style={{ alignItems: "center", marginTop: 14 }}>
+          {mine.some((m) => !m.waiver) && s ? <Waiver url={s.race.waiver} center /> : null}
+          <Pressable accessibilityRole="link" accessibilityLabel="See who's racing" onPress={() => setOpen("board")} hitSlop={8} style={({ pressed }) => ({ paddingVertical: 10, opacity: pressed ? 0.6 : 1 })}>
+            <Text style={[kmono(12, K.ink, 0.12), { textDecorationLine: "underline" }]}>{"See who's racing ›"}</Text>
+          </Pressable>
+        </View>
+      ) : null}
+    </>
   );
 }
