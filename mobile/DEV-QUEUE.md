@@ -30,6 +30,7 @@ Every feature built behind `devFor` (src/arcade/gate.ts) has a line here until i
 | Events tab second pass (M2D with the blue 2, yours / 100K and EVERYONE, race day 1 white on black in Past, race day 2 and races on top with LIVE / Live in N min) | Events.tsx | His look |
 
 | Spectating one rower, five looks (ROW header, LAST 500 M · ALL, running average, force curve scrubbed); the store app keeps look 1 as it was | Settings › Developer › Spectate look; live/Looks.tsx | The owner picks a look |
+| Events tab: Events and Races apart (Switch / Sections / Strip), Past in the bell's place, race card four looks, race history with places, dark-mode card edges | Settings › Developer › Events tab; Events.tsx, RaceCards.tsx, lobbies/races | The owner picks a split and a card (12-15, dec15-events3) |
 | Arcade | arcadeFor | January or later |
 
 ## Gone live

@@ -15,7 +15,8 @@ import { asRower, no, yes } from "../../social";
  * GET ?ids=a,b,c    { cards: { [id]: { faces, fastest, leader } } } what a race card may show beyond the
  *                   list (lobbies GET): up to five faces of who is in, the fastest entrant's best at the
  *                   distance, and on the water the leader and their meters
- * GET ?view=history { mine, all } races started in the last 90 days (mine) and 14 days (all): each with
+ * GET ?view=history { mine, all } races started in the last 90 days (mine) and 14 days (all; one done that
+ *                   nobody rowed is left off): each with
  *                   its rowers, the winner, and the rower's place. Places are READ, not stored: every
  *                   racer's result is kept on their membership (RowLobbyMember meters, seconds, written
  *                   by lobbies/live when they finish); finished first by time, then the rest by meters,
@@ -105,7 +106,7 @@ export async function GET(req: Request) {
     }
     const inIds = new Set(mineL.map((l) => l.id));
     const byStart = (a: HistoryRow, b: HistoryRow) => b.startsAt - a.startsAt;
-    return yes({ mine: [...rows.values()].filter((r) => inIds.has(r.id)).sort(byStart), all: allL.map((l) => rows.get(l.id)!).filter(Boolean).sort((a, b) => (a.state === b.state ? b.startsAt - a.startsAt : a.state === "live" ? -1 : 1)) });
+    return yes({ mine: [...rows.values()].filter((r) => inIds.has(r.id)).sort(byStart), all: allL.map((l) => rows.get(l.id)!).filter((r) => r && (r.state === "live" || r.winner)).sort((a, b) => (a.state === b.state ? b.startsAt - a.startsAt : a.state === "live" ? -1 : 1)) });
   }
 
   /* THE CARDS' EXTRAS for the races the list already shows. */
