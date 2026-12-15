@@ -373,6 +373,14 @@ export async function snapOf(n: number, meta: SnapMeta, r: Race2 = RACE2): Promi
   return snap;
 }
 
+/* EVERY BOAT THE RACE HAS HEARD FROM, the ones gone quiet too (snapOf keeps those off the board): a
+ * race's results name who dropped (lobbies.ts closeRace: DNF with the meters they had). */
+export async function allBoatsOf(n: number, meta: SnapMeta, r: Race2 = RACE2): Promise<LiveBoat[]> {
+  const now = Date.now();
+  const lines = await readLines(n, r);
+  return lines.map((l) => ({ k: l.k, name: l.name, room: l.room, m: Math.min(meta.meters, Math.max(0, l.m)), t: l.t, spm: l.spm, pace: l.pace, ended: l.ended, age: Math.max(0, (now - l.at) / 1000), early: false, best: l.best ?? null })).sort(order);
+}
+
 /* ---------------------------------------------------------------- sim */
 
 const FIRST = ["Ava", "Ben", "Cleo", "Dan", "Eli", "Faye", "Gus", "Hana", "Ivan", "Jade", "Kai", "Lena", "Milo", "Nia", "Owen", "Pia", "Quinn", "Rosa", "Sam", "Tess", "Uma", "Vic", "Wes", "Xena", "Yuri", "Zoe"];
