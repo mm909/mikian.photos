@@ -26,6 +26,7 @@ Every feature built behind `devFor` (src/arcade/gate.ts) has a line here until i
 | Ergs (every PM5 we have data from) | Settings › Developer › Ergs | Dev tool: stays |
 | Replay the end of a row | Settings › Developer | Dev tool: stays |
 | Add me (races, director) | Settings | Step 2 |
+| Events tab second pass (M2D with the blue 2, yours / 100K and EVERYONE, race day 1 white on black in Past, race day 2 and races on top with LIVE / Live in N min) | Events.tsx | His look |
 | Arcade | arcadeFor | January or later |
 
 ## Gone live
