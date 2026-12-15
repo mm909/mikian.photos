@@ -7,7 +7,8 @@ import { asRower, no, yes } from "../../social";
  *
  * GET                                       { solo, lobby, raceday, race }: which are on
  * POST { kind: "solo" | "lobby" | "raceday" | "race", on, title? }
- *   solo     a made-up rower five minutes into a 5K, rowing on a loop
+ *   solo     a made-up rower fifteen minutes into a 5K, four from its finish (so the end of a
+ *            row is seen soon after it is switched on, 12-15), rowing on a loop
  *   lobby    a public race by "Sim director", its gun four minutes off (title from the phone,
  *            "5K at 6:05 PM", the phone knowing the hour); off cancels it
  *   raceday  race day 2's wave 2, eight minutes in
@@ -40,7 +41,7 @@ export async function POST(req: Request) {
   if (!body) return no("Send JSON.", 400);
   const on = body.on === true;
   const s = await simState();
-  if (body.kind === "solo") s.solo = on ? { start: Date.now() - 5 * 60_000 } : undefined;
+  if (body.kind === "solo") s.solo = on ? { start: Date.now() - 15 * 60_000 } : undefined;
   else if (body.kind === "raceday") s.wave = on ? { n: 2, start: Date.now() - 8 * 60_000 } : undefined;
   else if (body.kind === "lobby") {
     if (s.lobby) await db.rowLobby.updateMany({ where: { id: s.lobby, hostId: SIM_HOST }, data: { cancelledAt: new Date() } });

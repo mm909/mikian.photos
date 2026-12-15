@@ -1,6 +1,8 @@
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Easing, Platform, Pressable, Text, View } from "react-native";
-import Svg, { Line, Path, Polyline, Text as SvgText } from "react-native-svg";
+import Svg, { Circle, Line, Path, Polyline, Text as SvgText } from "react-native-svg";
+import { useTouch } from "../charts";
+import { setSideDrag } from "../ui";
 import { C, F, fmtClock, fmtInt, fmtPace } from "../theme";
 
 /* ONE ROWER, WATCHED: THE ONE SCREEN (owner, 2026-12-15: "this view can be reused for just anyone
@@ -24,6 +26,12 @@ import { C, F, fmtClock, fmtInt, fmtPace } from "../theme";
  *                last three minutes running across like a heart monitor, the newest at the right
  *                with a blip each time one lands; ALL shows the whole piece. Then the latest force
  *                curve over the few before it, when the strokes carry curves.
+ *
+ * BIGGER AND SCRUBBABLE (owner, 2026-12-15: "these graphs deserve to be a little bit bigger. I think
+ * they should be scrubbable. I think bigger and scrubbable in general are better"): each graph about
+ * half as tall again, and a finger held on any of them and drawn across puts a hairline through all
+ * of them at the same moment, the clock of that moment over them and each graph's figure then in
+ * place of its figure now. The finger up, they are live again.
  *
  * Nothing here asks the server for anything: the graphs are what the screen around it already
  * reads, kept on the phone as it comes (useBeats). */
@@ -213,13 +221,21 @@ export const Graphs = memo(function Graphs({ beats, curves, ink, k, w }: { beats
   const x0 = from;
   const x1 = all ? Math.max(x0 + 60, last?.t ?? 0) : x0 + WINDOW_S;
   const lw = w - 36 * k;
+  /* The moment under the finger, snapped to the nearest point shown, so every graph reads the same one. */
+  const [scrubT, setScrubT] = useState<number | null>(null);
+  let at: Beat | null = null;
+  if (scrubT !== null && shown.length) {
+    at = shown[0];
+    for (const b of shown) if (Math.abs(b.t - scrubT) < Math.abs(at.t - scrubT)) at = b;
+  }
   if (!last && !curves.length) return null;
+  const lane = { x0, x1, w: lw, k, ink, n: beats.length, at: at?.t ?? null, onAt: setScrubT };
   return (
     <View style={{ paddingHorizontal: 18 * k, paddingTop: 14 * k }}>
       {last ? (
         <>
-          <View style={{ flexDirection: "row", alignItems: "center", borderTopWidth: 2, borderColor: ink.ink, paddingTop: 10 * k }}>
-            <View style={{ flex: 1 }} />
+          <View style={{ flexDirection: "row", alignItems: "center", borderTopWidth: 2, borderColor: ink.ink, paddingTop: 10 * k, minHeight: 34 * k }}>
+            <View style={{ flex: 1 }}>{at ? <Text style={{ fontFamily: F.black, fontSize: 20 * k, lineHeight: 24 * k, color: ink.ink, fontVariant: ["tabular-nums"] }}>{fmtClock(at.t, false)}</Text> : null}</View>
             {span > WINDOW_S + 5 || all ? (
               <View style={{ flexDirection: "row", gap: 6 * k }}>
                 {(["3 min", "All"] as const).map((x) => {
@@ -233,10 +249,10 @@ export const Graphs = memo(function Graphs({ beats, curves, ink, k, w }: { beats
               </View>
             ) : null}
           </View>
-          <Lane name="Split /500m" value={fmtSplit(last.pace)} pts={shown.map((b) => [b.t, b.pace])} x0={x0} x1={x1} w={lw} h={64 * k} k={k} ink={ink} invert fmt={fmtSplit} n={beats.length} />
-          <Lane name="Watts" value={last.watts > 0 ? fmtInt(last.watts) : "--"} pts={shown.map((b) => [b.t, b.watts])} x0={x0} x1={x1} w={lw} h={52 * k} k={k} ink={ink} fmt={(v) => fmtInt(v)} n={beats.length} />
-          <Lane name="Rate" value={last.spm > 0 ? String(last.spm) : "--"} pts={shown.map((b) => [b.t, b.spm])} x0={x0} x1={x1} w={lw} h={44 * k} k={k} ink={ink} fmt={(v) => String(Math.round(v))} n={beats.length} />
-          {hrOn ? <Lane name="Heart" value={last.hr > 0 ? String(last.hr) : "--"} pts={shown.map((b) => [b.t, b.hr])} x0={x0} x1={x1} w={lw} h={44 * k} k={k} ink={ink} fmt={(v) => String(Math.round(v))} n={beats.length} /> : null}
+          <Lane {...lane} name="Split /500m" value={fmtSplit((at ?? last).pace)} pts={shown.map((b) => [b.t, b.pace])} h={110 * k} invert fmt={fmtSplit} />
+          <Lane {...lane} name="Watts" value={(at ?? last).watts > 0 ? fmtInt((at ?? last).watts) : "--"} pts={shown.map((b) => [b.t, b.watts])} h={90 * k} fmt={(v) => fmtInt(v)} />
+          <Lane {...lane} name="Rate" value={(at ?? last).spm > 0 ? String((at ?? last).spm) : "--"} pts={shown.map((b) => [b.t, b.spm])} h={76 * k} fmt={(v) => String(Math.round(v))} />
+          {hrOn ? <Lane {...lane} name="Heart" value={(at ?? last).hr > 0 ? String((at ?? last).hr) : "--"} pts={shown.map((b) => [b.t, b.hr])} h={76 * k} fmt={(v) => String(Math.round(v))} /> : null}
         </>
       ) : null}
       {curves.length ? (
@@ -246,7 +262,7 @@ export const Graphs = memo(function Graphs({ beats, curves, ink, k, w }: { beats
             <Text style={{ fontFamily: F.black, fontSize: 18 * k, color: ink.ink, fontVariant: ["tabular-nums"] }}>{`${Math.max(...curves[curves.length - 1])}`}</Text>
             <Text style={[label(k * 0.8, ink.gray), { marginLeft: 4 * k }]}>lbf</Text>
           </View>
-          <Curves list={curves} w={lw} h={110 * k} ink={ink} />
+          <Curves list={curves} w={lw} h={150 * k} ink={ink} />
         </View>
       ) : null}
     </View>
@@ -254,10 +270,57 @@ export const Graphs = memo(function Graphs({ beats, curves, ink, k, w }: { beats
 });
 
 /* One graph: the name and the figure now over the line; the line smoothed, a faint fill under it,
-   the newest point at its right end, which blips when a new one lands. Faster split reads up. */
-function Lane({ name, value, pts: raw, x0, x1, w, h, k, ink, invert, fmt, n }: { name: string; value: string; pts: number[][]; x0: number; x1: number; w: number; h: number; k: number; ink: Ink; invert?: boolean; fmt: (v: number) => string; n: number }) {
+   the newest point at its right end, which blips when a new one lands. Faster split reads up.
+   A finger on it says the moment under it (`onAt`, seconds on the clock); `at` is the moment every
+   graph shows, a hairline through it and a dot on the line. */
+function Lane({ name, value, pts: raw, x0, x1, w, h, k, ink, invert, fmt, n, at, onAt }: { name: string; value: string; pts: number[][]; x0: number; x1: number; w: number; h: number; k: number; ink: Ink; invert?: boolean; fmt: (v: number) => string; n: number; at: number | null; onAt: (t: number | null) => void }) {
   const pts = raw.filter((p) => p[1] > 0);
   const blip = useRef(new Animated.Value(0)).current;
+  const L = 34 * k;
+  const pw = w - L - 8 * k;
+  /* x on the graph to the clock: read when the finger moves, so it is always this frame's. */
+  const tOf = useRef((px: number) => px);
+  tOf.current = (px: number) => x0 + ((Math.max(L, Math.min(L + pw, px)) - L) / Math.max(1, pw)) * (x1 - x0);
+  /* As the charts do (charts.tsx): a mouse reads at once; a finger after a breath, so a page
+     scrolled past does not flash a hairline; up, the graphs are live again. Once the hairline is
+     up the touch is the graph's (`hold`) and the page holds still under it (ui.tsx setSideDrag):
+     a finger that rests and then drags reads the graph, one that moves at once scrolls. */
+  const wait = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const held = useRef({ on: false, x: 0 });
+  const stop = () => {
+    if (wait.current) clearTimeout(wait.current);
+    wait.current = null;
+    if (held.current.on) setSideDrag(false);
+    held.current.on = false;
+  };
+  const show = (px: number) => {
+    if (!held.current.on) setSideDrag(true);
+    held.current.on = true;
+    onAt(tOf.current(px));
+  };
+  useEffect(() => () => stop(), []);
+  const touch = useTouch({
+    live: () => true,
+    down: (t) => {
+      stop();
+      held.current.x = t.x;
+      if (t.mouse) return show(t.x);
+      wait.current = setTimeout(() => show(held.current.x), 90);
+    },
+    move: (t) => {
+      held.current.x = t.x;
+      if (t.taken || held.current.on) show(t.x);
+    },
+    hold: () => held.current.on,
+    up: () => {
+      stop();
+      onAt(null);
+    },
+    cancel: () => {
+      stop();
+      onAt(null);
+    },
+  });
   useEffect(() => {
     blip.setValue(0);
     Animated.timing(blip, { toValue: 1, duration: 900, easing: Easing.out(Easing.quad), useNativeDriver: Platform.OS !== "web" }).start();
@@ -280,8 +343,6 @@ function Lane({ name, value, pts: raw, x0, x1, w, h, k, ink, invert, fmt, n }: {
     lo -= pad;
     hi += pad;
   }
-  const L = 34 * k;
-  const pw = w - L - 8 * k;
   const x = (t: number) => L + ((t - x0) / Math.max(1, x1 - x0)) * pw;
   const y = (v: number) => {
     const u = (v - lo) / (hi - lo);
@@ -302,19 +363,22 @@ function Lane({ name, value, pts: raw, x0, x1, w, h, k, ink, invert, fmt, n }: {
   }
   const tip = xy[xy.length - 1];
   const R = 4 * k;
+  const atP = at === null ? null : (pts.find((p) => p[0] === at) ?? null);
   return (
     <View style={{ marginTop: 10 * k }}>
       <View style={{ flexDirection: "row", alignItems: "baseline" }}>
         <Text style={[label(k, ink.gray), { flex: 1 }]}>{name}</Text>
         <Text style={{ fontFamily: F.black, fontSize: 20 * k, color: ink.ink, fontVariant: ["tabular-nums"] }}>{value}</Text>
       </View>
-      <View style={{ width: w, height: h, marginTop: 4 * k }}>
+      <View {...touch.pan} collapsable={false} style={{ width: w, height: h, marginTop: 4 * k }}>
         <Svg width={w} height={h}>
           <Line x1={L} y1={h - 0.5} x2={w} y2={h - 0.5} stroke={ink.line} strokeWidth={1} />
           {pts.length ? <SvgText x={0} y={10 * k} fill={ink.gray} fontSize={9 * k} fontFamily={F.mono}>{fmt(invert ? lo : hi)}</SvgText> : null}
           {pts.length ? <SvgText x={0} y={h - 2} fill={ink.gray} fontSize={9 * k} fontFamily={F.mono}>{fmt(invert ? hi : lo)}</SvgText> : null}
           {d ? <Path d={`${d} L${tip[0].toFixed(1)},${h} L${xy[0][0].toFixed(1)},${h} Z`} fill={ink.ink} fillOpacity={0.06} stroke="none" /> : null}
           {d ? <Path d={d} fill="none" stroke={ink.ink} strokeWidth={2 * k} strokeLinejoin="round" strokeLinecap="round" /> : null}
+          {at !== null ? <Line x1={x(at)} y1={0} x2={x(at)} y2={h} stroke={ink.ink} strokeWidth={1} strokeDasharray="2 3" /> : null}
+          {atP ? <Circle cx={x(atP[0])} cy={y(atP[1])} r={4 * k} fill={ink.ink} /> : null}
         </Svg>
         {tip ? (
           <>
@@ -322,6 +386,13 @@ function Lane({ name, value, pts: raw, x0, x1, w, h, k, ink, invert, fmt, n }: {
             <View pointerEvents="none" style={{ position: "absolute", left: tip[0] - R, top: tip[1] - R, width: R * 2, height: R * 2, borderRadius: R, backgroundColor: ink.accent }} />
           </>
         ) : null}
+        {/* Never folded away: a view with nothing drawn still has to be there to be touched. */}
+        <View
+          {...touch.surface}
+          collapsable={false}
+          accessibilityLabel={`${name}. Drag across the graph to read a moment.`}
+          style={[{ position: "absolute", left: 0, top: 0, width: w, height: h }, Platform.OS === "web" ? ({ touchAction: "pan-y", cursor: "crosshair" } as object) : null]}
+        />
       </View>
     </View>
   );

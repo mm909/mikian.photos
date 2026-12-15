@@ -59,7 +59,7 @@ export async function GET() {
       const sim = (await simState()).solo;
       if (sim) {
         const v = soloLine(sim.start);
-        rowers.unshift({ ...SIM_PERSON, m: v.m, t: v.t, pace: v.pace, spm: v.spm });
+        if (!v.ended) rowers.unshift({ ...SIM_PERSON, m: v.m, t: v.t, pace: v.pace, spm: v.spm });
       }
     }
     return yes({ rowers });

@@ -1055,11 +1055,14 @@ export type HoldItem = { label: string; icon: ReactNode; onPress: () => void | P
  * of the dark look the pill wears a white hairline so it still has an edge. */
 /* LESS ROUND (owner, 2026-11-29: "less round would be good. Still rounded,
  * but less round"): a 5 corner, not the pill it was. */
-export function TelemetryMark({ style }: { style?: StyleProp<ViewStyle> }) {
+/* `word` and `k` (2026-12-15): the watch screen's LIVE TELEMETRY, its size the screen's; `lead`
+   sits between the mark and the word (its pulsing dot). */
+export function TelemetryMark({ style, word = "TELEMETRY", k = 1, lead }: { style?: StyleProp<ViewStyle>; word?: string; k?: number; lead?: ReactNode }) {
   return (
-    <View accessibilityLabel="Telemetry" style={[{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", backgroundColor: "#000000", borderWidth: 1, borderColor: isDark() ? "#FFFFFF" : "#000000", borderRadius: 5, paddingHorizontal: 9, paddingVertical: 4 }, style]}>
-      <Logo size={17} color="#FFFFFF" />
-      <Text style={{ fontFamily: F.monoBold, fontSize: 9.5, lineHeight: 12, letterSpacing: 1.6, color: "#FFFFFF" }}>TELEMETRY</Text>
+    <View accessibilityLabel={word === "TELEMETRY" ? "Telemetry" : word.toLowerCase()} style={[{ flexDirection: "row", alignItems: "center", gap: 6 * k, alignSelf: "flex-start", backgroundColor: "#000000", borderWidth: 1, borderColor: isDark() ? "#FFFFFF" : "#000000", borderRadius: 5 * k, paddingHorizontal: 9 * k, paddingVertical: 4 * k }, style]}>
+      <Logo size={17 * k} color="#FFFFFF" />
+      {lead}
+      <Text style={{ fontFamily: F.monoBold, fontSize: 9.5 * k, lineHeight: 12 * k, letterSpacing: 1.6, color: "#FFFFFF" }}>{word}</Text>
     </View>
   );
 }

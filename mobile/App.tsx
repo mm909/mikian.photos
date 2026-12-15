@@ -1045,7 +1045,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
     o.kind === "rower" ? (
       <ProfileScreen num={o.num} startSub={o.sub} onM2dFaq={() => push({ kind: "m2dfaq" })} onPlus={onPlus} onRow={openRow} onPeople={openPeople} onSettings={(page) => push({ kind: "settings", page })} menu={menu && top === o} onMenu={setMenu} onGone={drop} onErg={(id) => push({ kind: "erg", id })} onBest={(num, best) => push({ kind: "bests", num, best })} onTelemetryLog={(num, device) => push({ kind: "telemetrylog", num, device })} onDragFactor={(num) => push({ kind: "dragfactor", num })} onScrollDir={setAway} onWatch={openWatch} />
     ) : o.kind === "watch" ? (
-      <WatchScreen num={o.num} onRower={openRower} />
+      <WatchScreen num={o.num} onRower={openRower} onRow={openRow} />
     ) : o.kind === "people" ? (
       <PeopleScreen list={o.list} num={o.num} onRower={openRower} />
     ) : o.kind === "bests" ? (

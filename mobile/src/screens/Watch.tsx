@@ -4,9 +4,7 @@ import { ApiError, api, peek } from "../api";
 import { useLiveNow, type Watched, type WatchLine } from "../live/watch";
 import { monitorScale, useLayout } from "../layout";
 import { C, F, fmtInt } from "../theme";
-import { Avatar, scrub } from "../ui";
-import { devFor } from "../arcade/gate";
-import { useSession } from "../session";
+import { Avatar, Btn, TelemetryMark, scrub, useSideHeld } from "../ui";
 import { Figures, Graphs, paperInk, pieceOf, useBeats, useCurves, type Now } from "../live/OneRower";
 
 /* ONE ROWER, WATCHED LIVE (owner, 2026-11-29): "Tap them and see their
@@ -26,21 +24,38 @@ import { Figures, Graphs, paperInk, pieceOf, useBeats, useCurves, type Now } fro
  * two reads, while the rower is live, the clock and the meters run on at
  * the split they were at, for five seconds at most, so the screen moves as
  * the rower does; a read never takes them backwards. Half an hour after the
- * rower stops the screen still shows the last line, as FINISHED. */
+ * rower stops the screen still shows the last line, as FINISHED.
+ *
+ * LIVE FOR EVERYBODY (owner, 2026-12-15: "Let's get live working and live on prod ... the
+ * functionality I think is there"): the piece, the finish, the graphs and the force curve on the
+ * store app, not ROW Dev's alone. Its tag is the telemetry mark, LIVE TELEMETRY ("Can we make this
+ * blue live button be like telemetry branded? ... at the top, it's live telemetry"). And the end
+ * ("when my live view finishes, I should see the end screen that they see as well, right? It should
+ * go to that end screen"): once the row is logged (the read's `row`), the watcher is taken to its
+ * page, once; back here, THE ROW opens it again. Stopped and not logged, it stays FINISHED. */
+
+/* Each (rower, row) a watcher has been taken to, so coming back here does not send them again. */
+const handed = new Set<string>();
 
 const POLL_MS = 2000;
+/* Once the row is logged nothing more comes of that piece: read seldom (the watcher is on the row's
+   page, this screen under it), enough to see the rower start another. */
+const DONE_MS = 15_000;
 const RUN_ON_S = 5;
 
-export function WatchScreen({ num, onRower }: { num: number; onRower: (n: number) => void }) {
+export function WatchScreen({ num, onRower, onRow }: { num: number; onRower: (n: number) => void; /* The row the piece became, opened (App.tsx openRow). */ onRow?: (id: string) => void }) {
   const path = `/api/row100k/app/live/watch?num=${num}`;
   const [got, setGot] = useState<Watched | null>(() => peek<Watched>(path));
   const [gone, setGone] = useState("");
   const readAt = useRef(Date.now());
+  const done = useRef(false);
   useEffect(() => {
     let alive = true;
     let busy = false;
+    let lastAsk = 0;
     const read = async () => {
-      if (busy) return;
+      if (busy || (done.current && Date.now() - lastAsk < DONE_MS)) return;
+      lastAsk = Date.now();
       busy = true;
       try {
         const r = await api<Watched>(path);
@@ -63,6 +78,17 @@ export function WatchScreen({ num, onRower }: { num: number; onRower: (n: number
   }, [path]);
 
   const live = got?.status === "live";
+  /* THE END OF THE ROW: logged, the watcher goes to it, once. */
+  const rowId = !live && got?.row ? got.row : null;
+  done.current = !!rowId;
+  useEffect(() => {
+    if (!rowId || !onRow) return;
+    const key = `${num}:${rowId}`;
+    if (handed.has(key)) return;
+    handed.add(key);
+    onRow(rowId);
+  }, [rowId, num]);
+  const held = useSideHeld();
   /* A frame four times a second while live, for the clock run on. */
   const [, tick] = useState(0);
   useEffect(() => {
@@ -75,11 +101,10 @@ export function WatchScreen({ num, onRower }: { num: number; onRower: (n: number
   const k = monitorScale(width, height);
   const side = wide && width > height;
   const shown = useRunOn(got?.line ?? null, live, readAt.current);
-  const dev = devFor(useSession().me);
   /* The graphs: each line as it is read, kept on the phone (no read more than the screen makes). */
   const ln = got?.line ?? null;
-  const beats = useBeats(dev ? `watch:${num}` : "", ln ? { t: ln.t, m: ln.m, pace: ln.pace, spm: ln.spm, watts: ln.watts ?? 0, hr: ln.hr ?? 0 } : null);
-  const curves = useCurves(`watch:${num}`, dev ? ln?.view.curve : null);
+  const beats = useBeats(`watch:${num}`, ln && live ? { t: ln.t, m: ln.m, pace: ln.pace, spm: ln.spm, watts: ln.watts ?? 0, hr: ln.hr ?? 0 } : null);
+  const curves = useCurves(`watch:${num}`, ln?.view.curve);
 
   if (gone) return <Note text={gone} />;
   if (!got) return <Note text="" />;
@@ -96,14 +121,16 @@ export function WatchScreen({ num, onRower }: { num: number; onRower: (n: number
           <Text style={{ fontFamily: F.mono, fontSize: 12 * k, color: C.gray, letterSpacing: 1.2 }}>{person.numStr}</Text>
         </View>
       </Pressable>
-      {got.status === "off" ? null : <LiveTag live={live} k={k} />}
+      {got.status === "off" ? null : <LiveTelemetry live={live} k={k} />}
     </View>
   );
+  const toRow = rowId && onRow ? <Btn label="The row" onPress={() => onRow(rowId)} style={{ marginHorizontal: 18 * k, marginTop: 8 * k, marginBottom: 6 * k }} /> : null;
 
   if (!line || !shown) {
     return (
       <View style={{ flex: 1, backgroundColor: C.paper }}>
         {head}
+        {toRow}
         <Note text="Not rowing right now." />
       </View>
     );
@@ -119,17 +146,18 @@ export function WatchScreen({ num, onRower }: { num: number; onRower: (n: number
    * is above the tab bar. */
   const cols = width >= 700 ? 3 : 2;
   /* The figures, the piece and the finish, and under it all the graphs (live/OneRower.tsx, the one
-   * screen for watching anyone row; in ROW Dev until the owner says, 12-15). */
+   * screen for watching anyone row; live for everybody 12-15). */
   const now: Now = { t: shown.t, m: shown.m, pace: line.pace, avgPace: line.avgPace, spm: line.spm, watts: line.watts, hr: line.hr, ended: !live };
   const numbers = (
     <View style={{ flex: side && hasGame ? 1.35 : undefined }}>
-      <Figures now={now} piece={pieceOf(v.piece, v.pieceM, v.pieceS)} ink={paperInk()} k={k} room={room} cols={cols} plain={!dev} />
+      <Figures now={now} piece={pieceOf(v.piece, v.pieceM, v.pieceS)} ink={paperInk()} k={k} room={room} cols={cols} />
     </View>
   );
   const game = hasGame ? <Game line={line} k={k} side={side} /> : null;
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: C.paper }} contentContainerStyle={{ paddingBottom: 120 }}>
+    <ScrollView style={{ flex: 1, backgroundColor: C.paper }} contentContainerStyle={{ paddingBottom: 120 }} scrollEnabled={!held}>
       {head}
+      {toRow}
       {side && game ? (
         <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
           {numbers}
@@ -141,7 +169,7 @@ export function WatchScreen({ num, onRower }: { num: number; onRower: (n: number
           {game ? <View style={{ paddingHorizontal: 18 * k, paddingTop: 8 * k }}>{game}</View> : null}
         </>
       )}
-      {dev ? <Graphs beats={beats} curves={curves} ink={paperInk()} k={k} w={Math.min(width, 900)} /> : null}
+      <Graphs beats={beats} curves={curves} ink={paperInk()} k={k} w={Math.min(width, 900)} />
     </ScrollView>
   );
 }
@@ -246,6 +274,30 @@ function Note({ text }: { text: string }) {
       {text ? <Text style={{ fontFamily: F.sans, fontSize: 16, color: C.gray, textAlign: "center" }}>{text}</Text> : null}
     </View>
   );
+}
+
+/* THE WATCH SCREEN'S TAG: the telemetry mark (ui.tsx TelemetryMark), LIVE TELEMETRY with a white dot
+ * pulsing; FINISHED, still. Black, not the blue: it does nothing when pressed. */
+function LiveTelemetry({ live, k }: { live: boolean; k: number }) {
+  const pulse = usePulse(live);
+  const d = 6 * k;
+  return <TelemetryMark k={k} word={live ? "LIVE TELEMETRY" : "FINISHED"} lead={live ? <Animated.View style={{ width: d, height: d, borderRadius: d, backgroundColor: "#FFFFFF", opacity: pulse }} /> : null} />;
+}
+
+function usePulse(live: boolean): Animated.Value {
+  const pulse = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (!live) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 0.25, duration: 600, easing: Easing.inOut(Easing.quad), useNativeDriver: Platform.OS !== "web" }),
+        Animated.timing(pulse, { toValue: 1, duration: 600, easing: Easing.inOut(Easing.quad), useNativeDriver: Platform.OS !== "web" }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [live, pulse]);
+  return pulse;
 }
 
 /* LIVE, its dot pulsing; or FINISHED, still. The accent and what sits on

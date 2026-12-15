@@ -49,7 +49,8 @@ export type WatchView = {
   club: { place: number; of: number } | null;
 };
 export type WatchLine = { m: number; t: number; spm: number; pace: number; avgPace: number; watts: number | null; hr: number | null; ended: boolean; age: number; view: WatchView };
-export type Watched = { person: Person; status: "live" | "finished" | "off"; line: WatchLine | null };
+/* `row`: once the line is no longer live, the row the piece was logged as (from 12-15; absent before). */
+export type Watched = { person: Person; status: "live" | "finished" | "off"; line: WatchLine | null; row?: string | null };
 export type LiveNow = Person & { m: number; t: number; pace: number; spm: number };
 
 /* ---- what the game is doing, said by the screens that draw it ---------- */
