@@ -25,7 +25,22 @@ import { db } from "@/lib/db";
  *
  * SERVER ONLY. Kept as one setting, not a table. */
 
-export type SimState = { solo?: { start: number }; wave?: { n: number; start: number }; lobby?: string; race?: string };
+export type SimState = { solo?: { start: number }; wave?: { n: number; start: number }; lobby?: string; race?: string; test?: TestWave };
+
+/* A TEST WAVE (owner, 2026-12-15: "How do we test the remote racing? ... I signed up ... we're going
+ * to allow anyone to join it at that time"): race day 2 as the night will run it, but a wave of its
+ * own, its gun five minutes from the switch, that only an admin sees (raceday2/remote lists it to an
+ * admin alone; raceday2/live answers it to an admin alone). It is wave TEST_WAVE, a number the night
+ * never uses, so its lines sit under their own key in the live store, apart from waves 1 to 4. Who
+ * opted in is kept here, in this one setting: no RowRaceEntry, no RowRaceRemote, nothing of the
+ * real night is read for it or written. A few made-up rowers race it too, so it is a race with one
+ * phone; the lines of an earlier test are left where they are and kept off the board by their hour. */
+export type TestWave = { start: number; format: "single" | "double"; in: string[] };
+export const TEST_WAVE = 9;
+/* On the water from when it is switched on to two hours after its gun. */
+export function testWaveOn(t: TestWave | undefined, now = Date.now()): t is TestWave {
+  return !!t && now < t.start + 2 * 3600_000;
+}
 const SPACE = "devsim";
 const KEY = "state";
 

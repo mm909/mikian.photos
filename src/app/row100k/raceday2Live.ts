@@ -491,3 +491,51 @@ export async function boatFull(n: number, k: string, from = 0, r: Race2 = RACE2,
 export function overlayKey(): string {
   return createHash("sha256").update(`${process.env.NEXTAUTH_SECRET ?? "dev"}|race2-overlay`).digest("hex").slice(0, 20);
 }
+
+/* ---------------------------------------------------------------- the test wave */
+
+/* THE TEST WAVE AS EVERYONE (an admin) SEES IT (devSims.ts TestWave): the real lines said to it since
+ * it was switched on (the owner's phone, the ergs on it), with a few made-up rowers on the water too,
+ * so a race can be tried with one phone. Made-up boats are "dev:N", read as the sim's are. */
+export const TEST_SIMS = 6;
+export function testMeta(t: { start: number; format: RaceFormat }): SnapMeta {
+  return { format: t.format, title: `Test · ${FORMAT_WORD[t.format]}`, startsAt: t.start, meters: RACE2.meters };
+}
+export async function testSnapshot(n: number, t: { start: number; format: RaceFormat }): Promise<LiveSnap> {
+  const meta = testMeta(t);
+  const real = await snapOf(n, meta);
+  /* Heard since the switch went on (a quarter hour before the gun at most): an earlier test's lines
+     stay in the store and off this board. */
+  const since = t.start - 15 * 60_000;
+  const mine = real.boats.filter((b) => real.now - b.age * 1000 >= since);
+  const sim = simSnapshot(n, TEST_SIMS, t.start, 1, RACE2, { title: meta.title, meters: meta.meters });
+  const made = (sim?.boats ?? []).map((b) => ({ ...b, k: b.k.replace(/^sim:/, "dev:"), room: false }));
+  const boats = [...mine, ...made].sort(order);
+  return { ...real, boats, room: boats.filter((b) => b.room).length, remote: boats.filter((b) => !b.room).length, sim: false };
+}
+
+/* WHO AN ERG ON THE DIRECTOR'S PHONE IS (owner, 2026-12-15: "We need the ability to, on this lobby
+ * page, add rowers and ergs ... if I add an erg and I want to remove whoever's on there or change
+ * whoever's on there, then I should be able to do that"): `as` from an admin's phone, one of
+ *   e:<entry id>      a room entry (12-12)
+ *   n:<rower number>  anyone on ROW, by the search
+ *   t:<name>          a name typed in, someone with no ROW account */
+export async function asWho(n: number, as: string, r: Race2 = RACE2): Promise<Who | null> {
+  if (as.startsWith("e:")) return roomEntry(n, as.slice(2), r);
+  if (as.startsWith("n:")) {
+    const num = Number(as.slice(2));
+    if (!Number.isInteger(num) || num <= 0) return null;
+    const p = await db.rowParticipant.findFirst({ where: { rowerNumber: num, challenge: CHALLENGE }, select: { id: true, fullName: true, displayName: true } });
+    if (!p) return null;
+    let best: string | null = null;
+    const s = (await bestFives([p.id]).catch(() => new Map<string, number>())).get(p.id);
+    best = s ? fmtRaceSeconds(s) : null;
+    return { k: `n:${num}`, name: publicName(p.fullName || p.displayName || "Rower"), room: true, best };
+  }
+  if (as.startsWith("t:")) {
+    const name = as.slice(2).trim().replace(/\s+/g, " ").slice(0, 40);
+    if (name.length < 1) return null;
+    return { k: `t:${name.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 30)}`, name: publicName(name), room: true, best: null };
+  }
+  return null;
+}
