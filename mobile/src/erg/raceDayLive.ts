@@ -4,6 +4,7 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import { api } from "../api";
 import type { Erg, ErgPhase } from "./useErg";
+import type { Found } from "./link";
 
 /* RACE DAY 2, LIVE, ON THE PHONE (owner, 2026-12-11: "everyone connects to it with telemetry ...
  * we have their exact like stuff live ... you can see them going there live"). The site keeps
@@ -39,12 +40,21 @@ type State = {
   error: string;
   phase: ErgPhase;
   connect: (() => void) | null;
+  /* JOINING CONNECTS (owner, 2026-12-15: "you need to be prompted if you don't have a rower connected
+     already ... when we go to join one of these races, we can connect our rower"): the monitors found
+     while looking, the one to tap, and the one on; and the race's distance to the PM5. */
+  found: Found[];
+  pick: ((d: Found) => void) | null;
+  ergName: string;
+  demo: boolean;
+  error2: string;
+  setPiece: ((meters: number) => Promise<void>) | null;
   targetM: number;
   /* What became of the director's last SET EVERY ERG on this phone's PM5. */
   setSaid: string;
 };
 
-let st: State = { wave: 1, lobby: null, watching: false, racing: false, sim: null, snap: null, got: 0, skew: 0, error: "", phase: "idle", connect: null, targetM: 0, setSaid: "" };
+let st: State = { wave: 1, lobby: null, watching: false, racing: false, sim: null, snap: null, got: 0, skew: 0, error: "", phase: "idle", connect: null, found: [], pick: null, ergName: "", demo: false, error2: "", setPiece: null, targetM: 0, setSaid: "" };
 let applied = "";
 const subs = new Set<() => void>();
 function put(next: Partial<State>): void {
@@ -80,7 +90,19 @@ export function useRaceDayFeed(erg: Erg): void {
   const s = useRaceLive();
   /* The race screen's PM5 button and what the monitor is set to. */
   useEffect(() => {
-    if (st.phase !== erg.phase || st.targetM !== erg.live.targetM || !st.connect) put({ phase: erg.phase, targetM: erg.live.targetM, connect: () => now.current.connect() });
+    const foundIds = (xs: Found[]) => xs.map((d) => d.id).join(",");
+    if (st.phase !== erg.phase || st.targetM !== erg.live.targetM || !st.connect || foundIds(st.found) !== foundIds(erg.found) || st.ergName !== erg.name || st.demo !== erg.demo || st.error2 !== erg.error)
+      put({
+        phase: erg.phase,
+        targetM: erg.live.targetM,
+        connect: () => now.current.connect(),
+        found: erg.found,
+        pick: (d: Found) => now.current.pick(d),
+        ergName: erg.name,
+        demo: erg.demo,
+        error2: erg.error,
+        setPiece: (meters: number) => sendWorkout(now.current.send, { kind: "distance", meters }),
+      });
   });
   const on = s.watching || s.racing;
   const key = `${on}|${s.wave}|${s.lobby}|${s.racing}|${s.sim ? `${s.sim.count}:${s.sim.start}:${s.sim.speed}` : ""}`;

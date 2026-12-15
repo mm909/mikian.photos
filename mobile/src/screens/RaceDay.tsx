@@ -1246,14 +1246,19 @@ type Preview = { people: number; withEmail: number; withAccount: number; sample:
  * drawing it is caught here: the page shows what broke, to screenshot, and
  * TRY AGAIN draws it afresh, where a release build would close the app. */
 
-/* THE STREAM'S OVERLAY, PLAYING (owner, 2026-12-12: "I need a way to simulate that ... overlay"): the
-   overlay page with a simulated wave of 300 at twenty times speed, in the app's own browser. The
-   site gives the owner its address with the key (api/row100k/raceday2/live, `overlay`). */
-async function openOverlay(): Promise<void> {
+/* THE ROOM'S TV AND THE STREAM'S OVERLAY (owner, 2026-12-15: "I don't want to have the simulate
+   button down here ... keep the UI that I'm looking at really similar to the UI that's going to be
+   seen in production"): the real pages, opened by their key, no made-up field of their own. With
+   Settings › Developer › Simulations › Race day 2, mid-race on, they show that wave. The site gives
+   the owner the overlay's address with the key (api/row100k/raceday2/live, `overlay`); the wave is
+   left off, so the page takes the wave on the water (or the simulated one). */
+async function openScreen(overlay: boolean): Promise<void> {
   try {
     const r = await api<{ overlay?: string }>("/api/row100k/raceday2/live?wave=1");
     if (!r.overlay) return;
-    await WebBrowser.openBrowserAsync(`${SITE}${r.overlay}&sim=300&speed=20`);
+    const keyed = r.overlay.replace(/&wave=\d+/, "");
+    const path = overlay ? keyed : keyed.replace("overlay=1&", "");
+    await WebBrowser.openBrowserAsync(`${SITE}${path}`);
   } catch {
     /* nothing opens */
   }
@@ -1276,7 +1281,8 @@ export function RaceDayAdmin() {
         <Small label="Race screen (dev)" onPress={() => setDev("race")} />
         <Small label="Remote sign-up (dev)" onPress={() => setDev("remote")} />
         <Small label="Ergs on this phone (dev)" onPress={() => setDev("room")} />
-        <Small label="Stream overlay (dev)" onPress={() => void openOverlay()} />
+        <Small label="TV (dev)" onPress={() => void openScreen(false)} />
+        <Small label="Stream overlay (dev)" onPress={() => void openScreen(true)} />
       </View>
       ) : null}
       <RaceDayConsole />

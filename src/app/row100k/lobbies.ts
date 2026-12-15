@@ -1,8 +1,9 @@
 import { createHash, randomInt } from "node:crypto";
 import { db } from "@/lib/db";
 import { blockedIds } from "@/lib/rowSocial";
-import { raceCode } from "./raceScreen";
+import { followKey, raceCode, raceFollowPath } from "./raceScreen";
 import { simSnapshot } from "./raceday2Live";
+import { simFieldOf } from "./devSims";
 
 /* LOBBIES (owner, 2026-12-12: "if I was to create a lobby and say, I'm going to row at 6 o'clock on
  * Tuesday ... a public lobby that says 6 o'clock Tuesday row club ... people can join it ... I can
@@ -67,6 +68,8 @@ export async function putErgSet(lobbyId: string, meters: number): Promise<ErgSet
    only, everywhere, as the code keypad takes them (raceScreen.ts raceCode). Having the code is being
    invited: a private race is joined with it. */
 export const codeOf = (l: { num: number; code?: string | null }): string => raceCode(l);
+/* The link a race is followed by: with its key while races are in development (raceScreen.ts followKey). */
+export const followOf = (l: { num: number; code?: string | null }): string => raceFollowPath(codeOf(l), LOBBIES_LIVE ? undefined : followKey(codeOf(l)));
 
 /* A new race's code: four random digits no race still on the water holds, so the next race's code
    is not the last one's plus one. Five once four are crowded. */
@@ -85,11 +88,59 @@ export async function byCode(raw: string): Promise<string | null> {
   const c = raw.replace(/\D/g, "").slice(0, 8);
   if (c.length < 4) return null;
   const since = new Date(Date.now() - OPEN_AFTER_MS);
-  const l = await db.rowLobby.findFirst({ where: { code: c, cancelledAt: null, startsAt: { gt: since } }, select: { id: true }, orderBy: { startsAt: "desc" } });
+  const ls = await db.rowLobby.findMany({ where: { code: c, cancelledAt: null, startsAt: { gt: since } }, select: { id: true, startsAt: true }, orderBy: { startsAt: "asc" }, take: 30 });
+  const l = seriesNow(ls);
   if (l) return l.id;
   const n = Number(c);
   const old = Number.isSafeInteger(n) && n > 0 && n < 2_000_000 ? await db.rowLobby.findFirst({ where: { num: n, code: null }, select: { id: true } }) : null;
   return old?.id ?? null;
+}
+
+/* A REPEATING RACE (owner, 2026-12-15: "I'm going to be rowing a 10K every hour on the hour for 5
+   hours. And I want people to be able to join me every hour on the hour ... do we set up 5 races
+   beforehand? I feel like that's a little confusing ... We need to make it simple"). Started once
+   ("10K, every hour, 5 times"), it is that many races made at once, one an hour, all under ONE code
+   and one director: each its own race (its own rowers, its own results, its own live store), so a
+   rower opts in to the hour they row and nothing carries over. Shown as one: the lists, the code,
+   the follow link and the TV board are the race on now, or the next (seriesNow). No new column:
+   the same director and the same code are the series. */
+export const SERIES_MAX = 12;
+/* The next race takes over this long before its gun (a 10K an hour is home by then). */
+export const SERIES_LEAD_MS = 15 * 60_000;
+
+/* Of a series' races not yet done: the latest whose gun is at most SERIES_LEAD_MS off, else the
+   soonest. One race alone is itself. */
+export function seriesNow<T extends { startsAt: Date | number }>(ls: T[], now = Date.now()): T | null {
+  const ms = (x: T) => (typeof x.startsAt === "number" ? x.startsAt : x.startsAt.getTime());
+  const live = ls.filter((x) => ms(x) > now - OPEN_AFTER_MS).sort((a, b) => ms(a) - ms(b));
+  if (!live.length) return ls.length ? [...ls].sort((a, b) => ms(b) - ms(a))[0] : null;
+  const on = live.filter((x) => ms(x) <= now + SERIES_LEAD_MS);
+  return on.length ? on[on.length - 1] : live[0];
+}
+
+/* Each race's place in its series, for the races that are one. */
+export async function seriesOf(rows: { id: string; hostId: string; code?: string | null }[]): Promise<Map<string, { n: number; of: number; everyMin: number }>> {
+  const codes = [...new Set(rows.map((r) => r.code).filter((c): c is string => !!c))];
+  const out = new Map<string, { n: number; of: number; everyMin: number }>();
+  if (!codes.length) return out;
+  const all = await db.rowLobby.findMany({ where: { code: { in: codes }, cancelledAt: null }, select: { id: true, hostId: true, code: true, startsAt: true }, orderBy: { startsAt: "asc" } });
+  const groups = new Map<string, typeof all>();
+  for (const l of all) groups.set(`${l.hostId}|${l.code}`, [...(groups.get(`${l.hostId}|${l.code}`) ?? []), l]);
+  for (const g of groups.values()) {
+    if (g.length < 2) continue;
+    const every = Math.round((g[1].startsAt.getTime() - g[0].startsAt.getTime()) / 60_000);
+    g.forEach((l, i) => out.set(l.id, { n: i + 1, of: g.length, everyMin: every }));
+  }
+  return out;
+}
+
+/* The race of a series on now (seriesNow), for the TV board and the follow page, which hold one
+   race's id: the same director's races under the same code. */
+export async function seriesNowOf(l: { id: string; hostId: string; code?: string | null }): Promise<string> {
+  if (!l.code) return l.id;
+  const since = new Date(Date.now() - 3 * OPEN_AFTER_MS);
+  const ls = await db.rowLobby.findMany({ where: { code: l.code, hostId: l.hostId, cancelledAt: null, startsAt: { gt: since } }, select: { id: true, startsAt: true }, take: 30 });
+  return ls.length > 1 ? (seriesNow(ls)?.id ?? l.id) : l.id;
 }
 
 /* HEATS (owner, 2026-12-14: "race day is multiple races ... back to back to back ... this race
@@ -103,7 +154,7 @@ export const heatKey = (num: number, heat: number): number => (heat <= 1 ? LOBBY
    director is SIM_HOST is the simulator's (dev/sims): its field is made up off its gun, and only an
    admin is shown it. */
 export const SIM_HOST = "devsim";
-export const SIM_FIELD = 12;
+export const SIM_FIELD = 12; /* the race about to start; the 300 is devSims.ts simFieldOf */
 
 export type LobbyRow = { id: string; num: number; hostId: string; title: string; startsAt: Date; meters: number; private: boolean; passHash: string | null; cancelledAt: Date | null; code?: string | null; heat?: number | null };
 export const LOBBY_SEL = { id: true, num: true, hostId: true, title: true, startsAt: true, meters: true, private: true, passHash: true, cancelledAt: true, code: true, heat: true } as const;
@@ -123,6 +174,8 @@ export type LobbyOut = {
   host: { name: string; numStr: string };
   mine: "host" | "joined" | "invited" | null;
   code: string;
+  /* The link to follow it (followOf). */
+  follow: string;
   /* Put in this race by someone else (owner, 2026-12-13: "similar to tagging someone on
      Instagram"): who, so the rower can say it was not them. */
   addedBy: string | null;
@@ -136,6 +189,8 @@ export type LobbyOut = {
      rower, then you shouldn't get the opportunity to connect to a rower"). */
   seat: { heat: number; erg: number } | null;
   sim: boolean;
+  /* One of a repeating race (seriesOf): which of how many, every how many minutes. */
+  series?: { n: number; of: number; everyMin: number } | null;
   results?: { name: string; numStr: string; meters: number | null; seconds: number | null; me: boolean }[];
 };
 
@@ -152,6 +207,8 @@ export async function lobbiesOut(rows: LobbyRow[], meId: string, withResults = f
   const people = await db.rowParticipant.findMany({ where: { id: { in: [...ids] } }, select: { id: true, displayName: true, rowerNumber: true } });
   const who = new Map(people.map((p) => [p.id, { name: p.displayName, numStr: num3(p.rowerNumber) }]));
   const now = Date.now();
+  const fields = new Map(await Promise.all(rows.filter((r) => r.hostId === SIM_HOST).map(async (r) => [r.id, await simFieldOf(r.id)] as const)));
+  const series = await seriesOf(rows);
   return rows.map((r) => {
     const ms = members.filter((m) => m.lobbyId === r.id);
     const mineM = ms.find((m) => m.participantId === meId);
@@ -167,6 +224,7 @@ export async function lobbiesOut(rows: LobbyRow[], meId: string, withResults = f
       host: r.hostId === SIM_HOST ? { name: "Sim director", numStr: "" } : (who.get(r.hostId) ?? { name: "A rower", numStr: "" }),
       mine: r.hostId === meId ? "host" : mineM?.joinedAt ? "joined" : mineM?.invitedAt && !mineM.declinedAt ? "invited" : null,
       code: codeOf(r),
+      follow: followOf(r),
       addedBy: mineM?.joinedAt && mineM.invitedBy && mineM.invitedBy !== meId && r.hostId !== meId ? (who.get(mineM.invitedBy)?.name ?? "A rower") : null,
       joined,
       invited: ms.filter((m) => m.invitedAt && !m.joinedAt && !m.declinedAt).length,
@@ -178,9 +236,10 @@ export async function lobbiesOut(rows: LobbyRow[], meId: string, withResults = f
         return s ? { heat: s.heat, erg: s.erg } : null;
       })(),
       sim: r.hostId === SIM_HOST,
+      series: series.get(r.id) ?? null,
     };
     /* The simulator's race: who has come onto the water so far, off its made-up field. */
-    if (r.hostId === SIM_HOST) out.joined = (simSnapshot(heatKey(r.num, heatOf(r)), SIM_FIELD, at, 1, undefined, { title: r.title, meters: r.meters })?.boats ?? []).map((b) => ({ name: b.name, numStr: "", me: false }));
+    if (r.hostId === SIM_HOST) out.joined = (simSnapshot(heatKey(r.num, heatOf(r)), fields.get(r.id) ?? SIM_FIELD, at, 1, undefined, { title: r.title, meters: r.meters })?.boats ?? []).map((b) => ({ name: b.name, numStr: "", me: false }));
     if (withResults)
       out.results = ms
         .filter((m) => m.joinedAt)

@@ -24,6 +24,12 @@ import { HeatSheet, shareRace } from "./RaceDirector";
  *                  distance (a box filled with 5000, the usual pieces under it), a name ("5K at
  *                  6:05 PM" unless one is typed), public or private; then the race's code and SHARE
  *                  LINK (2026-12-14).
+ *   NEXT UP        the race on now or soonest, first, one button (owner, 2026-12-15: "go to this main
+ *                  page, click on this, and then ... the top item is going to be the race you need to
+ *                  click on. You click on it, and then you need to be prompted if you don't have a
+ *                  rower connected already"): JOIN puts them in and opens the race, where the PM5 is
+ *                  connected (RaceLive Pm5Box); in already, RACE.
+ *   REPEATING      Start a race › Repeat: every hour, N times: one item, one code (lobbies.ts series).
  *   INVITES · YOURS · OPEN NOW · PAST. The director's card: OPEN, ERGS (the heats' config sheet,
  *   RaceDirector.tsx), ADD ROWERS, SHARE. "This wasn't me" once said leaves one line and WHO CAN
  *   ADD ME, the setting (also Settings › Privacy in ROW Dev). */
@@ -46,6 +52,10 @@ type LobbyOut = {
   heats: number;
   seat: { heat: number; erg: number } | null;
   sim?: boolean;
+  /* The link to follow it (with its key while races are in development). */
+  follow?: string;
+  /* One hour of a repeating race (owner, 2026-12-15: "a 10K every hour on the hour for 5 hours"). */
+  series?: { n: number; of: number; everyMin: number } | null;
   results?: { name: string; numStr: string; meters: number | null; seconds: number | null; me: boolean }[];
 };
 type List = { ok: boolean; open: LobbyOut[]; invites: LobbyOut[]; mine: LobbyOut[]; history: LobbyOut[]; invitesOff: boolean };
@@ -118,6 +128,9 @@ export function LobbiesScreen({ connected, onConnect, onClose }: { /* A monitor 
     }, 30_000);
     return () => clearInterval(t);
   }, [reload]);
+  /* NEXT UP: live first, then the soonest; not one behind a password (its card asks for it). */
+  const next = data ? [...data.invites, ...data.mine, ...data.open].filter((l) => l.state !== "done" && !(l.locked && l.mine === null)).sort((a, b) => (a.state === "live") !== (b.state === "live") ? (a.state === "live" ? -1 : 1) : a.startsAt - b.startsAt)[0] ?? null : null;
+  const notNext = (l: LobbyOut) => l.id !== next?.id;
   const act = async (body: Record<string, unknown>): Promise<Record<string, unknown> | null> => {
     setBad("");
     try {
@@ -134,7 +147,7 @@ export function LobbiesScreen({ connected, onConnect, onClose }: { /* A monitor 
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 20, paddingBottom: 80 }} keyboardShouldPersistTaps="handled">
         {race ? (
           <RaceLive
-            lobby={{ id: race.id, title: race.title }}
+            lobby={{ id: race.id, title: race.title, sim: race.sim }}
             onClose={() => {
               setRace(null);
               void reload();
@@ -152,7 +165,19 @@ export function LobbiesScreen({ connected, onConnect, onClose }: { /* A monitor 
           <Text style={{ fontFamily: F.black, fontSize: 40, color: D.ink, textTransform: "uppercase" }}>Races</Text>
           <Small label="Done" onPress={onClose} />
         </View>
-        <Big label="Start a race" onPress={() => setMaking(true)} />
+        {next ? (
+          <NextUp
+            l={next}
+            onGo={async () => {
+              if (next.mine === null || next.mine === "invited") {
+                const r = await act({ action: "join", id: next.id });
+                if (!r) return;
+              }
+              setRace(next);
+            }}
+          />
+        ) : null}
+        <Big label="Start a race" onPress={() => setMaking(true)} quiet={!!next} />
         <CodeJoin onJoin={async (code) => !!(await act({ action: "code", code }))} />
 
         {needErg && !connected ? (
@@ -185,8 +210,8 @@ export function LobbiesScreen({ connected, onConnect, onClose }: { /* A monitor 
         {bad ? <Text style={[mono(11, D.accent), { marginTop: 10 }]}>{bad}</Text> : null}
         {!data ? <ActivityIndicator color={D.ink} style={{ marginTop: 30 }} /> : null}
 
-        {data?.invites.length ? <Head t="Invites" /> : null}
-        {data?.invites.map((l) => (
+        {data?.invites.filter(notNext).length ? <Head t="Invites" /> : null}
+        {data?.invites.filter(notNext).map((l) => (
           <Card key={l.id} l={l}>
             <Row>
               <Small label="Opt in" fill onPress={() => void act({ action: "join", id: l.id })} />
@@ -196,8 +221,8 @@ export function LobbiesScreen({ connected, onConnect, onClose }: { /* A monitor 
           </Card>
         ))}
 
-        {data?.mine.length ? <Head t="Yours" /> : null}
-        {data?.mine.map((l) => (
+        {data?.mine.filter(notNext).length ? <Head t="Yours" /> : null}
+        {data?.mine.filter(notNext).map((l) => (
           <Card key={l.id} l={l}>
             {l.mine === "host" ? (
               /* THE DIRECTOR'S FRONT (owner, 2026-12-14: "I think there's too much text"): the race,
@@ -213,13 +238,13 @@ export function LobbiesScreen({ connected, onConnect, onClose }: { /* A monitor 
               <Row>
                 {/* ON AN ERG ALREADY (owner, 2026-12-14: "If you've been assigned to a rower, then you
                     shouldn't get the opportunity to connect to a rower"): the race, no erg to connect. */}
-                {l.seat ? <Small label={`Erg ${l.seat.erg}${l.heats > 1 ? ` · heat ${l.seat.heat}` : ""}`} fill onPress={() => setRace(l)} /> : connected ? <Small label={l.state === "live" ? "Race · live" : "Race"} fill onPress={() => setRace(l)} /> : <Small label="Connect my erg" fill onPress={onConnect} />}
-                {l.seat || connected ? null : <Small label="Spectate" onPress={() => setRace(l)} />}
+                {/* The race connects the PM5 itself (12-15, RaceLive Pm5Box): RACE either way. */}
+                {l.seat ? <Small label={`Erg ${l.seat.erg}${l.heats > 1 ? ` · heat ${l.seat.heat}` : ""}`} fill onPress={() => setRace(l)} /> : <Small label={l.state === "live" ? "Race · live" : "Race"} fill onPress={() => setRace(l)} />}
                 <Small label="Share" onPress={() => void shareRaceOf(l)} />
               </Row>
             )}
             {l.mine === "host" ? (
-              <TwoTap label="Cancel the race" onSure={() => void act({ action: "cancel", id: l.id })} />
+              <TwoTap label={l.series ? "Cancel the rest" : "Cancel the race"} onSure={() => void act({ action: "cancel", id: l.id, all: !!l.series })} />
             ) : l.addedBy ? (
               <TwoTap label={`${l.addedBy} added you · This wasn't me`} onSure={() => void act({ action: "notme", id: l.id }).then((r) => r && setOut(true))} />
             ) : l.state === "waiting" ? (
@@ -229,8 +254,8 @@ export function LobbiesScreen({ connected, onConnect, onClose }: { /* A monitor 
         ))}
 
         {data ? <Head t="Open now" /> : null}
-        {data && !data.open.length ? <Text style={{ fontFamily: F.sans, fontSize: 15, color: D.gray }}>None right now.</Text> : null}
-        {data?.open.map((l) => (
+        {data && !data.open.filter(notNext).length ? <Text style={{ fontFamily: F.sans, fontSize: 15, color: D.gray }}>None right now.</Text> : null}
+        {data?.open.filter(notNext).map((l) => (
           <Card key={l.id} l={l}>
             {l.locked ? (
               <LockedJoin onJoin={async (password) => !!(await act({ action: "join", id: l.id, password }))} onWatch={() => setRace(l)} />
@@ -258,7 +283,39 @@ export function LobbiesScreen({ connected, onConnect, onClose }: { /* A monitor 
 /* SHARE: the race's follow link (owner, 2026-12-14: "you can either say, hey, here's the code, or you
    can like text them a link to click on"), by the phone's share sheet. */
 async function shareRaceOf(l: LobbyOut): Promise<void> {
-  if (l.code) await shareRace(l.title, `/race/${l.code}`);
+  if (l.follow || l.code) await shareRace(l.title, l.follow ?? `/race/${l.code}`);
+}
+
+/* The meta line of a race: when, the distance, private, its code (theirs), the director (not theirs),
+   and a repeating race's hour ("2 of 5 · hourly"). */
+const metaOf = (l: LobbyOut) => [sameDay(l.startsAt, Date.now()) ? "" : dayWord(l.startsAt), clock(l.startsAt), dist(l.meters), l.series ? `${l.series.n} of ${l.series.of} · ${l.series.everyMin === 60 ? "hourly" : `every ${l.series.everyMin} min`}` : "", l.private ? "Private" : "", l.mine && l.code ? l.code : "", l.mine ? "" : l.host.name].filter(Boolean).join(" · ");
+
+/* NEXT UP: the one race to press, at the top. */
+function NextUp({ l, onGo }: { l: LobbyOut; onGo: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const live = l.state === "live";
+  const label = busy ? "One moment" : l.mine === "host" ? "Open" : l.seat ? `Race · erg ${l.seat.erg}` : l.mine === "joined" ? "Race" : "Join";
+  return (
+    <View style={{ marginTop: 14, padding: 16, borderRadius: 16, backgroundColor: D.ink }}>
+      <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 8 }}>
+        <Text style={mono(10, live ? D.accent : "#555")}>{live ? "Live" : `Next · ${until(l.startsAt)}`}</Text>
+        <Text style={mono(10, "#555")}>{`${l.joined.length} in`}</Text>
+      </View>
+      <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: 26, color: D.paper, textTransform: "uppercase", marginTop: 6 }}>{l.title}</Text>
+      <Text numberOfLines={1} style={[mono(10, "#555"), { marginTop: 4 }]}>{metaOf(l)}</Text>
+      <Pressable
+        accessibilityRole="button"
+        disabled={busy}
+        onPress={() => {
+          setBusy(true);
+          void onGo().finally(() => setBusy(false));
+        }}
+        style={({ pressed }) => ({ marginTop: 14, height: 52, borderRadius: 12, backgroundColor: D.paper, alignItems: "center", justifyContent: "center", opacity: pressed || busy ? 0.8 : 1 })}
+      >
+        <Text style={{ fontFamily: F.black, fontSize: 18, color: D.ink, textTransform: "uppercase" }}>{label}</Text>
+      </Pressable>
+    </View>
+  );
 }
 
 /* HAVE A CODE: digits, as every race's code is (owner, 2026-12-14: "it was only numbers ... that's
@@ -299,7 +356,7 @@ function Card({ l, children }: { l: LobbyOut; children: React.ReactNode }) {
         <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.black, fontSize: 18, color: D.ink, textTransform: "uppercase" }}>{l.title}</Text>
         <Text style={mono(10, l.state === "live" ? D.accent : D.gray)}>{l.state === "live" ? "Live" : until(l.startsAt)}</Text>
       </View>
-      <Text numberOfLines={1} style={[mono(10), { marginTop: 4 }]}>{[sameDay(l.startsAt, Date.now()) ? "" : dayWord(l.startsAt), clock(l.startsAt), dist(l.meters), l.private ? "Private" : "", l.mine && l.code ? l.code : "", l.mine ? "" : l.host.name].filter(Boolean).join(" · ")}</Text>
+      <Text numberOfLines={1} style={[mono(10), { marginTop: 4 }]}>{metaOf(l)}</Text>
       {who.length ? <Text numberOfLines={1} style={{ fontFamily: F.sans, fontSize: 14, color: D.ink, marginTop: 6 }}>{`${who.length} in · ${who.join(", ")}`}</Text> : null}
       {children}
     </View>
@@ -363,7 +420,7 @@ function StartWheels({ at, onAt }: { at: number; onAt: (ms: number) => void }) {
    probably want more like an autofill, something that's autofilled, but then letting us input
    something there ... with just like a text box"; "Maybe we just do public, private, and private you
    have a code, and public is just public"). Once started, the race's code and its link to send. */
-function OpenSheet({ move, onOpen, onClose }: { /* Moving this one: its time and name only. */ move?: LobbyOut; onOpen: (b: { title: string; startsAt: number; meters: number; private: boolean }) => Promise<Record<string, unknown> | null>; onClose: () => void }) {
+function OpenSheet({ move, onOpen, onClose }: { /* Moving this one: its time and name only. */ move?: LobbyOut; onOpen: (b: { title: string; startsAt: number; meters: number; private: boolean; repeat?: { times: number; everyMin: number; titles: string[] } }) => Promise<Record<string, unknown> | null>; onClose: () => void }) {
   const first = move ? move.startsAt : Math.ceil((Date.now() + 5 * 60_000) / 60_000) * 60_000;
   /* THE START, ON WHEELS (owner, 2026-12-14: "we need a better date/time picker when we are setting
      what time the race starts"): quick picks for soon, and day · hour · minute · AM/PM wheels. */
@@ -372,7 +429,12 @@ function OpenSheet({ move, onOpen, onClose }: { /* Moving this one: its time and
   const [metersText, setMetersText] = useState(String(move?.meters ?? 5000));
   const [priv, setPriv] = useState(move?.private ?? false);
   const [busy, setBusy] = useState(false);
-  const [made, setMade] = useState<{ code: string; follow: string; title: string; private: boolean } | null>(null);
+  const [made, setMade] = useState<{ code: string; follow: string; title: string; private: boolean; times: number } | null>(null);
+  /* REPEAT (owner, 2026-12-15: "I'm going to be rowing a 10K every hour on the hour for 5 hours ... do
+     we set up 5 races beforehand? I feel like that's a little confusing"): once, or every hour so many
+     times; one code for all of them (lobbies.ts series). */
+  const [times, setTimes] = useState(1);
+  const hours = Array.from({ length: times }, (_, i) => at + i * 3_600_000);
   const meters = Math.round(Number(metersText));
   const okM = Number.isFinite(meters) && meters >= 100 && meters <= 50_000;
   const auto = at && okM ? `${dist(meters)} at ${clock(at)}` : okM ? `${dist(meters)} row` : "Race";
@@ -382,7 +444,7 @@ function OpenSheet({ move, onOpen, onClose }: { /* Moving this one: its time and
       <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
         <SafeAreaView style={{ flex: 1, backgroundColor: D.paper }}>
           <View style={{ padding: 20, flex: 1 }}>
-            <Text style={mono(10)}>{made.private ? "Private" : "Public"}</Text>
+            <Text style={mono(10)}>{[made.private ? "Private" : "Public", made.times > 1 ? `Every hour · ${made.times} times` : ""].filter(Boolean).join(" · ")}</Text>
             <Text style={{ fontFamily: F.black, fontSize: 26, color: D.ink, textTransform: "uppercase", marginTop: 6 }}>{made.title}</Text>
             <Text style={[mono(11), { marginTop: 28 }]}>Code</Text>
             <Text style={{ fontFamily: F.black, fontSize: 72, lineHeight: 78, color: D.ink, letterSpacing: 10, fontVariant: ["tabular-nums"] }}>{made.code}</Text>
@@ -410,6 +472,25 @@ function OpenSheet({ move, onOpen, onClose }: { /* Moving this one: its time and
           <Text style={[mono(10), { marginTop: 22, marginBottom: 6 }]}>Starts at</Text>
           <StartWheels at={at} onAt={setAt} />
           <Text style={[mono(10, at > Date.now() - 60_000 ? D.gray : D.accent), { marginTop: 6 }]}>{at > Date.now() - 60_000 ? `${dayWord(at)} · ${clock(at)} · ${until(at)}` : "That time has passed"}</Text>
+
+          {move ? null : (
+            <>
+              <Text style={[mono(10), { marginTop: 22, marginBottom: 6 }]}>Repeat</Text>
+              <Seg options={[{ v: false, label: "Once" }, { v: true, label: "Every hour" }]} value={times > 1} onPick={(v) => setTimes(v ? Math.max(times, 5) : 1)} />
+              {times > 1 ? (
+                <>
+                  <View style={{ flexDirection: "row", gap: 6, marginTop: 8 }}>
+                    {[2, 3, 4, 5, 6, 8].map((n) => (
+                      <Pressable key={n} accessibilityRole="button" accessibilityLabel={`${n} times`} onPress={() => setTimes(n)} style={{ flex: 1, height: 34, borderRadius: 9, borderWidth: 1, borderColor: times === n ? D.ink : D.line, backgroundColor: times === n ? D.ink : "transparent", alignItems: "center", justifyContent: "center" }}>
+                        <Text style={mono(10, times === n ? D.paper : D.ink)}>{`${n}×`}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                  <Text style={[mono(10), { marginTop: 8 }]}>{hours.map(clock).join(" · ")}</Text>
+                </>
+              ) : null}
+            </>
+          )}
 
           {move ? null : (
             <>
@@ -446,11 +527,12 @@ function OpenSheet({ move, onOpen, onClose }: { /* Moving this one: its time and
               if (at < Date.now() - 60_000 || !okM) return;
               setBusy(true);
               const name = title.trim() || auto;
-              const r = await onOpen({ title: name, startsAt: at, meters, private: priv });
+              /* Each hour its own name unless one is typed: "10K at 2:00 PM", "10K at 3:00 PM". */
+              const r = await onOpen({ title: name, startsAt: at, meters, private: priv, ...(times > 1 ? { repeat: { times, everyMin: 60, titles: hours.map((h) => title.trim() || `${dist(meters)} at ${clock(h)}`) } } : {}) });
               setBusy(false);
               if (!r) return;
               if (move) onClose();
-              else setMade({ code: String(r.code ?? ""), follow: String(r.follow ?? `/race/${String(r.code ?? "")}`), title: name, private: priv });
+              else setMade({ code: String(r.code ?? ""), follow: String(r.follow ?? `/race/${String(r.code ?? "")}`), title: name, private: priv, times });
             }}
             style={({ pressed }) => ({ marginTop: 28, height: 56, borderRadius: 14, backgroundColor: D.ink, alignItems: "center", justifyContent: "center", opacity: at < Date.now() - 60_000 || !okM || busy ? 0.4 : pressed ? 0.8 : 1 })}
           >
@@ -560,10 +642,10 @@ function Head({ t }: { t: string }) {
 function Row({ children }: { children: React.ReactNode }) {
   return <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 }}>{children}</View>;
 }
-function Big({ label, onPress }: { label: string; onPress: () => void }) {
+function Big({ label, onPress, quiet }: { label: string; onPress: () => void; /* Second to NEXT UP: an outline. */ quiet?: boolean }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ marginTop: 14, height: 52, borderRadius: 12, backgroundColor: D.ink, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.8 : 1 })}>
-      <Text style={{ fontFamily: F.black, fontSize: 17, color: D.paper, textTransform: "uppercase" }}>{label}</Text>
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ marginTop: 14, height: 52, borderRadius: 12, borderWidth: 1, borderColor: D.ink, backgroundColor: quiet ? "transparent" : D.ink, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.8 : 1 })}>
+      <Text style={{ fontFamily: F.black, fontSize: 17, color: quiet ? D.ink : D.paper, textTransform: "uppercase" }}>{label}</Text>
     </Pressable>
   );
 }

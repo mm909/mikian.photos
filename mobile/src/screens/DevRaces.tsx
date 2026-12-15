@@ -4,6 +4,7 @@ import { api } from "../api";
 import { C, F } from "../theme";
 import { useLoad } from "../ui";
 import { clock } from "./Lobbies";
+import { RaceLive } from "./RaceLive";
 
 /* THE DEV APP'S RACE TOOLS, on Settings › Developer in ROW Dev (owner, 2026-12-14). An admin's.
  *
@@ -11,11 +12,15 @@ import { clock } from "./Lobbies";
  *                someone's opens ... someone to click on race day as it's going"): three switches,
  *                each turning on a made-up one that shows where a real one would, to an admin alone
  *                (src/app/row100k/devSims.ts): the feed's ROWING NOW, the plus's Races › Open now,
- *                and the race day page's LIVE NOW.
+ *                and the race day page's LIVE NOW. 12-15, a fourth: A RACE, 300 RACERS, MID-RACE (owner:
+ *                "simulate a race that has 300 racers in it in the middle of it ... And then I can
+ *                kick that off and go look at that specifically"): a 10K eight minutes in, first under
+ *                + › Races as NEXT UP, opened here too; its TV, overlay and follow links are on the
+ *                race screen's Settings, and read it as they would a real race.
  *   ERGS         ("a list of rowers that we have data from, like how many rowers have we connected
  *                to"): every PM5 by its name, how many rows on it, the meters, when last, who. */
 
-type Sims = { solo: boolean; lobby: { id: string; title: string; startsAt: number } | null; raceday: { wave: number; start: number } | null };
+type Sims = { race?: { id: string; title: string; startsAt: number; field: number } | null; solo: boolean; lobby: { id: string; title: string; startsAt: number } | null; raceday: { wave: number; start: number } | null };
 const SIMS = "/api/row100k/app/dev/sims";
 const label = (size: number, color = C.gray) => ({ fontFamily: F.mono, fontSize: size, letterSpacing: size * 0.12, color, textTransform: "uppercase" as const });
 
@@ -23,7 +28,8 @@ export function SimsPage() {
   const { data, reload } = useLoad(() => api<Sims>(SIMS), [], SIMS);
   const [busy, setBusy] = useState("");
   const [bad, setBad] = useState("");
-  const flip = async (kind: "solo" | "lobby" | "raceday", on: boolean) => {
+  const [open, setOpen] = useState<{ id: string; title: string } | null>(null);
+  const flip = async (kind: "solo" | "lobby" | "raceday" | "race", on: boolean) => {
     setBusy(kind);
     setBad("");
     try {
@@ -36,12 +42,17 @@ export function SimsPage() {
       setBusy("");
     }
   };
-  const row = (kind: "solo" | "lobby" | "raceday", title: string, where: string, on: boolean) => (
+  const row = (kind: "solo" | "lobby" | "raceday" | "race", title: string, where: string, on: boolean, go?: () => void) => (
     <View key={kind} style={{ flexDirection: "row", alignItems: "center", paddingVertical: 14, borderBottomWidth: 1, borderColor: C.line }}>
       <View style={{ flex: 1, paddingRight: 12 }}>
         <Text style={{ fontFamily: F.bold, fontSize: 17, color: C.ink }}>{title}</Text>
         <Text style={[label(10), { marginTop: 4 }]}>{where}</Text>
       </View>
+      {go && on && busy !== kind ? (
+        <Pressable accessibilityRole="button" onPress={go} hitSlop={8} style={({ pressed }) => ({ height: 32, paddingHorizontal: 12, marginRight: 10, borderRadius: 8, borderWidth: 1, borderColor: C.ink, justifyContent: "center", opacity: pressed ? 0.6 : 1 })}>
+          <Text style={label(10, C.ink)}>Open</Text>
+        </Pressable>
+      ) : null}
       {busy === kind ? <ActivityIndicator color={C.ink} /> : <Switch value={on} onValueChange={(v) => void flip(kind, v)} />}
     </View>
   );
@@ -51,12 +62,14 @@ export function SimsPage() {
       {!data ? <ActivityIndicator color={C.ink} style={{ marginTop: 20 }} /> : null}
       {data ? (
         <View style={{ marginTop: 8, borderTopWidth: 1, borderColor: C.line }}>
+          {row("race", `A race, ${data.race?.field ?? 300} racers, mid-race`, "+ › Races › Next up", !!data.race, data.race ? () => setOpen({ id: data.race!.id, title: data.race!.title }) : undefined)}
           {row("solo", "A rower rowing now", "Feed › Rowing now", data.solo)}
           {row("lobby", "A race about to start", data.lobby ? `+ › Races › Open now · gun ${clock(data.lobby.startsAt)}` : "+ › Races › Open now", !!data.lobby)}
           {row("raceday", "Race day 2, mid-race", "Opt in › Race day 2 › Live now", !!data.raceday)}
         </View>
       ) : null}
       {bad ? <Text style={[label(10, C.accent), { marginTop: 10 }]}>{bad}</Text> : null}
+      {open ? <RaceLive lobby={{ ...open, sim: true }} onClose={() => setOpen(null)} /> : null}
     </View>
   );
 }
