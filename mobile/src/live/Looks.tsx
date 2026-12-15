@@ -52,21 +52,26 @@ export function Spectate(p: LookProps & { look: SpectateLook }) {
   return <StackLook {...p} />;
 }
 
-/* The curves as they come, each with the clock and meters it came at; the same curve twice is kept once. */
+/* The curves as they come, each with the clock and meters it came at; the same curve twice is kept
+   once. Kept by `key` for the app's life, as the graphs' points are (OneRower.tsx useBeats), so a
+   viewer who looks away and back can still scrub the strokes they saw. */
 const MOST_CURVES = 240;
+const keptCurves = new Map<string, CurveRec[]>();
 export function useCurveLog(key: string, curve: number[] | null | undefined, t: number | undefined, m: number | undefined): CurveRec[] {
-  const [list, setList] = useState<CurveRec[]>([]);
+  const [list, setList] = useState<CurveRec[]>(() => keptCurves.get(key) ?? []);
   const sig = curve && curve.length > 2 ? curve.join(",") : "";
-  useEffect(() => setList([]), [key]);
+  useEffect(() => setList(keptCurves.get(key) ?? []), [key]);
   useEffect(() => {
-    if (!sig || !curve) return;
-    setList((l) => {
-      const last = l[l.length - 1];
-      if (last && last.c.join(",") === sig) return l;
-      /* A new piece starts the list again. */
-      const base = last && m !== undefined && m < last.m - 50 ? [] : l.slice(-(MOST_CURVES - 1));
-      return [...base, { c: curve, t: t ?? NaN, m: m ?? NaN }];
-    });
+    if (!sig || !curve || !key) return;
+    const was = keptCurves.get(key) ?? [];
+    const last = was[was.length - 1];
+    if (last && last.c.join(",") === sig) return;
+    /* A new piece starts the list again. */
+    const base = last && m !== undefined && m < last.m - 50 ? [] : was.slice(-(MOST_CURVES - 1));
+    const next = [...base, { c: curve, t: t ?? NaN, m: m ?? NaN }];
+    keptCurves.set(key, next);
+    if (keptCurves.size > 20) keptCurves.delete(keptCurves.keys().next().value as string);
+    setList(next);
   }, [key, sig]);
   return list;
 }
@@ -75,7 +80,7 @@ export function useCurveLog(key: string, curve: number[] | null | undefined, t: 
 
 type StatKey = "split" | "watts" | "rate" | "heart";
 const STATS: Record<StatKey, { name: string; short: string; of: (b: Beat) => number; fmt: (v: number) => string; invert?: boolean }> = {
-  split: { name: "Split /500m", short: "Split", of: (b) => b.pace, fmt: fmtSplit, invert: true },
+  split: { name: "Split /500m", short: "Split", of: (b) => b.pace, fmt: (v) => fmtSplit(v) /* a call, not the value: OneRower imports this file */, invert: true },
   watts: { name: "Watts", short: "Watts", of: (b) => b.watts, fmt: (v) => fmtInt(v) },
   rate: { name: "Rate s/m", short: "Rate", of: (b) => b.spm, fmt: (v) => String(Math.round(v)) },
   heart: { name: "Heart", short: "Heart", of: (b) => b.hr, fmt: (v) => String(Math.round(v)) },
@@ -397,10 +402,20 @@ function CurvePanel({ recs, v, w, h, k, ink, head = true, rail = true, big }: { 
   );
 }
 
-/* A figure: its name small over it big. */
+/* The latest curve, small. */
+function MiniCurve({ c, w, h, color }: { c: number[]; w: number; h: number; color: string }) {
+  const top = Math.max(1, ...c);
+  return (
+    <Svg width={w} height={h}>
+      <Polyline points={c.map((val, i) => `${((i / Math.max(1, c.length - 1)) * w).toFixed(1)},${(h - (val / top) * (h - 3)).toFixed(1)}`).join(" ")} fill="none" stroke={color} strokeWidth={2} />
+    </Svg>
+  );
+}
+
+/* A figure: its name small over it big. `flex` 0: as wide as it is. */
 function Fig({ name, value, size, ink, k, flex = 1, align }: { name: string; value: string; size: number; ink: Ink; k: number; flex?: number; align?: "flex-end" }) {
   return (
-    <View style={{ flex, alignItems: align }}>
+    <View style={[flex ? { flex } : { flexShrink: 0 }, { alignItems: align }]}>
       <Text numberOfLines={1} style={lab(k, ink.gray, 11)}>{name}</Text>
       <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={num(size, ink.ink)}>{value}</Text>
     </View>
@@ -457,7 +472,8 @@ function TapLook(p: LookProps) {
   const v = useVw(beats);
   const [pick, setPick] = useState<Pick>("split");
   const lw = width - 36 * k;
-  const cols = p.cols;
+  /* Three across on a phone, five on an iPad: the tiles are short so the chart is on the first screen. */
+  const cols = width >= 700 ? 5 : 3;
   const gap = 8 * k;
   const tileW = (lw - gap * (cols - 1)) / cols;
   const b = v.atBeat;
@@ -465,15 +481,17 @@ function TapLook(p: LookProps) {
   const tiles: { key: string; name: string; value: string; pick?: Pick }[] = [
     ...statsOf(beats).map((s) => ({ key: s, name: STATS[s].name, value: b ? show(s, STATS[s].of(b)) : show(s, nowOf(now, s)), pick: s as Pick })),
     ...(statsOf(beats).includes("heart") || !hasHr(now) ? [] : [{ key: "heart", name: "Heart", value: String(now.hr) }]),
-    ...(latest ? [{ key: "curve", name: "Peak force", value: String(Math.max(...latest.c)), pick: "curve" as Pick }] : []),
-    { key: "time", name: "Time", value: fmtClock(b ? b.t : now.t, false) },
-    { key: "avg", name: "Avg /500m", value: fmtSplit(b && b.m > 0 ? (b.t / b.m) * 500 : now.avgPace) },
+    ...(latest ? [{ key: "curve", name: "Peak", value: String(Math.max(...latest.c)), pick: "curve" as Pick }] : []),
   ];
-  const size = Math.min(40 * k, tileW / 3.6);
+  const size = Math.min(36 * k, tileW / 3.3);
+  const sw = tileW - 18 * k;
   return (
     <View>
-      <MetersBlock now={now} piece={p.piece} est={estOf(p)} ink={ink} k={k} room={width} />
-      {p.extra}
+      <MetersBlock now={now} piece={p.piece} est={estOf(p)} ink={ink} k={k} room={width} size={64 * k} />
+      <View style={{ flexDirection: "row", paddingHorizontal: 18 * k, paddingTop: 8 * k }}>
+        <Fig name="Time" value={fmtClock(b ? b.t : now.t, false)} size={24 * k} ink={ink} k={k} />
+        <Fig name="Avg /500m" value={fmtSplit(b && b.m > 0 ? (b.t / b.m) * 500 : now.avgPace)} size={24 * k} ink={ink} k={k} />
+      </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap, paddingHorizontal: 18 * k, paddingTop: 14 * k }}>
         {tiles.map((t) => {
           const on = t.pick !== undefined && t.pick === pick;
@@ -482,14 +500,16 @@ function TapLook(p: LookProps) {
             <>
               <Text numberOfLines={1} style={lab(k, tink.gray, 10)}>{t.name}</Text>
               <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={num(size, tink.ink)}>{t.value}</Text>
-              {t.pick && t.pick !== "curve" && beats.length > 1 ? (
-                <Chart beats={beats} s={t.pick} now={now} v={v} w={tileW - 22 * k} h={24 * k} k={k} ink={tink} spark />
+              {t.pick === "curve" && latest ? (
+                <MiniCurve c={latest.c} w={sw} h={24 * k} color={on ? tink.ink : ink.accent} />
+              ) : t.pick && t.pick !== "curve" && beats.length > 1 ? (
+                <Chart beats={beats} s={t.pick} now={now} v={v} w={sw} h={24 * k} k={k} ink={tink} spark />
               ) : (
                 <View style={{ height: 24 * k }} />
               )}
             </>
           );
-          const box = { width: tileW, borderRadius: 10 * k, borderWidth: 1.5, borderColor: on ? ink.ink : ink.line, backgroundColor: on ? ink.ink : "transparent", padding: 10 * k };
+          const box = { width: tileW, borderRadius: 10 * k, borderWidth: 1.5, borderColor: on ? ink.ink : ink.line, backgroundColor: on ? ink.ink : "transparent", padding: 8 * k };
           return t.pick ? (
             <Pressable key={t.key} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${t.name} chart`} onPress={() => setPick(t.pick!)} style={({ pressed }) => [box, { opacity: pressed ? 0.7 : 1 }]}>
               {body}
@@ -509,6 +529,8 @@ function TapLook(p: LookProps) {
           <Chart beats={beats} s={pick} now={now} v={v} w={lw} h={240 * k} k={k} ink={ink} big axis />
         ) : null}
       </View>
+      {/* What the screen around it adds (a race's best and the boats either side) under the chart. */}
+      {p.extra}
       {p.children}
     </View>
   );
@@ -530,9 +552,9 @@ function ChartLook(p: LookProps) {
       {/* The thin strip: meters, the piece, the finish. */}
       <View style={{ paddingHorizontal: 18 * k, paddingTop: 6 * k }}>
         <View style={{ flexDirection: "row", alignItems: "flex-end" }}>
-          <Fig name={p.piece ? `Meters · ${p.piece.words}` : "Meters"} value={fmtInt(Math.floor(now.m))} size={34 * k} ink={ink} k={k} flex={1.3} />
-          <Fig name="Time" value={fmtClock(now.t, false)} size={34 * k} ink={ink} k={k} />
-          {est ? <Fig name={est.label} value={est.value} size={34 * k} ink={ink} k={k} align="flex-end" /> : null}
+          <Fig name={p.piece ? `Meters · ${p.piece.words}` : "Meters"} value={fmtInt(Math.floor(now.m))} size={28 * k} ink={ink} k={k} />
+          <Fig name="Time" value={fmtClock(now.t, false)} size={28 * k} ink={ink} k={k} />
+          {est ? <Fig name={est.label} value={est.value} size={28 * k} ink={ink} k={k} align="flex-end" /> : null}
         </View>
         <Bar now={now} piece={p.piece} ink={ink} k={k} h={6} />
       </View>
@@ -590,7 +612,7 @@ function RaceLook(p: LookProps) {
       {n ? (
         <>
           {n.name ? <Text numberOfLines={1} style={{ fontFamily: F.bold, fontSize: 15 * k, color: ink.ink, marginTop: 2 * k }}>{n.name}</Text> : null}
-          <Text numberOfLines={1} style={num(22 * k, ink.ink)}>{n.gap}</Text>
+          <Text numberOfLines={1} style={num(18 * k, ink.ink)}>{n.gap}</Text>
         </>
       ) : (
         <Text style={num(22 * k, ink.gray)}>--</Text>
@@ -598,6 +620,8 @@ function RaceLook(p: LookProps) {
     </View>
   );
   const latest = recs[recs.length - 1];
+  const pc = p.piece;
+  const toGo = pc && pc.meters > 0 ? `${fmtInt(Math.max(0, pc.meters - now.m))} m` : pc && pc.seconds > 0 ? fmtClock(Math.max(0, pc.seconds - now.t), false) : "";
   return (
     <View>
       <View style={{ paddingHorizontal: 18 * k, paddingTop: 6 * k }}>
@@ -605,9 +629,10 @@ function RaceLook(p: LookProps) {
           <View style={{ flexDirection: "row", alignItems: "flex-end" }}>
             <View style={{ flex: 1 }}>
               <Text style={lab(k, ink.gray)}>Place</Text>
-              <Text numberOfLines={1} style={num(84 * k, ink.ink)}>
-                {ord(race.place)}
-                <Text style={{ fontFamily: F.mono, fontSize: 20 * k, color: ink.gray }}>{` / ${race.of}`}</Text>
+              <Text style={num((race.place >= 100 ? 64 : 84) * k, ink.ink)}>
+                {race.place}
+                <Text style={{ fontFamily: F.black, fontSize: 32 * k, color: ink.ink }}>{ord(race.place).slice(-2)}</Text>
+                <Text style={{ fontFamily: F.mono, fontSize: 18 * k, color: ink.gray }}>{` / ${race.of}`}</Text>
               </Text>
             </View>
             <View style={{ alignItems: "flex-end" }}>
@@ -616,9 +641,10 @@ function RaceLook(p: LookProps) {
             </View>
           </View>
         ) : (
+          /* Alone, the race is the clock: the finish big, what is left beside it. */
           <View style={{ flexDirection: "row", alignItems: "flex-end" }}>
-            <Fig name={p.piece ? p.piece.words : "Meters"} value={fmtInt(Math.floor(now.m))} size={64 * k} ink={ink} k={k} />
-            {est ? <Fig name={est.label} value={est.value} size={38 * k} ink={ink} k={k} flex={0} align="flex-end" /> : null}
+            {est ? <Fig name={est.label} value={est.value} size={72 * k} ink={ink} k={k} /> : <Fig name={p.piece ? p.piece.words : "Meters"} value={fmtInt(Math.floor(now.m))} size={72 * k} ink={ink} k={k} />}
+            {toGo ? <Fig name="To go" value={toGo} size={30 * k} ink={ink} k={k} flex={0} align="flex-end" /> : null}
           </View>
         )}
         {race ? (
@@ -647,11 +673,7 @@ function RaceLook(p: LookProps) {
             <Pressable key={x} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${x} chart`} onPress={() => setOpen(on ? null : x)} style={{ width: cw, borderRadius: 8 * k, borderWidth: 1.5, borderColor: on ? ink.ink : ink.line, padding: 6 * k }}>
               <Text numberOfLines={1} style={lab(k, on ? ink.ink : ink.gray, 9)}>{x === "curve" ? "Curve" : STATS[x].short}</Text>
               {x === "curve" ? (
-                latest ? (
-                  <Svg width={cw - 14 * k} height={30 * k}>
-                    <Polyline points={latest.c.map((val, i) => `${((i / Math.max(1, latest.c.length - 1)) * (cw - 14 * k)).toFixed(1)},${(30 * k - (val / Math.max(1, ...latest.c)) * (30 * k - 3)).toFixed(1)}`).join(" ")} fill="none" stroke={ink.accent} strokeWidth={2} />
-                  </Svg>
-                ) : null
+                latest ? <MiniCurve c={latest.c} w={cw - 14 * k} h={30 * k} color={ink.accent} /> : null
               ) : beats.length > 1 ? (
                 <Chart beats={beats} s={x} now={now} v={v} w={cw - 14 * k} h={30 * k} k={k} ink={ink} spark />
               ) : (
@@ -701,7 +723,7 @@ function MonitorLook(p: LookProps) {
         {cell("s/m", b ? show("rate", b.spm) : rateNow(now), big * 0.62, 1, true)}
       </View>
       <View style={{ flexDirection: "row" }}>
-        {cell("Avg /500m", fmtSplit(b && b.m > 0 ? (b.t / b.m) * 500 : now.avgPace), 22 * k)}
+        {cell("Avg", fmtSplit(b && b.m > 0 ? (b.t / b.m) * 500 : now.avgPace), 22 * k)}
         {cell("Watts", b ? show("watts", b.watts) : wattsNow(now), 22 * k)}
         {hasHr(now) ? cell("Heart", b ? show("heart", b.hr) : String(now.hr), 22 * k, 1, !est) : null}
         {est ? cell(est.label, est.value, 22 * k, 1.2, true) : null}

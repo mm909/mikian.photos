@@ -39,6 +39,9 @@ export async function setSpectateLook(l: SpectateLook): Promise<void> {
   await AsyncStorage.setItem(KEY, String(l)).catch(() => null);
 }
 
+/* Development in a browser: the screenshots for the owner's PDF switch the look from outside. */
+if (typeof __DEV__ !== "undefined" && __DEV__ && typeof window !== "undefined") (window as unknown as { __spectateLook?: (l: SpectateLook) => void }).__spectateLook = (l) => void setSpectateLook(l);
+
 /* The look picked, whoever is looking. */
 export function useSpectateLook(): SpectateLook {
   const [l, setL] = useState<SpectateLook>(cache ?? 1);
