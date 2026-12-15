@@ -25,6 +25,7 @@ Every feature built behind `devFor` (src/arcade/gate.ts) has a line here until i
 | Ergs (every PM5 we have data from) | Settings › Developer › Ergs | Dev tool: stays |
 | Replay the end of a row | Settings › Developer | Dev tool: stays |
 | Add me (races, director) | Settings | Step 2 |
+| Spectating one rower, five looks (ROW header, LAST 500 M · ALL, running average, force curve scrubbed); the store app keeps look 1 as it was | Settings › Developer › Spectate look; live/Looks.tsx | The owner picks a look |
 | Arcade | arcadeFor | January or later |
 
 ## Gone live
