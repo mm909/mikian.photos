@@ -1842,3 +1842,19 @@ Owner (12-15, by voice): "end of a row screen, climbs plus replaces, log by hand
 Checked on the web build against the local sandbox: the stamp, the press to the bests page, the reading box, the log-by-hand page empty and filled, the calendar. Not checked: LOG all the way through (the local sandbox has no photo storage, so it stops at "Photo storage isn't configured on this server", as the old form would there), and a phone's keyboard over the time field.
 
 Open: whether the stamp should also show when the row is opened later from the feed (still only right after logging).
+
+## Round 12-15 · Events tab goes live
+
+Asked (12-15): "Events tab. Yeah, let's make sure those pushes go to store app"; "on the events page, let's go with the first one. The cards for now. I don't think I really like it, but it's going to be the best option so far"; "Opt-in, spectate buttons are gone, and the white lines and bounce are fixed. So I don't think the bounce isn't fixed. Though this it still bounces a little bit, and we get the white lines. So that's still happening"; "Race day console shows an entries note to admins only. Yeah, definitely only show it to admin only"; "Profile shows a dash instead of X. Yep."
+
+**On the store app.** The middle tab is the events tab for every rower (App.tsx: the `devFor` gate is gone, its bar label reads Events). OPT IN at the top; the month on the water (1226), Meters to dollars and race day 2 as cards; PAST EVENTS (the other months, race day 1). What the tab was before, M2D and a month's board under the title's menu, is a card here: the month card opens the board, the M2D card opens M2D with its FAQ, an old month is under PAST EVENTS. An M2D push, search's M2D line, a PASSED push and the notifications' board line open the card they mean. The title's month menu, the admin's look flip on the board and the M2D/100K switch went with the old tab.
+
+**Still the dev app's (`devFor`).** The races rowers start (lobbies: the RACES list and a race's page) are drawn for the owner in ROW Dev alone, and no other phone asks the site for them. Race day 2's remote entry, the race screen buttons in the console and Simulations are untouched and stay gated. Race day 2's own page (RaceDayEvent.tsx) is as it was; on a store phone its THE NIGHT list is empty, because the site closes the waves read to anybody but an admin until remote opens.
+
+**Cards, only.** Soon, Up next and Timeline (12-14) were tried and dropped, with the picker under Settings › Developer (git has them).
+
+**The bounce.** The list told the head to tuck at 40 points down on every scroll event: on a list a little taller than the screen the head went, the page grew by its 54 points, the scroll was pulled back under 40 and the head came back, over and over. The list and PAST now tell it as every page does (ui.tsx `useScrollDir`: 80 points down, held near the end). An event opened or closed brings the head back.
+
+**The white lines.** An event popped open as the whole page sprung from 94% past 100% and back while it faded in: at its edges, and under the head that had already gone black, the white list underneath showed as lines, and the overshoot was the bounce. Now the page's ground covers the list whole and at once (black for race day, the head's colour from the first frame), its ground runs on under the home line as a pushed page's does, and only what is on it grows in from 98% and stops without going past. Checked at 2x and 3x on the web build: no light pixel at the edges or at the head's foot. The bell on the black head is white (it was ink on black).
+
+**Admins only, confirmed.** The entry's note (e1f1089c) is in the race day console, which is Settings › Race day, drawn for an admin alone and read from `raceday2/admin`, which answers nobody else. The profile's Board line shows a dash for X (Social.tsx), as asked on 12-14.

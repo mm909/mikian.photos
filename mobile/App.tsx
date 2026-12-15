@@ -4,7 +4,7 @@ import { ArchivoBlack_400Regular } from "@expo-google-fonts/archivo-black";
 import { SpaceMono_400Regular, SpaceMono_700Bold } from "@expo-google-fonts/space-mono";
 import { useFonts } from "expo-font";
 import { StatusBar } from "expo-status-bar";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ComponentType, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { ActivityIndicator, Animated, Easing, PanResponder, Platform, Pressable, SafeAreaView, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { ME_PATH, api, warm } from "./src/api";
 import { useLiveRaceFeed } from "./src/erg/liveRace";
@@ -14,7 +14,6 @@ import { RaceDayEvent } from "./src/screens/RaceDayEvent";
 import { EventsScreen, PastEvents, monthName, type EventKey } from "./src/screens/Events";
 import { EventRace } from "./src/screens/EventRace";
 import { RaceDay1Results } from "./src/screens/RaceDay1";
-import { devFor } from "./src/arcade/gate";
 import { useLiveBeat } from "./src/live/watch";
 import { WatchScreen } from "./src/screens/Watch";
 import { useClub, useClubFeed, useClubWarmFeed } from "./src/club";
@@ -24,7 +23,7 @@ import { BackIcon, BellIcon, CheckIcon, DotsIcon, FeedIcon, MenuIcon, PlusIcon, 
 import { useHeadCheck } from "./src/headCheck";
 import { BadgeSlot, MARKS_STILL, Mark, RowLockupIn, type MarkKind } from "./src/mark";
 import { LookCtx, loadLook, saveLook } from "./src/look";
-import { BoardScreen, MonthSheet, loadBoardMonths, monthMark, pickBoardMonth, useBoardMonth } from "./src/screens/Board";
+import { BoardScreen, loadBoardMonths, monthMark, pickBoardMonth, useBoardMonth } from "./src/screens/Board";
 import { M2dFaqPage, M2dScreen } from "./src/screens/M2D";
 import { ShareModal, type ShareMenuProps } from "./src/screens/ShareMenu";
 import { FeedScreen } from "./src/screens/Feed";
@@ -115,7 +114,8 @@ const TABS: { id: Tab; label: string; Icon: ComponentType<{ color?: string; size
    * monthly boards are still the title's menu on this tab. */
   /* Its glyph in the bar is our own mark, not the gift (owner, 2026-11-29;
    * icons.tsx RowTabIcon); the profile's M2D tab keeps the gift box. */
-  { id: "board", label: "M2D", Icon: RowTabIcon },
+  /* The events tab since 2026-12-15 (screens/Events.tsx): M2D and the months are cards on it. */
+  { id: "board", label: "Events", Icon: RowTabIcon },
   { id: "stats", label: "Stats", Icon: StatsIcon },
   { id: "profile", label: "Profile", Icon: ProfileIcon },
 ];
@@ -325,38 +325,21 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
    * the bar while a page of theirs is the one in view. */
   const [checked, setChecked] = useState<Record<number, boolean>>({});
   const onPlus = (n: number, on: boolean) => setChecked((prev) => (!!prev[n] === on ? prev : { ...prev, [n]: on }));
-  /* A LOOK BEING TRIED IS ONE PRESS AWAY, for an admin (owner, 2026-11-22:
-   * "when I'm redesigning pages like this, let's have the secret dev trick
-   * be that you just click the top button ... this 100K ... it'll swap the
-   * look to the thing that we're testing out"). Today: the board, between
-   * its bars and the sheet (screens/Board.tsx). Nobody else's press does
-   * anything. */
-  const [boardLook, setBoardLook] = useState<"bars" | "sheet">("bars");
-  /* The board's month, read and set from the title (Board.tsx). */
+  /* The board's month (Board.tsx): what a month's card opens, and the live month's key. */
   const boardMonth = useBoardMonth();
-  const [monthsOpen, setMonthsOpen] = useState(false);
-  /* Where the title's foot is on the screen, so the months open under it
-     (owner, 2026-11-24: "This is good, but it's covered a little"). */
-  const titleRef = useRef<ComponentRef<typeof View>>(null);
-  const [monthsTop, setMonthsTop] = useState<number | undefined>(undefined);
-  const openMonths = () => {
-    const t = titleRef.current;
-    if (!t) return setMonthsOpen(true);
-    t.measureInWindow((_x: number, y: number, _w: number, h: number) => {
-      if (Number.isFinite(y) && Number.isFinite(h) && h > 0) setMonthsTop(y + h + 8);
-      setMonthsOpen(true);
-    });
-  };
   /* Every meter anybody has logged: the mark on the stats tab. */
   const [total, setTotal] = useState<number | null>(null);
-  /* Whether the middle tab shows M2D or a month's 100K board, picked from
-   * its title's menu. M2D first. */
-  const [m2dOn, setM2dOn] = useState(shotName !== "board");
   /* THE EVENTS TAB (owner, 2026-12-12; screens/Events.tsx): the middle tab is every event as a
-     card, a press opening one (`evt`); the title takes it back. In development: the owner's dev app.
-     Lobbies went under the plus (RowScreen.tsx). */
-  const events = devFor(me);
-  const [evt, setEvt] = useState<EventKey | null>(null);
+     card, a press opening one (`evt`); the title takes it back. On the store app since 2026-12-15
+     ("Events tab ... let's make sure those pushes go to store app"); what the tab showed before,
+     M2D and a month's board, is a card on it. Lobbies went under the plus (RowScreen.tsx). */
+  const [evt, setEvt] = useState<EventKey | null>(() => (shotName === "board" && SHOT?.get("month") ? { kind: "month", key: SHOT.get("month") as string } : null));
+  /* The month on the water, opened as its card would (a PASSED push, the notifications' board line). */
+  const openMonthNow = () => {
+    const k = boardMonth.months[boardMonth.months.length - 1]?.key;
+    if (k) pickBoardMonth(k);
+    setEvt(k ? { kind: "month", key: k } : null);
+  };
   /* What is typed in the search field, which sits in the bar on that tab. */
   const [find, setFind] = useState("");
   /* Whether the search field has the cursor: empty and focused, the search
@@ -501,9 +484,10 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   const [away, setAway] = useState(false);
   const tucked = away;
   const topKey = top?.k;
+  /* An event opened or closed shows the head again too (2026-12-15). */
   useEffect(() => {
     setAway(false);
-  }, [tab, topKey, logOn]);
+  }, [tab, topKey, logOn, evt]);
   const tuck = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     Animated.timing(tuck, { toValue: tucked ? 1 : 0, duration: 200, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
@@ -683,7 +667,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   pushTap.current = (d) => {
     const kind = typeof d.kind === "string" ? d.kind : "";
     if (kind === "m2d") {
-      setM2dOn(true);
+      setEvt({ kind: "m2d" });
       goTab("board");
     } else if (kind === "raceday") {
       /* A RACE DAY 2 SIGN-UP opens the owner's race day console, who is
@@ -698,6 +682,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
        * that notification should take me to their profile"). */
       push({ kind: "rower", num: Number(d.rower) });
     } else if (kind === "passed") {
+      openMonthNow();
       goTab("board");
     } else if (kind === "follow" || kind === "request" || kind === "accepted") {
       push({ kind: "news" });
@@ -761,10 +746,9 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   const [tops, setTops] = useState<Partial<Record<Tab, number>>>({});
   const [feedAgain, setFeedAgain] = useState(0);
   const feedPane = useMemo(() => <FeedScreen onRower={ev.openRower} onRow={ev.openRow} onLog={ev.tapPlus} stamp={stamp} again={feedAgain} onScrollDir={setAway} onWatch={ev.openWatch} inView={feedIn} />, [ev, stamp, feedIn, feedAgain]);
-  const searchPane = useMemo(() => <SearchScreen text={find} focused={findFocus} onRower={ev.openRower} onRow={ev.openRow} onScrollDir={setAway} onM2d={() => { setM2dOn(true); goTab("board"); }} />, [ev, find, findFocus, goTab]);
+  const searchPane = useMemo(() => <SearchScreen text={find} focused={findFocus} onRower={ev.openRower} onRow={ev.openRow} onScrollDir={setAway} onM2d={() => { setEvt({ kind: "m2d" }); goTab("board"); }} />, [ev, find, findFocus, goTab]);
   const boardPane = useMemo(
-    () =>
-      events ? (
+    () => (
         /* THE EVENTS UNDER THE ONE OPEN (owner, 2026-12-13: "maybe it can just pop open. But then I'd
            like to be able to kind of like swipe back"; "whenever we come back here, it takes a second
            to load"): the list stays drawn, numbers and all, and an event pops open over it. */
@@ -796,17 +780,13 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
               ) : evt.kind === "m2d" ? (
                 <M2dScreen onRower={ev.openRower} onScrollDir={setAway} onShareables={() => setShareables({ cat: "m2d" })} onFaqPage={(focus) => ev.push({ kind: "m2dfaq", focus })} onConcept2={() => ev.push({ kind: "settings", page: "concept2" })} />
               ) : (
-                <BoardScreen look={boardLook} onRower={ev.openRower} onScrollDir={setAway} onShareables={ev.monthShareables} />
+                <BoardScreen onRower={ev.openRower} onScrollDir={setAway} onShareables={ev.monthShareables} />
               )}
             </EventPop>
           ) : null}
         </View>
-      ) : m2dOn ? (
-        <M2dScreen key={stamp} onRower={ev.openRower} onScrollDir={setAway} onShareables={() => setShareables({ cat: "m2d" })} onFaqPage={(focus) => ev.push({ kind: "m2dfaq", focus })} onConcept2={() => ev.push({ kind: "settings", page: "concept2" })} />
-      ) : (
-        <BoardScreen key={stamp} look={boardLook} onRower={ev.openRower} onScrollDir={setAway} onShareables={ev.monthShareables} />
       ),
-    [ev, m2dOn, events, evt, stamp, boardLook],
+    [ev, evt, stamp],
   );
   const statsPane = useMemo(() => <StatsScreen onRower={ev.openRower} onRow={ev.openRow} onRankings={(period, rec) => ev.push({ kind: "rankings", period, rec })} onScrollDir={setAway} onShareables={ev.monthShareables} />, [ev]);
   const profilePane = useMemo(
@@ -887,15 +867,15 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
     /* Every meter rowed is the stats tab's title again (owner, 2026-11-26:
      * "the title be the total meters rode. So let's revert that change"). */
     if (t === "stats" && total !== null) return { mark: `${fmtInt(total)}M`, kind: "meters" };
-    if (t === "board" && events && !evt) return { mark: "OPT IN", kind: "word" }; /* What you can opt into (owner, 2026-12-13: "the top of the events page should read opt-in"). */
-    if (t === "board" && events && evt?.kind === "rd2") return { mark: "RACE DAY 2", kind: "word" };
-    if (t === "board" && events && evt?.kind === "rd1") return { mark: "RACE DAY 1", kind: "word" };
-    if (t === "board" && events && evt?.kind === "past") return { mark: "PAST", kind: "word" };
-    if (t === "board" && events && evt?.kind === "race") return { mark: "RACE", kind: "word" };
+    if (t === "board" && !evt) return { mark: "OPT IN", kind: "word" }; /* What you can opt into (owner, 2026-12-13: "the top of the events page should read opt-in"). */
+    if (t === "board" && evt?.kind === "rd2") return { mark: "RACE DAY 2", kind: "word" };
+    if (t === "board" && evt?.kind === "rd1") return { mark: "RACE DAY 1", kind: "word" };
+    if (t === "board" && evt?.kind === "past") return { mark: "PAST", kind: "word" };
+    if (t === "board" && evt?.kind === "race") return { mark: "RACE", kind: "word" };
     /* A month is its number on the events tab, "1226" (owner, 2026-12-14: "I like just calling it
        with the number. The like 1026, 1126, 0926"). */
-    if (t === "board" && events && evt?.kind === "month") return { mark: monthName(evt.key), kind: "month" };
-    if (t === "board" && (events ? evt?.kind === "m2d" : m2dOn)) return { mark: "M2D", kind: "word" };
+    if (t === "board" && evt?.kind === "month") return { mark: monthName(evt.key), kind: "month" };
+    if (t === "board" && evt?.kind === "m2d") return { mark: "M2D", kind: "word" };
     /* The board's month, "11/26", with the month in the blue (owner,
      * 2026-11-23: "where the 100K is ... that's where we should put the
      * November 2026 ... I think I like the 11/26 ... we'll make the month
@@ -911,9 +891,6 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   else if (top.kind === "rower") mark = num3(top.num);
   else if (top.kind === "row") mark = rowOf ? num3(rowOf) : "ROW";
   const pageOf = logOn ? null : !top ? (tab === "profile" && mine != null ? mine : null) : top.kind === "rower" ? top.num : null;
-  /* The board's head: the look being tried, and the months, off its title. */
-  const flip = !events && !m2dOn && !!me.isAdmin;
-  const monthsMenu = !events && boardMonth.months.length > 0;
   /* Every screen's name is set in the mark's own face with one letter in
    * the blue (owner, 2026-11-22: "let's try and have that always have one
    * item blue in it ... and we should also retain that same font"). */
@@ -946,7 +923,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   /* RACE DAY'S PAGES ARE BLACK TO THE TOP (owner, 2026-12-13: "When we open up a race day page, the
      top isn't black ... it doesn't extend all the way up to the top"): the head and the strip over
      it go black, white on black, while race day 1 or 2 is open on the middle tab. */
-  const blackTop = events && (evt?.kind === "rd1" || evt?.kind === "rd2" || evt?.kind === "race");
+  const blackTop = !!evt && (evt.kind === "rd1" || evt.kind === "rd2" || evt.kind === "race");
   const plusFor = (t: Tab) => (t === "board" && blackTop ? plusBlack : plusButton);
   const plusButton = (
     <Pressable accessibilityRole="button" accessibilityLabel={rowing ? "Back to the row in progress" : clubOpen ? "Row Club is open" : "Log a row"} onPress={tapPlus} hitSlop={8} style={raceDayLook ? (st) => [typeof press === "function" ? press(st) : press, { backgroundColor: "#000", borderRadius: 9, padding: 3 }] : press}>
@@ -974,7 +951,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
       <Pressable accessibilityRole="button" accessibilityLabel="FAQs about the stats" onPress={() => push({ kind: "stories" })} hitSlop={8} style={press}>
         <QuestionIcon />
       </Pressable>
-    ) : t === "board" && (events ? evt?.kind === "m2d" : m2dOn) ? (
+    ) : t === "board" && evt?.kind === "m2d" ? (
       /* On M2D, how it adds up (owner, 2026-11-25: "it should be a little
          question mark thing"). */
       <Pressable accessibilityRole="button" accessibilityLabel="M2D FAQ" onPress={() => push({ kind: "m2dfaq" })} hitSlop={8} style={press}>
@@ -982,7 +959,8 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
       </Pressable>
     ) : me.me ? (
       <Pressable accessibilityRole="button" accessibilityLabel={waiting ? `Notifications, ${waiting} waiting` : "Notifications"} onPress={() => push({ kind: "news" })} hitSlop={8} style={press}>
-        <BellIcon count={waiting} />
+        {/* White on a black head (2026-12-15: it was ink on black, there and not seen). */}
+        <BellIcon count={waiting} color={t === "board" && blackTop ? "#F5F5F5" : undefined} />
       </Pressable>
     ) : null;
   /* ONE TAB'S HEAD, drawn in its place in the row of heads. */
@@ -1030,12 +1008,10 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
             <RowLockupIn play={feedPlay} />
           ) : t === "board" ? (
             <Pressable
-              ref={titleRef}
-              accessibilityRole={monthsMenu || (events && evt) ? "button" : undefined}
-              accessibilityLabel={events && evt ? "Back to the events" : monthsMenu ? "Which month" : flip ? "Swap the look being tried" : undefined}
-              disabled={!flip && !monthsMenu && !(events && evt)}
-              onPress={() => (events && evt ? setEvt(null) : monthsMenu ? openMonths() : setBoardLook((v) => (v === "bars" ? "sheet" : "bars")))}
-              onLongPress={flip ? () => setBoardLook((v) => (v === "bars" ? "sheet" : "bars")) : undefined}
+              accessibilityRole={evt ? "button" : undefined}
+              accessibilityLabel={evt ? "Back to the events" : undefined}
+              disabled={!evt}
+              onPress={() => setEvt(null)}
               hitSlop={8}
               style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
             >
@@ -1106,6 +1082,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
         onPeople={openPeople}
         onBoard={() => {
           setStack([]);
+          openMonthNow();
           goTab("board");
         }}
       />
@@ -1354,13 +1331,6 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
         </View>
         </View>
 
-        <MonthSheet
-          open={monthsOpen}
-          top={monthsTop}
-          onClose={() => setMonthsOpen(false)}
-          m2d={m2dOn}
-          onM2d={setM2dOn}
-        />
         {shareables ? <ShareModal {...shareables} onClose={() => setShareables(null)} /> : null}
         {monitor ? null : (
           <TabBar
@@ -1487,13 +1457,21 @@ function BleedProbe() {
  * that it springs back). Only the one on top can be touched. */
 /* AN EVENT, OPENED FROM THE EVENTS TAB (owner, 2026-12-13): it pops open over the list, and a drag
  * to the right anywhere on it pulls it away, back to the list. Not under a chart's scrub. */
+/* AN EVENT POPS OPEN, AND NOTHING SHOWS THROUGH (owner, 2026-12-15: "it still bounces a little
+ * bit, and we get the white lines"). The pop was the whole page sprung from 94% to past 100% and
+ * back, faded in: at its edges, and at the top under the head gone black, the white list under it
+ * showed as lines, and the overshoot was the bounce. Now the page's ground covers the list, whole
+ * and at once, the head's colour from the first frame; only what is on it grows in, from 98%, and
+ * stops without going past. Its ground goes on down the strip under the home line, as a page
+ * opened over a tab does (Slide, bleed.ts). */
 function EventPop({ children, onGone, dark }: { children: ReactNode; onGone: () => void; /* A white on black page: its ground black too. */ dark?: boolean }) {
   const width = useWindowDimensions().width;
+  const foot = useFoot();
   const native = Platform.OS !== "web";
   const pop = useRef(new Animated.Value(0)).current;
   const x = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.spring(pop, { toValue: 1, friction: 9, tension: 120, useNativeDriver: native }).start();
+    Animated.timing(pop, { toValue: 1, duration: 180, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
   }, [pop, native]);
   const pan = useRef(
     PanResponder.create({
@@ -1513,8 +1491,9 @@ function EventPop({ children, onGone, dark }: { children: ReactNode; onGone: () 
     }),
   ).current;
   return (
-    <Animated.View {...pan.panHandlers} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: dark ? "#000" : C.paper, opacity: pop, transform: [{ translateX: x }, { scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }) }] }}>
-      {children}
+    <Animated.View {...pan.panHandlers} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: dark ? "#000" : C.paper, transform: [{ translateX: x }] }}>
+      {foot ? <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height: foot, backgroundColor: dark ? "#000" : C.paper }} /> : null}
+      <Animated.View style={{ flex: 1, opacity: pop, transform: [{ scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.98, 1] }) }] }}>{children}</Animated.View>
     </Animated.View>
   );
 }
