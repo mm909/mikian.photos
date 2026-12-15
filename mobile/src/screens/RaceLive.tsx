@@ -353,7 +353,7 @@ export function RaceLive({ onClose, wave: first, lobby }: { onClose: () => void;
               connected, then rock on. We can indicate that"): the monitors found, tapped right here,
               then the race's distance to it. */}
           {one && wv && roomNoWave && !inWave ? <Text style={[kmono(11, K.ink, 0.12), { marginTop: 18 }]}>{`You're in ${wv.format === "double" ? "doubles" : "singles"}`}</Text> : null}
-          {one && wv && !inWave && !roomNoWave && phase !== "done" ? (
+          {one && wv && !inWave && !roomNoWave && (phase === "pre" || phase === "none") ? (
             <View style={{ marginTop: 18 }}>
               <Btn label={joinBusy ? "Opting in" : "Opt in"} onPress={() => void optIn(true)} />
               {joinBad ? <Text style={[kmono(10, K.warn, 0.08), { marginTop: 8 }]}>{joinBad}</Text> : null}
