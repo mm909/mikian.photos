@@ -14,6 +14,8 @@ import { RaceDayEvent } from "./src/screens/RaceDayEvent";
 import { RaceDaySignup } from "./src/screens/RaceDay";
 import { devFor } from "./src/arcade/gate";
 import { EventsScreen, PastEvents, monthName, type EventKey } from "./src/screens/Events";
+import { PastIcon, RaceHistory } from "./src/screens/RaceCards"; /* 12-15 events3: race history, Past in the bell's place */
+import { useSide, useSplit } from "./src/screens/eventsLook";
 import { EventRace } from "./src/screens/EventRace";
 import { RaceDay1Results } from "./src/screens/RaceDay1";
 import { useLiveBeat } from "./src/live/watch";
@@ -336,6 +338,9 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
      ("Events tab ... let's make sure those pushes go to store app"); what the tab showed before,
      M2D and a month's board, is a card on it. Lobbies went under the plus (RowScreen.tsx). */
   const [evt, setEvt] = useState<EventKey | null>(() => (shotName === "board" && SHOT?.get("month") ? { kind: "month", key: SHOT.get("month") as string } : null));
+  /* 12-15 events3, ROW Dev's: how the events tab splits, and which side of the switch shows (eventsLook.ts). */
+  const evSplit = useSplit();
+  const evSide = useSide();
   /* The month on the water, opened as its card would (a PASSED push, the notifications' board line). */
   const openMonthNow = () => {
     const k = boardMonth.months[boardMonth.months.length - 1]?.key;
@@ -774,6 +779,8 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
                 devFor(me) ? <RaceDayEvent onScrollDir={setAway} /> : <RaceDaySignup onClose={() => setEvt(null)} />
               ) : evt.kind === "rd1" ? (
                 <RaceDay1Results onScrollDir={setAway} />
+              ) : evt.kind === "history" ? (
+                <RaceHistory onScrollDir={setAway} onOpen={(id) => setEvt({ kind: "race", id })} />
               ) : evt.kind === "past" ? (
                 <PastEvents
                   onScrollDir={setAway}
@@ -876,6 +883,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
     if (t === "board" && evt?.kind === "rd2") return { mark: "RACE DAY 2", kind: "word" };
     if (t === "board" && evt?.kind === "rd1") return { mark: "RACE DAY 1", kind: "word" };
     if (t === "board" && evt?.kind === "past") return { mark: "PAST", kind: "word" };
+    if (t === "board" && evt?.kind === "history") return { mark: "HISTORY", kind: "word" };
     if (t === "board" && evt?.kind === "race") return { mark: "RACE", kind: "word" };
     /* A month is its number on the events tab, "1226" (owner, 2026-12-14: "I like just calling it
        with the number. The like 1026, 1126, 0926"). */
@@ -899,7 +907,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   /* Every screen's name is set in the mark's own face with one letter in
    * the blue (owner, 2026-11-22: "let's try and have that always have one
    * item blue in it ... and we should also retain that same font"). */
-  if (top && !mark) mark = (top.kind === "news" ? "Notifications" : top.kind === "settings" ? (top.page === "planner" ? "Exposure" : top.page === "return" ? "M2D return" : top.page === "m2d" ? "M2D" : top.page === "usage" ? "App usage" : top.page === "analytics" ? "Analytics" : top.page === "costs" ? "Costs" : top.page === "churn" ? "Churn" : top.page === "igfollow" ? "Instagram" : top.page === "raceday" ? "Race day" : top.page === "concept2" ? "Concept2" : top.page === "plan" ? "Planner" : top.page === "tuning" ? "Game tuning" : top.page === "telemetry" ? "Telemetry" : (top.page ?? "Settings")) : top.kind === "stories" || top.kind === "story" || top.kind === "metric" ? "FAQs" : top.kind === "people" ? PEOPLE[top.list] : top.kind === "rankings" ? "Rankings" : top.kind === "erg" || top.kind === "demo" || top.kind === "telemetrylog" || top.kind === "dragfactor" ? "Telemetry" : top.kind === "bests" ? "Bests" : top.kind === "club" ? "Row Club" : top.kind === "watch" ? (devFor(me) ? "Row" /* ROW Dev, 12-15: the ROW mark, not a second LIVE */ : "Live") : top.kind === "wiki" ? "Wiki" : top.kind === "locker" ? "Locker" : top.kind === "m2dfaq" ? "M2D" : "Row").toUpperCase();
+  if (top && !mark) mark = (top.kind === "news" ? "Notifications" : top.kind === "settings" ? (top.page === "planner" ? "Exposure" : top.page === "return" ? "M2D return" : top.page === "m2d" ? "M2D" : top.page === "usage" ? "App usage" : top.page === "analytics" ? "Analytics" : top.page === "costs" ? "Costs" : top.page === "churn" ? "Churn" : top.page === "igfollow" ? "Instagram" : top.page === "raceday" ? "Race day" : top.page === "concept2" ? "Concept2" : top.page === "plan" ? "Planner" : top.page === "tuning" ? "Game tuning" : top.page === "telemetry" ? "Telemetry" : top.page === "eventslook" ? "Events tab" : (top.page ?? "Settings")) : top.kind === "stories" || top.kind === "story" || top.kind === "metric" ? "FAQs" : top.kind === "people" ? PEOPLE[top.list] : top.kind === "rankings" ? "Rankings" : top.kind === "erg" || top.kind === "demo" || top.kind === "telemetrylog" || top.kind === "dragfactor" ? "Telemetry" : top.kind === "bests" ? "Bests" : top.kind === "club" ? "Row Club" : top.kind === "watch" ? (devFor(me) ? "Row" /* ROW Dev, 12-15: the ROW mark, not a second LIVE */ : "Live") : top.kind === "wiki" ? "Wiki" : top.kind === "locker" ? "Locker" : top.kind === "m2dfaq" ? "M2D" : "Row").toUpperCase();
   /* The shared bar is up over an opened page, and while its mark rolls home;
    * otherwise the tabs' own heads are (above, `returning`). The search tab's
    * head is its field, which no mark rolls into. */
@@ -961,6 +969,14 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
          question mark thing"). */
       <Pressable accessibilityRole="button" accessibilityLabel="M2D FAQ" onPress={() => push({ kind: "m2dfaq" })} hitSlop={8} style={press}>
         <QuestionIcon />
+      </Pressable>
+    ) : t === "board" && !evt && me.me && devFor(me) && evSplit !== 2 ? (
+      /* PAST IN THE BELL'S PLACE (owner, 2026-12-15: "this like kind of like rogue past events option ...
+         doesn't have a home ... Maybe we can get rid of this notification bell and change and put
+         something there"), ROW Dev's, looks 1 and 3: on the switch's Races side it opens the race
+         history, else the past events. The bell stays on every other tab's head (the feed's first). */
+      <Pressable accessibilityRole="button" accessibilityLabel={evSplit === 1 && evSide === "races" ? "Race history" : "Past events"} onPress={() => setEvt(evSplit === 1 && evSide === "races" ? { kind: "history" } : { kind: "past" })} hitSlop={8} style={press}>
+        <PastIcon />
       </Pressable>
     ) : me.me ? (
       <Pressable accessibilityRole="button" accessibilityLabel={waiting ? `Notifications, ${waiting} waiting` : "Notifications"} onPress={() => push({ kind: "news" })} hitSlop={8} style={press}>
