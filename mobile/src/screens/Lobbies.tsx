@@ -168,13 +168,8 @@ export function LobbiesScreen({ connected, onConnect, onClose }: { /* A monitor 
         {next ? (
           <NextUp
             l={next}
-            onGo={async () => {
-              if (next.mine === null || next.mine === "invited") {
-                const r = await act({ action: "join", id: next.id });
-                if (!r) return;
-              }
-              setRace(next);
-            }}
+            /* THE RACE ROOM IS WHERE YOU OPT IN (RaceRoom.tsx, 12-15): opening the race is the press. */
+            onGo={async () => setRace(next)}
           />
         ) : null}
         <Big label="Start a race" onPress={() => setMaking(true)} quiet={!!next} />
@@ -214,8 +209,7 @@ export function LobbiesScreen({ connected, onConnect, onClose }: { /* A monitor 
         {data?.invites.filter(notNext).map((l) => (
           <Card key={l.id} l={l}>
             <Row>
-              <Small label="Opt in" fill onPress={() => void act({ action: "join", id: l.id })} />
-              <Small label="Spectate" onPress={() => setRace(l)} />
+              <Small label="Open" fill onPress={() => setRace(l)} />
               <Small label="No thanks" onPress={() => void act({ action: "decline", id: l.id })} />
             </Row>
           </Card>
@@ -239,7 +233,7 @@ export function LobbiesScreen({ connected, onConnect, onClose }: { /* A monitor 
                 {/* ON AN ERG ALREADY (owner, 2026-12-14: "If you've been assigned to a rower, then you
                     shouldn't get the opportunity to connect to a rower"): the race, no erg to connect. */}
                 {/* The race connects the PM5 itself (12-15, RaceLive Pm5Box): RACE either way. */}
-                {l.seat ? <Small label={`Erg ${l.seat.erg}${l.heats > 1 ? ` · heat ${l.seat.heat}` : ""}`} fill onPress={() => setRace(l)} /> : <Small label={l.state === "live" ? "Race · live" : "Race"} fill onPress={() => setRace(l)} />}
+                {l.seat ? <Small label={`Erg ${l.seat.erg}${l.heats > 1 ? ` · heat ${l.seat.heat}` : ""}`} fill onPress={() => setRace(l)} /> : <Small label={l.state === "live" ? "Open · live" : "Open"} fill onPress={() => setRace(l)} />}
                 <Small label="Share" onPress={() => void shareRaceOf(l)} />
               </Row>
             )}
@@ -261,8 +255,7 @@ export function LobbiesScreen({ connected, onConnect, onClose }: { /* A monitor 
               <LockedJoin onJoin={async (password) => !!(await act({ action: "join", id: l.id, password }))} onWatch={() => setRace(l)} />
             ) : (
               <Row>
-                <Small label="Opt in" fill onPress={() => void act({ action: "join", id: l.id })} />
-                <Small label="Spectate" onPress={() => setRace(l)} />
+                <Small label={l.state === "live" ? "Open · live" : "Open"} fill onPress={() => setRace(l)} />
               </Row>
             )}
           </Card>
@@ -294,7 +287,7 @@ const metaOf = (l: LobbyOut) => [sameDay(l.startsAt, Date.now()) ? "" : dayWord(
 function NextUp({ l, onGo }: { l: LobbyOut; onGo: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const live = l.state === "live";
-  const label = busy ? "One moment" : l.mine === "host" ? "Open" : l.seat ? `Race · erg ${l.seat.erg}` : l.mine === "joined" ? "Race" : "Join";
+  const label = busy ? "One moment" : l.seat ? `Open · erg ${l.seat.erg}` : "Open";
   return (
     <View style={{ marginTop: 14, padding: 16, borderRadius: 16, backgroundColor: D.ink }}>
       <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 8 }}>
@@ -370,7 +363,7 @@ function LockedJoin({ onJoin, onWatch }: { onJoin: (password: string) => Promise
     <View style={{ flexDirection: "row", gap: 8, marginTop: 10, alignItems: "center" }}>
       <TextInput value={pw} onChangeText={(v) => setPw(v.slice(0, 40))} placeholder="Password" placeholderTextColor={D.gray} autoCapitalize="none" autoCorrect={false} autoComplete="off" style={{ flex: 1, height: 36, borderRadius: 9, borderWidth: 1, borderColor: D.line, backgroundColor: D.paper, paddingHorizontal: 10, fontFamily: F.sans, fontSize: 15, color: D.ink }} />
       <Small label="Join" fill onPress={() => void (pw.trim() ? onJoin(pw.trim()) : null)} />
-      <Small label="Spectate" onPress={onWatch} />
+      <Small label="Open" onPress={onWatch} />
     </View>
   );
 }

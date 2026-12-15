@@ -52,9 +52,13 @@ type State = {
   targetM: number;
   /* What became of the director's last SET EVERY ERG on this phone's PM5. */
   setSaid: string;
+  /* THE RACE ROOM HOLDS THE MONITOR (RaceRoom.tsx, owner 2026-12-15: "that screen is probably just the
+     current screen that we already have for watching how I'm doing during the race"): the plus's own
+     monitor (RowScreen.tsx) stands aside while it does, so there is one. */
+  roomMonitor: boolean;
 };
 
-let st: State = { wave: 1, lobby: null, watching: false, racing: false, sim: null, snap: null, got: 0, skew: 0, error: "", phase: "idle", connect: null, found: [], pick: null, ergName: "", demo: false, error2: "", setPiece: null, targetM: 0, setSaid: "" };
+let st: State = { wave: 1, lobby: null, watching: false, racing: false, sim: null, snap: null, got: 0, skew: 0, error: "", phase: "idle", connect: null, found: [], pick: null, ergName: "", demo: false, error2: "", setPiece: null, targetM: 0, setSaid: "", roomMonitor: false };
 let applied = "";
 const subs = new Set<() => void>();
 function put(next: Partial<State>): void {
@@ -75,6 +79,20 @@ export const setLobby = (id: string | null) => put({ lobby: id, snap: null, erro
 export const setWatching = (v: boolean) => put({ watching: v });
 export const setRacing = (v: boolean) => put({ racing: v });
 export const setSim = (s: Sim | null) => put({ sim: s, snap: null });
+export const setRoomMonitor = (v: boolean) => st.roomMonitor !== v && put({ roomMonitor: v });
+
+/* THE PHONE'S ERG, for a screen away from the app's root (the race room draws the monitor itself):
+   the one App.tsx holds, handed over on each of its renders (useRaceDayFeed). */
+let ergNow: Erg | null = null;
+const ergSubs = new Set<() => void>();
+const ergListen = (f: () => void) => {
+  ergSubs.add(f);
+  return () => {
+    ergSubs.delete(f);
+  };
+};
+const ergGet = () => ergNow;
+export const useErgNow = (): Erg | null => useSyncExternalStore(ergListen, ergGet, ergGet);
 
 const SAY_MS = 2000;
 const SIM_MS = 1000;
@@ -88,6 +106,12 @@ export function useRaceDayFeed(erg: Erg): void {
   const lastKick = useRef(0);
   const lastSaid = useRef(0);
   const s = useRaceLive();
+  /* The erg, for the race room (useErgNow), after each render. */
+  useEffect(() => {
+    if (ergNow === erg) return;
+    ergNow = erg;
+    ergSubs.forEach((f) => f());
+  });
   /* The race screen's PM5 button and what the monitor is set to. */
   useEffect(() => {
     const foundIds = (xs: Found[]) => xs.map((d) => d.id).join(",");

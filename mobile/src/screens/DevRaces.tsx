@@ -20,7 +20,7 @@ import { RaceLive } from "./RaceLive";
  *   ERGS         ("a list of rowers that we have data from, like how many rowers have we connected
  *                to"): every PM5 by its name, how many rows on it, the meters, when last, who. */
 
-type Sims = { testwave?: { wave: number; start: number; format: string; in: number; mine: boolean } | null; race?: { id: string; title: string; startsAt: number; field: number } | null; solo: boolean; lobby: { id: string; title: string; startsAt: number } | null; raceday: { wave: number; start: number } | null };
+type Sims = { testwave?: { wave: number; start: number; format: string; in: number; mine: boolean } | null; race?: { id: string; title: string; startsAt: number; field: number } | null; solo: boolean; lobby: { id: string; title: string; startsAt: number; meters?: number } | null; raceday: { wave: number; start: number } | null };
 const SIMS = "/api/row100k/app/dev/sims";
 const label = (size: number, color = C.gray) => ({ fontFamily: F.mono, fontSize: size, letterSpacing: size * 0.12, color, textTransform: "uppercase" as const });
 
@@ -30,12 +30,15 @@ export function SimsPage() {
   const [bad, setBad] = useState("");
   const [open, setOpen] = useState<{ id: string; title: string } | null>(null);
   const [wave, setWave] = useState<number | null>(null);
+  /* THE RACE IN 2 MINUTES' DISTANCE (owner, 2026-12-15: "let's simulate a race about to start"): a 1K
+     is home in four minutes, for the whole flow to the results in one go. */
+  const [simM, setSimM] = useState(1000);
   const flip = async (kind: "solo" | "lobby" | "raceday" | "race" | "testwave", on: boolean) => {
     setBusy(kind);
     setBad("");
     try {
-      const at = Math.ceil((Date.now() + 4 * 60_000) / 60_000) * 60_000;
-      await api(SIMS, { body: { kind, on, title: `5K at ${clock(at)}` } });
+      const at = Math.ceil((Date.now() + 2 * 60_000) / 60_000) * 60_000;
+      await api(SIMS, { body: { kind, on, meters: simM, title: `${simM / 1000}K at ${clock(at)}` } });
       await reload();
     } catch (e) {
       setBad(e instanceof Error ? e.message : "That didn't work.");
@@ -69,12 +72,23 @@ export function SimsPage() {
           {row("testwave", "Race day wave in 5 minutes", data.testwave ? `Opt in › Race day 2 › Test · gun ${clock(data.testwave.start)}${data.testwave.mine ? " · you're in" : ""}` : "Opt in › Race day 2 › The night", !!data.testwave, data.testwave ? () => setWave(data.testwave!.wave) : undefined)}
           {row("race", `A race, ${data.race?.field ?? 300} racers, mid-race`, "+ › Races › Next up", !!data.race, data.race ? () => setOpen({ id: data.race!.id, title: data.race!.title }) : undefined)}
           {row("solo", "A rower rowing now", "Feed › Rowing now", data.solo)}
-          {row("lobby", "A race about to start", data.lobby ? `+ › Races › Open now · gun ${clock(data.lobby.startsAt)}` : "+ › Races › Open now", !!data.lobby)}
+          {/* A RACE IN 2 MINUTES, TO OPT IN TO (owner, 2026-12-15): twelve made-up rowers and you, its
+              gun two minutes off; OPEN is its race room, as + › Races and the events tab open it. */}
+          {row("lobby", "A race in 2 minutes", data.lobby ? `Opt in, race it · gun ${clock(data.lobby.startsAt)} · ${(data.lobby.meters ?? 5000) / 1000}K` : "Opt in, race it · events tab and + › Races", !!data.lobby, data.lobby ? () => setOpen({ id: data.lobby!.id, title: data.lobby!.title }) : undefined)}
+          {!data.lobby ? (
+            <View style={{ flexDirection: "row", gap: 6, paddingVertical: 10, borderBottomWidth: 1, borderColor: C.line }}>
+              {[1000, 2000, 5000].map((m) => (
+                <Pressable key={m} accessibilityRole="button" onPress={() => setSimM(m)} style={{ flex: 1, height: 32, borderRadius: 8, borderWidth: 1, borderColor: C.ink, backgroundColor: simM === m ? C.ink : "transparent", alignItems: "center", justifyContent: "center" }}>
+                  <Text style={label(10, simM === m ? C.paper : C.ink)}>{`${m / 1000}K`}</Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
           {row("raceday", "Race day 2, mid-race", "Opt in › Race day 2 › Live now", !!data.raceday)}
         </View>
       ) : null}
       {bad ? <Text style={[label(10, C.accent), { marginTop: 10 }]}>{bad}</Text> : null}
-      {open ? <RaceLive lobby={{ ...open, sim: true }} onClose={() => setOpen(null)} /> : null}
+      {open ? <RaceLive lobby={{ ...open, sim: true }} onClose={() => (setOpen(null), void reload())} /> : null}
       {wave !== null ? <RaceLive wave={wave} onClose={() => { setWave(null); void reload(); }} /> : null}
     </View>
   );

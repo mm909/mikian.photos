@@ -1,34 +1,54 @@
+import { useRef } from "react";
 import { Pressable, Text, View } from "react-native";
 import { F } from "../theme";
 import type { LiveBoat } from "../erg/raceDayLive";
 
 /* WATCHING A RACE ON A PHONE (owner, 2026-12-15: "the other spectator screen that we need to build
- * is this sort of race spectate screen ... I'm focusing just on the phone ... we can like deprecate
- * the Twitch and TV screens for now ... let's just focus on what is if we just had the phone, what
- * would it look like?"). Drawn by the race screen (RaceLive.tsx) once the gun has gone, for a race
- * day wave and a race a rower started alike; before the gun the race screen keeps its waiting list.
+ * is this sort of race spectate screen ... I'm focusing just on the phone"). Drawn once the gun has
+ * gone, by the race room (RaceRoom.tsx) and race day's waves (RaceLive.tsx).
  *
- *   THE COURSE  the piece as one line, start to finish, every boat a tick on it, the leader a dot
- *               with its name over it, the rower's own boat in blue.
- *   THE FIELD   in order: place, name, meters, the split now, and the gap to the leader in seconds
- *               (the time, once home). A boat that just moved up wears ▲. A line tapped opens that
- *               rower (OneRower, in the race's sheet). The rower's own line stays on the screen.
- * The TV board and the stream overlay are left as they are (not extended). */
+ * READ AT A GLANCE (owner, 2026-12-15: "who's changing position and how close they are to finishing,
+ * what's the expected finish time, and who the leader is, how many people are there. I want to see
+ * people who are speeding up and slowing down ... PB is probably something that we would click on"):
+ *   THE COURSE  the piece as one line, every boat a tick, the leader a dot with its name, yours blue.
+ *   THE FIELD   a line a boat, in order: the place, and beside it ▲2 or ▼1 for six seconds after the
+ *               boat moves; the name, and under it a bar as far as the boat is down the course; where
+ *               it finishes at the pace now, with ↑ when it is rowing faster than its own average and ↓
+ *               slower (two seconds a 500 m either way); the gap to the leader (the time, once home).
+ *               A line tapped is that rower (RacerSheet), where their best is. */
 
-const K = { bg: "#000000", ink: "#F5F5F5", gray: "#8C8C8C", dim: "#5c5c5c", line: "#262626", card: "#0d0d0d", room: "#2b9ad6" };
+const K = { bg: "#000000", ink: "#F5F5F5", gray: "#8C8C8C", dim: "#5c5c5c", line: "#262626", card: "#0d0d0d", room: "#2b9ad6", up: "#7CE38B", down: "#ff8a80" };
 const kmono = (size: number, color = K.gray, track = 0.12) => ({ fontFamily: F.mono, fontSize: size, letterSpacing: size * track, color, textTransform: "uppercase" as const });
 const whole = (s: number) => {
   const v = Math.max(0, Math.round(s));
-  return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, "0")}`;
+  const h = Math.floor(v / 3600);
+  const m = Math.floor((v % 3600) / 60);
+  return h ? `${h}:${String(m).padStart(2, "0")}:${String(v % 60).padStart(2, "0")}` : `${m}:${String(v % 60).padStart(2, "0")}`;
 };
+const MOVE_MS = 6000;
 
 type Boat = LiveBoat & { at: number };
 
-export function RaceSpectate({ boats, meters, me, width, lead, all, onAll, onPick, passed }: { boats: Boat[]; meters: number; me?: string; width: number; /* Lines shown before ALL. */ lead: number; all: boolean; onAll: () => void; onPick: (k: string) => void; passed: (k: string) => boolean }) {
+export function RaceSpectate({ boats, meters, me, width, lead, all, onAll, onPick }: { boats: Boat[]; meters: number; me?: string; width: number; /* Lines shown before ALL. */ lead: number; all: boolean; onAll: () => void; onPick: (k: string) => void; /* Before 12-15 the race screen said who had just passed; the field keeps its own now. */ passed?: (k: string) => boolean }) {
   const leader = boats[0];
   const meIdx = me ? boats.findIndex((b) => b.k === me) : -1;
   const shown = all ? boats : boats.slice(0, lead);
   const pinned = !all && meIdx >= lead ? boats[meIdx] : null;
+
+  /* WHO MOVED: each boat's last place, and the move with when it came. */
+  const was = useRef(new Map<string, number>());
+  const moved = useRef(new Map<string, { by: number; at: number }>());
+  const now = Date.now();
+  boats.forEach((b, i) => {
+    const p = was.current.get(b.k);
+    if (p !== undefined && p !== i && b.at > 30 && !(b.ended && p < i)) moved.current.set(b.k, { by: p - i, at: now });
+    was.current.set(b.k, i);
+  });
+  const moveOf = (k: string) => {
+    const m = moved.current.get(k);
+    return m && now - m.at < MOVE_MS ? m.by : 0;
+  };
+
   /* The gap at the leader's speed, so it only grows down the list. */
   const v = leader && leader.pace > 0 ? 500 / leader.pace : 4;
   const gap = (b: Boat): string => {
@@ -38,6 +58,13 @@ export function RaceSpectate({ boats, meters, me, width, lead, all, onAll, onPic
     const sec = Math.max(0, (leader.at - b.at) / v);
     return sec < 60 ? `+${sec.toFixed(1)}` : `+${whole(sec)}`;
   };
+  /* Where it finishes at the pace now, and whether that pace is above or below its own average. */
+  const finish = (b: Boat): { at: string; trend: 1 | -1 | 0 } => {
+    if (b.ended || b.at <= 0 || b.t <= 0) return { at: "", trend: 0 };
+    const avg = (b.t / b.at) * 500;
+    const pace = b.pace > 0 ? b.pace : avg;
+    return { at: whole(b.t + ((meters - b.at) / 500) * pace), trend: b.pace > 0 && b.at > 100 ? (b.pace < avg - 2 ? 1 : b.pace > avg + 2 ? -1 : 0) : 0 };
+  };
 
   /* THE COURSE: one line, a tick a boat. */
   const cw = width - 44;
@@ -46,16 +73,32 @@ export function RaceSpectate({ boats, meters, me, width, lead, all, onAll, onPic
 
   const line = (b: Boat, i: number) => {
     const mine = b.k === me;
+    const mv = moveOf(b.k);
+    const f = finish(b);
     return (
-      <Pressable key={b.k} accessibilityRole="button" accessibilityLabel={`${b.name}, see their numbers`} onPress={() => onPick(b.k)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", minHeight: 44, borderBottomWidth: 1, borderColor: K.line, backgroundColor: pressed ? "#161616" : mine ? "#111a22" : "transparent" })}>
-        <Text style={[kmono(12, mine ? K.ink : K.gray, 0.02), { width: 30, fontVariant: ["tabular-nums"] }]}>{i + 1}</Text>
-        <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 6, paddingRight: 6 }}>
-          <Text numberOfLines={1} style={{ flexShrink: 1, fontFamily: mine ? F.black : F.bold, fontSize: 15, color: K.ink, textTransform: mine ? "uppercase" : "none" }}>{mine ? "You" : b.name}</Text>
-          {passed(b.k) ? <Text style={kmono(9, K.ink, 0.06)}>▲</Text> : null}
+      <Pressable key={b.k} accessibilityRole="button" accessibilityLabel={`${b.name}, see their numbers`} onPress={() => onPick(b.k)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", minHeight: 54, paddingVertical: 6, borderBottomWidth: 1, borderColor: K.line, backgroundColor: pressed ? "#161616" : mine ? "#111a22" : "transparent" })}>
+        <View style={{ width: 40 }}>
+          <Text style={[kmono(15, mine ? K.ink : K.ink, 0.02), { fontFamily: F.black, fontVariant: ["tabular-nums"] }]}>{i + 1}</Text>
+          {mv ? <Text style={kmono(10, mv > 0 ? K.up : K.down, 0.02)}>{`${mv > 0 ? "▲" : "▼"}${Math.abs(mv)}`}</Text> : null}
         </View>
-        <Text style={[num, { width: 62 }]}>{b.at > 0 ? Math.round(b.at).toLocaleString("en-US") : "—"}</Text>
-        <Text style={[num, { width: 50, color: K.gray }]}>{b.ended ? "" : b.pace > 0 ? whole(b.pace) : "—"}</Text>
-        <Text numberOfLines={1} adjustsFontSizeToFit style={[num, { width: 58, color: b.ended ? K.ink : K.gray }]}>{gap(b)}</Text>
+        <View style={{ flex: 1, paddingRight: 10 }}>
+          <Text numberOfLines={1} style={{ fontFamily: mine ? F.black : F.bold, fontSize: 16, color: K.ink, textTransform: mine ? "uppercase" : "none" }}>{mine ? "You" : b.name}</Text>
+          {/* How close to the finish. */}
+          <View style={{ height: 3, marginTop: 6, backgroundColor: K.line }}>
+            <View style={{ width: `${Math.max(0, Math.min(100, (b.at / meters) * 100))}%`, height: 3, backgroundColor: mine ? K.room : K.ink, opacity: b.ended ? 0.5 : 1 }} />
+          </View>
+          <Text style={[kmono(9, K.gray, 0.04), { marginTop: 3, fontVariant: ["tabular-nums"] }]}>{b.ended ? "Home" : `${Math.round(b.at).toLocaleString("en-US")} m${b.pace > 0 ? ` · ${whole(b.pace)}` : ""}`}</Text>
+        </View>
+        <View style={{ width: 70, alignItems: "flex-end" }}>
+          {f.at ? (
+            <Text style={[num, { fontSize: 14 }]}>
+              {f.trend ? <Text style={{ color: f.trend > 0 ? K.up : K.down }}>{f.trend > 0 ? "↑ " : "↓ "}</Text> : null}
+              {f.at}
+            </Text>
+          ) : null}
+          {f.at ? <Text style={kmono(8, K.dim, 0.08)}>Finish</Text> : null}
+        </View>
+        <Text numberOfLines={1} adjustsFontSizeToFit style={[num, { width: 62, color: b.ended ? K.ink : K.gray }]}>{gap(b)}</Text>
       </Pressable>
     );
   };
@@ -83,11 +126,10 @@ export function RaceSpectate({ boats, meters, me, width, lead, all, onAll, onPic
 
       {/* THE FIELD */}
       <View style={{ flexDirection: "row", alignItems: "center", marginTop: 16, paddingBottom: 6, borderBottomWidth: 1, borderColor: K.line }}>
-        <Text style={[kmono(9), { width: 30 }]}>#</Text>
+        <Text style={[kmono(9), { width: 40 }]}>#</Text>
         <Text style={[kmono(9), { flex: 1 }]}>{`${boats.length} ${boats.every((b) => b.ended) ? "home" : "racing"}`}</Text>
-        <Text style={[kmono(9), { width: 62, textAlign: "right" }]}>Meters</Text>
-        <Text style={[kmono(9), { width: 50, textAlign: "right" }]}>Split</Text>
-        <Text style={[kmono(9), { width: 58, textAlign: "right" }]}>Gap</Text>
+        <Text style={[kmono(9), { width: 70, textAlign: "right" }]}>Finish</Text>
+        <Text style={[kmono(9), { width: 62, textAlign: "right" }]}>Gap</Text>
       </View>
       {shown.map((b, i) => line(b, i))}
       {pinned ? (

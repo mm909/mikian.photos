@@ -34,6 +34,7 @@ import { useCrawler } from "../crawler/useCrawler";
 import { CrawlerPage } from "../crawler/Crawler";
 import { setBleed } from "../bleed";
 import { monitorMounted } from "../orient";
+import { useRaceLive } from "../erg/raceDayLive";
 import { MAX_W, SHEET_W, monitorScale, sheetLook, useWide } from "../layout";
 
 /* LOG A ROW. Two ways in: connect a Concept2 PM5 and row, or by hand.
@@ -197,9 +198,12 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
     lookedFor.current = opened;
     void erg.connect();
   }, [shown, opened, form, erg.phase]);
+  /* Not while a race screen is open: the race room connects the PM5 from the events tab, with this
+     screen behind it (RaceRoom.tsx, 12-15). */
+  const raceOpen = useRaceLive();
   useEffect(() => {
-    if (!shown && erg.phase === "scanning") erg.discard();
-  }, [shown, erg.phase]);
+    if (!shown && erg.phase === "scanning" && !raceOpen.watching) erg.discard();
+  }, [shown, erg.phase, raceOpen.watching]);
   /* FREE ROW OR THE ARCADE, asked once the rowing machine is connected
    * (owner, 2026-11-24: "After the rowing machine connects, ask what to do:
    * free row, or play the arcade"). Only where there is an arcade, which is
@@ -471,6 +475,8 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
       />
     );
   }
+  /* THE RACE ROOM HAS THE MONITOR (RaceRoom.tsx): one monitor, not two. */
+  if (erg.phase === "live" && raceOpen.roomMonitor) return <View style={{ flex: 1 }} />;
   if (erg.phase === "live" && (arcadeFor(me) || lobbies) && mode === null) {
     return (
       /* A phone's width of column on an iPad (src/layout.ts): the monitor takes the whole screen, its picker does not. */
@@ -788,7 +794,33 @@ const END_HOLD_MS = 1200;
 /* How long the top bar's way back stays after the last touch. */
 const BACK_MS = 4000;
 
-function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone, onRead, onLeave, onDisconnect }: { erg: Erg; /* Counts each open of the log (RowScreen `opened`): a row held and come back to opens on the pause page. */ resumed: number; /* The arcade was picked over a free row (RowScreen, `mode`); the owner's alone for now. */ arcade: boolean; /* The page to open on, when the monitor is drawn again mid-row (a demo scrubbed). */ startPage?: number; onPage: (n: number) => void; /* LOG, on a piece that has not logged itself. */ onLog: () => void | Promise<void>; /* The row is logged: on to the form for its photos, or straight to its page. */ onAdd: () => void; onDone: () => void; onRead: () => void; onLeave: () => void; /* Let the monitor go, back to the connect page (RowScreen disconnect). */ onDisconnect: () => void }) {
+/* THE MONITOR IN A RACE (owner, 2026-12-15: "as soon as we go, I need to see obviously my stats, but then
+ * also where I'm sitting at in the race. And so that screen is probably just the current screen that
+ * we already have ... with some extra information about placement and who's ahead of me and who's
+ * behind me ... let's have it as a second screen ... that's the race version of it"). The race room
+ * (RaceRoom.tsx) draws this monitor as it is, its pages and all, with the race as the page after the
+ * pace, the place on the bar of every page, and ← RACE for ← APP. The row logs itself as any row. */
+export function RaceMonitor({ erg, page, badge, onBack, onDone }: { erg: Erg; /* The race page (RaceRoom's placement). */ page: ReactNode; /* "3rd / 12" on the bar. */ badge: string; onBack: () => void; /* DONE or ADD PHOTOS once the row is logged: back to the race's results. */ onDone: () => void }) {
+  return (
+    <Monitor
+      erg={erg}
+      resumed={0}
+      arcade={false}
+      onPage={() => null}
+      onLog={async () => {
+        await erg.logNow();
+      }}
+      onAdd={onDone}
+      onDone={onDone}
+      onRead={() => null}
+      onLeave={onBack}
+      onDisconnect={() => erg.discard()}
+      race={{ page, badge }}
+    />
+  );
+}
+
+function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone, onRead, onLeave, onDisconnect, race: inRace }: { /* In a race (RaceMonitor): its page after the pace, the place on the bar, ← RACE. */ race?: { page: ReactNode; badge: string }; erg: Erg; /* Counts each open of the log (RowScreen `opened`): a row held and come back to opens on the pause page. */ resumed: number; /* The arcade was picked over a free row (RowScreen, `mode`); the owner's alone for now. */ arcade: boolean; /* The page to open on, when the monitor is drawn again mid-row (a demo scrubbed). */ startPage?: number; onPage: (n: number) => void; /* LOG, on a piece that has not logged itself. */ onLog: () => void | Promise<void>; /* The row is logged: on to the form for its photos, or straight to its page. */ onAdd: () => void; onDone: () => void; onRead: () => void; onLeave: () => void; /* Let the monitor go, back to the connect page (RowScreen disconnect). */ onDisconnect: () => void }) {
   const { live, name, error, demo, auto } = erg;
   /* The row's game (arcade/games.ts) is told the row's id once it has one. */
   const boundRow = useRef<string | null>(null);
@@ -1084,7 +1116,7 @@ function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone
    * sure that's in the UI ... so I can test that"): the race prototype on the race's own field, the
    * page after the race, for a set distance. RiverRace.tsx. */
   const riverOn = arcadeFor(me) && raceFirst;
-  const order: PageKey[] = ["pause", ...(inClub ? (["club"] as const) : []), "pace", "race", ...(riverOn ? (["river"] as const) : []), ...(prodOn ? (["show"] as const) : [])];
+  const order: PageKey[] = inRace ? ["pause", "pace", "room"] : ["pause", ...(inClub ? (["club"] as const) : []), "pace", "race", ...(riverOn ? (["river"] as const) : []), ...(prodOn ? (["show"] as const) : [])];
   const clubPage = order.indexOf("club");
   /* THE PANEL LOOKED AT (owner, 2026-11-26: "which panel users are
    * spending their time on"), while a monitor is up (panelTime.ts). */
@@ -1165,13 +1197,15 @@ function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone
   );
   /* The show has no race on it, so the race page keeps the race going while
    * the show is the page in view. */
-  const race = leaf(<GhostRace erg={erg} width={w} height={h} race={shared} upright={!wide} drive={page !== prodPage || showOn} active={page === racePage} k={k} />);
+  const race = inRace ? null : leaf(<GhostRace erg={erg} width={w} height={h} race={shared} upright={!wide} drive={page !== prodPage || showOn} active={page === racePage} k={k} />);
   const produced = showOn ? leaf(<CrawlerPage crawled={crawled} width={w} height={h} active={page === prodPage} />) : prodPage > 0 ? leaf(<Produced erg={erg} race={shared} directed={directed} width={w} height={h} active={page === prodPage} />) : null;
   /* At the right of the bar, what is rowing: the demo, or the monitor by
    * its name; a monitor that has gone says so there, in the red. */
   const who = error ? "Disconnected" : demo ? "Demo" : live.awake ? name || "PM5" : "Waiting";
   const padX = Math.round((wide ? 28 : 20) * k);
   const node: Record<PageKey, ReactNode> = {
+    /* The race room's page (RaceRoom.tsx), a tap on it turning the page as on the others. */
+    room: inRace ? leaf(inRace.page) : null,
     club: clubPage >= 0 ? leaf(<ClubField erg={erg} width={w} height={h} active={page === clubPage} />) : null,
     race,
     river: riverPage >= 0 ? leaf(<RiverRace erg={erg} race={shared} width={w} height={h} active={page === riverPage} k={k} />) : null,
@@ -1252,14 +1286,14 @@ function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone
       <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: padX, paddingTop: wide ? 2 : 12 }}>
         <Animated.View pointerEvents={backShown ? "auto" : "none"} style={{ flex: 1, alignItems: "flex-start", opacity: page === 0 ? 1 : backFade }}>
           <Pressable accessibilityRole="button" accessibilityLabel="Back to the app. The row keeps recording." onPress={onLeave} hitSlop={10} style={{ minHeight: (wide ? 34 : 40) * k, justifyContent: "center" }}>
-            <Text style={{ fontFamily: F.monoBold, fontSize: 12 * k, letterSpacing: 2.2, color: C.ink }}>← APP</Text>
+            <Text style={{ fontFamily: F.monoBold, fontSize: 12 * k, letterSpacing: 2.2, color: C.ink }}>{inRace ? "← RACE" : "← APP"}</Text>
           </Pressable>
         </Animated.View>
         <Text accessibilityRole="header" numberOfLines={1} style={{ fontFamily: F.monoBold, fontSize: 13 * k, letterSpacing: 2.4, color: C.ink }}>
           {(order[Math.min(page, last)] === "show" && !showOn ? "Show" : TITLE[order[Math.min(page, last)]]).toUpperCase()}
         </Text>
         <View style={{ flex: 1, alignItems: "flex-end" }}>
-          <Eyebrow style={[{ color: error ? C.accent : undefined }, k > 1 ? { fontSize: 11 * k } : null]}>{who}</Eyebrow>
+          <Eyebrow style={[{ color: error ? C.accent : inRace ? C.ink : undefined }, k > 1 ? { fontSize: 11 * k } : null]}>{inRace && !error ? inRace.badge : who}</Eyebrow>
         </View>
       </View>
       )}
@@ -1322,8 +1356,9 @@ function Col({ children }: { children: ReactNode }) {
 }
 
 /* What each page is called in the bar. */
-type PageKey = "club" | "race" | "river" | "show" | "pace" | "pause";
+type PageKey = "club" | "race" | "river" | "show" | "pace" | "pause" | "room";
 const TITLE: Record<PageKey, string> = {
+  room: "Race",
   club: "Row Club",
   race: "Race",
   river: "River race",
