@@ -12,7 +12,11 @@ import { strokeOf } from "../erg/trail";
 import { C } from "../theme";
 import { WorkoutPicker } from "./WorkoutPicker";
 import { RaceBar, type RaceExtra } from "./RaceDirector"; /* 12-14 director: share, ergs, settings, heats */
-import { OneRower, pieceOf, useBeats, type Beat, type Ink } from "../live/OneRower";
+import { OneRower, paperInk, pieceOf, useBeats, type Beat, type Ink } from "../live/OneRower";
+import { LiveView } from "../live/Monitor"; /* 12-15 spectate v1: the one view, ROW Dev */
+import { RaceModule, type RaceRacer } from "../live/RaceModule";
+import { devFor } from "../arcade/gate";
+import { HeldScroll, TelemetryMark } from "../ui";
 import { carried, setLobby, setRacing, setSim, setWatching, setWave, useRaceLive, type LiveBoat } from "../erg/raceDayLive";
 import { useRoom } from "../erg/roomErgs";
 import { RoomErgs } from "./RoomErgs";
@@ -499,7 +503,7 @@ export function RaceLive({ onClose, wave: first, lobby }: { onClose: () => void;
           }}
         />
       ) : null}
-      {pick && snap ? <RacerSheet wave={snap.wave} lobbyId={lobby?.id} sim={s.sim ? { start: s.sim.start, speed: s.sim.speed } : null} boat={boats.find((b) => b.k === pick) ?? null} boats={boats} me={snap.me} meters={snap.meters} onClose={() => setPick(null)} /> : null}
+      {pick && snap ? <RacerSheet wave={snap.wave} lobbyId={lobby?.id} sim={s.sim ? { start: s.sim.start, speed: s.sim.speed } : null} boat={boats.find((b) => b.k === pick) ?? null} boats={boats} me={snap.me} meters={snap.meters} onClose={() => setPick(null)} onPick={setPick} /> : null}
     </Modal>
   );
 }
@@ -593,7 +597,8 @@ function Pm5Box({ want, lobby }: { want: number; lobby: boolean }) {
    A made-up rower in the sim gets made-up strokes, so the charts can be tried before anyone rows. */
 type BoatLine = { watts?: number; hr?: number | null; curve?: number[]; trail?: number[][]; pid?: string; strokes?: number[][] };
 type Boat = LiveBoat & { at: number };
-function RacerSheet({ wave, lobbyId, sim, boat, boats, meters, me, onClose }: { wave: number; lobbyId?: string; sim?: { start: number; speed: number } | null; boat: Boat | null; boats: Boat[]; meters: number; me?: string; onClose: () => void }) {
+function RacerSheet({ wave, lobbyId, sim, boat, boats, meters, me, onClose, onPick }: { wave: number; lobbyId?: string; sim?: { start: number; speed: number } | null; boat: Boat | null; boats: Boat[]; meters: number; me?: string; onClose: () => void; /* ROW Dev: another racer pressed in the race module. */ onPick?: (k: string) => void }) {
+  const dev = devFor(useSession().me);
   const [line, setLine] = useState<BoatLine | null>(null);
   /* Every stroke so far, and the piece they belong to. */
   const [strokes, setStrokes] = useState<number[][]>([]);
@@ -639,6 +644,11 @@ function RacerSheet({ wave, lobbyId, sim, boat, boats, meters, me, onClose }: { 
   const behind = idx >= 0 && idx < boats.length - 1 ? boats[idx + 1] : null;
   const [passed, setPassed] = useState<{ name: string; at: number } | null>(null);
   const was = useRef<{ idx: number; behind: string } | null>(null);
+  /* Another racer opened from the race module is no pass. */
+  useEffect(() => {
+    was.current = null;
+    setPassed(null);
+  }, [boat?.k]);
   useEffect(() => {
     if (!boat || idx < 0) return;
     const w = was.current;
@@ -699,6 +709,57 @@ function RacerSheet({ wave, lobbyId, sim, boat, boats, meters, me, onClose }: { 
   const beats: Beat[] = st.length > 1 ? st.filter((x) => x.m >= 50).map((x) => ({ t: x.t, m: x.m, pace: x.pace, spm: x.spm, watts: x.watts, hr: x.hr })) : trail.length > 1 ? trail.map((p) => ({ t: p[1], m: p[0], pace: p[2], spm: p[3], watts: p[4], hr: p[5] })) : readBeats;
   /* The first strokes off the line are not the race's pace: the charts start at 50 m. */
   const pts = (f: (x: ReturnType<typeof strokeOf>) => number) => st.filter((x) => x.m >= 50 && f(x) > 0).map((x) => [x.m, f(x)]);
+  if (dev) {
+    /* SPECTATING, VERSION 1 (owner, 2026-12-15: "unify as much as possible the look between the race
+       and a single rower ... the way we have it on the single row is good"): the watch screen's own
+       view (live/Monitor.tsx LiveView), in the app's colours, and under it the race module; a racer
+       pressed there is opened here in their place. */
+    const ink = paperInk();
+    const racers: RaceRacer[] = boats.map((b, i) => ({ id: b.k, name: b.name, meters: b.at, place: i + 1, pace: b.pace, done: b.ended, time: b.ended ? b.t : undefined }));
+    const deep: Beat[] = st.length > 1 ? st.filter((x) => x.m >= 50).map((x) => ({ t: x.t, m: x.m, pace: x.pace, spm: x.spm, watts: x.watts, hr: x.hr, len: x.lenCm / 100, drive: x.driveCs / 100, rec: x.recCs / 100 })) : beats;
+    const recs = st.filter((x) => x.curve.length > 2).map((x) => ({ c: x.curve, t: x.t, m: x.m, n: x.n }));
+    if (!recs.length && line?.curve && line.curve.length > 2) recs.push({ c: line.curve, t: NaN, m: NaN, n: 0 });
+    return (
+      <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
+        <SafeAreaView style={{ flex: 1, backgroundColor: C.paper }}>
+          <View style={{ height: 54, width: "100%", flexDirection: "row", alignItems: "center", paddingHorizontal: 16 }}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Back to the race" onPress={onClose} hitSlop={12} style={{ width: 72 }}>
+              <Text style={{ fontFamily: F.monoBold, fontSize: 12, letterSpacing: 1.6, color: C.ink }}>← RACE</Text>
+            </Pressable>
+            <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, alignItems: "center" }}>
+              <TelemetryMark k={1.3} />
+            </View>
+          </View>
+          <HeldScroll contentContainerStyle={{ paddingBottom: 60 }}>
+            <LiveView
+              who={
+                <View>
+                  <Text numberOfLines={1} style={{ fontFamily: F.bold, fontSize: 20, color: C.ink }}>{boat.k === me ? "You" : boat.name}</Text>
+                  {boat.room ? <Text style={{ fontFamily: F.mono, fontSize: 12, letterSpacing: 1.2, color: C.gray }}>ROOM</Text> : null}
+                </View>
+              }
+              live={!boat.ended}
+              now={{ t: boat.t, m: boat.at, pace: boat.pace, avgPace: avg, spm: boat.spm, watts: line?.watts ?? (st.length ? st[st.length - 1].watts : null), hr: line?.hr ?? null, ended: boat.ended }}
+              piece={pieceOf(`dist:${meters}`)}
+              finish={!boat.ended && proj ? { label: "Finish ≈", value: whole(proj) } : null}
+              beats={deep}
+              recs={recs}
+              ink={ink}
+              k={1}
+              width={width}
+              race={<RaceModule racers={racers} focus={boat.k} you={me} onOpen={onPick} note={vsBest === null ? undefined : `${Math.round(Math.abs(vsBest)) === 0 ? "Even" : `${vsBest < 0 ? "−" : "+"}${whole(Math.abs(vsBest))}`} vs best ${boat.best}`} />}
+            />
+          </HeldScroll>
+          {passed ? (
+            <View pointerEvents="none" style={{ position: "absolute", left: 16, right: 16, top: "38%", alignItems: "center", paddingVertical: 18, borderRadius: 16, backgroundColor: C.ink }}>
+              <Text style={{ fontFamily: F.monoBold, fontSize: 11, letterSpacing: 2, color: C.paper }}>PASSED</Text>
+              <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 40, color: C.paper, textTransform: "uppercase", paddingHorizontal: 12 }}>{passed.name}</Text>
+            </View>
+          ) : null}
+        </SafeAreaView>
+      </Modal>
+    );
+  }
   return (
     <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
       <SafeAreaView style={{ flex: 1, backgroundColor: K.bg }}>

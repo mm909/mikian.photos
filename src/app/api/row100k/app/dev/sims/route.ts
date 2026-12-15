@@ -46,7 +46,8 @@ export async function POST(req: Request) {
   if (!body) return no("Send JSON.", 400);
   const on = body.on === true;
   const s = await simState();
-  if (body.kind === "solo") s.solo = on ? { start: Date.now() - 15 * 60_000 } : undefined;
+  /* `piece: "free"` (12-15): the same rower with no target set, for the watch screen's just-row bar. */
+  if (body.kind === "solo") s.solo = on ? { start: Date.now() - 15 * 60_000, ...(body.piece === "free" ? { piece: "free" } : {}) } : undefined;
   else if (body.kind === "raceday") s.wave = on ? { n: 2, start: Date.now() - 8 * 60_000 } : undefined;
   else if (body.kind === "testwave") s.test = on ? { start: Math.ceil((Date.now() + 5 * 60_000) / 60_000) * 60_000, format: body.format === "double" ? "double" : "single", in: [] } : undefined;
   else if (body.kind === "testwave-in") {

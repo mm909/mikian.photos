@@ -6,8 +6,10 @@ import { monitorScale, useLayout } from "../layout";
 import { C, F, fmtInt } from "../theme";
 import { Avatar, Btn, TelemetryMark, scrub, useSideHeld } from "../ui";
 import { Figures, Graphs, paperInk, pieceOf, useBeats, useCurves, type Now } from "../live/OneRower";
-import { Spectate, useCurveLog, type RaceBits } from "../live/Looks";
-import { useSpectate } from "../live/look";
+import { LiveView, useCurveLog } from "../live/Monitor";
+import { RaceModule, type RaceRacer } from "../live/RaceModule";
+import { devFor } from "../arcade/gate";
+import { useSession } from "../session";
 
 /* ONE ROWER, WATCHED LIVE (owner, 2026-11-29): "Tap them and see their
  * current live stats and where they are in the game", not their exact
@@ -107,26 +109,30 @@ export function WatchScreen({ num, onRower, onRow }: { num: number; onRower: (n:
   const ln = got?.line ?? null;
   const beats = useBeats(`watch:${num}`, ln && live ? { t: ln.t, m: ln.m, pace: ln.pace, spm: ln.spm, watts: ln.watts ?? 0, hr: ln.hr ?? 0 } : null);
   const curves = useCurves(`watch:${num}`, ln?.view.curve);
-  /* ROW Dev: the look picked (live/Looks.tsx), the curves kept with their moment for scrubbing. */
-  const sp = useSpectate();
+  /* ROW Dev: the monitor (live/Monitor.tsx, version 1, 12-15), the curves kept with their moment for scrubbing. */
+  const dev = devFor(useSession().me);
   const curveLog = useCurveLog(`watch:${num}`, ln?.view.curve, ln?.t, ln?.m);
 
   if (gone) return <Note text={gone} />;
   if (!got) return <Note text="" />;
   const { person, line } = got;
 
+  const who = (
+    <Pressable accessibilityRole="link" accessibilityLabel={`${person.name}'s profile`} onPress={() => onRower(person.rowerNumber)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12 * k, flex: 1, opacity: pressed ? 0.6 : 1 })}>
+      <Avatar uri={person.avatar} name={person.name} num={person.numStr} size={Math.round(44 * k)} />
+      <View style={{ flex: 1 }}>
+        <Text numberOfLines={1} style={{ fontFamily: F.bold, fontSize: 20 * k, color: C.ink }}>
+          {person.name}
+        </Text>
+        <Text style={{ fontFamily: F.mono, fontSize: 12 * k, color: C.gray, letterSpacing: 1.2 }}>{person.numStr}</Text>
+      </View>
+    </Pressable>
+  );
+  /* ROW Dev: TELEMETRY is the bar's head (App.tsx) and LIVE sits by the clock on the page, so no tag here. */
   const head = (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 12 * k, paddingHorizontal: 18 * k, paddingTop: 10 * k, paddingBottom: 4 * k }}>
-      <Pressable accessibilityRole="link" accessibilityLabel={`${person.name}'s profile`} onPress={() => onRower(person.rowerNumber)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12 * k, flex: 1, opacity: pressed ? 0.6 : 1 })}>
-        <Avatar uri={person.avatar} name={person.name} num={person.numStr} size={Math.round(44 * k)} />
-        <View style={{ flex: 1 }}>
-          <Text numberOfLines={1} style={{ fontFamily: F.bold, fontSize: 20 * k, color: C.ink }}>
-            {person.name}
-          </Text>
-          <Text style={{ fontFamily: F.mono, fontSize: 12 * k, color: C.gray, letterSpacing: 1.2 }}>{person.numStr}</Text>
-        </View>
-      </Pressable>
-      {got.status === "off" ? null : <LiveTelemetry live={live} k={k} />}
+      {who}
+      {got.status === "off" || dev ? null : <LiveTelemetry live={live} k={k} />}
     </View>
   );
   const toRow = rowId && onRow ? <Btn label="The row" onPress={() => onRow(rowId)} style={{ marginHorizontal: 18 * k, marginTop: 8 * k, marginBottom: 6 * k }} /> : null;
@@ -159,16 +165,37 @@ export function WatchScreen({ num, onRower, onRow }: { num: number; onRower: (n:
     </View>
   );
   const game = hasGame ? <Game line={line} k={k} side={side} /> : null;
-  if (sp.dev) {
-    /* FIVE LOOKS (owner, 2026-12-15): the game's place goes to the race look's own head. */
+  if (dev) {
+    /* VERSION 1, THE MONITOR (owner, 2026-12-15: "for version 1, we will go with the monitor"): the one
+       view for every door (live/Monitor.tsx LiveView), upright only. The game's race is the race
+       module: its boats either side are the game's own, said by the seconds the phone sends (no
+       names, nothing to open), placed at the rower's speed. A crawl or Row Club stays under it. */
     const r = v.race;
-    const race: RaceBits | null = r ? { place: r.place, of: r.of, ahead: r.ahead === null ? null : { gap: `−${secs(r.ahead)} s` }, behind: r.behind === null ? null : { gap: `+${secs(r.behind)} s` }, best: r.pb === null ? null : { label: "vs PB", value: `${r.pb >= 0 ? "+" : "−"}${secs(Math.abs(r.pb))} s` } } : null;
-    const w = Math.min(width, 900);
+    const speed = line.pace > 0 ? 500 / line.pace : 0;
+    const racers: RaceRacer[] | null = r
+      ? [
+          ...(r.ahead !== null ? [{ id: "ghost:ahead", name: "Boat ahead", meters: now.m + r.ahead * speed, place: r.place - 1 }] : []),
+          { id: "me", name: person.name, meters: now.m, place: r.place },
+          ...(r.behind !== null ? [{ id: "ghost:behind", name: "Boat behind", meters: Math.max(0, now.m - r.behind * speed), place: r.place + 1 }] : []),
+        ]
+      : null;
+    const other = v.crawl || v.club ? <Game line={{ ...line, view: { ...v, race: null } }} k={k} side={false} /> : null;
     return (
       <ScrollView style={{ flex: 1, backgroundColor: C.paper }} contentContainerStyle={{ paddingBottom: 120 }} scrollEnabled={!held}>
-        {head}
         {toRow}
-        <Spectate look={sp.look} now={now} piece={pieceOf(v.piece, v.pieceM, v.pieceS)} beats={beats} recs={curveLog} ink={paperInk()} k={k} width={w} cols={w >= 700 ? 3 : 2} race={race} extra={game ? <View style={{ paddingHorizontal: 18 * k, paddingTop: 8 * k }}>{game}</View> : null} />
+        <LiveView
+          who={who}
+          live={live}
+          now={now}
+          piece={pieceOf(v.piece, v.pieceM, v.pieceS)}
+          beats={beats}
+          recs={curveLog}
+          ink={paperInk()}
+          k={k}
+          width={width}
+          race={racers ? <RaceModule racers={racers} focus="me" of={r!.of} note={r!.pb === null ? undefined : `${r!.pb >= 0 ? "+" : "−"}${secs(Math.abs(r!.pb))} s vs best`} k={k} /> : null}
+          extra={other}
+        />
       </ScrollView>
     );
   }
