@@ -568,7 +568,8 @@ function RacerSheet({ wave, lobbyId, sim, boat, boats, meters, me, onClose }: { 
               extra={
                 <View style={{ paddingHorizontal: 18 }}>
                   <View style={{ flexDirection: "row", marginTop: 6, gap: 12 }}>
-                    {fig(boat.ended ? whole(boat.t) : proj ? whole(proj) : "—", boat.ended ? "Time" : "Finish on", K.ink, 30)}
+                    {/* The finish is in the figures above (FINISH ≈); here only the time once home. */}
+                    {boat.ended ? fig(whole(boat.t), "Time", K.ink, 30) : null}
                     {fig(vsBest === null ? "—" : Math.round(Math.abs(vsBest)) === 0 ? "Even" : `${vsBest < 0 ? "−" : "+"}${whole(Math.abs(vsBest))}`, best ? `vs best ${boat.best}` : "No best yet", vsBest !== null && vsBest <= 0 ? "#7CE38B" : K.ink, 30)}
                   </View>
                   {ahead || behind ? (
