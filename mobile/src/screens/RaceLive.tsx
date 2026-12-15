@@ -573,6 +573,12 @@ function RacerSheet({ wave, lobbyId, sim, boat, boats, meters, me, onClose }: { 
       </View>
     );
   };
+  /* The gap to a boat near, as the cards say it. */
+  const gapOf = (b: Boat) => {
+    const m = Math.abs(b.at - boat.at);
+    const secs = speed > 0 ? m / speed : 0;
+    return b.ended && boat.ended ? `${b.t > boat.t ? "+" : "−"}${whole(Math.abs(b.t - boat.t))}` : b.ended ? `home ${whole(b.t)}` : `${Math.round(m)} m${secs ? ` · ${secs.toFixed(1)} s` : ""}`;
+  };
   const strokeCharts = st.length > 1;
   /* The graphs' points: every stroke the race has; else the 100 m trail (a phone before 12-14); else
      the figures as they are read (useBeats above). */
@@ -609,6 +615,9 @@ function RacerSheet({ wave, lobbyId, sim, boat, boats, meters, me, onClose }: { 
               k={1}
               width={sheetW}
               cols={sheetW >= 700 ? 3 : 2}
+              /* ROW Dev's five looks (live/Looks.tsx, 12-15): the race look's head, and every stroke's curve to scrub. */
+              race={idx >= 0 ? { place: idx + 1, of: boats.length, ahead: ahead ? { name: ahead.k === me ? "You" : ahead.name, gap: gapOf(ahead) } : null, behind: behind ? { name: behind.k === me ? "You" : behind.name, gap: gapOf(behind) } : null, best: vsBest === null ? null : { label: `vs best ${boat.best}`, value: Math.round(Math.abs(vsBest)) === 0 ? "Even" : `${vsBest < 0 ? "−" : "+"}${whole(Math.abs(vsBest))}` } } : null}
+              curveLog={st.filter((x) => x.curve.length > 2).map((x) => ({ c: x.curve, t: x.t, m: x.m, n: x.n }))}
               extra={
                 <View style={{ paddingHorizontal: 18 }}>
                   <View style={{ flexDirection: "row", marginTop: 6, gap: 12 }}>

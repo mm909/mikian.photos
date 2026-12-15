@@ -4,6 +4,8 @@ import Svg, { Circle, Line, Path, Polyline, Text as SvgText } from "react-native
 import { useTouch } from "../charts";
 import { setSideDrag } from "../ui";
 import { C, F, fmtClock, fmtInt, fmtPace } from "../theme";
+import { Spectate, type CurveRec, type RaceBits } from "./Looks";
+import { useSpectate } from "./look";
 
 /* ONE ROWER, WATCHED: THE ONE SCREEN (owner, 2026-12-15: "this view can be reused for just anyone
  * that is viewing someone who's rowing. Like we don't have to design like a new UI every time ...
@@ -114,42 +116,10 @@ export function Figures({ now, piece, finish, ink, k, room, cols, plain }: { now
     { label: "Avg /500m", value: fmtSplit(now.avgPace) },
   ];
   const tileW = (room - 20 * k) / cols - 16 * k;
-  const metersStr = fmtInt(Math.floor(now.m));
-  const metersSize = Math.min(92 * k, (room - 36 * k) / (Math.max(5, metersStr.length) * 0.74));
   const tileSize = Math.min(48 * k, tileW / 3.7);
-  const toGo = piece && piece.meters > 0 ? Math.max(0, piece.meters - now.m) : piece && piece.seconds > 0 ? Math.max(0, piece.seconds - now.t) : null;
-  const through = piece && piece.meters > 0 ? now.m / piece.meters : piece && piece.seconds > 0 ? now.t / piece.seconds : null;
   return (
     <View>
-      <View style={{ paddingHorizontal: 18 * k, paddingTop: 6 * k }}>
-        <View style={{ flexDirection: "row", alignItems: "center" }}>
-          <Text style={[label(k, ink.gray), { flex: 1 }]}>Meters</Text>
-          {piece && !plain ? (
-            <View style={{ borderWidth: 1, borderColor: ink.ink, borderRadius: 4 * k, paddingHorizontal: 7 * k, paddingVertical: 2 * k }}>
-              <Text style={{ fontFamily: F.monoBold, fontSize: 12 * k, letterSpacing: 1, color: ink.ink }}>{piece.words.toUpperCase()}</Text>
-            </View>
-          ) : null}
-        </View>
-        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={{ fontFamily: F.black, fontSize: metersSize, lineHeight: metersSize * 1.1, color: ink.ink, fontVariant: ["tabular-nums"], letterSpacing: -2 }}>
-          {metersStr}
-        </Text>
-        {through !== null && toGo !== null ? (
-          <View style={{ height: 8 * k, borderRadius: 4 * k, backgroundColor: ink.pale, overflow: "hidden", marginTop: 6 * k }}>
-            <View style={{ width: `${Math.round(Math.min(1, through) * 1000) / 10}%`, height: "100%", backgroundColor: ink.accent }} />
-          </View>
-        ) : null}
-        {toGo !== null || est ? (
-          <View style={{ flexDirection: "row", alignItems: "baseline", marginTop: 6 * k }}>
-            <Text style={[label(k, ink.gray), { flex: 1 }]}>{toGo === null ? "" : piece && piece.meters > 0 ? `${fmtInt(toGo)} m to go` : `${fmtClock(toGo, false)} to go`}</Text>
-            {est ? (
-              <Text style={label(k, ink.gray)}>
-                {`${est.label} `}
-                <Text style={{ fontFamily: F.black, fontSize: 22 * k, letterSpacing: 0, color: ink.ink, fontVariant: ["tabular-nums"] }}>{est.value}</Text>
-              </Text>
-            ) : null}
-          </View>
-        ) : null}
-      </View>
+      <MetersBlock now={now} piece={piece} est={est} ink={ink} k={k} room={room} plain={plain} />
       <View style={{ flexDirection: "row", flexWrap: "wrap", paddingHorizontal: 10 * k, paddingTop: 10 * k }}>
         {tiles.map((x) => (
           <View key={x.label} style={{ width: `${100 / cols}%`, paddingHorizontal: 8 * k, paddingVertical: 10 * k }}>
@@ -160,6 +130,46 @@ export function Figures({ now, piece, finish, ink, k, room, cols, plain }: { now
           </View>
         ))}
       </View>
+    </View>
+  );
+}
+
+/* The meters, big, the piece small beside them, the bar through the piece, what is left and the
+   finish. `size` sets the meters' type; else as big as `room` allows. */
+export function MetersBlock({ now, piece, est, ink, k, room, plain, size }: { now: Now; piece: Piece | null; est: Finish; ink: Ink; k: number; room: number; plain?: boolean; size?: number }) {
+  const metersStr = fmtInt(Math.floor(now.m));
+  const metersSize = size ?? Math.min(92 * k, (room - 36 * k) / (Math.max(5, metersStr.length) * 0.74));
+  const toGo = piece && piece.meters > 0 ? Math.max(0, piece.meters - now.m) : piece && piece.seconds > 0 ? Math.max(0, piece.seconds - now.t) : null;
+  const through = piece && piece.meters > 0 ? now.m / piece.meters : piece && piece.seconds > 0 ? now.t / piece.seconds : null;
+  return (
+    <View style={{ paddingHorizontal: 18 * k, paddingTop: 6 * k }}>
+      <View style={{ flexDirection: "row", alignItems: "center" }}>
+        <Text style={[label(k, ink.gray), { flex: 1 }]}>Meters</Text>
+        {piece && !plain ? (
+          <View style={{ borderWidth: 1, borderColor: ink.ink, borderRadius: 4 * k, paddingHorizontal: 7 * k, paddingVertical: 2 * k }}>
+            <Text style={{ fontFamily: F.monoBold, fontSize: 12 * k, letterSpacing: 1, color: ink.ink }}>{piece.words.toUpperCase()}</Text>
+          </View>
+        ) : null}
+      </View>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={{ fontFamily: F.black, fontSize: metersSize, lineHeight: metersSize * 1.1, color: ink.ink, fontVariant: ["tabular-nums"], letterSpacing: -2 }}>
+        {metersStr}
+      </Text>
+      {through !== null && toGo !== null ? (
+        <View style={{ height: 8 * k, borderRadius: 4 * k, backgroundColor: ink.pale, overflow: "hidden", marginTop: 6 * k }}>
+          <View style={{ width: `${Math.round(Math.min(1, through) * 1000) / 10}%`, height: "100%", backgroundColor: ink.accent }} />
+        </View>
+      ) : null}
+      {toGo !== null || est ? (
+        <View style={{ flexDirection: "row", alignItems: "baseline", marginTop: 6 * k }}>
+          <Text style={[label(k, ink.gray), { flex: 1 }]}>{toGo === null ? "" : piece && piece.meters > 0 ? `${fmtInt(toGo)} m to go` : `${fmtClock(toGo, false)} to go`}</Text>
+          {est ? (
+            <Text style={label(k, ink.gray)}>
+              {`${est.label} `}
+              <Text style={{ fontFamily: F.black, fontSize: 22 * k, letterSpacing: 0, color: ink.ink, fontVariant: ["tabular-nums"] }}>{est.value}</Text>
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -414,8 +424,19 @@ function Curves({ list, w, h, ink }: { list: number[][]; w: number; h: number; i
 
 /* ---------------------------------------------------------------- the whole of it */
 
-/* The figures, what the screen around it adds (`extra`), the graphs, and anything further under them. */
-export function OneRower({ now, piece, finish, beats, curves, ink, k, width, cols, graphs = true, extra, children }: { now: Now; piece: Piece | null; finish?: Finish; beats: Beat[]; curves: number[][]; ink: Ink; k: number; width: number; cols: number; graphs?: boolean; extra?: ReactNode; children?: ReactNode }) {
+/* The figures, what the screen around it adds (`extra`), the graphs, and anything further under them.
+   In ROW Dev the look picked under Settings › Developer › Spectate look (live/Looks.tsx; owner,
+   2026-12-15: "Give me like 5 different looks"); `race` and `curveLog` feed those looks and are
+   optional, so every caller as it was still draws. The store app: as it was. */
+export function OneRower({ now, piece, finish, beats, curves, ink, k, width, cols, graphs = true, extra, children, race, curveLog }: { now: Now; piece: Piece | null; finish?: Finish; beats: Beat[]; curves: number[][]; ink: Ink; k: number; width: number; cols: number; graphs?: boolean; extra?: ReactNode; children?: ReactNode; /* Place and the boats either side, for the race look. */ race?: RaceBits | null; /* Every curve kept with its moment, for scrubbing the strokes. */ curveLog?: CurveRec[] }) {
+  const sp = useSpectate();
+  if (sp.dev && graphs) {
+    return (
+      <Spectate look={sp.look} now={now} piece={piece} finish={finish} beats={beats} recs={curveLog ?? curves.map((c) => ({ c, t: NaN, m: NaN }))} ink={ink} k={k} width={width} cols={cols} race={race} extra={extra}>
+        {children}
+      </Spectate>
+    );
+  }
   return (
     <View>
       <Figures now={now} piece={piece} finish={finish} ink={ink} k={k} room={width} cols={cols} plain={!graphs} />

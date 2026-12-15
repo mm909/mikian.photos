@@ -6,6 +6,8 @@ import { monitorScale, useLayout } from "../layout";
 import { C, F, fmtInt } from "../theme";
 import { Avatar, Btn, TelemetryMark, scrub, useSideHeld } from "../ui";
 import { Figures, Graphs, paperInk, pieceOf, useBeats, useCurves, type Now } from "../live/OneRower";
+import { Spectate, useCurveLog, type RaceBits } from "../live/Looks";
+import { useSpectate } from "../live/look";
 
 /* ONE ROWER, WATCHED LIVE (owner, 2026-11-29): "Tap them and see their
  * current live stats and where they are in the game", not their exact
@@ -105,6 +107,9 @@ export function WatchScreen({ num, onRower, onRow }: { num: number; onRower: (n:
   const ln = got?.line ?? null;
   const beats = useBeats(`watch:${num}`, ln && live ? { t: ln.t, m: ln.m, pace: ln.pace, spm: ln.spm, watts: ln.watts ?? 0, hr: ln.hr ?? 0 } : null);
   const curves = useCurves(`watch:${num}`, ln?.view.curve);
+  /* ROW Dev: the look picked (live/Looks.tsx), the curves kept with their moment for scrubbing. */
+  const sp = useSpectate();
+  const curveLog = useCurveLog(`watch:${num}`, ln?.view.curve, ln?.t, ln?.m);
 
   if (gone) return <Note text={gone} />;
   if (!got) return <Note text="" />;
@@ -154,6 +159,19 @@ export function WatchScreen({ num, onRower, onRow }: { num: number; onRower: (n:
     </View>
   );
   const game = hasGame ? <Game line={line} k={k} side={side} /> : null;
+  if (sp.dev) {
+    /* FIVE LOOKS (owner, 2026-12-15): the game's place goes to the race look's own head. */
+    const r = v.race;
+    const race: RaceBits | null = r ? { place: r.place, of: r.of, ahead: r.ahead === null ? null : { gap: `−${secs(r.ahead)} s` }, behind: r.behind === null ? null : { gap: `+${secs(r.behind)} s` }, best: r.pb === null ? null : { label: "vs PB", value: `${r.pb >= 0 ? "+" : "−"}${secs(Math.abs(r.pb))} s` } } : null;
+    const w = Math.min(width, 900);
+    return (
+      <ScrollView style={{ flex: 1, backgroundColor: C.paper }} contentContainerStyle={{ paddingBottom: 120 }} scrollEnabled={!held}>
+        {head}
+        {toRow}
+        <Spectate look={sp.look} now={now} piece={pieceOf(v.piece, v.pieceM, v.pieceS)} beats={beats} recs={curveLog} ink={paperInk()} k={k} width={w} cols={w >= 700 ? 3 : 2} race={race} extra={game ? <View style={{ paddingHorizontal: 18 * k, paddingTop: 8 * k }}>{game}</View> : null} />
+      </ScrollView>
+    );
+  }
   return (
     <ScrollView style={{ flex: 1, backgroundColor: C.paper }} contentContainerStyle={{ paddingBottom: 120 }} scrollEnabled={!held}>
       {head}
