@@ -11,7 +11,7 @@ import { monthFromKey, type Month } from "@/lib/rowPeriod";
 import { siteSettings } from "@/lib/rowSettings";
 import { ROWTEMBER_ORIGIN } from "@/lib/rowSegments";
 import { boardDataRaw } from "./boardData";
-import { censorFor, crossedMilestones, freshPublicRow, milestoneMail, rowLoggedMail, type Censor, type RowLogged } from "./rowMail";
+import { censorFor, crossedMilestones, freshPublicRow, milestoneMail, type Censor, type RowLogged } from "./rowMail";
 
 /* ONE ROW, SAVED. Everything that happens once a row has passed its checks:
  * the rate limit, the caps, the title it gets when none was typed, the row
@@ -178,8 +178,10 @@ export async function saveRow(participant: SaveParticipant, input: EntryInput, p
         censor = { kind: "full", digits: digitCount(totalNow), why: "unknown" };
       }
     }
-    const note = rowLoggedMail(logged, censor);
-    if (!pushedOwner) await sendOwnerNotification(note.subject, note.text, undefined, notifyTo);
+    /* NO ROW EMAIL (owner, 2026-12-14, of a row's email: "I don't need these emails anymore. I just
+     * need the push notifications where applicable"). A row reaches him by push only (rowNotify.ts);
+     * the milestone note below still emails. */
+    void pushedOwner;
 
     // The milestone note: censored JUST FOR THE ELITE (owner, 2026-09-16,
     // second telling: "make emails censored just for the elite"). A rower
