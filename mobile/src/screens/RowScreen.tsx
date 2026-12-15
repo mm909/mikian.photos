@@ -209,8 +209,9 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
   /* ROW TOGETHER, the lobbies (Lobbies.tsx), over this screen. In development: the owner's. */
   const lobbies = devFor(me);
   const [lobbyOpen, setLobbyOpen] = useState(false);
-  /* THE WORKOUT, WRITTEN TO THE PM5 (WorkoutPicker.tsx, erg/workout.ts; owner, 2026-12-14). In
-     development: the owner's. A demo row is not written to (the simulator takes no commands); the
+  /* THE WORKOUT, WRITTEN TO THE PM5 (WorkoutPicker.tsx, erg/workout.ts; owner, 2026-12-14). Live
+     for everyone (owner, 2026-12-15: "something I'd like to move to prod today ... is the write back.
+     I tested it yesterday and it worked well"). A demo row is not written to (the simulator takes no commands); the
      piece is still named on its recording. */
   const [setting, setSetting] = useState(false);
   const [setSaid, setSetSaid] = useState("");
@@ -471,7 +472,7 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
       />
     );
   }
-  if (erg.phase === "live" && (arcadeFor(me) || lobbies) && mode === null) {
+  if (erg.phase === "live" && mode === null) {
     return (
       /* A phone's width of column on an iPad (src/layout.ts): the monitor takes the whole screen, its picker does not. */
       <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, padding: 20, justifyContent: "center", width: "100%", maxWidth: MAX_W, alignSelf: "center" }}>
@@ -481,7 +482,7 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
           What are you <Text style={{ color: C.accent }}>rowing</Text>?
         </Text>
         {lobbySheet}
-        {lobbies ? <WorkoutPicker cta={setSaid ? "Row anyway" : "Row"} busy={setting} said={setSaid} onGo={(w) => void goRow(w)} /> : <Btn label="Free row" quiet onPress={() => setMode("free")} />}
+        <WorkoutPicker cta={setSaid ? "Row anyway" : "Row"} busy={setting} said={setSaid} onGo={(w) => void goRow(w)} />
         {lobbies ? (
           <Btn
             label="Race"

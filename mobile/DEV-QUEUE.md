@@ -16,8 +16,7 @@ Every feature built behind `devFor` (src/arcade/gate.ts) has a line here until i
 | Drag factor chart on a row's analytics, only when the drag moved (range 3+); profile tab pressed on Stats goes to the gallery | Review.tsx DragAlong, erg/dragAlong.ts; Profile.tsx | His look (12-15, dec15-drag) |
 | Live races / lobbies (Race under the plus, codes, start-time wheels, heats, director sheet) | RowScreen.tsx `lobbies`, RaceLive.tsx | Step 2: join flow, the hourly race, spectate list → one-rower view (12-15 round, dec15-races) |
 | The hourly race (10K every hour × 5) | RaceLive.tsx, lobbies.ts | Step 2 |
-| Workout picker, What are you rowing (shows only after a PM5 connects) | WorkoutPicker.tsx, RowScreen.tsx | Step 3 |
-| Workouts written to the PM5; every recording says what was rowed | erg/workout.ts, pm5/csafe.ts | Step 3, a real-PM5 test |
+| Workout picker and write-back: ungated in code 12-15 (dec15-writeback), reaches the store app at the next production publish | WorkoutPicker.tsx, RowScreen.tsx, erg/workout.ts | His gym re-test 12-15, then publish |
 | Race day 2 remote (race from anywhere at a set time, team, double) | RaceDay.tsx, RaceDayEvent.tsx | Step 4 |
 | Race day waves are lobbies (a wave opens the race screen: Opt in, your PM5, + Add erg; the phone spectate list; test wave in 5 min) | RaceLive.tsx, RaceSpectate.tsx, RoomErgs.tsx, Settings › Developer › Simulations | Step 4, a real PM5 on the test wave |
 | One race day page (events tab, See your entry, search, Settings all open it in ROW Dev; iris preloaded; summary, Change, Opt out) | RaceDayEvent.tsx | Race day iteration |
