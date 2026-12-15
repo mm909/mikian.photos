@@ -25,7 +25,7 @@
  * oldest first, the last one this row's day), which the screen lays out as
  * four weeks of seven. */
 import { addDays, shortDate } from "../planner";
-import { fmtInt } from "../theme";
+import { fmtClock, fmtInt } from "../theme";
 
 /* One of the rower's rows: its id, its day ("2026-11-28"), meters,
  * seconds, and when it was logged (ms), to order two on one day. */
@@ -141,4 +141,37 @@ export function highlightFacts(id: string, history: HistRow[] | null | undefined
   }
   if (negative) out.push({ kind: "negative", line: "A negative split.", tag: "Negative split", since: "Second half quicker" });
   return out.slice(0, 3);
+}
+
+/* NEW BESTS, called out at the head of the page a row lands on (owner, 2026-12-15: "we need to
+ * call out Bests a little more. It needs to be a little more obvious. It needs to feel cool when
+ * you get a new best pace ... instead of ... text, we should have an indicator, that you rode your
+ * fastest pace"). Only the highlights above that are the best of ALL the rower's rows ("yet"):
+ * fastest at this distance, most meters in a week, longest row. Nothing else is read: a row's
+ * fastest 500 or its watts are not kept for the rows behind it, so they have nothing to beat.
+ * Each carries the figure now, the figure it beat and the gain, set out for the badge. */
+export type Best = { kind: "fastest" | "week" | "longest"; what: string; now: string; was: string; gain: string };
+export function bestsOf(id: string, history: HistRow[] | null | undefined): Best[] {
+  const me = history?.find((r) => r.id === id);
+  if (!me || !(me.m > 0) || !(me.s > 0)) return [];
+  const out: Best[] = [];
+  for (const h of highlightFacts(id, history, "Your")) {
+    if (h.kind === "negative" || !h.rule?.yet) continue;
+    if (h.kind === "fastest") {
+      /* The old best's pace over this row's meters: the same distance, within a percent. */
+      const was = (h.rule.v * me.m) / 500;
+      const gain = was - me.s;
+      if (gain <= 0) continue;
+      out.push({ kind: "fastest", what: h.name, now: fmtClock(me.s), was: fmtClock(was), gain: `${gain.toFixed(1)} s faster` });
+    } else if (h.kind === "week") {
+      const gain = h.me.v - h.rule.v;
+      if (gain <= 0) continue;
+      out.push({ kind: "week", what: "Meters in a week", now: `${fmtInt(h.me.v)} m`, was: `${fmtInt(h.rule.v)} m`, gain: `+${fmtInt(gain)} m` });
+    } else {
+      const gain = h.me.v - h.rule.v;
+      if (gain <= 0) continue;
+      out.push({ kind: "longest", what: "Longest row", now: `${fmtInt(h.me.v)} m`, was: `${fmtInt(h.rule.v)} m`, gain: `+${fmtInt(gain)} m` });
+    }
+  }
+  return out;
 }

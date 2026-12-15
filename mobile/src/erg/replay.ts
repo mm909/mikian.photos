@@ -15,10 +15,13 @@ import { flat, ramp, step, synthDoc } from "./synthRow";
  * bar, the board move and the reading all run as they do after a real row. Nothing is sent and
  * nothing is kept: the page draws it from what is here, and Done drops it. */
 
-export type ReplayKind = "usual" | "best" | "pass3" | "first";
+export type ReplayKind = "usual" | "best" | "bests" | "pass3" | "first";
 export const REPLAYS: { kind: ReplayKind; label: string; sub: string }[] = [
   { kind: "usual", label: "A usual 5K", sub: "Your pace, one place up the board." },
   { kind: "best", label: "A new 5K best", sub: "Seven seconds under your best 5K." },
+  /* Two bests at once (owner, 2026-12-15: "It needs to feel cool when you get a new best pace"):
+     the fastest 10K and the most meters in a week, for the NEW BEST stamp's second line. */
+  { kind: "bests", label: "Two new bests", sub: "A 10K nine seconds under your best, and your biggest week." },
   { kind: "pass3", label: "Passes three", sub: "A 5K that climbs three places." },
   { kind: "first", label: "First row ever", sub: "Nothing before it: no rows, no meters." },
 ];
@@ -57,7 +60,19 @@ export function replayOf(kind: ReplayKind, me: Me, today: string, now = Date.now
   let monthBefore: number;
   let lifeBefore: number;
   let pass: number;
-  if (kind === "first") {
+  let meters = 5000;
+  if (kind === "bests") {
+    meters = 10_000;
+    doc = synthDoc({ meters, pace: flat(118), spm: flat(25), wobble: 0.3, seed: 45, startedAt });
+    const s = doc.totals.tenths / 10;
+    const five = s / 2 + 30;
+    /* Days back, meters, seconds: the 10Ks slower than this one, never two big days in one week. */
+    const past: [number, number, number][] = [[27, 10_000, s + 21], [23, 5000, five], [18, 10_000, s + 9], [13, 5000, five + 4], [8, 10_000, s + 14], [3, 5000, five - 2], [1, 5000, five + 1]];
+    history = past.map(([d, m, sec], i) => ({ id: `replay-h${i}`, day: addDays(today, -d), m, s: sec, at: i }));
+    monthBefore = 64_000;
+    lifeBefore = Math.max(life, monthBefore + 240_000);
+    pass = 2;
+  } else if (kind === "first") {
     /* With a strap, so the reading has something of its own to say with nothing to compare. */
     doc = synthDoc({ meters: 5000, pace: flat(128), spm: flat(23), hr: ramp(138, 176, 0.05, 1), seed: 41, startedAt });
     history = [];
@@ -87,10 +102,10 @@ export function replayOf(kind: ReplayKind, me: Me, today: string, now = Date.now
     pass = 1;
   }
   const seconds = doc.totals.tenths / 10;
-  history = [...history, { id: "demo", day: today, m: 5000, s: seconds, at: now }];
+  history = [...history, { id: "demo", day: today, m: meters, s: seconds, at: now }];
   return {
-    fresh: { meters: 5000, monthBefore, lifeBefore, inMonth: true, goal, monthWord },
+    fresh: { meters, monthBefore, lifeBefore, inMonth: true, goal, monthWord },
     doc,
-    fake: { title: "", caption: "", seconds, photos: [], day: today, board: boardOf(who, monthBefore, 5000, pass), history },
+    fake: { title: "", caption: "", seconds, photos: [], day: today, board: boardOf(who, monthBefore, meters, pass), history },
   };
 }
