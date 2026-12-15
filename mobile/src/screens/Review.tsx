@@ -1185,7 +1185,14 @@ function forceWords(f: AnalysisForce, compare: { title: string; force: AnalysisF
  * laid behind in the blue ("the line that I want to see on this chart is
  * the average, moving average of the work per stroke" over "all my rows
  * that are 5Ks"). */
-function WorkPerStroke({ pts, avg, trend, usual, w }: { pts: XY[]; avg: XY[]; trend: AnalysisTrend | null; usual: number[] | null; w: number }) {
+function WorkPerStroke({ pts: all, avg, trend, usual, w }: { pts: XY[]; avg: XY[]; trend: AnalysisTrend | null; usual: number[] | null; w: number }) {
+  /* NO STRAY DOTS (owner, 2026-12-14, of one dot far above the rest: "There's an outlier on this chart
+     that we should prob hide"): a stroke more than three quartile-spreads outside the middle half is
+     not drawn and does not stretch the scale. The average and the words are unchanged. */
+  const ys = all.map((p) => p.y).sort((a, b) => a - b);
+  const q = (f: number) => ys[Math.min(ys.length - 1, Math.max(0, Math.round(f * (ys.length - 1))))] ?? 0;
+  const spread = q(0.75) - q(0.25);
+  const pts = ys.length >= 8 && spread > 0 ? all.filter((p) => p.y >= q(0.25) - 3 * spread && p.y <= q(0.75) + 3 * spread) : all;
   const H = 200;
   const pw = w - PAD.l - PAD.r;
   const ph = H - PAD.t - PAD.b;
