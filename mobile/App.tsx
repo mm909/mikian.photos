@@ -1110,7 +1110,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
         }}
       />
     ) : (
-      <RowPage id={o.id} talk={o.talk} fresh={o.fresh} localDoc={o.doc} fake={o.fake} rows={rows} onRower={openRower} onDone={drop} menu={menu && top === o} onMenu={setMenu} onWho={(n) => setRowNum((m) => (m[o.id] === n ? m : { ...m, [o.id]: n }))} onMetric={openMetric} onPlan={() => push({ kind: "settings", page: "plan" })} />
+      <RowPage id={o.id} talk={o.talk} fresh={o.fresh} localDoc={o.doc} fake={o.fake} rows={rows} onRower={openRower} onDone={drop} menu={menu && top === o} onMenu={setMenu} onWho={(n) => setRowNum((m) => (m[o.id] === n ? m : { ...m, [o.id]: n }))} onMetric={openMetric} onPlan={() => push({ kind: "settings", page: "plan" })} onBest={(num, best) => push({ kind: "bests", num, best })} />
     );
 
   /* EDGE TO EDGE while the crawler is the page in view on its side (src/bleed.ts): the app is let

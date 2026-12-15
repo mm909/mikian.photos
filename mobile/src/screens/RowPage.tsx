@@ -5,13 +5,13 @@ import { VideoView, useVideoPlayer } from "expo-video";
 import { api, type BoardData, type BoardRow, type FollowState, type Me, type Photo } from "../api";
 import { CloseIcon, ShareIcon } from "../icons";
 import type { TelemetryDoc } from "../pm5/session";
-import { arcadeFor, devFor } from "../arcade/gate";
+import { arcadeFor } from "../arcade/gate";
 import { useSession } from "../session";
 import { Chip, Ctl, Dash, Dateline, Dot, Eye, Lead, mono } from "../site";
 import { ROW_URL, shareRowLink, type Fetched } from "../files";
 import { GROUNDS, M2D_REELS, REEL_MAX_S, REEL_MIN_S, STRIP, deck, filmFps, keepReelLength, reelLengthNow, savedReelLength, filmReel, gifReel, rowReels, shareGif, reelStillUri, reelStripUri, copySticker, shareFilm, shareSticker, stickerUri, type ClipId, type GroundId, type ReelSource, type Sticker } from "../stickers";
 import type { Row } from "../store";
-import { bestsOf, type HistRow } from "../erg/highlights";
+import { bestsOf, type BestKey, type HistRow } from "../erg/highlights";
 import { NewBest } from "./NewBest";
 import { C, F, LADDER, fmtClock, fmtInt, fmtPace, isDark, lifetimeTag } from "../theme";
 import type { Faked } from "./RowScreen";
@@ -122,8 +122,11 @@ export function RowPage({
   onMetric,
   fake,
   onPlan,
+  onBest,
 }: {
   onPlan?: () => void;
+  /* A NEW BEST pressed: the rower's bests page at that best (NewBest.tsx; Profile.tsx BestsScreen). */
+  onBest?: (num: number, key: BestKey) => void;
   id: string;
   fresh?: Fresh;
   /* A demo row "logged" (RowScreen.tsx Faked): the page is drawn from
@@ -230,7 +233,7 @@ export function RowPage({
           pace is second and no smaller than it needs to be; the time is the
           small one under it. */}
       {fresh && r.meters ? (
-        <Logged fresh={fresh} meters={r.meters} line={figures} onRower={onRower} pretend={!!fake} board={fake?.board} best={devFor(me) ? <NewBest bests={bestsOf(r.id, r.history)} /> : null} />
+        <Logged fresh={fresh} meters={r.meters} line={figures} onRower={onRower} pretend={!!fake} board={fake?.board} best={<NewBest bests={bestsOf(r.id, r.history)} onOpen={onBest ? (key) => onBest(r.rowerNumber, key) : undefined} />} />
       ) : (
         <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", marginTop: 16 }}>
           {/* In the ink, not the blue (owner, 2026-11-23: "let's default it
@@ -510,7 +513,7 @@ const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["
  * BOARD, the rower's own line among the five above and the one below. */
 
 
-function Logged({ fresh, meters, line, onRower, pretend, board, best }: { fresh: Fresh; meters: number; line: ReactNode; /* NEW BEST (NewBest.tsx), under the row's own line; ROW Dev only, 2026-12-15. */ best?: ReactNode; onRower: (n: number) => void; /* A demo row: the board has not had these meters, so the slice adds them. */ pretend?: boolean; /* The developer's replay: its own board, made up on the phone (erg/replay.ts). */ board?: BoardRow[] }) {
+function Logged({ fresh, meters, line, onRower, pretend, board, best }: { fresh: Fresh; meters: number; line: ReactNode; /* NEW BEST (NewBest.tsx), under the row's own line; for everyone since 2026-12-15. */ best?: ReactNode; onRower: (n: number) => void; /* A demo row: the board has not had these meters, so the slice adds them. */ pretend?: boolean; /* The developer's replay: its own board, made up on the phone (erg/replay.ts). */ board?: BoardRow[] }) {
   const [go, setGo] = useState(false);
   useEffect(() => {
     const t = setTimeout(() => setGo(true), 250);

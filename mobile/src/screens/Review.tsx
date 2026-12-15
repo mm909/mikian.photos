@@ -24,7 +24,8 @@ import { GradeTile, HighlightTiles, NumberSheet, Quadrant, RangeChart, wholePace
 import { Pages } from "./Pages";
 import { Axes, Box, BOX_PAD, Key, Lab, PAD, pathOf } from "./reviewBits";
 import { readingOf, readStrokesOf, type PastRec } from "../erg/reading";
-import { devFor } from "../arcade/gate";
+
+import { TelemetryBox } from "../TelemetryBox";
 
 /* THE READ (owner, 2026-11-14, of the website's saved-session screen: "this
  * needs to be a focus of the app ... make it really good"; and 2026-11-21,
@@ -246,9 +247,10 @@ export function Review({
 
   /* THE READING (owner, 2026-12-14: "let's put them in the dev app"): two sentences under the
    * head, worked out here from the recording, against the rower's last ten rows and their rows at
-   * the distance (erg/reading.ts). In ROW Dev for now. */
+   * the distance (erg/reading.ts). For everyone since 2026-12-15 ("I think all these three can go
+   * live on the post row screen"), in a TELEMETRY box (TelemetryBox.tsx). */
   const reading = useMemo(() => {
-    if (!a || !state || state === "missing" || !devFor(who)) return null;
+    if (!a || !state || state === "missing") return null;
     try {
       const hist = history ?? (rows.length ? rows.map((r) => ({ id: r.id, day: r.day, m: r.meters, s: r.seconds, at: r.at })) : null);
       return readingOf({
@@ -266,7 +268,7 @@ export function Review({
     } catch {
       return null;
     }
-  }, [a, state, who, history, rows, recs, stroke, row.id, row.day]);
+  }, [a, state, history, rows, recs, stroke, row.id, row.day]);
 
   if (state === null)
     return (
@@ -425,10 +427,14 @@ export function Review({
           2026-11-21). Under it the highlights, since 2026-11-28 in place
           of the read's rank and pacing sentences. */}
       <Head a={a} onSplit={num(a.avgPaceTenths) ? () => setNum({ id: "pace", v: (a.avgPaceTenths as number) / 10 }) : undefined} />
+      {/* THE READING, ITS OWN SECTION (owner, 2026-12-15: "this section gets its own, becomes more of
+          a section and less of just text that's flat on the page"): a TELEMETRY box. */}
       {reading ? (
-        <Text accessibilityLabel={reading.text} style={{ fontFamily: F.sans, fontSize: 16, lineHeight: 23, color: C.ink, marginTop: 16, paddingTop: 12, borderTopWidth: 1, borderColor: C.line }}>
-          {reading.segs.map((g, i) => (g.b ? <Text key={i} style={{ fontFamily: F.bold }}>{g.t}</Text> : g.t))}
-        </Text>
+        <TelemetryBox style={{ marginTop: 16 }}>
+          <Text accessibilityLabel={reading.text} style={{ fontFamily: F.sans, fontSize: 16, lineHeight: 23, color: C.ink }}>
+            {reading.segs.map((g, i) => (g.b ? <Text key={i} style={{ fontFamily: F.bold }}>{g.t}</Text> : g.t))}
+          </Text>
+        </TelemetryBox>
       ) : null}
 
       {/* HIGHLIGHTS AND THE ROWER TYPE, where the rank and the pacing

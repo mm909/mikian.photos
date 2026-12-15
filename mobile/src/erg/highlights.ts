@@ -146,32 +146,55 @@ export function highlightFacts(id: string, history: HistRow[] | null | undefined
 /* NEW BESTS, called out at the head of the page a row lands on (owner, 2026-12-15: "we need to
  * call out Bests a little more. It needs to be a little more obvious. It needs to feel cool when
  * you get a new best pace ... instead of ... text, we should have an indicator, that you rode your
- * fastest pace"). Only the highlights above that are the best of ALL the rower's rows ("yet"):
- * fastest at this distance, most meters in a week, longest row. Nothing else is read: a row's
- * fastest 500 or its watts are not kept for the rows behind it, so they have nothing to beat.
- * Each carries the figure now, the figure it beat and the gain, set out for the badge. */
-export type Best = { kind: "fastest" | "week" | "longest"; what: string; now: string; was: string; gain: string };
+ * fastest pace").
+ *
+ * ONLY THE BESTS THE RECORDS PAGE KEEPS (owner, 2026-12-15: "New best meters in a week. We're not
+ * tracking meters in a week. Like, we don't have a leaderboard for that. So let's keep it with just
+ * biggest day, longest row, 5K, 10K"): the four of a rower's bests page (Profile.tsx BESTS), read
+ * the way that page reads them, so the stamp and the list it opens agree. Fastest 5K and 10K: a row
+ * within 50 m of the distance, ranked by its pace. Longest row: the most meters in one row. Biggest
+ * day: the most meters in one day, this row's day counting every row on it. Each is called only
+ * when it beats every row before it (three rows at least for longest and biggest day, so a rower's
+ * first rows are not all bests), and carries the figure now, the one it beat and the gain. `key`
+ * is the bests page's own key, for the press that opens it. */
+export type BestKey = "fastest5000" | "fastest10000" | "longest" | "bigday";
+export type Best = { key: BestKey; what: string; now: string; was: string; gain: string };
+const AT: { key: BestKey; at: number; what: string }[] = [
+  { key: "fastest5000", at: 5000, what: "5K" },
+  { key: "fastest10000", at: 10_000, what: "10K" },
+];
 export function bestsOf(id: string, history: HistRow[] | null | undefined): Best[] {
   const me = history?.find((r) => r.id === id);
-  if (!me || !(me.m > 0) || !(me.s > 0)) return [];
+  if (!me || !history || !(me.m > 0) || !(me.s > 0)) return [];
+  const prev = history.filter((r) => r.id !== id && r.m > 0 && (r.day < me.day || (r.day === me.day && r.at < me.at)));
   const out: Best[] = [];
-  for (const h of highlightFacts(id, history, "Your")) {
-    if (h.kind === "negative" || !h.rule?.yet) continue;
-    if (h.kind === "fastest") {
-      /* The old best's pace over this row's meters: the same distance, within a percent. */
-      const was = (h.rule.v * me.m) / 500;
-      const gain = was - me.s;
-      if (gain <= 0) continue;
-      out.push({ kind: "fastest", what: h.name, now: fmtClock(me.s), was: fmtClock(was), gain: `${gain.toFixed(1)} s faster` });
-    } else if (h.kind === "week") {
-      const gain = h.me.v - h.rule.v;
-      if (gain <= 0) continue;
-      out.push({ kind: "week", what: "Meters in a week", now: `${fmtInt(h.me.v)} m`, was: `${fmtInt(h.rule.v)} m`, gain: `+${fmtInt(gain)} m` });
-    } else {
-      const gain = h.me.v - h.rule.v;
-      if (gain <= 0) continue;
-      out.push({ kind: "longest", what: "Longest row", now: `${fmtInt(h.me.v)} m`, was: `${fmtInt(h.rule.v)} m`, gain: `+${fmtInt(gain)} m` });
-    }
+
+  /* FASTEST 5K, 10K: the best pace before at the distance, over this row's meters. */
+  for (const d of AT) {
+    if (Math.abs(me.m - d.at) > 50) continue;
+    const alike = prev.filter((r) => r.s > 0 && Math.abs(r.m - d.at) <= 50);
+    if (!alike.length) continue;
+    const pace = (r: HistRow) => r.s / r.m;
+    const best = alike.reduce((b, r) => (pace(r) < pace(b) ? r : b), alike[0]);
+    const was = pace(best) * me.m;
+    const gain = was - me.s;
+    if (gain <= 0) continue;
+    out.push({ key: d.key, what: d.what, now: fmtClock(me.s), was: fmtClock(was), gain: `${gain.toFixed(1)} s faster` });
+  }
+
+  if (prev.length >= 3) {
+    /* LONGEST ROW. */
+    const long = Math.max(...prev.map((r) => r.m));
+    if (me.m > long) out.push({ key: "longest", what: "Longest row", now: `${fmtInt(me.m)} m`, was: `${fmtInt(long)} m`, gain: `+${fmtInt(me.m - long)} m` });
+
+    /* BIGGEST DAY: this row's day with it, against every day before (this day before it included). */
+    const days = new Map<string, number>();
+    for (const r of prev) days.set(r.day, (days.get(r.day) ?? 0) + r.m);
+    const big = Math.max(...days.values());
+    const now = (days.get(me.day) ?? 0) + me.m;
+    /* A day of one row that is the longest row says the same twice: the longest row says it. */
+    const same = now === me.m && out.some((b) => b.key === "longest");
+    if (now > big && !same) out.push({ key: "bigday", what: "Biggest day", now: `${fmtInt(now)} m`, was: `${fmtInt(big)} m`, gain: `+${fmtInt(now - big)} m` });
   }
   return out;
 }
