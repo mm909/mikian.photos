@@ -4,8 +4,6 @@ import Svg, { Circle, Line, Path, Polyline, Text as SvgText } from "react-native
 import { useTouch } from "../charts";
 import { setSideDrag } from "../ui";
 import { C, F, fmtClock, fmtInt, fmtPace } from "../theme";
-import { Spectate, type CurveRec, type RaceBits } from "./Looks";
-import { useSpectate } from "./look";
 
 /* ONE ROWER, WATCHED: THE ONE SCREEN (owner, 2026-12-15: "this view can be reused for just anyone
  * that is viewing someone who's rowing. Like we don't have to design like a new UI every time ...
@@ -177,7 +175,9 @@ export function MetersBlock({ now, piece, est, ink, k, room, plain, size }: { no
 /* ---------------------------------------------------------------- the graphs */
 
 /* One point a graph draws: a stroke, or a line as it was read. */
-export type Beat = { t: number; m: number; pace: number; spm: number; watts: number; hr: number };
+/* `len` (m), `drive` and `rec` (s) where the screen has every stroke (a race); the watch screen's
+   reads have none (live/Monitor.tsx draws them on its MORE STATS page when they are there). */
+export type Beat = { t: number; m: number; pace: number; spm: number; watts: number; hr: number; len?: number; drive?: number; rec?: number };
 
 /* The lines as they are read, kept on the phone as they come: a read later than the last is added,
    one that goes back (a new piece) starts the list again. Kept by `key` for the app's life, so a
@@ -425,18 +425,9 @@ function Curves({ list, w, h, ink }: { list: number[][]; w: number; h: number; i
 /* ---------------------------------------------------------------- the whole of it */
 
 /* The figures, what the screen around it adds (`extra`), the graphs, and anything further under them.
-   In ROW Dev the look picked under Settings › Developer › Spectate look (live/Looks.tsx; owner,
-   2026-12-15: "Give me like 5 different looks"); `race` and `curveLog` feed those looks and are
-   optional, so every caller as it was still draws. The store app: as it was. */
-export function OneRower({ now, piece, finish, beats, curves, ink, k, width, cols, graphs = true, extra, children, race, curveLog }: { now: Now; piece: Piece | null; finish?: Finish; beats: Beat[]; curves: number[][]; ink: Ink; k: number; width: number; cols: number; graphs?: boolean; extra?: ReactNode; children?: ReactNode; /* Place and the boats either side, for the race look. */ race?: RaceBits | null; /* Every curve kept with its moment, for scrubbing the strokes. */ curveLog?: CurveRec[] }) {
-  const sp = useSpectate();
-  if (sp.dev && graphs) {
-    return (
-      <Spectate look={sp.look} now={now} piece={piece} finish={finish} beats={beats} recs={curveLog ?? curves.map((c) => ({ c, t: NaN, m: NaN }))} ink={ink} k={k} width={width} cols={cols} race={race} extra={extra}>
-        {children}
-      </Spectate>
-    );
-  }
+   The store app's view. ROW Dev draws live/Monitor.tsx LiveView instead, at the callers (Watch.tsx,
+   RaceLive.tsx RacerSheet); `race` and `curveLog` are still taken so a caller as it was still builds. */
+export function OneRower({ now, piece, finish, beats, curves, ink, k, width, cols, graphs = true, extra, children }: { now: Now; piece: Piece | null; finish?: Finish; beats: Beat[]; curves: number[][]; ink: Ink; k: number; width: number; cols: number; graphs?: boolean; extra?: ReactNode; children?: ReactNode; race?: unknown; curveLog?: unknown }) {
   return (
     <View>
       <Figures now={now} piece={piece} finish={finish} ink={ink} k={k} room={width} cols={cols} plain={!graphs} />

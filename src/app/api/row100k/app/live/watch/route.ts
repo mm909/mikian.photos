@@ -68,7 +68,7 @@ export async function GET(req: Request) {
       /* Its 5K over, the made-up rower has no row: the admin's own newest stands in, so the hand-off
          to the end of a row can be seen (12-15). */
       const row = ended ? ((await db.rowEntry.findFirst({ where: { participantId: me.id }, orderBy: { createdAt: "desc" }, select: { id: true } }))?.id ?? null) : null;
-      return yes({ person: SIM_PERSON, status: ended ? "finished" : "live", row, line: { ...v, ended, view: viewOf({ page: "race", pieceM: 5000, piece: "dist:5000", curve }) } });
+      return yes({ person: SIM_PERSON, status: ended ? "finished" : "live", row, line: { ...v, ended, view: viewOf(sim.piece === "free" ? { page: "monitor", pieceM: 0, piece: "free", curve } : { page: "race", pieceM: 5000, piece: "dist:5000", curve }) } });
     }
     const who = await rowerByNum(new URL(req.url).searchParams.get("num"));
     if (!who) return no("No such rower.", 404);

@@ -23,7 +23,6 @@ import { forgetSeen, GLOSSARY, setHighlight, useGloss } from "../glossary";
 import { arcadeFor, devFor } from "../arcade/gate";
 import { REPLAYS, type ReplayKind } from "../erg/replay";
 import { AddMeSetting, ErgsPage, SimsPage } from "./DevRaces"; /* 12-14 director */
-import { SpectateLookPicker } from "../live/Looks"; /* 12-15 spectate looks */
 import { openTelemetry } from "../telemetryDemo";
 import { useSession } from "../session";
 import { STAMP } from "../splash";
@@ -67,7 +66,7 @@ import { useNameCheck } from "../nameCheck";
  * account's reset, and the way to PASSWORD. */
 /* An admin's ten-minute pass, then the page in the browser sheet; the phone
  * turns freely until the sheet is closed. */
-export type SettingsPage = "sims" | "ergs" | "connect" | "account" | "privacy" | "notifications" | "appearance" | "concept2" | "developer" | "password" | "planner" | "return" | "m2d" | "usage" | "analytics" | "costs" | "churn" | "utilities" | "plan" | "about" | "arcade" | "glossary" | "tuning" | "telemetry" | "igfollow" | "raceday" | "spectate";
+export type SettingsPage = "sims" | "ergs" | "connect" | "account" | "privacy" | "notifications" | "appearance" | "concept2" | "developer" | "password" | "planner" | "return" | "m2d" | "usage" | "analytics" | "costs" | "churn" | "utilities" | "plan" | "about" | "arcade" | "glossary" | "tuning" | "telemetry" | "igfollow" | "raceday";
 
 const KIND: Record<string, [string, string]> = {
   passed: ["A rower I follow passes me", "At most one a day, however many passed."],
@@ -273,7 +272,6 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
             {devFor(me) ? <Go label="Simulations" sub="A race of 300 mid-race, a rower live, a race about to start, race day mid-race" onPress={() => onPage("sims")} /> : null}
             {devFor(me) ? <Go label="Ergs" sub="Every PM5 we have data from" onPress={() => onPage("ergs")} /> : null}
             {devFor(me) ? <Go label="Connect test" sub="Several ergs at once" onPress={() => onPage("connect")} /> : null}
-            {devFor(me) ? <Go label="Spectate look" sub="Five looks for watching one rower" onPress={() => onPage("spectate")} /> /* 12-15 */ : null}
             <View style={{ height: 26 }} />
             <Eye style={{ marginTop: 0, marginBottom: 0 }} left="Analytics" right="Only you" />
             <AnalyticsRows onPage={onPage} />
@@ -310,7 +308,6 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
   if (page === "sims") return wrap(devFor(me) ? <SimsPage /> : null);
   if (page === "ergs") return wrap(devFor(me) ? <ErgsPage /> : null);
   if (page === "connect") return wrap(devFor(me) ? <ConnectTest /> : null);
-  if (page === "spectate") return wrap(devFor(me) ? <SpectateLookPicker /> : null);
   if (page === "glossary") return wrap(<GlossaryPage />);
   if (page === "appearance") {
     return wrap(<Setting title="Dark mode" body="Ink for the page, cream for the type. Only on this phone." on={look.dark} onChange={look.setDark} />);

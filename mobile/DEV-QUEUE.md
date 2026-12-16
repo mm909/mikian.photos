@@ -28,7 +28,7 @@ Every feature built behind `devFor` (src/arcade/gate.ts) has a line here until i
 | Add me (races, director) | Settings | Step 2 |
 | Events tab second pass (M2D with the blue 2, yours / 100K and EVERYONE, race day 1 white on black in Past, race day 2 and races on top with LIVE / Live in N min) | Events.tsx | His look |
 
-| Spectating one rower, five looks (ROW header, LAST 500 M · ALL, running average, force curve scrubbed); the store app keeps look 1 as it was | Settings › Developer › Spectate look; live/Looks.tsx | The owner picks a look |
+| Spectating one rower, version 1: the monitor (TELEMETRY head, LIVE and the clock on the page, METERS ROWED · EXPECTED FINISH, boxes open their graph, MORE STATS, the piece bar, the race module); the racer sheet is the same view; the store app keeps today's view | live/Monitor.tsx, live/RaceModule.tsx; Watch.tsx, RaceLive.tsx RacerSheet | His look, then live (12-15: "the next round sending it to live") |
 | Arcade | arcadeFor | January or later |
 
 ## Gone live

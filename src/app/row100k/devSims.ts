@@ -25,7 +25,7 @@ import { db } from "@/lib/db";
  *
  * SERVER ONLY. Kept as one setting, not a table. */
 
-export type SimState = { solo?: { start: number }; wave?: { n: number; start: number }; lobby?: string; race?: string; test?: TestWave };
+export type SimState = { solo?: { start: number; piece?: "free" }; wave?: { n: number; start: number }; lobby?: string; race?: string; test?: TestWave };
 
 /* A TEST WAVE (owner, 2026-12-15: "How do we test the remote racing? ... I signed up ... we're going
  * to allow anyone to join it at that time"): race day 2 as the night will run it, but a wave of its
