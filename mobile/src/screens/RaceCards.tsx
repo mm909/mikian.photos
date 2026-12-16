@@ -54,7 +54,9 @@ export const rankJoinable = (list: Race[], now = Date.now()): Race[] =>
 
 /* "10 rowers" (owner, 2026-12-15: "I see 10 in, but I need to maybe 10 rowers"). */
 export const rowersOf = (n: number) => `${n} rower${n === 1 ? "" : "s"}`;
-const youIn = (r: Race) => r.mine === "host" || r.mine === "joined";
+/* In it: joined, or its director and among its rowers (race day's waves are the owner's to direct, not to
+   row: scripts/raceday-waves.mjs does not put him in them). */
+const youIn = (r: Race) => r.mine === "joined" || (r.mine === "host" && r.joined.some((j) => j.me));
 const ord = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th")}`;
 const shortDate = (ms: number) => new Date(ms).toLocaleDateString([], { month: "short", day: "numeric" });
 
