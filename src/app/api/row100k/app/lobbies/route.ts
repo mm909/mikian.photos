@@ -85,6 +85,18 @@ export async function GET(req: Request) {
   const unsettled = (await resultsOf([...all.keys()]).catch(() => new Map())) as Map<string, unknown>;
   await Promise.all([...all.values()].filter((l) => !l.cancelledAt && !unsettled.has(l.id) && Date.now() >= l.startsAt.getTime() + raceCapMs(l.meters) && Date.now() < l.startsAt.getTime() + 2 * openForMs(l.meters)).slice(0, 5).map((l) => settle(l).catch(() => null)));
   const outs0 = await lobbiesOut([...all.values()], me.id, false);
+  /* EVERYONE LEFT (owner, 2026-12-16: "A race whose rowers all left should go away"): a race on the
+     water with nobody in it any more is judged now (lobbies.ts judge, "left"), so it leaves the live
+     lists instead of sitting there as "0 racing" until its time limit. */
+  await Promise.all(
+    outs0
+      .filter((o) => o.state === "live" && !o.sim && !o.joined.length)
+      .slice(0, 5)
+      .map(async (o) => {
+        const r = await settle(all.get(o.id)!).catch(() => null);
+        if (r) (o.state = "done"), (o.end = { at: r.at, why: r.why, cap: r.cap });
+      }),
+  );
   /* Done once its results are written (lobbies.ts closeIfOver), or its time on the water is up. */
   const done = (o: { state: string }) => o.state === "done";
   /* A REPEATING RACE IS ONE ITEM (lobbies.ts seriesNow): the hour on now or next; an hour the rower
@@ -227,7 +239,9 @@ export async function POST(req: Request) {
     }
     case "leave":
     case "decline": {
-      if (host) return no("The host cancels instead.", 409);
+      /* The director may leave their own race once it has started (their row discarded or opted out
+         of, RaceRoom.tsx): out of the racing, still its director. Before the gun they cancel. */
+      if (host && !(action === "leave" && started)) return no("The host cancels instead.", 409);
       await db.rowLobbyMember.updateMany({ where: { lobbyId: l.id, participantId: me.id }, data: action === "leave" ? { joinedAt: null } : { declinedAt: new Date() } });
       return yes({ ok: true });
     }
