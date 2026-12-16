@@ -1315,7 +1315,7 @@ function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone
           </ScrollView>
         ) : null}
       </View>
-      {inRace?.strip && wide ? <View style={{ width: Math.round(win.width * 0.42), paddingRight: padX, justifyContent: "center" }}>{inRace.strip}</View> : null}
+      {inRace?.strip && wide ? <View style={{ width: Math.round(win.width * 0.36), paddingRight: padX, justifyContent: "center" }}>{inRace.strip}</View> : null}
       </View>
 
       {/* On its side a demo's strip and the dots share one line, so the

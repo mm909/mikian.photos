@@ -318,7 +318,7 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
       </Pressable>
     );
     const strip = mine && snap?.me ? (
-      <RaceModule compact span={wide ? 2 : 1} racers={racers} focus={snap.me} you={snap.me} onOpen={setPick} k={wide ? 0.82 : 0.92} action={optBtn} note={mine.ended ? `Home ${whole(mine.t)}` : `${Math.max(0, Math.round(meters - mine.at)).toLocaleString("en-US")} m to go`} />
+      <RaceModule compact span={1} racers={racers} focus={snap.me} you={snap.me} onOpen={setPick} k={wide ? 0.78 : 0.92} action={optBtn} note={mine.ended ? `Home ${whole(mine.t)}` : `${Math.max(0, Math.round(meters - mine.at)).toLocaleString("en-US")} m to go`} />
     ) : null;
     return (
       <Modal visible animationType="none" presentationStyle="fullScreen" supportedOrientations={ORIENT} onRequestClose={() => setBoard(true)}>

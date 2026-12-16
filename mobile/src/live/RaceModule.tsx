@@ -121,11 +121,13 @@ export function RaceModule({ racers, focus, onOpen, you, of, note, ink: given, k
       {compact ? (
         /* THE PLACE, BIG, on one line: "6TH / 13", what is left beside it. */
         <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: 14 * k, paddingRight: action ? 6 * k : 14 * k, paddingVertical: 6 * k, borderBottomWidth: 2, borderColor: ink.ink, gap: 10 * k }}>
-          <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 40 * k, lineHeight: 46 * k, color: ink.ink, fontVariant: ["tabular-nums"], textTransform: "uppercase" }}>
-            {ordWord(me.place)}
-            <Text style={{ fontFamily: F.mono, fontSize: 20 * k, color: ink.gray }}>{` / ${fmtInt(total)}`}</Text>
-          </Text>
-          <Text numberOfLines={2} style={[lab(k, ink.gray, 10.5), { flex: 1, letterSpacing: 1 }]}>{note ?? ""}</Text>
+          <View style={{ flex: 1 }}>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 40 * k, lineHeight: 46 * k, color: ink.ink, fontVariant: ["tabular-nums"], textTransform: "uppercase" }}>
+              {ordWord(me.place)}
+              <Text style={{ fontFamily: F.mono, fontSize: 20 * k, color: ink.gray }}>{` / ${fmtInt(total)}`}</Text>
+            </Text>
+            {note ? <Text numberOfLines={1} style={[lab(k, ink.gray, 10.5), { letterSpacing: 1 }]}>{note}</Text> : null}
+          </View>
           {action}
         </View>
       ) : (
