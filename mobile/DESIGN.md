@@ -2244,3 +2244,23 @@ Owner, 12-16, testing ROW Dev on his phone. All of it LIVE for everyone; the loo
 **The row's page.** "Is there a nicer looking way we can present this interval?" The table is gone for an interval row (`IntervalsCard`): WORK (meters, time, pace), REST (time, meters), TOTAL over it; the same strip, done; then a line an interval: its number, its work as a blue bar as long as it was fast (the slowest half the width, the fastest all of it, marked FASTEST with its pace in blue), the pace big at the right, and under it the work's meters and time and the rest after it with any meters pulled in it.
 
 Checked on the web build against the sandbox with Settings › Developer › Simulations › Intervals (8 × 30 s / 30 s): the strip through work and rest, upright and on its side, light and dark; the three sheets and the three END pages; the row's page; a non-admin's END page and sheet (look 1). Not checked: a real PM5 (no Bluetooth on the web) — whether a real PM5 counts rest meters per rest or on across rests, and whether it sends them on 0x32 at all, is unproven until the gym; the spectate monitor (live/Monitor.tsx) does not carry the interval to watchers yet.
+
+## Round 12-16 · The month's looks (drawn, nothing built)
+
+Asked (12-16): "I want looks for how the 100K page can look ... on the events tab, like what's that branding look like, and also on the inside ... what stats are we showing ... it can be more than just the leaderboard, it can be stats, or it could be the last person who rowed ... how do we show progress throughout the month? How do we show how much time is left in the month? ... So have fun."
+
+PROPOSED, as a sheet of drawings: `.claude/month-looks/` (index.html, drawn in the app's faces and colours with December's numbers as the site had them on Dec 16, seen as rower 001), printed to `.claude/100k-month-looks-2026-12-16.pdf`. Ten looks, each the month's card on the events tab and the page behind it:
+1. **The bar**: today's card, plus a tick on the bar at the day the month has reached.
+2. **The blue**: race day owns black, the month owns the blue (in the dark look, white on black).
+3. **The peak**: the month's own mountain (`badges.tsx` PEAKS) behind 1226, the ridge as the 100K, everyone a dot on it, the moon crossing the sky a day at a time; Past events as a shelf of plates.
+4. **The calendar**: the month's days on the card; inside, meters in each box, what each day left needs, a You | Everyone switch, a day tapped for who rowed.
+5. **The pace line**: a chart of you against even days to 100K, ON PACE FOR big, and a second column on the board.
+6. **The course**: a lane a rower, a red line where the month is, the finish at 100K.
+7. **The ladder**: 10K, 50K, 100K marked on the bar, the next rung named.
+8. **The pulse**: the last rower on the card; inside, today, the latest rows, this week against last.
+9. **The box score**: you beside everyone, the month's bests, when we row, the four months.
+10. **My pick**: a white card with the month's plate, the bar with its tick, days left and what a day needs; inside, you first, the days, everyone and the last rower, the board with red marks where the month is, the bests at the foot.
+
+Then eight ways to show time left side by side, and every stat with where it comes from. All but the whole month's days for one rower (the calendar) are figures the site already gives; the app reads 8 days of them today. In every look the card's LIVE flag gives its place to the days left.
+
+Open, his: which face for the card; whether the page leads with the rower or with everyone; whether ON PACE FOR is shown at all, and to whom (it tells most of a month's rowers they will not make 100K). Also open: a coloured card in the dark look; what the stats tab keeps if the month's page takes the bests (PLANS 9); Past events as the shelf of plates.
