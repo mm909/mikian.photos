@@ -23,8 +23,9 @@ import { simFieldOf } from "./devSims";
  *   the lobby is cancelled. A rower can turn invites off; nobody across a block is invited.
  *   Each rower's result is kept on their membership (meters, seconds) for their history.
  *
- * IN DEVELOPMENT: the owner's alone in production until he says it is live (CLAUDE.md). */
-export const LOBBIES_LIVE = false;
+ * LIVE (owner, 2026-12-16: "All this stuff can go live so far. The telemetry stuff, the race stuff"):
+ * every rower's in production. Was the owner's alone until then (CLAUDE.md). */
+export const LOBBIES_LIVE = true;
 export const lobbiesClosedTo = (isAdmin: boolean): boolean => !LOBBIES_LIVE && process.env.NODE_ENV === "production" && !isAdmin;
 
 export const LOBBY_BASE = 1_000_000;
@@ -41,6 +42,22 @@ export async function invitesOff(pid: string): Promise<boolean> {
 }
 export async function setInvitesOff(pid: string, on: boolean): Promise<void> {
   await db.rowSetting.upsert({ where: { challenge_key: { challenge: OFF_SPACE, key: offKey(pid) } }, create: { challenge: OFF_SPACE, key: offKey(pid), value: on ? "1" : "0" }, update: { value: on ? "1" : "0" } });
+}
+
+/* RACE DAY IS A RACE (owner, 2026-12-16: "I want to make race day not the super special exception inside
+   the code ... Ideally a race day wave is me beforehand saying: on this day at this time there's going to
+   be a race, it's going to be called race day, it's a 5K ... people can join remotely ... when it gets
+   close to time, I'll connect 10 rowers"). A race an admin starts as race day is an ordinary race (a
+   lobby: the same code, opt in, room, results) that wears race day's look; which ones are is one
+   setting a race, not a column. */
+const kindKey = (lobbyId: string) => `kind.${lobbyId}`;
+export async function markRaceDay(lobbyId: string): Promise<void> {
+  await db.rowSetting.upsert({ where: { challenge_key: { challenge: OFF_SPACE, key: kindKey(lobbyId) } }, create: { challenge: OFF_SPACE, key: kindKey(lobbyId), value: "raceday" }, update: { value: "raceday" } });
+}
+export async function raceDaysOf(ids: string[]): Promise<Set<string>> {
+  if (!ids.length) return new Set();
+  const rows = await db.rowSetting.findMany({ where: { challenge: OFF_SPACE, key: { in: ids.map(kindKey) }, value: "raceday" }, select: { key: true } });
+  return new Set(rows.map((r) => r.key.slice(5)));
 }
 
 /* SET EVERY ERG (owner, 2026-12-13: "We probably can't set them remotely, huh? Well, actually we
@@ -195,6 +212,8 @@ export type LobbyOut = {
   sim: boolean;
   /* One of a repeating race (seriesOf): which of how many, every how many minutes. */
   series?: { n: number; of: number; everyMin: number } | null;
+  /* Race day, as a race (markRaceDay): drawn in race day's white on black. */
+  raceday?: boolean;
   results?: { name: string; numStr: string; meters: number | null; seconds: number | null; me: boolean }[];
   /* THE END (closeIfOver): when and why, the time limit, and the rower's own place; the whole board
      with the one race read. Null while it runs. */
@@ -228,6 +247,7 @@ export async function lobbiesOut(rows: LobbyRow[], meId: string, withResults = f
   const now = Date.now();
   const fields = new Map(await Promise.all(rows.filter((r) => r.hostId === SIM_HOST).map(async (r) => [r.id, await simFieldOf(r.id)] as const)));
   const series = await seriesOf(rows);
+  const racedays = await raceDaysOf(rows.map((r) => r.id)).catch(() => new Set<string>());
   return rows.map((r) => {
     const ms = members.filter((m) => m.lobbyId === r.id);
     const mineM = ms.find((m) => m.participantId === meId);
@@ -260,6 +280,7 @@ export async function lobbiesOut(rows: LobbyRow[], meId: string, withResults = f
       })(),
       sim: r.hostId === SIM_HOST,
       series: series.get(r.id) ?? null,
+      raceday: racedays.has(r.id),
     };
     /* The simulator's race: who has come onto the water so far, off its made-up field. */
     /* The race about to start (the 12, not the 300) takes real rowers too: theirs first. */

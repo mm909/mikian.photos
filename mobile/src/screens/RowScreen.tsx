@@ -5,12 +5,13 @@ import { milestone, projectedMeters } from "../erg/milestone";
 import type { DemoCtl, Erg } from "../erg/useErg";
 import type { TelemetryDoc } from "../pm5/session";
 import { arcadeFor, devFor } from "../arcade/gate";
-import { LobbiesScreen } from "./Lobbies";
+import { LOBBIES_PATH, LobbiesScreen, clock, type LobbyList } from "./Lobbies";
 import { WorkoutPicker } from "./WorkoutPicker";
 import { Connected } from "./Connected"; /* 12-15 lobby; live 12-16 */
 import { ConnectPage } from "./ConnectPage"; /* 12-16 */
 import { WorkoutState } from "../pm5/pm5";
 import { RaceRoom } from "./RaceRoom";
+import { RacesPage, type RoomOpen } from "./Races"; /* 12-16 races */
 import { choose, keepLast, sendWorkout, type Workout } from "../erg/workout";
 import { ArcadeLink, ArcadePage } from "../crawler/ArcadeOptions";
 import { useSession } from "../session";
@@ -218,13 +219,14 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
    * the owner's for now (Monitor, showOn); anybody else goes straight to the
    * monitor as before. Asked again for the next connection. */
   const [mode, setMode] = useState<null | "free" | "arcade">(null);
-  /* THE RACES TO BROWSE before a PM5 is connected (Lobbies.tsx), from the connect page's telemetry
-     card; the site says whether races are open to this rower (ConnectPage useRaces). */
-  const [lobbyOpen, setLobbyOpen] = useState(false);
+  /* THE RACES (Races.tsx), a page of this screen. LIVE (owner, 2026-12-16: "the race stuff ... can go
+     live"): every signed-in rower's. */
+  const lobbies = !!me.me;
+  const [racesOpen, setRacesOpen] = useState(false);
   /* A RACE PRESSED ON THE CONNECTED SCREEN (Connected.tsx, ROW Dev, 12-15): its race room, held here,
      the first thing under each of this screen's roots, so it lives on while the room has the monitor
      and the connected screen is not drawn. */
-  const [room, setRoom] = useState<{ id: string; title: string } | null>(null);
+  const [room, setRoom] = useState<RoomOpen | null>(null);
   const roomEl = room ? <RaceRoom lobby={room} onClose={() => setRoom(null)} /> : null;
   /* The arcade's doors: in ROW Dev its switch (arcade/gate.ts arcadeFor); the store app as it was. */
   const arcadeDoor = devFor(me) ? arcadeFor(me) : !!(me.isAdmin || me.isDev);
@@ -255,18 +257,6 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
   };
   /* The dummy rower in the list of monitors: ROW Dev only. */
   useEffect(() => erg.allowDummy(devFor(me)), [me, erg]);
-  const lobbySheet = lobbyOpen ? (
-    <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setLobbyOpen(false)}>
-      <LobbiesScreen
-        connected={erg.phase === "live" && !erg.demo}
-        onClose={() => setLobbyOpen(false)}
-        onConnect={() => {
-          setLobbyOpen(false);
-          if (erg.phase === "idle") erg.connect();
-        }}
-      />
-    </Modal>
-  ) : null;
   useEffect(() => {
     if (erg.phase !== "idle") return;
     setMode(null);
@@ -520,10 +510,25 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
   }
   /* THE RACE ROOM HAS THE MONITOR (RaceRoom.tsx): one monitor, not two. */
   if (erg.phase === "live" && raceOpen.roomMonitor) return <View style={{ flex: 1 }}>{roomEl}</View>;
-  /* THE CONNECTED SCREEN, LIVE FOR EVERY ROWER (owner, 2026-12-16: "we make those changes, and then we
-     can probably just push the connected screen live"). The store app's old "What are you rowing"
-     screen is gone with its gate. Not before the monitor's first word (`heard`): mid-piece goes on
-     to the monitor instead. */
+  /* THE RACES PAGE (Races.tsx, 12-16), with the race room over it: a page, not a sheet. Back is where it
+     was opened from (the connect page or the connected screen). Not over a row being rowed. */
+  if (racesOpen && lobbies && !(erg.phase === "live" && mode !== null)) {
+    return (
+      <View style={{ flex: 1 }}>
+        {roomEl}
+        <RacesPage
+          connected={erg.phase === "live"}
+          roomOpen={!!room}
+          onClose={() => setRacesOpen(false)}
+          onConnect={() => {
+            setRacesOpen(false);
+            if (erg.phase === "idle") void erg.connect();
+          }}
+          onRoom={(r) => setTimeout(() => setRoom(r), 0)}
+        />
+      </View>
+    );
+  }
   if (erg.phase === "live" && mode === null && heard && !underWay) {
     return (
       <View style={{ flex: 1 }}>
@@ -535,6 +540,7 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
           onBack={leave}
           onDisconnect={disconnect}
           onRoom={setRoom}
+          onRaces={() => setRacesOpen(true)}
           arcade={arcadeFor(me) ? () => setMode("arcade") : undefined}
         />
       </View>
@@ -647,13 +653,12 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
   return (
     <View style={{ flex: 1 }}>
       {roomEl}
-      {lobbySheet}
       <ConnectPage
         erg={erg}
         tally={ergTally}
         waiting={erg.phase === "live"}
         onLeave={leave}
-        onRaces={() => setLobbyOpen(true)}
+        onRaces={() => setRacesOpen(true)}
         onByHand={() => {
           /* BY HAND WHILE IT LOOKS (owner, 2026-11-30): the press stops the looking itself. */
           if (erg.phase === "scanning") erg.discard();

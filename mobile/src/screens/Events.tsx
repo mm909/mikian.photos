@@ -32,7 +32,8 @@ import { setSide, useCardLook, useSide, useSplit, type Side } from "./eventsLook
  * the first one. The cards for now. I don't think I really like it, but it's going to be the best
  * option so far"; "Events tab ... let's make sure those pushes go to store app"): this month, M2D,
  * race day 2, then past events. Soon, Up next and Timeline were tried on 12-14 and dropped (git has
- * them). The races rowers start (lobbies) stay the owner's dev app's (devFor) until he opens them. */
+ * them). The races rowers start (lobbies) were the owner's dev app's until 12-16; now every rower's,
+ * with Events and Races apart (the Switch) and the one race card (RaceCards.tsx). */
 
 export type EventKey = { kind: "rd2" } | { kind: "rd1" } | { kind: "m2d" } | { kind: "month"; key: string } | { kind: "past" } | { kind: "race"; id: string } | { kind: "history" };
 type Card = { key: EventKey; when: string; live: boolean; title: string; mine: string; bar?: number; all: string; flag?: string };
@@ -103,13 +104,15 @@ function useEvents() {
   const { s: rd2 } = useRaceDay();
   const rd1 = useLoad(() => api<{ ok: boolean; board: Rd1Board }>(RD1_PATH), [], RD1_PATH);
   const m2d = useLoad(() => api<M2dView>(M2D_PATH), [mine], M2D_PATH);
-  /* The races are the dev app's alone (devFor): nobody else's phone asks for them. */
-  const races = devFor(me);
-  /* THE SECOND PASS (owner, 2026-12-15) is ROW Dev's: the store app's tab stays as published. */
-  const dev = races;
+  /* THE RACES GO LIVE (owner, 2026-12-16: "the race stuff, and I think even the events page stuff can go
+     live"): every signed-in rower's phone reads them (the site's lobbies answer a rower only). */
+  const races = !!me.me;
+  /* THE SECOND PASS (owner, 2026-12-15) goes live with them (12-16): Events and Races apart, the cards. */
+  const dev = true;
   const lobbies = useLoad(() => (races ? api<LobbyList>(LOBBIES_PATH) : Promise.resolve(null)), [mine, races], races ? LOBBIES_PATH : null);
-  /* Race from anywhere is the dev app's alone, as the races are: whether the rower races remote. */
-  const remote = useLoad(() => (races ? api<{ mine: { waves: number[] } | null }>(REMOTE_PATH) : Promise.resolve(null)), [mine, races], races ? REMOTE_PATH : null);
+  /* Race from anywhere stays the dev app's alone (race day's next round): whether the rower races remote. */
+  const remoteOn = devFor(me);
+  const remote = useLoad(() => (remoteOn ? api<{ mine: { waves: number[] } | null }>(REMOTE_PATH) : Promise.resolve(null)), [mine, remoteOn], remoteOn ? REMOTE_PATH : null);
   const { months } = useBoardMonth();
   const keys = months.map((m) => m.key);
   /* WHAT WAS READ IS SHOWN AT ONCE (owner, 2026-12-13: "we just loaded them like 3 seconds ago ...
@@ -209,10 +212,15 @@ type Ev = ReturnType<typeof useEvents>;
 export function EventsScreen({ onOpen, onScrollDir }: { onOpen: (e: EventKey) => void; onScrollDir?: (down: boolean) => void }) {
   const { style: underStyle, ...dir } = useScrollDir(onScrollDir);
   const e = useEvents();
-  const split = useSplit();
-  const look = useCardLook();
+  /* LIVE 12-16 with the default split (Switch) and card; ROW Dev keeps its pickers. */
+  const devApp = devFor(useSession().me);
+  const splitPicked = useSplit();
+  const lookPicked = useCardLook();
+  const split = devApp ? splitPicked : 1;
+  const look = devApp ? lookPicked : 1;
   const pick = useSide();
-  const extras = useRaceExtras(e.dev ? e.races.map((r) => r.id) : []);
+  /* A live race's card keeps up on its own, every five seconds (RaceCards.tsx useRaceExtras). */
+  const extras = useRaceExtras(e.dev ? e.races.map((r) => r.id) : [], e.races.some((r) => raceLive(r)));
   /* The switch opens on Races while one is on the water or starts within half an hour, else on Events,
      until the rower picks a side; then it stays where they left it. */
   const hot = e.races.some((r) => raceLive(r) || raceSoon(r));

@@ -15,6 +15,8 @@ import { LOBBIES_PATH, OpenSheet, type LobbyList } from "./Lobbies";
 import { useLobbyLook, type LobbyLook } from "./lobbyLook";
 import { rankJoinable, rowersOf, useRaceExtras, type RaceExtra } from "./RaceCards";
 import { ErgLight, ErgSheet, TelemetryBadge, ergId } from "./TelemetryBadge";
+import { RaceCardTicking } from "./RaceCards";
+import type { RoomOpen } from "./Races";
 
 /* THE CONNECTED SCREEN: a PM5 is connected, the piece not picked yet.
  *
@@ -45,13 +47,13 @@ import { ErgLight, ErgSheet, TelemetryBadge, ergId } from "./TelemetryBadge";
  * A race pressed opens its race room (RaceRoom.tsx, held by RowScreen so it outlives this screen). */
 
 type Race = LobbyList["open"][number];
-const K = { bg: "#000000", ink: "#F5F5F5", gray: "#8C8C8C", line: "#262626" };
-const mono = (size: number, color: string) => ({ fontFamily: F.mono, fontSize: size, letterSpacing: size * 0.12, color, textTransform: "uppercase" as const });
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 const soon = (r: Race) => {
   const m = Math.ceil((r.startsAt - Date.now()) / 60_000);
   return m <= 60 ? `In ${Math.max(1, m)} min` : new Date(r.startsAt).toDateString() === new Date().toDateString() ? hhmm(r.startsAt) : new Date(r.startsAt).toLocaleDateString([], { weekday: "short" }) + " " + hhmm(r.startsAt);
 };
+const K = { bg: "#000000", ink: "#F5F5F5", gray: "#8C8C8C", line: "#262626" };
+const mono = (size: number, color: string) => ({ fontFamily: F.mono, fontSize: size, letterSpacing: size * 0.12, color, textTransform: "uppercase" as const });
 
 /* THE RACES YOU CAN STILL OPT INTO (owner, 2026-12-15: "ONLY races you can still join (not started, opt-in
    not closed). No live ones there"): yours, your invites and the open ones, best first (RaceCards.tsx
@@ -87,7 +89,7 @@ export function useRaces(): { races: Race[] | null; off: boolean; reload: () => 
   return { races, off, reload: () => setN((x) => x + 1) };
 }
 
-export function Connected({ erg, tally, picker, onBack, onDisconnect, onRoom, arcade }: { erg: Erg; /* What was rowed on this erg before (RowScreen useErgTallies). */ tally: string; /* The workout picker, with Row (WorkoutPicker.tsx). */ picker: ReactNode; /* Back where the plus was pressed; the monitor stays connected. */ onBack: () => void; onDisconnect: () => void; onRoom: (r: { id: string; title: string }) => void; /* Play the arcade, where there is one (arcade/gate.ts). */ arcade?: () => void }) {
+export function Connected({ erg, tally, picker, onBack, onDisconnect, onRoom, onRaces, arcade }: { erg: Erg; /* What was rowed on this erg before (RowScreen useErgTallies). */ tally: string; /* The workout picker, with Row (WorkoutPicker.tsx). */ picker: ReactNode; /* Back where the plus was pressed; the monitor stays connected. */ onBack: () => void; onDisconnect: () => void; onRoom: (r: RoomOpen) => void; /* THE RACES PAGE (Races.tsx, 12-16): the race callout opens it. */ onRaces?: () => void; /* Play the arcade, where there is one (arcade/gate.ts). */ arcade?: () => void }) {
   const { me } = useSession();
   const picked = useLobbyLook();
   /* The looks are ROW Dev's: everybody else has look 1, whatever the phone kept. */
@@ -98,9 +100,9 @@ export function Connected({ erg, tally, picker, onBack, onDisconnect, onRoom, ar
   const [making, setMaking] = useState(false);
   /* SWIPE RIGHT GOES BACK, under the finger (src/logSwipe.tsx, 12-16). */
   const swipe = useLogSwipe(onBack);
-  const open = (r: Race) => {
+  const open = (r: Race, optIn = false) => {
     setList(false);
-    onRoom({ id: r.id, title: r.title });
+    onRoom({ id: r.id, title: r.title, meters: r.meters, startsAt: r.startsAt, optIn });
   };
   const start = making ? (
     <OpenSheet
@@ -118,10 +120,10 @@ export function Connected({ erg, tally, picker, onBack, onDisconnect, onRoom, ar
     />
   ) : null;
   const raceRows = (dark: boolean) => <RaceRows races={races} dark={dark} onOpen={open} onStart={() => setMaking(true)} />;
-  const raceBar = off ? null : <RaceBar races={races} onPress={() => setList(true)} />;
+  const raceBar = off ? null : <RaceBar races={races} onPress={onRaces ?? (() => setList(true))} />;
   const arcadeBtn = arcade ? <Btn label="Play the arcade" quiet onPress={arcade} style={{ marginTop: 12 }} /> : null;
   const badge = <TelemetryBadge erg={erg} onPress={() => setStatus(true)} />;
-  const p = { erg, tally, picker, races, off, raceBar, raceRows, arcadeBtn, badge, onBack, onBadge: () => setStatus(true), onList: () => setList(true), onOpen: open, onStart: () => setMaking(true) };
+  const p = { erg, tally, picker, races, off, raceBar, raceRows, arcadeBtn, badge, onBack, onBadge: () => setStatus(true), onList: onRaces ?? (() => setList(true)), onOpen: open, onStart: () => setMaking(true) };
 
   return (
     <View style={{ flex: 1, backgroundColor: look === 5 ? K.bg : C.paper }} {...swipe}>
@@ -402,42 +404,20 @@ function Faces({ x }: { x?: RaceExtra }) {
   );
 }
 
-/* THE RACES TO JOIN, white on black as races are. A press opens the race room; then START A RACE. */
-function RaceRows({ races, onOpen, onStart }: { races: Race[] | null; dark: boolean; onOpen: (r: Race) => void; onStart: () => void }) {
+/* THE RACES TO JOIN: the one race card (RaceCards.tsx, 12-16), OPT IN on it (a PM5 is on here). A press
+   opens the race room; then START A RACE. */
+function RaceRows({ races, onOpen, onStart }: { races: Race[] | null; dark?: boolean; onOpen: (r: Race, optIn?: boolean) => void; onStart: () => void }) {
   const extras = useRaceExtras(races?.map((r) => r.id) ?? []);
   return (
     <View style={{ marginTop: 10 }}>
       {!races ? <ActivityIndicator color={K.ink} style={{ marginVertical: 24 }} /> : null}
       {races && !races.length ? <Text style={{ fontFamily: F.sans, fontSize: 16, color: K.gray, marginVertical: 14 }}>No races right now.</Text> : null}
       {races?.map((r) => (
-        <RaceRow key={r.id} r={r} x={extras[r.id]} onPress={() => onOpen(r)} />
+        <RaceCardTicking key={r.id} r={r} x={extras[r.id]} look={1} onPress={() => onOpen(r)} action={r.mine === "joined" || r.mine === "host" ? undefined : { label: "Opt in", kind: "optin", onPress: () => onOpen(r, true) }} />
       ))}
       <Pressable accessibilityRole="button" onPress={onStart} style={({ pressed }) => ({ marginTop: 18, height: 56, borderRadius: 14, borderWidth: 1, borderColor: K.ink, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
         <Text style={{ fontFamily: F.black, fontSize: 17, color: K.ink, textTransform: "uppercase" }}>Start a race</Text>
       </Pressable>
     </View>
-  );
-}
-
-/* ONE RACE (owner, 2026-12-15: "1) when it starts and how long it is (distance in meters, big), 2) title and
-   how many rowers. Profile photos of who's in"). */
-function RaceRow({ r, x, onPress }: { r: Race; x?: RaceExtra; onPress: () => void }) {
-  const n = r.joined.length;
-  const yours = r.mine === "host" || r.mine === "joined";
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${fmtInt(r.meters)} meters, ${soon(r)}, ${r.title}, ${rowersOf(n)}`} onPress={onPress} style={({ pressed }) => ({ paddingVertical: 16, borderBottomWidth: 1, borderColor: K.line, opacity: pressed ? 0.6 : 1 })}>
-      <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
-        <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: 30, lineHeight: 34, color: K.ink, fontVariant: ["tabular-nums"] }}>{`${fmtInt(r.meters)} m`}</Text>
-        <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: 20, color: K.ink, fontVariant: ["tabular-nums"] }}>{soon(r)}</Text>
-      </View>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 10 }}>
-        <Faces x={x} />
-        <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.bold, fontSize: 15, color: K.ink }}>
-          {r.title}
-          <Text style={{ color: K.gray }}>{`  ·  ${rowersOf(n)}${yours ? "  ·  You're in" : r.mine === "invited" ? "  ·  Invited" : ""}`}</Text>
-        </Text>
-        <Text style={{ fontFamily: F.black, fontSize: 24, color: K.ink }}>›</Text>
-      </View>
-    </Pressable>
   );
 }

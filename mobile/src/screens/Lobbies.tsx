@@ -56,6 +56,8 @@ type LobbyOut = {
   follow?: string;
   /* One hour of a repeating race (owner, 2026-12-15: "a 10K every hour on the hour for 5 hours"). */
   series?: { n: number; of: number; everyMin: number } | null;
+  /* Race day, as a race (lobbies.ts markRaceDay, 12-16): race day's white on black. */
+  raceday?: boolean;
   results?: { name: string; numStr: string; meters: number | null; seconds: number | null; me: boolean }[];
 };
 type List = { ok: boolean; open: LobbyOut[]; invites: LobbyOut[]; mine: LobbyOut[]; history: LobbyOut[]; invitesOff: boolean };
@@ -107,6 +109,8 @@ export function timeOf(text: string, now = Date.now()): number | null {
 const sameDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString();
 const dayWord = (at: number) => (sameDay(at, Date.now()) ? "Today" : sameDay(at, Date.now() + 86_400_000) ? "Tomorrow" : day(at));
 
+/* RETIRED 12-16: the races page (Races.tsx) took its place; the director's buttons went to the race's own
+   settings (RaceDirector.tsx RaceSettings). Kept, unused, for what it did. */
 export function LobbiesScreen({ connected, onConnect, onClose }: { /* A monitor is connected: JOIN and RACE go. */ connected: boolean; /* CONNECT, from the ask: closes this and looks for the erg. */ onConnect: () => void; onClose: () => void }) {
   const { data, reload } = useLoad(() => api<List>(PATH), [], PATH);
   const [making, setMaking] = useState(false);
@@ -368,8 +372,16 @@ function LockedJoin({ onJoin, onWatch }: { onJoin: (password: string) => Promise
   );
 }
 
-/* Day, hour, minute (fives), AM/PM, and four quick picks. Two weeks ahead at most, as the site takes. */
+/* THE START SHEET IN THE APP'S OWN COLOURS (owner, 2026-12-16: "We probably can't have everything in
+   this white on black"): ink on the page, blue on what acts. */
+const lightD = () => ({ paper: C.paper, ink: C.ink, gray: C.gray, line: C.line, pale: C.pale, accent: C.accent });
+
+/* Day, hour, minute, AM/PM, and quick picks. Two weeks ahead at most, as the site takes.
+   ANY MINUTE (owner, 2026-12-16: "we should be able to put in races in non just 5-minute increments ...
+   It's fine if it defaults to a rounded 5 number, but if I want to start something in the next 1 minute,
+   then let me do that"): the minute wheel has all sixty, and IN 1 MIN is the first pick. */
 function StartWheels({ at, onAt }: { at: number; onAt: (ms: number) => void }) {
+  const D = lightD();
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const days = Array.from({ length: 14 }, (_, i) => today.getTime() + i * 86_400_000);
@@ -377,10 +389,10 @@ function StartWheels({ at, onAt }: { at: number; onAt: (ms: number) => void }) {
   const dayIx = Math.max(0, Math.min(13, Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - today.getTime()) / 86_400_000)));
   const h12 = d.getHours() % 12 === 0 ? 12 : d.getHours() % 12;
   const pm = d.getHours() >= 12;
-  const minIx = Math.round(d.getMinutes() / 5) % 12;
+  const minIx = d.getMinutes();
   const put = (di: number, hh: number, mi: number, p: boolean) => {
     const t = new Date(days[di]);
-    t.setHours((hh % 12) + (p ? 12 : 0), mi * 5, 0, 0);
+    t.setHours((hh % 12) + (p ? 12 : 0), mi, 0, 0);
     onAt(t.getTime());
   };
   const soon = (min: number) => onAt(Math.ceil((Date.now() + min * 60_000) / 60_000) * 60_000);
@@ -388,7 +400,8 @@ function StartWheels({ at, onAt }: { at: number; onAt: (ms: number) => void }) {
     <View>
       <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
         {[
-          [5, "In 5 min"],
+          [1, "In 1 min"],
+          [5, "5 min"],
           [15, "15 min"],
           [30, "30 min"],
           [60, "1 hour"],
@@ -401,7 +414,7 @@ function StartWheels({ at, onAt }: { at: number; onAt: (ms: number) => void }) {
       <View style={{ flexDirection: "row", gap: 6 }}>
         <Wheel label="Start, day" items={days.map((t, i) => (i === 0 ? "Today" : i === 1 ? "Tomorrow" : new Date(t).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })))} index={dayIx} onIndex={(i) => put(i, h12, minIx, pm)} flex={1.7} />
         <Wheel label="Start, hour" items={Array.from({ length: 12 }, (_, i) => String(i + 1))} index={h12 - 1} onIndex={(i) => put(dayIx, i + 1, minIx, pm)} flex={0.7} />
-        <Wheel label="Start, minute" items={Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, "0"))} index={minIx} onIndex={(i) => put(dayIx, h12, i, pm)} flex={0.7} />
+        <Wheel label="Start, minute" items={Array.from({ length: 60 }, (_, i) => String(i).padStart(2, "0"))} index={minIx} onIndex={(i) => put(dayIx, h12, i, pm)} flex={0.7} />
         <Wheel label="Start, AM or PM" items={["AM", "PM"]} index={pm ? 1 : 0} onIndex={(i) => put(dayIx, h12, minIx, i === 1)} flex={0.7} />
       </View>
     </View>
@@ -412,17 +425,25 @@ function StartWheels({ at, onAt }: { at: number; onAt: (ms: number) => void }) {
    5 minutes from now ... the title should be ... 5K at this time"; 2026-12-14: "for the distance, we
    probably want more like an autofill, something that's autofilled, but then letting us input
    something there ... with just like a text box"; "Maybe we just do public, private, and private you
-   have a code, and public is just public"). Once started, the race's code and its link to send. */
-export function OpenSheet({ move, onOpen, onClose }: { /* Moving this one: its time and name only. */ move?: LobbyOut; onOpen: (b: { title: string; startsAt: number; meters: number; private: boolean; repeat?: { times: number; everyMin: number; titles: string[] } }) => Promise<Record<string, unknown> | null>; onClose: () => void }) {
-  const first = move ? move.startsAt : Math.ceil((Date.now() + 5 * 60_000) / 60_000) * 60_000;
+   have a code, and public is just public"). Once started, the race's code and its link to send.
+   NO PM5 NEEDED TO START ONE (owner, 2026-12-16: "You don't have to connect your rower to make a race,
+   but you do have to connect a rower to opt in ... I am going to the gym at 2:00 and I want to set up a
+   race for 2:00"). The first start is the next five-minute mark at least five minutes off.
+   RACE DAY (`raceday`, ROW Dev's, an admin's): the race made as race day (lobbies.ts markRaceDay), named
+   "Race day" unless typed, drawn in race day's black; the same race otherwise. */
+export function OpenSheet({ move, onOpen, onClose, onMade, raceday: racedayOk }: { /* Moving this one: its time and name only. */ move?: LobbyOut; onOpen: (b: { title: string; startsAt: number; meters: number; private: boolean; raceday?: boolean; repeat?: { times: number; everyMin: number; titles: string[] } }) => Promise<Record<string, unknown> | null>; onClose: () => void; /* OPEN THE RACE once made (the races page). */ onMade?: (r: { id: string; title: string; meters: number; startsAt: number }) => void; /* The race day switch (ROW Dev). */ raceday?: boolean }) {
+  const D = lightD();
+  const first = move ? move.startsAt : Math.ceil((Date.now() + 5 * 60_000) / 300_000) * 300_000;
   /* THE START, ON WHEELS (owner, 2026-12-14: "we need a better date/time picker when we are setting
      what time the race starts"): quick picks for soon, and day · hour · minute · AM/PM wheels. */
   const [at, setAt] = useState<number>(first);
   const [title, setTitle] = useState(move ? move.title : "");
   const [metersText, setMetersText] = useState(String(move?.meters ?? 5000));
   const [priv, setPriv] = useState(move?.private ?? false);
+  const [day, setDay] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [made, setMade] = useState<{ code: string; follow: string; title: string; private: boolean; times: number } | null>(null);
+  const [bad, setBad] = useState("");
+  const [made, setMade] = useState<{ id: string; code: string; follow: string; title: string; private: boolean; times: number } | null>(null);
   /* REPEAT (owner, 2026-12-15: "I'm going to be rowing a 10K every hour on the hour for 5 hours ... do
      we set up 5 races beforehand? I feel like that's a little confusing"): once, or every hour so many
      times; one code for all of them (lobbies.ts series). */
@@ -430,27 +451,33 @@ export function OpenSheet({ move, onOpen, onClose }: { /* Moving this one: its t
   const hours = Array.from({ length: times }, (_, i) => at + i * 3_600_000);
   const meters = Math.round(Number(metersText));
   const okM = Number.isFinite(meters) && meters >= 100 && meters <= 50_000;
-  const auto = at && okM ? `${dist(meters)} at ${clock(at)}` : okM ? `${dist(meters)} row` : "Race";
+  const auto = day ? "Race day" : at && okM ? `${dist(meters)} at ${clock(at)}` : okM ? `${dist(meters)} row` : "Race";
   const input = { height: 50, borderRadius: 12, borderWidth: 1, borderColor: D.line, paddingHorizontal: 14, fontFamily: F.bold, fontSize: 18, color: D.ink } as const;
   if (made)
     return (
       <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
         <SafeAreaView style={{ flex: 1, backgroundColor: D.paper }}>
           <View style={{ padding: 20, flex: 1 }}>
-            <Text style={mono(10)}>{[made.private ? "Private" : "Public", made.times > 1 ? `Every hour · ${made.times} times` : ""].filter(Boolean).join(" · ")}</Text>
+            <Text style={mono(10, D.gray)}>{[made.private ? "Private" : "Public", made.times > 1 ? `Every hour · ${made.times} times` : ""].filter(Boolean).join(" · ")}</Text>
             <Text style={{ fontFamily: F.black, fontSize: 26, color: D.ink, textTransform: "uppercase", marginTop: 6 }}>{made.title}</Text>
-            <Text style={[mono(11), { marginTop: 28 }]}>Code</Text>
+            <Text style={[mono(11, D.gray), { marginTop: 28 }]}>Code</Text>
             <Text style={{ fontFamily: F.black, fontSize: 72, lineHeight: 78, color: D.ink, letterSpacing: 10, fontVariant: ["tabular-nums"] }}>{made.code}</Text>
-            <Pressable accessibilityRole="button" onPress={() => void shareRace(made.title, made.follow)} style={({ pressed }) => ({ marginTop: 24, height: 56, borderRadius: 14, backgroundColor: D.ink, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.8 : 1 })}>
-              <Text style={{ fontFamily: F.black, fontSize: 18, color: D.paper, textTransform: "uppercase" }}>Share link</Text>
+            <Pressable accessibilityRole="button" onPress={() => void shareRace(made.title, made.follow)} style={({ pressed }) => ({ marginTop: 24, height: 56, borderRadius: 14, backgroundColor: D.accent, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.8 : 1 })}>
+              <Text style={{ fontFamily: F.black, fontSize: 18, color: C.onAccent, textTransform: "uppercase" }}>Send the follow link</Text>
             </Pressable>
-            <Pressable accessibilityRole="button" onPress={onClose} style={({ pressed }) => ({ marginTop: 10, height: 52, borderRadius: 14, borderWidth: 1, borderColor: D.ink, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.8 : 1 })}>
-              <Text style={{ fontFamily: F.black, fontSize: 16, color: D.ink, textTransform: "uppercase" }}>Done</Text>
+            {onMade ? (
+              <Pressable accessibilityRole="button" onPress={() => (onClose(), onMade({ id: made.id, title: made.title, meters, startsAt: at }))} style={({ pressed }) => ({ marginTop: 10, height: 52, borderRadius: 14, borderWidth: 1, borderColor: D.ink, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.8 : 1 })}>
+                <Text style={{ fontFamily: F.black, fontSize: 16, color: D.ink, textTransform: "uppercase" }}>Open the race</Text>
+              </Pressable>
+            ) : null}
+            <Pressable accessibilityRole="button" onPress={onClose} style={({ pressed }) => ({ marginTop: 10, height: 52, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.6 : 1 })}>
+              <Text style={{ fontFamily: F.black, fontSize: 16, color: D.gray, textTransform: "uppercase" }}>Done</Text>
             </Pressable>
           </View>
         </SafeAreaView>
       </Modal>
     );
+  const past = at < Date.now() - 60_000;
   return (
     <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <SafeAreaView style={{ flex: 1, backgroundColor: D.paper }}>
@@ -462,13 +489,13 @@ export function OpenSheet({ move, onOpen, onClose }: { /* Moving this one: its t
             </Pressable>
           </View>
 
-          <Text style={[mono(10), { marginTop: 22, marginBottom: 6 }]}>Starts at</Text>
+          <Text style={[mono(10, D.gray), { marginTop: 22, marginBottom: 6 }]}>Starts at</Text>
           <StartWheels at={at} onAt={setAt} />
-          <Text style={[mono(10, at > Date.now() - 60_000 ? D.gray : D.accent), { marginTop: 6 }]}>{at > Date.now() - 60_000 ? `${dayWord(at)} · ${clock(at)} · ${until(at)}` : "That time has passed"}</Text>
+          <Text style={[mono(10, past ? D.accent : D.gray), { marginTop: 6 }]}>{!past ? `${dayWord(at)} · ${clock(at)} · ${until(at)}` : "That time has passed"}</Text>
 
-          {move ? null : (
+          {move || day ? null : (
             <>
-              <Text style={[mono(10), { marginTop: 22, marginBottom: 6 }]}>Repeat</Text>
+              <Text style={[mono(10, D.gray), { marginTop: 22, marginBottom: 6 }]}>Repeat</Text>
               <Seg options={[{ v: false, label: "Once" }, { v: true, label: "Every hour" }]} value={times > 1} onPick={(v) => setTimes(v ? Math.max(times, 5) : 1)} />
               {times > 1 ? (
                 <>
@@ -479,7 +506,7 @@ export function OpenSheet({ move, onOpen, onClose }: { /* Moving this one: its t
                       </Pressable>
                     ))}
                   </View>
-                  <Text style={[mono(10), { marginTop: 8 }]}>{hours.map(clock).join(" · ")}</Text>
+                  <Text style={[mono(10, D.gray), { marginTop: 8 }]}>{hours.map(clock).join(" · ")}</Text>
                 </>
               ) : null}
             </>
@@ -487,7 +514,7 @@ export function OpenSheet({ move, onOpen, onClose }: { /* Moving this one: its t
 
           {move ? null : (
             <>
-              <Text style={[mono(10), { marginTop: 22, marginBottom: 6 }]}>Distance</Text>
+              <Text style={[mono(10, D.gray), { marginTop: 22, marginBottom: 6 }]}>Distance</Text>
               <View style={{ justifyContent: "center" }}>
                 <TextInput value={metersText} onChangeText={(v) => setMetersText(v.replace(/\D/g, "").slice(0, 5))} selectTextOnFocus keyboardType="number-pad" inputMode="numeric" autoComplete="off" style={[input, { width: "100%", minWidth: 0, fontFamily: F.black, fontSize: 30, height: 62, color: okM ? D.ink : D.accent }]} />
                 <Text pointerEvents="none" style={[mono(12, D.gray), { position: "absolute", right: 16 }]}>m</Text>
@@ -502,35 +529,52 @@ export function OpenSheet({ move, onOpen, onClose }: { /* Moving this one: its t
             </>
           )}
 
-          <Text style={[mono(10), { marginTop: 22, marginBottom: 6 }]}>Name</Text>
+          <Text style={[mono(10, D.gray), { marginTop: 22, marginBottom: 6 }]}>Name</Text>
           <TextInput value={title} onChangeText={(v) => setTitle(v.slice(0, 40))} placeholder={auto} placeholderTextColor={D.gray} autoComplete="off" style={input} />
 
           {move ? null : (
             <>
-              <Text style={[mono(10), { marginTop: 22, marginBottom: 6 }]}>Who can join</Text>
+              <Text style={[mono(10, D.gray), { marginTop: 22, marginBottom: 6 }]}>Who can join</Text>
               <Seg options={[{ v: false, label: "Public" }, { v: true, label: "Private" }]} value={priv} onPick={setPriv} />
-              <Text style={[mono(10), { marginTop: 8 }]}>{priv ? "With its code or link" : "Anyone on ROW"}</Text>
+              <Text style={[mono(10, D.gray), { marginTop: 8 }]}>{priv ? "With its code or link" : "Anyone on ROW"}</Text>
             </>
           )}
 
+          {/* RACE DAY, AS A RACE (ROW Dev, an admin's; owner, 2026-12-16: "When you make a race ... it's going
+              to be called race day, it's a 5K ... people can join remotely"). */}
+          {!move && racedayOk ? (
+            <View style={{ flexDirection: "row", alignItems: "center", marginTop: 22, padding: 14, borderRadius: 12, backgroundColor: day ? "#000000" : "transparent", borderWidth: 1, borderColor: day ? "#000000" : D.line }}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontFamily: F.black, fontSize: 16, color: day ? "#F5F5F5" : D.ink, textTransform: "uppercase" }}>Race day</Text>
+                <Text style={[mono(9, day ? "#8C8C8C" : D.gray), { marginTop: 2 }]}>Dev</Text>
+              </View>
+              <Switch value={day} onValueChange={(v) => {
+                  setDay(v);
+                  if (v) setTimes(1);
+                }} />
+            </View>
+          ) : null}
+
           <Pressable
             accessibilityRole="button"
-            disabled={at < Date.now() - 60_000 || !okM || busy}
+            disabled={past || !okM || busy}
             onPress={async () => {
-              if (at < Date.now() - 60_000 || !okM) return;
+              if (past || !okM) return;
               setBusy(true);
+              setBad("");
               const name = title.trim() || auto;
               /* Each hour its own name unless one is typed: "10K at 2:00 PM", "10K at 3:00 PM". */
-              const r = await onOpen({ title: name, startsAt: at, meters, private: priv, ...(times > 1 ? { repeat: { times, everyMin: 60, titles: hours.map((h) => title.trim() || `${dist(meters)} at ${clock(h)}`) } } : {}) });
+              const r = await onOpen({ title: name, startsAt: at, meters, private: priv, ...(day ? { raceday: true } : {}), ...(times > 1 ? { repeat: { times, everyMin: 60, titles: hours.map((h) => title.trim() || `${dist(meters)} at ${clock(h)}`) } } : {}) });
               setBusy(false);
-              if (!r) return;
+              if (!r) return setBad("That didn't work. Try again.");
               if (move) onClose();
-              else setMade({ code: String(r.code ?? ""), follow: String(r.follow ?? `/race/${String(r.code ?? "")}`), title: name, private: priv, times });
+              else setMade({ id: String(r.id ?? ""), code: String(r.code ?? ""), follow: String(r.follow ?? `/race/${String(r.code ?? "")}`), title: name, private: priv, times });
             }}
-            style={({ pressed }) => ({ marginTop: 28, height: 56, borderRadius: 14, backgroundColor: D.ink, alignItems: "center", justifyContent: "center", opacity: at < Date.now() - 60_000 || !okM || busy ? 0.4 : pressed ? 0.8 : 1 })}
+            style={({ pressed }) => ({ marginTop: 28, height: 56, borderRadius: 14, backgroundColor: D.accent, alignItems: "center", justifyContent: "center", opacity: past || !okM || busy ? 0.4 : pressed ? 0.8 : 1 })}
           >
-            <Text style={{ fontFamily: F.black, fontSize: 18, color: D.paper, textTransform: "uppercase" }}>{busy ? "One moment" : move ? "Save" : "Start the race"}</Text>
+            <Text style={{ fontFamily: F.black, fontSize: 18, color: C.onAccent, textTransform: "uppercase" }}>{busy ? "One moment" : move ? "Save" : "Start the race"}</Text>
           </Pressable>
+          {bad ? <Text style={[mono(10, D.accent), { marginTop: 8 }]}>{bad}</Text> : null}
         </ScrollView>
       </SafeAreaView>
     </Modal>
@@ -539,6 +583,7 @@ export function OpenSheet({ move, onOpen, onClose }: { /* Moving this one: its t
 
 /* One row of choices, one picked. */
 function Seg<T extends string | number | boolean>({ options, value, onPick }: { options: { v: T; label: string }[]; value: T; onPick: (v: T) => void }) {
+  const D = lightD();
   return (
     <View style={{ flexDirection: "row", borderRadius: 12, borderWidth: 1, borderColor: D.ink, overflow: "hidden" }}>
       {options.map((o, i) => (
@@ -550,7 +595,7 @@ function Seg<T extends string | number | boolean>({ options, value, onPick }: { 
   );
 }
 
-function InviteSheet({ lobby, onClose, onSent }: { lobby: LobbyOut; onClose: () => void; onSent: () => void }) {
+export function InviteSheet({ lobby, onClose, onSent }: { lobby: Pick<LobbyOut, "id" | "title" | "mine">; onClose: () => void; onSent: () => void }) {
   const [q, setQ] = useState("");
   const [people, setPeople] = useState<Person[]>([]);
   const [sent, setSent] = useState<number[]>([]);

@@ -9,7 +9,8 @@ import { followKey, raceCode, raceScreenKey } from "../../raceScreen";
 import { Follow } from "./Follow";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Race (dev) — ROW", robots: { index: false, follow: false } };
+/* Live with the races (12-16); a race's page is a passing thing, so it stays out of search. */
+export const metadata: Metadata = { title: "Race — ROW", robots: { index: false, follow: false } };
 export const viewport: Viewport = { themeColor: "#000000" };
 
 /* A RACE, TO FOLLOW (owner, 2026-12-14: "there should be ... really one share option, which is give
