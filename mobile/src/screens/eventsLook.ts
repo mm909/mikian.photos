@@ -20,15 +20,12 @@ export const CARD_LOOKS: { n: CardLook; name: string; sub: string }[] = [
   { n: 4, name: "Countdown", sub: "A clock down to the gun; live, the leader's meters" },
 ];
 export type Side = "events" | "races";
-/* THE MONTH'S LOOK, ROW DEV'S (owner, 2026-12-16, of the ten drawn looks: "I like the blue. I like the
- * peak as well"; of the trophies, "maybe we could present it in a way that looks like a playing card";
- * "put together 3 more looks, build them into the UI"). The month's card on the events tab and the head
- * of its page, three ways; 0 is the store app's, as published. Kept on the phone. */
-export type MonthLook = 0 | 1 | 2 | 3;
+/* THE MONTH, ROW DEV'S (owner, 2026-12-16; MonthLooks.tsx has his words). Ten looks were drawn, three built
+ * (Blue, Peak, Card), and he took the peak: 1 is the month as built, 0 the store app's card and board, as
+ * published. Kept on the phone; a phone that kept one of the three (2 or 3) reads as 1. */
+export type MonthLook = 0 | 1;
 export const MONTH_LOOKS: { n: MonthLook; name: string; sub: string }[] = [
-  { n: 1, name: "Blue", sub: "The month is the blue: a blue card, a blue head over the board" },
-  { n: 2, name: "Peak", sub: "The month's mountain, drawn in the blue, behind the numbers" },
-  { n: 3, name: "Card", sub: "The month is a playing card: December the queen, the year the king" },
+  { n: 1, name: "New", sub: "The peak: the month's mountain in the blue, to the top of the page" },
   { n: 0, name: "As it is", sub: "The store app's card and board" },
 ];
 
@@ -74,7 +71,7 @@ function kept<T>(key: string | null, init: T, ok: (v: unknown) => v is T) {
 
 const split = kept<Split>("events/split/1", 1, (x): x is Split => x === 1 || x === 2 || x === 3);
 const card = kept<CardLook>("events/card/1", 1, (x): x is CardLook => x === 1 || x === 2 || x === 3 || x === 4);
-const monthLook = kept<MonthLook>("events/month/1", 1, (x): x is MonthLook => x === 0 || x === 1 || x === 2 || x === 3);
+const monthLook = kept<MonthLook>("events/month/1", 1, (x): x is MonthLook => x === 0 || x === 1);
 /* Which side of the switch shows: not kept past the app's life; null until the rower picks one. */
 const side = kept<Side | null>(null, null, (x): x is Side | null => x === null || x === "events" || x === "races");
 

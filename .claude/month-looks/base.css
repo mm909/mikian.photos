@@ -131,3 +131,7 @@ table.inv td.ex { font-family: "SM"; font-size: 15px; white-space: nowrap; }
 .part .t { font-family: "AB"; font-size: 20px; text-transform: uppercase; margin-top: 2px; }
 .part .d { position: absolute; left: 16px; right: 16px; bottom: 14px; font-size: 15.5px; line-height: 20px; color: var(--soft); }
 .part .art { margin-top: 14px; }
+
+/* ---- a figure's number (figs.js): on every screen, one run across every sheet ---- */
+.figno { font-family: "SB"; font-size: 13px; letter-spacing: 0.1em; text-transform: uppercase; background: var(--ink); color: #fff; padding: 2px 7px; border-radius: 4px; margin-right: 8px; white-space: nowrap; }
+.part .figno { margin-right: 0; }

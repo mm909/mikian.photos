@@ -7,6 +7,7 @@
 </head>
 <body>
 <div id="sheet"></div>
+<script src="figs.js"></script>
 <script src="base.js"></script>
 <script src="pages1.js"></script>
 <script src="pages2.js"></script>
@@ -16,6 +17,8 @@
   const blurb = Object.fromEntries(LOOKS.map(([k, , d]) => [k, d]));
   OUT[0] = OUT[0].replace("__CARDS__", '<div style="display:grid;grid-template-columns:repeat(5,287px);gap:14px 17px;margin-top:18px;align-items:start">' + CARDS.map(([k, t, c]) => '<div><div style="display:flex;align-items:baseline;gap:8px;margin-bottom:6px"><span style="font-family:SB;font-size:12px;letter-spacing:0.14em;color:var(--gray)">' + k + '</span><span style="font-family:AB;font-size:17px;text-transform:uppercase">' + t + '</span></div><div style="zoom:0.82;width:350px">' + c + '</div><div style="font-size:14.5px;line-height:19px;color:var(--soft);margin-top:2px">' + blurb[k] + "</div></div>").join("") + "</div>");
   document.getElementById("sheet").innerHTML = OUT.join("");
+  /* Figures 1 on: the first sheet (figs.js, .claude/FIGURES.md). */
+  numberFigures(1);
 </script>
 </body>
 </html>

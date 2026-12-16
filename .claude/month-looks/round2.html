@@ -11,6 +11,7 @@
 .shot .f { width: 310px; height: 657px; border-radius: 34px; border: 7px solid #15171a; overflow: hidden; background: #fff; position: relative; }
 .shot .f img { width: 296px; display: block; }
 .shot .f.dark { border-color: #15171a; background: #000; }
+.shot .cap { font-size: 14px; color: var(--ink); margin-top: 9px; }
 .fig { font-family: "SB"; font-size: 14px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink); margin-top: 9px; text-align: center; white-space: nowrap; }
 .fig b { font-family: "SB"; font-weight: normal; background: var(--ink); color: #fff; padding: 2px 7px; border-radius: 4px; margin-right: 8px; }
 .cols { gap: 36px; }
@@ -41,16 +42,20 @@
 </head>
 <body>
 <div id="sheet"></div>
+<script src="figs.js"></script>
 <script>
+/* The first sheet's figures are 1 to FIG_START - 1. */
+const FIG_START = 39;
 let pageNo = 0;
 const page = ({ n = "", name, idea = "", raw }) => {
   pageNo++;
   return `<section class="page"><div class="ph">${n ? `<span class="n">${n}</span>` : ""}<h1>${name}</h1></div>${idea ? `<p class="idea">${idea}</p>` : ""}${raw}
   <div class="foot"><span>The month · three looks, built in ROW Dev · Dec 16, 2026 · screenshots of the app · December's real numbers</span><span>${pageNo}</span></div></section>`;
 };
-const shot = (fig, cap, src, { dark = false, top = 0 } = {}) => `<div class="shot"><div class="f${dark ? " dark" : ""}"><img src="round2/${src}" style="margin-top:${-top}px"></div><div class="fig"><b>Fig. ${fig}</b>${cap}</div></div>`;
+const KEY = {"1.1":"ev1","1.2":"mo1","1.3":"dmo1","2.1":"ev2","2.2":"mo2","2.3":"dmo2","3.1":"ev3","3.2":"mo3","3.3":"dmo3","4.1":"sep","4.2":"dsep","5.1":"foot1","5.2":"foot2"};
+const shot = (fig, cap, src, { dark = false, top = 0 } = {}) => `<div class="shot"><div class="f${dark ? " dark" : ""}"><img src="round2/${src}" style="margin-top:${-top}px"></div><div class="cap" data-fig="${KEY[fig]}">${cap}</div></div>`;
 const note = (h, p) => `<h3>${h}</h3><p>${p}</p>`;
-const crop = (fig, cap, src, y, h) => `<div><div class="crop" style="height:${h}px"><img src="round2/${src}" style="margin-top:${-y}px"></div><div class="fig" style="text-align:left"><b>Fig. ${fig}</b>${cap}</div></div>`;
+const crop = (fig, cap, src, y, h) => `<div><div class="crop" style="height:${h}px"><img src="round2/${src}" style="margin-top:${-y}px"></div><div class="fig" style="text-align:left">${cap} · the card of {{fig:${KEY[fig]}}}</div></div>`;
 const OUT = [];
 
 OUT.push(page({
@@ -87,9 +92,9 @@ OUT.push(page({
   n: "Look 1", name: "Blue",
   idea: "Race day owns black. The month owns the blue. Flat, nothing drawn.",
   raw: `<div class="cols"><div class="notes">
-      ${note("The card · Fig. 1.1", "1226, days left at the right, yours out of 100K, everyone's. Four things and no bar.")}
-      ${note("The page · Fig. 1.2", "Opens on your meters, big. Under a rule: everyone's meters, rowers, rows. Then straight into the board.")}
-      ${note("Dark look · Fig. 1.3", "The dark look has no blue, so the block turns white with black type.")}
+      ${note("The card · {{fig:ev1}}", "1226, days left at the right, yours out of 100K, everyone's. Four things and no bar.")}
+      ${note("The page · {{fig:mo1}}", "Opens on your meters, big. Under a rule: everyone's meters, rowers, rows. Then straight into the board.")}
+      ${note("Dark look · {{fig:dmo1}}", "The dark look has no blue, so the block turns white with black type.")}
       ${note("Why this one", "It was your first pick for the page. It is the least to build and the least to go wrong.")}
     </div>
     ${shot("1.1", "Events tab", "ev1.png")}${shot("1.2", "The month's page", "mo1.png")}${shot("1.3", "Dark look", "dmo1.png", { dark: true })}</div>`,
@@ -99,9 +104,9 @@ OUT.push(page({
   n: "Look 2", name: "Peak",
   idea: "The same four things on the month's own mountain, drawn in the one blue. December is Shasta. Nobody is climbing it.",
   raw: `<div class="cols"><div class="notes">
-      ${note("The card · Fig. 2.1", "The ridge and a moon behind the numbers. Every month gets its own skyline, the one its 100K badge already has.")}
-      ${note("The page · Fig. 2.2", "Your meters over the sky, the three figures on the water.")}
-      ${note("Dark look · Fig. 2.3", "Black sky, white snow line.")}
+      ${note("The card · {{fig:ev2}}", "The ridge and a moon behind the numbers. Every month gets its own skyline, the one its 100K badge already has.")}
+      ${note("The page · {{fig:mo2}}", "Your meters over the sky, the three figures on the water.")}
+      ${note("Dark look · {{fig:dmo2}}", "Black sky, white snow line.")}
       ${note("The question it raises", "It ties the month to something outside rowing. But a mountain is not who ROW is yet, which was your worry.")}
     </div>
     ${shot("2.1", "Events tab", "ev2.png")}${shot("2.2", "The month's page", "mo2.png")}${shot("2.3", "Dark look", "dmo2.png", { dark: true })}</div>`,
@@ -111,9 +116,9 @@ OUT.push(page({
   n: "Look 3", name: "Card",
   idea: "The month as a playing card, like race day's trophies. January is the ace, December the queen. The king is left for the whole year.",
   raw: `<div class="cols"><div class="notes">
-      ${note("The card · Fig. 3.1", "The plain white card, with the month's playing card at the right: white on blue, the ROW mark as the pip.")}
-      ${note("The page · Fig. 3.2", "The card big at the left, your meters in the blue beside it, the three figures under.")}
-      ${note("Dark look · Fig. 3.3", "The card turns white with black ink.")}
+      ${note("The card · {{fig:ev3}}", "The plain white card, with the month's playing card at the right: white on blue, the ROW mark as the pip.")}
+      ${note("The page · {{fig:mo3}}", "The card big at the left, your meters in the blue beside it, the three figures under.")}
+      ${note("Dark look · {{fig:dmo3}}", "The card turns white with black ink.")}
       ${note("The question it raises", "Race day: black card, silver ink. Race day 2: red and black. The months: blue, twelve of them. Is the card the month's face all month, or only what you win at 100K?")}
     </div>
     ${shot("3.1", "Events tab", "ev3.png")}${shot("3.2", "The month's page", "mo3.png")}${shot("3.3", "Dark look", "dmo3.png", { dark: true })}</div>`,
@@ -154,21 +159,23 @@ OUT.push(page({
       <div class="step"><div class="k">Round 3 · next</div><h2>One final</h2><p>Your pick with your comments in it, built once, in ROW Dev. No more options.</p></div>
       <div class="step"><div class="k">Round 4 · then live</div><h2>Fixes, then the store app</h2><p>You list what's off, I fix it, and it goes to every rower with Saturday's update.</p></div>
     </div>
-    <p class="lede"><b>My recommendation:</b> go with look 1, the Blue, for both the card (Fig. 1.1) and the page (Fig. 1.2). Keep the playing card for what a rower wins at 100K, so it means something when it shows up. Whatever you pick, <b>the next thing I build is the final</b>, and after one pass of your fixes it goes live. If you answer by Thursday it can ride this Saturday's update, Dec 19.</p>
-    <p class="lede" style="margin-top:14px"><b>One thing could go sooner:</b> the cuts and colours on the board (Fig. 4.1) don't depend on which look wins. Say "ship the cuts" and they go live with the next update on their own.</p>`,
+    <p class="lede"><b>My recommendation:</b> go with look 1, the Blue, for both the card ({{fig:ev1}}) and the page ({{fig:mo1}}). Keep the playing card for what a rower wins at 100K, so it means something when it shows up. Whatever you pick, <b>the next thing I build is the final</b>, and after one pass of your fixes it goes live. If you answer by Thursday it can ride this Saturday's update, Dec 19.</p>
+    <p class="lede" style="margin-top:14px"><b>One thing could go sooner:</b> the cuts and colours on the board ({{fig:sep}}) don't depend on which look wins. Say "ship the cuts" and they go live with the next update on their own.</p>`,
 }));
 
 OUT.push(page({
   name: "Three questions",
   raw: `<div>
-      <div class="q"><div class="k">1 · The look</div><p>Which one goes final: <b>1 Blue</b>, <b>2 Peak</b> or <b>3 Card</b>? You can mix by figure, like "the card from 3.1 with the page from 1.2".</p><small>My pick is 1.1 with 1.2.</small></div>
-      <div class="q"><div class="k">2 · From 250K</div><p>Should the rowers past 250K be <b>ordered by split</b>, fastest first, or stay ordered by meters with the split as their tag?</p><small>Built: by meters (Fig. 4.1). By split, you at 1:59 would sit above Sue at 2:57 in Lights out.</small></div>
+      <div class="q"><div class="k">1 · The look</div><p>Which one goes final: <b>1 Blue</b>, <b>2 Peak</b> or <b>3 Card</b>? You can mix by figure, like "the card from {{fig:ev3}} with the page from {{fig:mo1}}".</p><small>My pick is {{fig:ev1}} with {{fig:mo1}}.</small></div>
+      <div class="q"><div class="k">2 · From 250K</div><p>Should the rowers past 250K be <b>ordered by split</b>, fastest first, or stay ordered by meters with the split as their tag?</p><small>Built: by meters ({{fig:sep}}). By split, you at 1:59 would sit above Sue at 2:57 in Lights out.</small></div>
       <div class="q"><div class="k">3 · The names of the cuts</div><p>The heads read <b>.25M</b>, <b>Lights out</b> and <b>1M</b>, the names the old board used. Keep them?</p><small>They could also just be 250K, 500K, 1M.</small></div>
-      <p class="lede" style="font-size:21px;line-height:30px"><b>Still open, no answer needed yet:</b> a theme for each of next year's twelve months (the peaks already are one; the playing cards would be another). What the stats tab keeps once the month's page carries the month's stats. Whether a finished month's page should say "500,000 / 100K" or just the meters (Fig. 4.1).</p>
+      <p class="lede" style="font-size:21px;line-height:30px"><b>Still open, no answer needed yet:</b> a theme for each of next year's twelve months (the peaks already are one; the playing cards would be another). What the stats tab keeps once the month's page carries the month's stats. Whether a finished month's page should say "500,000 / 100K" or just the meters ({{fig:sep}}).</p>
     </div>`,
 }));
 
 document.getElementById("sheet").innerHTML = OUT.join("");
+/* Figures go on from the first sheet's last (figs.js, .claude/FIGURES.md). */
+numberFigures(FIG_START);
 </script>
 </body>
 </html>

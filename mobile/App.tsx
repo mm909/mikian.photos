@@ -16,6 +16,7 @@ import { devFor, useArcadeOn } from "./src/arcade/gate";
 import { EventsScreen, PastEvents, monthName, type EventKey } from "./src/screens/Events";
 import { PastIcon, RaceHistory } from "./src/screens/RaceCards"; /* 12-15 events3: race history, Past in the bell's place */
 import { useMonthLook, useSide, useSplit } from "./src/screens/eventsLook";
+import { monthTop } from "./src/screens/MonthLooks";
 import { EventRace } from "./src/screens/EventRace";
 import { RaceDay1Results } from "./src/screens/RaceDay1";
 import { useLiveBeat } from "./src/live/watch";
@@ -945,7 +946,12 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
      top isn't black ... it doesn't extend all the way up to the top"): the head and the strip over
      it go black, white on black, while race day 1 or 2 is open on the middle tab. */
   const blackTop = !!evt && (evt.kind === "rd1" || evt.kind === "rd2" || evt.kind === "race");
-  const plusFor = (t: Tab) => (t === "board" && blackTop ? plusBlack : plusButton);
+  /* AND THE MONTH'S PAGE IS ITS BLUE TO THE TOP, ROW Dev's (owner, 2026-12-16, of the head built that day:
+     "I need that blue to stretch through the entire top"; of the drawing he liked, "the blue extended the
+     whole way up the top"): the head and the strip over it take the sky of the month's peak, white on it
+     (MonthLooks.tsx monthTop). `topBg` is the colour of whichever page owns the top, or null. */
+  const topBg = blackTop ? "#000" : evt?.kind === "month" && monthLook ? monthTop() : null;
+  const plusFor = (t: Tab) => (t === "board" && topBg ? plusBlack : plusButton);
   const plusButton = (
     <Pressable accessibilityRole="button" accessibilityLabel={rowing ? "Back to the row in progress" : clubOpen ? "Row Club is open" : "Log a row"} onPress={tapPlus} hitSlop={8} style={raceDayLook ? (st) => [typeof press === "function" ? press(st) : press, { backgroundColor: "#000", borderRadius: 9, padding: 3 }] : press}>
       <PlusIcon color={raceDayLook ? "#F5F5F5" : rowing || clubOpen ? C.accent : C.ink} />
@@ -989,7 +995,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
     ) : me.me ? (
       <Pressable accessibilityRole="button" accessibilityLabel={waiting ? `Notifications, ${waiting} waiting` : "Notifications"} onPress={() => push({ kind: "news" })} hitSlop={8} style={press}>
         {/* White on a black head (2026-12-15: it was ink on black, there and not seen). */}
-        <BellIcon count={waiting} color={t === "board" && blackTop ? "#F5F5F5" : undefined} />
+        <BellIcon count={waiting} color={t === "board" && topBg ? "#F5F5F5" : undefined} />
       </Pressable>
     ) : null;
   /* ONE TAB'S HEAD, drawn in its place in the row of heads. */
@@ -1047,7 +1053,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
               {/* No arrow by the title (owner, 2026-12-14: "we have like a little arrow that goes to the
                   left on the center item where it says like M2D. Let's remove that"): the title, the
                   tab and a swipe still go back. */}
-              {blackTop ? <Text accessibilityRole="header" style={{ fontFamily: F.black, fontSize: 22, letterSpacing: 0.5, color: "#F5F5F5" }}>{m.mark}</Text> : <Mark label={m.mark} kind={m.kind} />}
+              {topBg ? <Text accessibilityRole="header" style={{ fontFamily: F.black, fontSize: 22, letterSpacing: 0.5, color: "#F5F5F5" }}>{m.mark}</Text> : <Mark label={m.mark} kind={m.kind} />}
             </Pressable>
           ) : (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -1168,14 +1174,14 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
         (ui.tsx setSideDrag); when that lift was never told to the drag, the scroll stayed off
         until a tab swipe turned it back on. Now the last finger off the screen turns it back on,
         whoever was told. */}
-    <SafeAreaView style={{ flex: 1, backgroundColor: blackTop && tab === "board" && !over ? "#000" : C.paper }} onTouchEnd={freeTouches} onTouchCancel={freeTouches}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: topBg && tab === "board" && !over ? topBg : C.paper }} onTouchEnd={freeTouches} onTouchCancel={freeTouches}>
       {/* The strip over the head, black under a race day page (blackTop). NO SEAM (owner,
           2026-12-14: "since race day 2 is white on black, there's ... a bounce ... up at the top where
           it connects with the header, there's some white lines that appear"): while a black page is
           open the whole ground is black, the app's, the tab's and the page's, so a bounce or a head
           tucking half way shows black where it parts. */}
-      {blackTop && tab === "board" && !over ? <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, height: (insets.top || 60) + 54, backgroundColor: "#000" }} /> : null}
-      <StatusBar style={dark || (blackTop && tab === "board" && !over) ? "light" : "dark"} hidden={monitor && wide} />
+      {topBg && tab === "board" && !over ? <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, height: (insets.top || 60) + 54, backgroundColor: topBg }} /> : null}
+      <StatusBar style={dark || (topBg && tab === "board" && !over) ? "light" : "dark"} hidden={monitor && wide} />
       <View style={{ flex: 1, marginLeft: out ? -out.left : 0, marginRight: out ? -out.right : 0, marginBottom: out ? -out.bottom : 0, marginTop: out ? -out.top : 0 }}>
       <Padded>
       <View
@@ -1217,7 +1223,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
              been held still since 2026-11-29 "let's have it consistent
              everywhere"): its room closes as it slides up out of it, so the
              page under it rises with it rather than jumping. */
-          <Animated.View style={{ overflow: "hidden", backgroundColor: blackTop && tab === "board" && !over ? "#000" : undefined, height: tuck.interpolate({ inputRange: [0, 1], outputRange: [54, 0] }) }}>
+          <Animated.View style={{ overflow: "hidden", backgroundColor: topBg && tab === "board" && !over ? topBg : undefined, height: tuck.interpolate({ inputRange: [0, 1], outputRange: [54, 0] }) }}>
           <Animated.View style={{ height: 54, opacity: tuck.interpolate({ inputRange: [0, 0.7, 1], outputRange: [1, 0.3, 0] }), transform: [{ translateY: tuck.interpolate({ inputRange: [0, 1], outputRange: [0, -54] }) }] }}>
             {/* THE TABS' OWN HEADS, side by side, each moved by `pos` with
                 its pane, and dragged with it (the same swipe). */}
@@ -1232,7 +1238,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
                 <Animated.View
                   key={t.id}
                   pointerEvents={t.id === tab ? "auto" : "none"}
-                  style={{ position: "absolute", left: 0, top: 0, width: paneW, height: 54, flexDirection: "row", alignItems: "center", paddingHorizontal: 10, backgroundColor: t.id === "board" && blackTop ? "#000" : undefined, transform: [{ translateX: pos.interpolate({ inputRange: [0, TABS.length - 1], outputRange: [i * paneW, (i - (TABS.length - 1)) * paneW] }) }] }}
+                  style={{ position: "absolute", left: 0, top: 0, width: paneW, height: 54, flexDirection: "row", alignItems: "center", paddingHorizontal: 10, backgroundColor: t.id === "board" && topBg ? topBg : undefined, transform: [{ translateX: pos.interpolate({ inputRange: [0, TABS.length - 1], outputRange: [i * paneW, (i - (TABS.length - 1)) * paneW] }) }] }}
                 >
                   {head(t.id)}
                 </Animated.View>

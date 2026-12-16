@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The month · the final build · ROW Dev · Dec 16, 2026</title>
+<link rel="stylesheet" href="base.css">
+<style>
+/* Round 3 (2026-12-16): the one final build, the Peak. Every screen is a screenshot of the app's web
+   build, fed the live site's own public board and stats with the viewer marked as rower 001. */
+.shot { width: 310px; flex: none; }
+.shot .f { width: 310px; height: 657px; border-radius: 34px; border: 7px solid #15171a; overflow: hidden; background: #fff; position: relative; }
+.shot .f img { width: 296px; display: block; }
+.shot .f.dark { background: #000; }
+.shot .cap { font-size: 14px; color: var(--ink); margin-top: 9px; }
+.cols { gap: 36px; }
+.notes { width: 400px; }
+.notes p { font-size: 20px; line-height: 27px; }
+.notes p b, .q p b, .lede b { font-family: "A7"; font-weight: normal; }
+.said { font-family: "A4"; font-style: italic; color: var(--soft); }
+.track { display: flex; margin-top: 30px; }
+.step { flex: 1; padding: 20px 22px 22px; border: 2px solid var(--ink); border-right-width: 0; background: #fff; min-height: 270px; }
+.step:last-child { border-right-width: 2px; }
+.step.done { background: #E7E6E2; color: var(--soft); }
+.step.now { background: var(--accent); color: #fff; border-color: var(--accent); }
+.step .k { font-family: "SB"; font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.85; }
+.step h2 { font-family: "AB"; font-size: 28px; line-height: 31px; text-transform: uppercase; margin: 8px 0 10px; }
+.step p { font-size: 19px; line-height: 26px; }
+.lede { font-size: 23px; line-height: 32px; color: var(--ink); margin-top: 24px; max-width: 1440px; }
+.q { margin-top: 22px; max-width: 1400px; }
+.q .k { font-family: "SB"; font-size: 14px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gray); margin-bottom: 8px; }
+.q p { font-size: 27px; line-height: 36px; }
+.q small { display: block; font-size: 19px; line-height: 26px; color: var(--soft); margin-top: 4px; }
+</style>
+</head>
+<body>
+<div id="sheet"></div>
+<script src="figs.js"></script>
+<script>
+/* The first sheet's figures are 1 to 38, the second's 39 to 51 (.claude/FIGURES.md). */
+const FIG_START = 52;
+let pageNo = 0;
+const page = ({ n = "", name, idea = "", raw }) => {
+  pageNo++;
+  return `<section class="page"><div class="ph">${n ? `<span class="n">${n}</span>` : ""}<h1>${name}</h1></div>${idea ? `<p class="idea">${idea}</p>` : ""}${raw}
+  <div class="foot"><span>The month · the final build, in ROW Dev · Dec 16, 2026 · screenshots of the app · December's real numbers</span><span>${pageNo}</span></div></section>`;
+};
+const shot = (key, cap, src, { dark = false, top = 0 } = {}) => `<div class="shot"><div class="f${dark ? " dark" : ""}"><img src="round3/${src}" style="margin-top:${-top}px"></div><div class="cap" data-fig="${key}">${cap}</div></div>`;
+const note = (h, p) => `<h3>${h}</h3><p>${p}</p>`;
+const OUT = [];
+
+OUT.push(page({
+  n: "Round 3", name: "The month, the final build",
+  idea: "One build, no options: the Peak, with what you said about round 2 in it. It is in ROW Dev now.",
+  raw: `<div class="cols"><div class="notes">
+      ${note("Blue to the very top", "The app's own bar is part of the sky now, as on the drawing you liked (Fig. 5). {{fig:page}}.")}
+      ${note("12/26 and the squares", "No \"December 2026\". 12/26 at the left, days left at the right, a square a day.")}
+      ${note("The three stats, out of the blue", "Everyone, rowers, rows sit on white under it, ruled apart.")}
+      ${note("Your meters", "Big, with \"of 100,000 meters\" under. No bar, no to go, no pace.")}
+      ${note("The card", "As you saw it in round 2 (Fig. 42), unchanged: {{fig:events}}.")}
+    </div>
+    ${shot("events", "Events tab", "ev.png")}${shot("page", "The month's page", "mo.png")}${shot("pagedark", "The page, dark look", "dmo.png", { dark: true })}</div>`,
+}));
+
+OUT.push(page({
+  n: "Round 3", name: "The board",
+  idea: "September again, because it has rowers past 250K. Your answers from round 2 are in.",
+  raw: `<div class="cols"><div class="notes">
+      ${note("12/26 Athlete", "The named rungs wear the month's number: 12/26 Athlete, 12/26 Participant ({{fig:page}}). In September, 09/26.")}
+      ${note("No green", "The 50K head is black like the 10K. The 100K club keeps the blue, .25M keeps the gold.")}
+      ${note("The cuts by number", ".25M, .5M, 1M. No names until there's lore for them.")}
+      ${note("Ordered by meters", "The split is the tag before the name from 250K, never the ranking.")}
+      ${note("A finished month", "Past 100K the head just says meters: 500,000 ({{fig:sep}}).")}
+    </div>
+    ${shot("sep", "September, the cuts", "sep.png")}${shot("sepdark", "The same, dark", "dsep.png", { dark: true })}${shot("eventsdark", "Events tab, dark", "dev.png", { dark: true })}</div>`,
+}));
+
+OUT.push(page({
+  n: "Round 3", name: "Top to foot, and what it replaces",
+  idea: "Under the board: the month's bests, the days, the hours. At the right, the same page in the store app today.",
+  raw: `<div class="cols"><div class="notes">
+      ${note("Under the board", "{{fig:foot1}} and {{fig:foot2}}: the stats tab's own pieces, for this month. Unchanged from round 2.")}
+      ${note("Today, in the store app", "{{fig:asis}} is what every rower has now. It becomes {{fig:page}}.")}
+      ${note("In ROW Dev only", "At the very foot of the page, NEW | AS IS flips between the two. It goes away at live.")}
+    </div>
+    ${shot("foot1", "Below the board", "tall.png", { top: 560 })}${shot("foot2", "Further down", "tall.png", { top: 700 })}${shot("asis", "The store app today", "asis.png")}</div>`,
+}));
+
+OUT.push(page({
+  name: "Where this stands",
+  idea: "Round 3 of 4. The next step is live.",
+  raw: `<div class="track">
+      <div class="step done"><div class="k">Round 1 · done</div><h2>Ten drawn</h2><p>Figures 1 to 38.</p></div>
+      <div class="step done"><div class="k">Round 2 · done</div><h2>Three built</h2><p>Figures 39 to 51. You took the Peak.</p></div>
+      <div class="step now"><div class="k">Round 3 · you are here</div><h2>One final</h2><p>Figures 52 to 60, in ROW Dev. Open it on your phone and say what's off, by figure.</p></div>
+      <div class="step"><div class="k">Round 4 · then live</div><h2>Fixes, then the store app</h2><p>I fix what you list, lift the gate, and it goes to every rower with Saturday's update, Dec 19.</p></div>
+    </div>
+    <p class="lede"><b>What goes live in round 4:</b> the month's card on the events tab, its page with the blue to the top, the cuts and colours on the board, the split tag from 250K, and the month's stats under the board. All of it, together, as you said.</p>
+    <p class="lede" style="margin-top:14px"><b>Fixed on the way:</b> the race day 2 card said "Sign up". It says "Opt in" now ({{fig:events}}).</p>
+    <p class="lede" style="margin-top:14px"><b>Parked:</b> the playing card. The code is kept for the day it lands.</p>`,
+}));
+
+OUT.push(page({
+  name: "Three questions",
+  raw: `<div>
+      <div class="q"><div class="k">1 · Days</div><p>On the rule over the squares I wrote <b>16 days left</b>. The drawing said <b>Day 16 of 31</b>. Which one?</p><small>Built: 16 days left ({{fig:page}}), the same words as the card.</small></div>
+      <div class="q"><div class="k">2 · A month that's over</div><p>A past month's page says <b>Final</b> where the days left were, with every square filled ({{fig:sep}}). Good?</p></div>
+      <div class="q"><div class="k">3 · Fixes</div><p>Anything off in <b>{{fig:events}}</b> to <b>{{fig:asis}}</b>, or on your phone? If not, say <b>"ship it"</b> and it goes live Saturday.</p></div>
+      <p class="lede" style="font-size:21px;line-height:30px"><b>About the figure numbers:</b> every figure now has one number for good, counted across all three sheets, and none is used twice. The screenshot you sent is <b>Fig. 5</b>. The first two PDFs are reissued with the numbers on them, and the whole list is kept in one file so "figure 24" can always be looked up.</p>
+    </div>`,
+}));
+
+document.getElementById("sheet").innerHTML = OUT.join("");
+numberFigures(FIG_START);
+</script>
+</body>
+</html>

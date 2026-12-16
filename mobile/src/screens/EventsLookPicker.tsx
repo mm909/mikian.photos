@@ -21,6 +21,10 @@ export function EventsLookPicker() {
   );
   return (
     <View>
+      {/* 12-16: the month's card and its page, as built or as published. */}
+      <Eye style={{ marginTop: 0, marginBottom: 0 }} left="The month" />
+      {MONTH_LOOKS.map((x) => row(x.n, x.name, x.sub, month === x.n, () => setMonthLook(x.n)))}
+      <View style={{ height: 26 }} />
       <Eye style={{ marginTop: 0, marginBottom: 0 }} left="Events and races" />
       {SPLITS.map((x) => row(x.n, x.name, x.sub, split === x.n, () => setSplit(x.n)))}
       <View style={{ height: 26 }} />

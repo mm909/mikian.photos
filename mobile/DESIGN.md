@@ -2291,3 +2291,29 @@ Also fixed: a kept ROW Dev look (`eventsLook.ts` kept) could miss its first read
 Checked on the web build against a read-only stand-in that answers with the live site's own public board and stats, the viewer marked as rower 001: the three cards and pages light and dark, December and September (Sue 2:57 and Mikian 1:59 under LIGHTS OUT, four under .25M), the whole page to its foot, a kept look after a reload. Not checked: a phone; a rower who is signed out or hidden (the head then leads with everyone's); a month with a rower past 1M (none yet).
 
 OPEN, his: which of the three (or which card with which head); from 250K, whether the board orders by split or keeps meters with the split as the tag (built: meters); a theme for each of next year's twelve months (the peaks are that already; the cards would be another).
+
+## Round 12-16c · The month, the final build (ROW Dev)
+
+He read the three built looks (figures 39 to 51) and chose.
+
+DECIDED
+- **The peak.** "I think I like the peak. I think we gotta go with the peak ... not having it be flat is good." The card: "I think can land eventually, but it's not landing now, and that's okay. We don't need to force it." The blue and the card are out of the app (git has all three at abb6b98a).
+- **The head is round 1's blue head (Fig. 5), on the peak.** "The blue extended the whole way up the top, and then the stats for everyone, rowers and sessions, were not in the blue. And we still had the December 2026. We could remove the December 2026 and make that 12/26, but we had the dots up above." "I need that blue to stretch through the entire top."
+- **Heads wear the month's number, and no green.** "I don't like the green December athlete ... let's not do December athlete ... 12/26 participant, 12/26 athlete."
+- **The cuts by number:** "let's default to 0.25m, 0.5m, and then 1m ... I don't have any lore for what those should be." Written .25M, .5M, 1M, as the site wrote .25M.
+- **Meters order the board, always:** "No, I think we still order them all by total meters rowed." The split stays the tag from 250K.
+- **The month's stats under the board: yes.** "The same sort of stats that we have ... on that stat page."
+- **It all goes live together:** "the cuts and colors on the board can go. We'll ship all these with round 4."
+- **Race day 2's card says Opt in**, not Sign up (a FIX, every channel).
+- **Figures are numbered once, across every sheet** (`.claude/FIGURES.md`): "we have two figure 1-1s ... let's make sure we don't have those ever happen again"; "I want to be able to look at old screenshots like this and say figure 24 and know what figure 24 was supposed to be."
+
+BUILT (`screens/MonthLooks.tsx`, one look; App.tsx `topBg`):
+- The page: the app's own head takes the peak's sky while the month is open (as race day's goes black), white on it. In the sky: 12/26 and the days left on a white rule, a square a day with the days gone filled, the rower's meters big, "of 100,000 meters" (past 100K just "meters"; nobody signed in, everyone's and "meters, everyone"); the month's mountain and its moon; a strip of water. Then on white: EVERYONE, ROWERS, ROWS, ruled apart. A pull down shows more sky.
+- The board: 12/26 ATHLETE and 12/26 PARTICIPANT in ink, THE 100K CLUB in the blue, .25M and 1M in gold, .5M in ink; the split tag from 250K; meters order it.
+- The card on the events tab: unchanged from round 2's peak (Fig. 42).
+- Settings › Developer › Events tab › The month now exists (round 2's note said it did; the picker section had not landed): New, or As it is. The same two at the page's foot.
+- A past month: FINAL where the days left were, every square filled.
+
+Checked on the web build against the read-only stand-in (the live site's public board and stats, the viewer as rower 001): the events tab, December's page and September's, light and dark, the whole page to its foot, the store app's page beside it (figures 52 to 60). Not checked: a phone (the top strip over the head on a real notch, the pull down), a signed-out rower.
+
+OPEN, his: "16 days left" or "Day 16 of 31" on the rule; then his fixes, and live.

@@ -37,7 +37,7 @@ import { MonthCard, leftWords, type MonthFigs } from "./MonthLooks";
  * with Events and Races apart (the Switch) and the one race card (RaceCards.tsx). */
 
 export type EventKey = { kind: "rd2" } | { kind: "rd1" } | { kind: "m2d" } | { kind: "month"; key: string } | { kind: "past" } | { kind: "race"; id: string } | { kind: "history" };
-type Card = { key: EventKey; when: string; live: boolean; title: string; mine: string; bar?: number; all: string; flag?: string; /* The month on the water, in numbers, for ROW Dev's three looks of its card (MonthLooks.tsx). */ figs?: MonthFigs };
+type Card = { key: EventKey; when: string; live: boolean; title: string; mine: string; bar?: number; all: string; flag?: string; /* The month on the water, in numbers, for ROW Dev's card of it (MonthLooks.tsx). */ figs?: MonthFigs };
 export type { Race } from "./RaceCards";
 
 const D = { paper: "#000000", ink: "#F5F5F5", gray: "#8C8C8C" };
@@ -149,7 +149,7 @@ function useEvents() {
       mine: b?.me ? (dev ? `${fmtInt(meters)} / 100K` : `You: ${fmtInt(meters)} m`) : "",
       bar: b?.me ? Math.min(1, meters / 100_000) : undefined,
       all: b ? (dev ? (b.meters ? `Everyone · ${fmtInt(b.meters)} m` : `${b.rows.length} rowers`) : `${b.meters ? `${fmtInt(b.meters)} m · ` : ""}${b.rows.length} rowers`) : "",
-      figs: b && isLive ? { key: k, title: monthName(k), mine: b.me && b.me.blocks === undefined && b.me.shape === undefined ? meters : null, all: typeof b.meters === "number" ? b.meters : null, rowers: b.rows.length, left: leftWords(b.month.days, b.month.day, true) } : undefined,
+      figs: b && isLive ? { key: k, title: monthName(k), mark: monthMark(k), days: b.month.days, day: b.month.day, mine: b.me && b.me.blocks === undefined && b.me.shape === undefined ? meters : null, all: typeof b.meters === "number" ? b.meters : null, rowers: b.rows.length, left: leftWords(b.month.days, b.month.day, true) } : undefined,
     };
   };
 
@@ -177,7 +177,7 @@ function useEvents() {
     const remoteIn = !!remote.data?.mine?.waves.length;
     const inWhat = kinds.length ? `You're in ${kinds.join(" and ")}${remoteIn ? " · remote" : ""}${timed ? ` · ${timed}` : ""}` : remoteIn ? "You're in remote" : "";
     const on = dev ? rd2Clock(rd2.race) : { live: false };
-    rd2Card = { key: { kind: "rd2" }, when: rd2.race.when, live: on.live, flag: on.flag, title: "Race day 2", mine: inWhat || (on.flag ? "" : rd2.open ? "Sign up ›" : "Sign-up closed"), all: `${rd2.race.venue} · ${fmtInt(rd2.race.meters)} m` };
+    rd2Card = { key: { kind: "rd2" }, when: rd2.race.when, live: on.live, flag: on.flag, title: "Race day 2", mine: inWhat || (on.flag ? "" : rd2.open ? "Opt in ›" : "Opt in closed"), all: `${rd2.race.venue} · ${fmtInt(rd2.race.meters)} m` };
   }
   let rd1Card: Card | null = null;
   const b1 = rd1.data?.board;
@@ -220,7 +220,7 @@ export function EventsScreen({ onOpen, onScrollDir }: { onOpen: (e: EventKey) =>
   const lookPicked = useCardLook();
   const split = devApp ? splitPicked : 1;
   const look = devApp ? lookPicked : 1;
-  /* 12-16, ROW Dev's: the month's card, three looks (MonthLooks.tsx); the store app's is the card as published. */
+  /* 12-16, ROW Dev's: the month's card on its peak (MonthLooks.tsx); the store app's is the card as published. */
   const monthLookPicked = useMonthLook();
   const monthLook = devApp ? monthLookPicked : 0;
   const pick = useSide();
@@ -241,7 +241,7 @@ export function EventsScreen({ onOpen, onScrollDir }: { onOpen: (e: EventKey) =>
       </ScrollView>
     );
   const events = [e.race, e.now, e.m2d].filter((c): c is Card => !!c);
-  const eventCards = events.map((c) => (c.figs && monthLook ? <MonthCard key={`${JSON.stringify(c.key)}-${monthLook}`} look={monthLook} f={c.figs} onPress={() => onOpen(c.key)} /> : <EventCard key={JSON.stringify(c.key)} c={c} dev onPress={() => onOpen(c.key)} />));
+  const eventCards = events.map((c) => (c.figs && monthLook ? <MonthCard key={JSON.stringify(c.key)} f={c.figs} onPress={() => onOpen(c.key)} /> : <EventCard key={JSON.stringify(c.key)} c={c} dev onPress={() => onOpen(c.key)} />));
   const openRace = (id: string) => onOpen({ kind: "race", id });
   const raceCards = (width?: number) => e.races.map((r) => <RaceCardTicking key={r.id} r={r} x={extras[r.id]} look={look} width={width} onPress={() => openRace(r.id)} />);
   const none = <Text style={[mono(10), { paddingVertical: 14, paddingHorizontal: 4 }]}>No races on</Text>;

@@ -8,7 +8,7 @@ import { Ctl, Dateline, WordMenu, mono } from "../site";
 import { C, F, fmtInt } from "../theme";
 import { Blocks, LinkChip, Waiting, useLoad, useScrollDir, holdTouches } from "../ui";
 import type { MonthLook } from "./eventsLook";
-import { LookStrip, MonthFoot, MonthHead, SplitTag, TOP_TIERS, leftWords, tierInk, useMonthStats } from "./MonthLooks";
+import { LookStrip, MonthFoot, MonthHead, SplitTag, TOP_TIERS, leftWords, rungTitle, tierInk, useMonthStats } from "./MonthLooks";
 
 /* THE 100K BOARD, the site's /board on a phone (board/Board100k.tsx,
  * board100kCss.ts):
@@ -169,7 +169,7 @@ export function MonthSheet({ open, onClose, top, m2d, onM2d, race, onRace, lobby
 
 export type MonthShareTarget = { month: string; label: string; hidden: boolean };
 
-export function BoardScreen({ onRower, onScrollDir, onShareables, look = "bars", monthLook = 0 }: { onRower: (n: number) => void; onScrollDir?: (down: boolean) => void; /* The month's Shareables page, for the month shown. */ onShareables?: (t: MonthShareTarget) => void; /* Which look: the board as it is, or the sheet being tried. */ look?: "bars" | "sheet"; /* ROW Dev's (2026-12-16, MonthLooks.tsx): the head of the page three ways, the cuts over 100K, the tiers' colours and the month's stats under the board. 0, the store app's, is the page as published. */ monthLook?: MonthLook }) {
+export function BoardScreen({ onRower, onScrollDir, onShareables, look = "bars", monthLook = 0 }: { onRower: (n: number) => void; onScrollDir?: (down: boolean) => void; /* The month's Shareables page, for the month shown. */ onShareables?: (t: MonthShareTarget) => void; /* Which look: the board as it is, or the sheet being tried. */ look?: "bars" | "sheet"; /* ROW Dev's (2026-12-16, MonthLooks.tsx): the head of the page on the month's peak, the cuts over 100K, the tiers' colours and the month's stats under the board. 0, the store app's, is the page as published. */ monthLook?: MonthLook }) {
   const dir = useScrollDir(onScrollDir);
   const { me, refresh } = useSession();
   /* The month on the screen: null is this month, whichever it is. */
@@ -257,7 +257,7 @@ export function BoardScreen({ onRower, onScrollDir, onShareables, look = "bars",
 
   return (
     <ScrollView {...dir} contentContainerStyle={{ paddingTop: 16, paddingBottom: 132 }} refreshControl={<RefreshControl refreshing={loading} onRefresh={pulled(reload)} tintColor={C.ink} />}>
-      {monthLook ? <View style={{ marginTop: -16 }}><MonthHead key={monthLook} look={monthLook} f={{ key: data.month.key, title: monthMark(data.month.key).replace("/", ""), mine: myMeters, all: typeof data.meters === "number" ? data.meters : null, rowers: data.rows.length, rows: st ? st.community.sessions : null, left: leftWords(data.month.days, data.month.day, live) }} /></View> : null}
+      {monthLook ? <View style={{ marginTop: -16 }}><MonthHead f={{ key: data.month.key, title: monthMark(data.month.key).replace("/", ""), mark: monthMark(data.month.key), days: data.month.days, day: data.month.day, mine: myMeters, all: typeof data.meters === "number" ? data.meters : null, rowers: data.rows.length, rows: st ? st.community.sessions : null, left: leftWords(data.month.days, data.month.day, live) }} /></View> : null}
       <View style={{ paddingHorizontal: 20, display: monthLook ? "none" : "flex" }}>
         <Dateline left={head ?? data.month.label} right={live ? `Day ${data.month.day} of ${data.month.days}` : "Final standings"} days={data.month.days} day={data.month.day} />
         {/* THE MONTH'S METERS, big, over the board (owner, 2026-11-28: "I
@@ -327,11 +327,11 @@ export function BoardScreen({ onRower, onScrollDir, onShareables, look = "bars",
         }
         /* A past month's rowers under the first rung, in full: its final
          * standings, not a month still warming up. */
-        const title = t.key === "warming" ? `Under ${Math.round((data.tiers.find((x) => x.key === "participant")?.floor ?? 10_000) / 1000)}K` : t.title.replace(/row[tv]ember/i, data.month.word);
+        const title0 = t.key === "warming" ? `Under ${Math.round((data.tiers.find((x) => x.key === "participant")?.floor ?? 10_000) / 1000)}K` : t.title.replace(/row[tv]ember/i, data.month.word);
         return (
           <View key={t.key}>
             <View style={{ marginHorizontal: 20, paddingTop: 26, paddingBottom: 9, borderBottomWidth: 1, borderColor: headInk(t.key), flexDirection: "row", alignItems: "center" }}>
-              <Text style={{ flex: 1, fontFamily: F.black, fontSize: 17, lineHeight: 18, letterSpacing: 0.2, color: headInk(t.key), textTransform: "uppercase" }}>{title}</Text>
+              <Text style={{ flex: 1, fontFamily: F.black, fontSize: 17, lineHeight: 18, letterSpacing: 0.2, color: headInk(t.key), textTransform: "uppercase" }}>{monthLook ? rungTitle(t.key, monthMark(data.month.key), title0) : title0}</Text>
               {share(t.key)}
             </View>
             {rows.map(({ r, place: n }, i) => (
