@@ -406,8 +406,22 @@ export type MonitorProps = { now: Now; piece: Piece | null; finish?: Finish; bea
 export function Monitor({ now, piece, finish, beats, recs, ink, k, width }: MonitorProps) {
   const v = useVw(beats);
   const [open, setOpen] = useState<ChartKey | null>(null);
-  const [page, setPage] = useState<0 | 1>(0);
+  const [page, setPageNow] = useState<0 | 1>(0);
+  const pageRef = useRef(page);
+  pageRef.current = page;
   const [li, setLi] = useState<number | null>(null);
+  /* TURNING THE PAGE CLOSES THE GRAPH (owner, 2026-12-16: "if I open up the peak force graph, then hit
+     more stats and go back to monitor, it can just close the peak force graph"): back on MONITOR the
+     boxes are as they were first drawn, nothing open, nothing scrubbed. */
+  const setPage = (p: 0 | 1) => {
+    if (p === pageRef.current) return;
+    setOpen(null);
+    setLi(null);
+    v.setAt(null);
+    setPageNow(p);
+  };
+  const turn = useRef(setPage);
+  turn.current = setPage;
   const inner = width - 4;
   const pad = 14 * k;
   const b = v.atBeat;
@@ -459,15 +473,14 @@ export function Monitor({ now, piece, finish, beats, recs, ink, k, width }: Moni
     setOpen(openHere === c.chart ? null : c.chart);
   };
 
-  /* A swipe across the boxes turns the page. */
-  const pageRef = useRef(page);
-  pageRef.current = page;
+  /* A swipe across the boxes turns the page; one that would turn nothing (right, on MONITOR) is left
+     to the screen, whose swipe right is the way back (RaceLive.tsx RacerSheet). */
   const swipe = useRef(
     PanResponder.create({
-      onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 14 && Math.abs(g.dx) > Math.abs(g.dy) * 1.6,
+      onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 14 && Math.abs(g.dx) > Math.abs(g.dy) * 1.6 && (g.dx < 0 ? pageRef.current === 0 : pageRef.current === 1),
       onPanResponderRelease: (_, g) => {
-        if (g.dx < -40 && pageRef.current === 0) setPage(1);
-        else if (g.dx > 40 && pageRef.current === 1) setPage(0);
+        if (g.dx < -40 && pageRef.current === 0) turn.current(1);
+        else if (g.dx > 40 && pageRef.current === 1) turn.current(0);
       },
     }),
   ).current;
