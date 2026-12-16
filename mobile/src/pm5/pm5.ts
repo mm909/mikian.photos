@@ -44,6 +44,9 @@ export const PM5_UUID = {
   additionalWorkoutSummary1: uuid("003a"),
   heartRateBelt: uuid("003b"),
   additionalWorkoutSummary2: uuid("003c"),
+  /* The proof of a logged piece (below, "THE PROOF"): PM5 firmware v172+ only. */
+  additionalStatus3: uuid("003e"),
+  loggedWorkout: uuid("003f"),
   multiplexed: uuid("0080"),
   /* The rest of the information service and the force curve (owner,
    * 2026-09-17: a live telemetry screen like a rocket launch). The race
@@ -79,6 +82,8 @@ export const MUX_ID = {
   additionalWorkoutSummary1: 0x3a,
   heartRateBelt: 0x3b,
   additionalWorkoutSummary2: 0x3c,
+  additionalStatus3: 0x3e,
+  loggedWorkout: 0x3f,
 } as const;
 
 /* Sample rate values for 0x0034. */
@@ -341,6 +346,8 @@ export type MuxPacket =
   | { kind: "additionalSummary1"; data: AdditionalSummary1 }
   | { kind: "heartRateBelt"; data: HeartRateBelt }
   | { kind: "additionalSummary2"; data: AdditionalSummary2 }
+  | { kind: "additionalStatus3"; data: AdditionalStatus3 }
+  | { kind: "loggedWorkout"; data: LoggedWorkout }
   /* An ID nobody here reads. */
   | { kind: "other"; id: number };
 
@@ -394,6 +401,14 @@ export function parseMultiplexed(dv: DataView): MuxPacket | null {
     case MUX_ID.additionalWorkoutSummary2: {
       const data = parseAdditionalSummary2(dv, o);
       return data ? { kind: "additionalSummary2", data } : null;
+    }
+    case MUX_ID.additionalStatus3: {
+      const data = parseAdditionalStatus3(dv, o);
+      return data ? { kind: "additionalStatus3", data } : null;
+    }
+    case MUX_ID.loggedWorkout: {
+      const data = parseLoggedWorkout(dv, o);
+      return data ? { kind: "loggedWorkout", data } : null;
     }
     default:
       return { kind: "other", id };
@@ -606,6 +621,94 @@ export function parseAdditionalSummary2(dv: DataView, o = 0): AdditionalSummary2
     workoutVerified: g >> 4,
     gameScore: u16(dv, o + 7),
     ergMachineType: u8(dv, o + 9),
+  };
+}
+
+/* ---- THE PROOF A PIECE WAS ROWED ON THIS MONITOR (owner, 2026-12-16:
+ * "As long as we have the PM5 serial number. Let's see if we can read the
+ * verification code over Bluetooth. If we can, let's grab that.") --------
+ *
+ * The 16-digit verification code the monitor shows after a piece is NOT
+ * sent over Bluetooth or CSAFE: neither document has it. What the monitor
+ * does send is below: the logged workout's hash and where it sits in the
+ * monitor's own log (0x003F), whether it counts the piece as verified
+ * (0x003C's upper nibble, Appendix "Game Identifier / Verified
+ * Information"), and its verification state (0x003E byte 1).
+ *
+ * SOURCE for 0x003E and 0x003F: Concept2 "PM CSAFE Communication
+ * Definition" rev 0.25, the BLE attribute table (pp. 27-28) and the
+ * multiplexed definitions (pp. 42-43); neither is in the Bluetooth Smart
+ * Interface Definition rev 1.30. Both are "Valid for PM5 V172-V199.99,
+ * V211-V249.99, V253-V299.99, V872-V899.99, V911-V949.99, V953-V999.99,
+ * V330-V349.99, V363-V399.99, V403-V449.99 only": an older monitor has
+ * neither, and the links subscribe to them so that a refusal changes
+ * nothing (erg/ble.ts, erg/ble.native.ts). */
+
+/* 0x003E additional status 3: 12 bytes, same payload on 0x0080.
+ *   0      Operational State (CSAFE_GET_OPERATIONALSTATE: 0 reset, 1 ready,
+ *          2 workout, 3 warm-up, 4 race, ... 10 idle, 13 drag factor)
+ *   1      Workout Verification State (the document gives no values)
+ *   2-3    Screen Number Lo, Hi
+ *   4-5    Last Error Lo, Hi
+ *   6      Calibration Mode   (BikeErg only; 0 otherwise)
+ *   7      Calibration State  (BikeErg only; 0 otherwise)
+ *   8      Calibration Status (BikeErg only; 0 otherwise)
+ *   9      Game ID
+ *   10-11  Game Score Lo, Hi */
+export type AdditionalStatus3 = {
+  operationalState: number;
+  verificationState: number;
+  screenNumber: number;
+  lastError: number;
+  calibrationMode: number;
+  calibrationState: number;
+  calibrationStatus: number;
+  gameId: number;
+  gameScore: number;
+};
+
+export function parseAdditionalStatus3(dv: DataView, o = 0): AdditionalStatus3 | null {
+  if (!fits(dv, o, 12)) return null;
+  return {
+    operationalState: u8(dv, o),
+    verificationState: u8(dv, o + 1),
+    screenNumber: u16(dv, o + 2),
+    lastError: u16(dv, o + 4),
+    calibrationMode: u8(dv, o + 6),
+    calibrationState: u8(dv, o + 7),
+    calibrationStatus: u8(dv, o + 8),
+    gameId: u8(dv, o + 9),
+    gameScore: u16(dv, o + 10),
+  };
+}
+
+/* 0x003F logged workout: 15 bytes, NOTIFY, same payload on 0x0080.
+ *   0-7    Logged Workout Hash, Lo first ... Hi last
+ *          (CSAFE_GET_CURRENT_WORKOUT_HASH)
+ *   8-11   Logged Workout Internal Log Address Lo, Mid Lo, Mid Hi, Hi
+ *          (CSAFE_GET_INTERNALLOGPARAMS)
+ *   12-13  Logged Workout Size Lo, Hi
+ *   14     Erg Model Type
+ * `hash` is the 8 bytes as 16 hex digits, MOST significant first (byte 7
+ * down to byte 0): the order CSAFE_PM_GET_CURRENT_WORKOUT_HASH (0x72) hands
+ * them back in ("Byte 0: Hash (MSB) ... Byte 7: Hash (LSB)"), so a hash read
+ * one day over CSAFE compares with this one as it is. */
+export type LoggedWorkout = {
+  hash: string;
+  logAddress: number;
+  logSize: number;
+  ergModel: number;
+};
+
+export function parseLoggedWorkout(dv: DataView, o = 0): LoggedWorkout | null {
+  if (!fits(dv, o, 15)) return null;
+  let hash = "";
+  for (let i = 7; i >= 0; i--) hash += u8(dv, o + i).toString(16).padStart(2, "0");
+  return {
+    hash,
+    logAddress: dv.getUint32(o + 8, true),
+    logSize: u16(dv, o + 12),
+    ergModel: u8(dv, o + 14),
   };
 }
 
@@ -931,6 +1034,21 @@ export interface BleDevice {
 export interface BleBluetooth {
   requestDevice(options: BleRequestOptions): Promise<BleDevice>;
   getAvailability?(): Promise<boolean>;
+}
+
+/* The information service's strings (0x0011-0x0015) are plain ASCII:
+ * 0x0012 the serial, 9 bytes ("430343693"); 0x0014 the firmware revision,
+ * up to 20 (spec rev 1.30, the information service table). Padding NULs and
+ * spaces come off; null when nothing printable is left. */
+export function parseInfoString(dv: DataView, o = 0): string | null {
+  let s = "";
+  for (let i = o; i < dv.byteLength; i++) {
+    const c = u8(dv, i);
+    if (c === 0) break;
+    if (c >= 0x20 && c < 0x7f) s += String.fromCharCode(c);
+  }
+  s = s.trim();
+  return s ? s.slice(0, 40) : null;
 }
 
 /* "PM5 430343693" -> "430343693"; anything else comes back as it is. */
