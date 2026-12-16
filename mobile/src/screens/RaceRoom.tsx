@@ -15,7 +15,7 @@ import type { TelemetryDoc } from "../pm5/session";
 import { RaceMonitor } from "./RowScreen";
 import { RacerSheet } from "./RaceLive";
 import { LeaderHead, Meta, RaceSpectate } from "./RaceSpectate";
-import { RaceSettings, shareRace, type RaceExtra } from "./RaceDirector";
+import { RaceSettings, type RaceExtra } from "./RaceDirector";
 import { ProfileScreen } from "./Profile";
 
 /* THE RACE ROOM: ONE SCREEN FOR A RACE (owner, 2026-12-15: "I feel like there are several screens that
@@ -735,11 +735,15 @@ function ShareSheet({ title, code, follow, screen, onClose }: { title: string; c
         </View>
         {follow ? (
           <>
-            <Pressable accessibilityRole="button" onPress={() => void shareRace(title, follow)} style={({ pressed }) => ({ marginTop: 18, height: 60, borderRadius: 14, backgroundColor: K.ink, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.8 : 1 })}>
-              <Text style={{ fontFamily: F.black, fontSize: 19, color: K.bg, textTransform: "uppercase" }}>Send the follow link</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" onPress={() => copy("follow", follow)} style={({ pressed }) => ({ marginTop: 10, height: 48, borderRadius: 12, borderWidth: 1, borderColor: K.line, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
-              <Text style={kmono(12, K.ink, 0.12)}>{copied === "follow" ? "Copied" : "Copy the link"}</Text>
+            {/* COPIED, NOT HANDED TO THE PHONE'S SHARE SHEET (owner, 2026-12-16: Share > "Send the follow
+                link" > close the sheet > "whole screen frozen, nothing tappable, must kill the app").
+                iOS put its share sheet over this sheet, itself a Modal over the room's Modal; when this
+                sheet went while the phone's was still up (or going), React Native's dismiss
+                (RCTModalHostViewComponentView dismissViewController) took the phone's sheet down
+                instead and left this one's empty, see-through view on the screen over everything,
+                holding every touch. Nothing native comes up over the room's sheets now. */}
+            <Pressable accessibilityRole="button" onPress={() => copy("follow", follow)} style={({ pressed }) => ({ marginTop: 18, height: 60, borderRadius: 14, backgroundColor: K.ink, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.8 : 1 })}>
+              <Text style={{ fontFamily: F.black, fontSize: 19, color: K.bg, textTransform: "uppercase" }}>{copied === "follow" ? "Copied" : "Copy the follow link"}</Text>
             </Pressable>
           </>
         ) : (
