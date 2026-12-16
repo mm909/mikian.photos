@@ -164,9 +164,9 @@ export function IntervalsCard({ intervals, w }: { intervals: TelemetryInterval[]
   const paceW = 74;
   const barW = Math.max(60, w - numW - paceW - 16);
   const figure = (label: string, big: string, small: string, color: string = C.ink) => (
-    <View style={{ flex: label === "WORK" ? 1.35 : 1 }}>
+    <View style={{ flex: 1 }}>
       <Text style={mono(10, true, label === "WORK" ? C.accent : C.gray)}>{label}</Text>
-      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ fontFamily: F.black, fontSize: 24, lineHeight: 30, color, fontVariant: ["tabular-nums"], marginTop: 2 }}>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ fontFamily: F.black, fontSize: 22, lineHeight: 28, color, fontVariant: ["tabular-nums"], marginTop: 2 }}>
         {big}
       </Text>
       <Text style={[mono(10, false, C.gray), { marginTop: 1 }]}>{small}</Text>

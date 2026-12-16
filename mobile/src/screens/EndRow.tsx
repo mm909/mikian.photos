@@ -207,6 +207,8 @@ export function EndSheet({ dev, meters, seconds, onLog, onDiscard, onKeep, k = 1
     </Pressable>
   );
   const sl = sheetLook(wide, 520 * k);
+  /* On the dark look the sheet is a shade off the black under it, with a hairline, so it has an edge. */
+  const sheetBg = isDark() ? "#121212" : C.paper;
   const backdrop = (
     <Animated.View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.55)", opacity: shade }}>
       <Pressable accessibilityLabel="Keep rowing" style={{ flex: 1 }} onPress={keep} />
@@ -219,7 +221,7 @@ export function EndSheet({ dev, meters, seconds, onLog, onDiscard, onKeep, k = 1
     const scale = rise.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] });
     body = (
       <View pointerEvents="box-none" style={{ flex: 1, justifyContent: "center", alignItems: "center", padding: 20 }}>
-        <Animated.View style={{ width: "100%", maxWidth: 460 * k, backgroundColor: C.paper, borderRadius: 20 * k, padding: 22 * k, opacity: shade, transform: [{ scale }] }}>
+        <Animated.View style={{ width: "100%", maxWidth: 460 * k, backgroundColor: sheetBg, borderWidth: isDark() ? 1 : 0, borderColor: C.line, borderRadius: 20 * k, padding: 22 * k, opacity: shade, transform: [{ scale }] }}>
           <Text style={{ fontFamily: F.black, fontSize: 26 * k, lineHeight: 31 * k, color: C.ink }}>Log or discard?</Text>
           <Text style={{ fontFamily: F.black, fontSize: 20 * k, lineHeight: 26 * k, color: C.gray, fontVariant: ["tabular-nums"], marginTop: 4 * k }}>
             {m} m · {t}
@@ -258,7 +260,7 @@ export function EndSheet({ dev, meters, seconds, onLog, onDiscard, onKeep, k = 1
     const y = rise.interpolate({ inputRange: [0, 1], outputRange: [sl.rise, 0] });
     body = (
       <View pointerEvents="box-none" style={sl.frame}>
-        <Animated.View style={[{ width: "100%", backgroundColor: C.paper, borderTopLeftRadius: 22 * k, borderTopRightRadius: 22 * k, paddingHorizontal: 22 * k, paddingTop: 10 * k, paddingBottom: 10 * k + (wide ? 0 : inset.bottom), transform: [{ translateY: y }] }, sl.card, wide ? { opacity: shade } : null]}>
+        <Animated.View style={[{ width: "100%", backgroundColor: sheetBg, borderTopWidth: isDark() ? 1 : 0, borderColor: C.line, borderTopLeftRadius: 22 * k, borderTopRightRadius: 22 * k, paddingHorizontal: 22 * k, paddingTop: 10 * k, paddingBottom: 10 * k + (wide ? 0 : inset.bottom), transform: [{ translateY: y }] }, sl.card, wide ? { opacity: shade } : null]}>
           <View style={{ alignSelf: "center", width: 40, height: 5, borderRadius: 3, backgroundColor: C.line, marginBottom: 16 * k }} />
           <Text style={{ fontFamily: F.monoBold, fontSize: 12 * k, letterSpacing: 2.4, color: C.gray }}>LOG OR DISCARD?</Text>
           <View style={{ flexDirection: "row", alignItems: "baseline", gap: 12 * k, marginTop: 6 * k, marginBottom: 18 * k }}>
