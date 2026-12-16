@@ -38,6 +38,7 @@ import { replayOf } from "./src/erg/replay";
 import { localToday } from "./src/pacific";
 import type { TelemetryDoc } from "./src/pm5/session";
 import { RowScreen, type Faked, type Logged } from "./src/screens/RowScreen";
+import { LogLayer } from "./src/logSwipe";
 import { SettingsScreen, type SettingsPage } from "./src/screens/Settings";
 import { WikiScreen } from "./src/screens/Wiki";
 import { Intro, introDone } from "./src/screens/Intro";
@@ -1338,7 +1339,8 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
           {/* The log stays mounted under whatever is opened over it, so its
               form survives a look at the feed. */}
           {log !== "closed" ? (
-            <View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: C.paper, display: logOn ? "flex" : "none" }}>
+            /* It slides in, and a swipe takes it away under the finger (src/logSwipe.tsx, 12-16). */
+            <LogLayer shown={logOn} onClose={back} style={{ backgroundColor: C.paper }}>
               {foot ? <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height: foot, backgroundColor: C.paper }} /> : null}
               <RowScreen
                 erg={erg}
@@ -1352,7 +1354,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
                   setStack([{ k: nextKey++, kind: "demo", doc, meters }]);
                 }}
               />
-            </View>
+            </LogLayer>
           ) : null}
         </View>
         </View>
@@ -1372,7 +1374,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
                   <Text numberOfLines={1} style={{ flexShrink: 1, fontFamily: F.monoBold, fontSize: 12, letterSpacing: 2, color: "#FFFFFF", fontVariant: ["tabular-nums"] }}>
                     <Text style={{ color: C.accentLight }}>● </Text>
                     {/* CONNECTED, NOT ROWING YET (owner, 2026-12-13): the monitor's name, not "ROWING · 0 M". */}
-                    {erg.live.meters < 1 && !erg.live.ended ? `CONNECTED · ${(erg.demo ? "DEMO" : erg.name || "PM5").toUpperCase()}` : `${erg.live.ended ? "FINISHED" : erg.demoCtl?.speed === 0 ? "PAUSED" : "ROWING"} · ${fmtInt(Math.floor(erg.live.meters))} M · ${fmtClock(erg.live.elapsedS, false)}`}
+                    {erg.live.meters < 1 && !erg.live.ended ? `CONNECTED · ${(erg.demo && !erg.dummy ? "DEMO" : erg.name || "PM5").toUpperCase()}` : `${erg.live.ended ? "FINISHED" : erg.demoCtl?.speed === 0 ? "PAUSED" : "ROWING"} · ${fmtInt(Math.floor(erg.live.meters))} M · ${fmtClock(erg.live.elapsedS, false)}`}
                   </Text>
                   <Text style={{ fontFamily: F.monoBold, fontSize: 12, letterSpacing: 2, color: "#FFFFFF" }}>OPEN →</Text>
                 </Pressable>

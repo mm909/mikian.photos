@@ -2,13 +2,14 @@ import { Fragment, useEffect, useRef, useState, type ComponentRef, type ReactNod
 import { ActivityIndicator, Alert, Animated, Easing, Image, Modal, PanResponder, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewStyle } from "react-native";
 import { useKeepAwake } from "expo-keep-awake";
 import { milestone, projectedMeters } from "../erg/milestone";
-import { ERG_STEPS, ErgStepArt } from "../ergSteps";
 import type { DemoCtl, Erg } from "../erg/useErg";
 import type { TelemetryDoc } from "../pm5/session";
 import { arcadeFor, devFor } from "../arcade/gate";
-import { LOBBIES_PATH, LobbiesScreen, clock, type LobbyList } from "./Lobbies";
+import { LobbiesScreen } from "./Lobbies";
 import { WorkoutPicker } from "./WorkoutPicker";
-import { Connected } from "./Connected"; /* 12-15 lobby */
+import { Connected } from "./Connected"; /* 12-15 lobby; live 12-16 */
+import { ConnectPage } from "./ConnectPage"; /* 12-16 */
+import { WorkoutState } from "../pm5/pm5";
 import { RaceRoom } from "./RaceRoom";
 import { choose, keepLast, sendWorkout, type Workout } from "../erg/workout";
 import { ArcadeLink, ArcadePage } from "../crawler/ArcadeOptions";
@@ -22,7 +23,7 @@ import { autoOf, onAuto, sendPiece, type Saved } from "../autolog";
 import * as ble from "../erg/ble";
 import { PENDING_MIN_M, dropPending, loadPending, loadPendingDoc, onPending, type Pending } from "../store";
 import { C, F, MONTHS, fmtClock, fmtInt, fmtPace, onLook } from "../theme";
-import { Btn, Eyebrow, TelemetryMark, styles, sideways, holdTouches, useKeyboardHeight } from "../ui";
+import { Btn, Eyebrow, styles, sideways, holdTouches, useKeyboardHeight } from "../ui";
 import { FRAME, finishRow, holdRow, logRow, offline, twinOf, localToday, pickPhoto, pickPhotos, shiftDay, type Picked, type Progress } from "../upload";
 import { SignIn } from "./Account";
 import { EditRow, type Editable } from "./EditRow";
@@ -99,8 +100,13 @@ export type Faked = { title: string; caption: string; seconds: number; photos: {
 /* The demo row's distance, and how many times faster than a clock it runs. */
 const DEMO_METERS = 5000;
 const DEMO_SPEED = 10;
-/* Connect your erg, the three steps (each its picture in ergSteps.tsx). */
-const STEPS = ERG_STEPS;
+
+/* A PM5 IN A PIECE (owner, 2026-12-16: "Connecting to a rower with the app should not reset anything
+ * that's happening currently, like don't interrupt a run or a piece"): the states its general status
+ * (0x31) is in while a piece is being rowed or rested, not waiting and not over. */
+const UNDER_WAY = new Set<number>([WorkoutState.WORKOUTROW, WorkoutState.COUNTDOWNPAUSE, WorkoutState.INTERVALREST, WorkoutState.INTERVALWORKTIME, WorkoutState.INTERVALWORKDISTANCE, WorkoutState.INTERVALRESTENDTOWORKTIME, WorkoutState.INTERVALRESTENDTOWORKDISTANCE, WorkoutState.INTERVALWORKTIMETOREST, WorkoutState.INTERVALWORKDISTANCETOREST]);
+/* How long a monitor just connected has to say where it is before the connected screen is drawn. */
+const FIRST_WORD_MS = 2500;
 
 /* WHAT YOU HAVE DONE ON THIS ERG (owner, 2026-11-29: "when we find that
  * monitor, maybe that's where we can display, hey, you've connected to this.
@@ -212,8 +218,8 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
    * the owner's for now (Monitor, showOn); anybody else goes straight to the
    * monitor as before. Asked again for the next connection. */
   const [mode, setMode] = useState<null | "free" | "arcade">(null);
-  /* ROW TOGETHER, the lobbies (Lobbies.tsx), over this screen. In development: the owner's. */
-  const lobbies = devFor(me);
+  /* THE RACES TO BROWSE before a PM5 is connected (Lobbies.tsx), from the connect page's telemetry
+     card; the site says whether races are open to this rower (ConnectPage useRaces). */
   const [lobbyOpen, setLobbyOpen] = useState(false);
   /* A RACE PRESSED ON THE CONNECTED SCREEN (Connected.tsx, ROW Dev, 12-15): its race room, held here,
      the first thing under each of this screen's roots, so it lives on while the room has the monitor
@@ -267,6 +273,29 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
     setSetSaid("");
     fromForm.current = false;
   }, [erg.phase]);
+  /* MID-PIECE, STRAIGHT TO THE MONITOR (owner, 2026-12-16: "don't interrupt a run or a piece ... if I
+   * join halfway through a 5K, even though we'll only have half of the data, that's okay"). A PM5 that
+   * says it is in a piece (rowing, or resting between intervals) when it connects, or one the rower
+   * starts pulling on while the connected screen is up, is never written to: no workout, no stop. The
+   * monitor comes up on the piece as it stands, its meters and clock the PM5's own from its start
+   * (erg/model.ts Live.joined says where the phone came in). Until the monitor's first word is in, the
+   * connect page says Connecting, so the connected screen does not flash up first. */
+  const underWay = erg.phase === "live" && erg.live.awake && !erg.live.ended && UNDER_WAY.has(erg.live.workoutState) && (erg.live.meters >= 1 || erg.live.elapsedS >= 1);
+  useEffect(() => {
+    if (mode === null && underWay && !raceOpen.roomMonitor) setMode("free");
+  }, [mode, underWay, raceOpen.roomMonitor]);
+  const [heard, setHeard] = useState(false);
+  useEffect(() => {
+    if (erg.phase !== "live") return setHeard(false);
+    if (erg.live.awake || erg.demo) return setHeard(true);
+    const t = setTimeout(() => setHeard(true), FIRST_WORD_MS);
+    return () => clearTimeout(t);
+  }, [erg.phase, erg.live.awake, erg.demo]);
+  /* DEVELOPMENT IN A BROWSER: the screenshots connect a dummy from outside (12-16). */
+  useEffect(() => {
+    if (typeof __DEV__ === "undefined" || !__DEV__ || Platform.OS !== "web" || typeof window === "undefined") return;
+    (window as unknown as Record<string, unknown>).__ergPick = (id: string) => erg.pick({ id, name: id });
+  }, [erg]);
   /* The piece as it stood when LOG was pressed: the monitor may still be
    * talking, and the row being logged must not move under the form. */
   const [snap, setSnap] = useState<{ meters: number; seconds: number; strokes: number; avgWatts: number; doc?: TelemetryDoc; /* The row is on the site already (autolog.ts). */ logged?: Saved } | null>(null);
@@ -491,7 +520,11 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
   }
   /* THE RACE ROOM HAS THE MONITOR (RaceRoom.tsx): one monitor, not two. */
   if (erg.phase === "live" && raceOpen.roomMonitor) return <View style={{ flex: 1 }}>{roomEl}</View>;
-  if (erg.phase === "live" && mode === null && devFor(me)) {
+  /* THE CONNECTED SCREEN, LIVE FOR EVERY ROWER (owner, 2026-12-16: "we make those changes, and then we
+     can probably just push the connected screen live"). The store app's old "What are you rowing"
+     screen is gone with its gate. Not before the monitor's first word (`heard`): mid-piece goes on
+     to the monitor instead. */
+  if (erg.phase === "live" && mode === null && heard && !underWay) {
     return (
       <View style={{ flex: 1 }}>
         {roomEl}
@@ -507,36 +540,7 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
       </View>
     );
   }
-  if (erg.phase === "live" && mode === null) {
-    return (
-      /* A phone's width of column on an iPad (src/layout.ts): the monitor takes the whole screen, its picker does not. */
-      <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, padding: 20, justifyContent: "center", width: "100%", maxWidth: MAX_W, alignSelf: "center" }}>
-        <Eyebrow>{erg.demo && !erg.dummy ? "Demo" : `Connected · ${erg.name || "PM5"}`}</Eyebrow>
-        {!(erg.demo && !erg.dummy) && ergTally(erg.name) ? <Text style={{ fontFamily: F.sans, fontSize: 13, color: C.gray, marginTop: 4 }}>{ergTally(erg.name)}</Text> : null}
-        <Text style={{ fontFamily: F.black, fontSize: 34, lineHeight: 38, color: C.ink, marginTop: 6, marginBottom: 24 }}>
-          What are you <Text style={{ color: C.accent }}>rowing</Text>?
-        </Text>
-        {lobbySheet}
-        <WorkoutPicker cta={setSaid ? "Row anyway" : "Row"} busy={setting} said={setSaid} onGo={(w) => void goRow(w)} />
-        {lobbies ? (
-          <Btn
-            label="Race"
-            onPress={() => {
-              setMode("free");
-              setLobbyOpen(true);
-            }}
-            style={{ marginTop: 12 }}
-          />
-        ) : null}
-        {arcadeFor(me) ? <Btn label="Play the arcade" onPress={() => setMode("arcade")} style={{ marginTop: 12 }} /> : null}
-        <Btn label={erg.demo && !erg.dummy ? "Stop the demo" : "Disconnect"} quiet onPress={disconnect} style={{ marginTop: 12 }} />
-        <Pressable accessibilityRole="button" accessibilityLabel="Back to the app. The row keeps recording." onPress={leave} hitSlop={10} style={{ marginTop: 24, alignSelf: "center", paddingVertical: 8 }}>
-          <Text style={{ fontFamily: F.monoBold, fontSize: 12, letterSpacing: 2.2, color: C.ink }}>← APP</Text>
-        </Pressable>
-      </ScrollView>
-    );
-  }
-  if (erg.phase === "live") {
+  if (erg.phase === "live" && mode !== null) {
     const l = erg.live;
     /* The monitor went back to its menu, or a new piece has not started:
      * what was rowed before is one press away, over the monitor. */
@@ -613,7 +617,6 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
     );
   }
 
-  const looking = erg.phase === "scanning" || erg.phase === "connecting";
   /* A demo row from the connect page: the looking for monitors stopped first. */
   const demoGo = (speed: number) => {
     if (erg.phase === "scanning") erg.discard();
@@ -639,138 +642,42 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
       />
     );
   }
+  /* THE CONNECT PAGE (ConnectPage.tsx, 12-16): the telemetry card, Connect your rower, Log by hand.
+     Also while a monitor just connected has not said where it is yet (Connecting). */
   return (
     <View style={{ flex: 1 }}>
       {roomEl}
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16 }} keyboardShouldPersistTaps="handled">
-        {/* THE TELEMETRY BOX (owner, 2026-11-29: "up top where we say
-            telemetry. Let's make that in the nice box like we have it on
-            the ... homepage"): the same mark a row with a recording wears on
-            the feed (ui.tsx TelemetryMark), where the eyebrow "Telemetry ·
-            Concept2 PM5" was. */}
-        <TelemetryMark />
-        <Text style={{ fontFamily: F.black, fontSize: 34, lineHeight: 38, color: C.ink, marginVertical: 6 }}>
-          Connect your <Text style={{ color: C.accent }}>erg</Text>
-        </Text>
-        {/* ONE, TWO, THREE, in the order a first time on a PM5 goes (owner,
-            2026-11-29: "Think like 1, 2, 3 instructions for how to ... like
-            we're explaining to someone how to do it"): a big number, one
-            short line to do, and its picture, bigger (ergSteps.tsx). */}
-        {/* ON ONE PAGE (owner, 2026-11-29: "Close but it needs to fit on one
-            page"): each step's picture sits beside its line, not under it,
-            so the three steps, the demo buttons and a found monitor all show
-            without a scroll on a phone. */}
-        {STEPS.map((line, i) => (
-          <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, borderBottomWidth: 1, borderColor: C.line }}>
-            <Text style={{ fontFamily: F.black, fontSize: 30, lineHeight: 34, color: C.accent, width: 22 }}>{i + 1}</Text>
-            <Text style={{ flex: 1, fontFamily: F.bold, fontSize: 17, lineHeight: 22, color: C.ink }}>{line}</Text>
-            <ErgStepArt step={i as 0 | 1 | 2} height={66} />
-          </View>
-        ))}
-        {/* ARCADE IS ONE ROW (owner, 2026-11-30, of GAME OPTIONS here: "there
-            needs to be a button, a screen to take me to a thing with these
-            UI elements to change them, not just have them on the main
-            screen"): the game's pace, the game without a rower, the demo
-            rows and Game tuning are a press away (crawler/ArcadeOptions.tsx).
-            The gate GAME OPTIONS had: an admin, or the developer sign-in
-            Apple's reviewer uses (owner, 2026-11-26: "Do normal users see
-            ... run a demo row real time? Because they probably shouldn't"). */}
-        {lobbySheet}
-        {lobbies ? <RowTogether onPress={() => setLobbyOpen(true)} /> : null}
-        {(erg.phase === "idle" || erg.phase === "scanning") && arcadeDoor ? (
-          <View style={{ marginTop: 8 }}>
-            <ArcadeLink label="Arcade" onPress={() => setArcadeOpen(true)} />
-          </View>
-        ) : null}
-        {erg.phase === "connecting" ? (
-          <View style={[styles.row, { gap: 10, marginTop: 18 }]}>
-            <ActivityIndicator color={C.ink} />
-            <Text style={styles.body}>Connecting...</Text>
-          </View>
-        ) : null}
-        {erg.phase === "scanning" ? (
-          <View style={{ marginTop: 18 }}>
-            <View style={[styles.row, { gap: 10, marginBottom: 8 }]}>
-              <ActivityIndicator color={C.ink} />
-              <Text style={styles.body}>{erg.found.length ? "Tap your monitor" : "Looking for your monitor"}</Text>
-            </View>
-            {/* WHAT TO DO ABOUT IT (owner, 2026-11-29: a normal rower sees
-                only this line; "We need to update our looking for monitors
-                little text"): what makes a PM5 show up, and what hides
-                one (a monitor talks to one app at a time). */}
-            {erg.found.length ? null : <Text style={{ fontFamily: F.sans, fontSize: 14, lineHeight: 19, color: C.gray, marginBottom: 8 }}>Not showing? Press Connect on the PM5, and close ErgData.</Text>}
-            {erg.found.map((d) => (
-              <Pressable key={d.id} accessibilityRole="button" onPress={() => erg.pick(d)} style={{ borderTopWidth: 1, borderColor: C.line, paddingVertical: 14 }}>
-                <Text style={{ fontSize: 17, fontFamily: F.bold, color: C.ink }}>{d.name}</Text>
-                {ergTally(d.name) ? <Text style={{ fontFamily: F.sans, fontSize: 13, color: C.gray, marginTop: 3 }}>{ergTally(d.name)}</Text> : null}
-              </Pressable>
-            ))}
-          </View>
-        ) : null}
-        {erg.error ? <Text style={[styles.body, { color: C.accent, marginTop: 12 }]}>{erg.error}</Text> : null}
-        {/* UNDER THE STEPS (owner, 2026-11-29: "this probably be below the instructions"). */}
-        {pending.length ? <View style={{ marginTop: 18 }}><Unlogged rows={pending} sending={sending} onLog={openOld} /></View> : null}
-        {/* The monitors rowed on are on the rower's own profile, in the stats (owner, 2026-11-29: "I want to remove the list ... from the connection page"; Profile.tsx MonitorsRowed). */}
-      </ScrollView>
-      {/* The foot, clear of the app's own bar. */}
-      <View style={{ flexDirection: "row", gap: 10, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 92, borderTopWidth: 1, borderColor: C.line, backgroundColor: C.paper }}>
-        {/* BY HAND WHILE IT LOOKS (owner, 2026-11-30: "When we're connecting, we should still allow
-            users to log by hand ... they shouldn't have to do stop looking and then log by hand"):
-            the press stops the looking itself. */}
-        <Btn
-          label="Log by hand"
-          quiet
-          onPress={() => {
-            if (erg.phase === "scanning") erg.discard();
-            setForm("manual");
-          }}
-          disabled={erg.phase !== "idle" && erg.phase !== "scanning"}
-          style={{ flex: 1 }}
-        />
-        {looking ? <Btn label="Stop looking" quiet onPress={erg.discard} style={{ flex: 1 }} /> : <Btn label="Connect" onPress={erg.connect} style={{ flex: 1 }} />}
-      </View>
+      {lobbySheet}
+      <ConnectPage
+        erg={erg}
+        tally={ergTally}
+        waiting={erg.phase === "live"}
+        onLeave={leave}
+        onRaces={() => setLobbyOpen(true)}
+        onByHand={() => {
+          /* BY HAND WHILE IT LOOKS (owner, 2026-11-30): the press stops the looking itself. */
+          if (erg.phase === "scanning") erg.discard();
+          setForm("manual");
+        }}
+        below={
+          <>
+            {/* Rows recorded and not logged, under the choices (owner, 2026-11-29). */}
+            {pending.length ? <View style={{ marginTop: 22 }}><Unlogged rows={pending} sending={sending} onLog={openOld} /></View> : null}
+            {/* ARCADE IS ONE ROW (owner, 2026-11-30): its door, where there is one (arcade/gate.ts). */}
+            {(erg.phase === "idle" || erg.phase === "scanning") && arcadeDoor ? (
+              <View style={{ marginTop: 14 }}>
+                <ArcadeLink label="Arcade" onPress={() => setArcadeOpen(true)} />
+              </View>
+            ) : null}
+          </>
+        }
+      />
     </View>
   );
 }
 
-/* ---- row together ------------------------------------------------------ */
+/* ---- rows not logged ---------------------------------------------------- */
 
-/* ROW TOGETHER on the connect page (owner, 2026-12-12: "I want users to be able to see that there's
-   lobbies before they connect to a rower. That way, incentivizes to connect"): how many are open and
-   the next one's start, a press to all of them. */
-function RowTogether({ onPress }: { onPress: () => void }) {
-  const [list, setList] = useState<LobbyList | null>(null);
-  useEffect(() => {
-    let on = true;
-    api<LobbyList>(LOBBIES_PATH)
-      .then((l) => on && setList(l))
-      .catch(() => null);
-    return () => {
-      on = false;
-    };
-  }, []);
-  const all = list ? [...list.invites, ...list.mine, ...list.open].filter((l) => l.state !== "done") : [];
-  const next = all.sort((a, b) => a.startsAt - b.startsAt)[0];
-  const line = !list ? "Lobbies" : all.length ? `${all.length} open · next ${clock(next.startsAt)}${list.invites.length ? ` · ${list.invites.length} invite${list.invites.length === 1 ? "" : "s"}` : ""}` : "None open. Start one.";
-  return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, marginTop: 16, padding: 16, borderRadius: 14, backgroundColor: C.ink, opacity: pressed ? 0.85 : 1 })}>
-      <View style={{ flex: 1 }}>
-        <Text style={{ fontFamily: F.black, fontSize: 20, color: C.paper, textTransform: "uppercase" }}>Races</Text>
-        <Text style={{ fontFamily: F.mono, fontSize: 11, letterSpacing: 1.3, color: C.pale, textTransform: "uppercase", marginTop: 4 }}>{line}</Text>
-      </View>
-      <Text style={{ fontFamily: F.black, fontSize: 22, color: C.paper }}>›</Text>
-    </Pressable>
-  );
-}
-
-/* ---- rows not logged yet ----------------------------------------------- */
-
-/* What the phone recorded off a monitor and the rower never logged (owner,
- * 2026-11-22: "if I go to log a row, maybe there should be a history of all
- * my rows that have been done on a rower"), newest first. A press opens the
- * same form a row ends on, with the meters and the time already in it; the
- * photos are added there. DELETE asks once more in place, and then the
- * recording is gone from the phone. */
 function Unlogged({ rows, sending, onLog }: { rows: Pending[]; /* The one LOG was pressed on, on its way in. */ sending: string; onLog: (p: Pending) => void }) {
   const [sure, setSure] = useState("");
   const today = localToday();

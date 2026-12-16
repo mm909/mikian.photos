@@ -275,7 +275,7 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
             {devFor(me) ? <Go label="Ergs" sub="Every PM5 we have data from" onPress={() => onPage("ergs")} /> : null}
             {devFor(me) ? <Go label="Connect test" sub="Several ergs at once" onPress={() => onPage("connect")} /> : null}
             {devFor(me) ? <Go label="Events tab" sub="Events and races apart, three ways; the race card, four" onPress={() => onPage("eventslook")} /> /* 12-15 events3 */ : null}
-            {devFor(me) ? <Go label="Connected screen" sub="Two ways: Question, Lobby" onPress={() => onPage("lobbylook")} /> /* 12-15 lobby */ : null}
+            {devFor(me) ? <Go label="Connected screen" sub="Six looks; 1 is the store app's" onPress={() => onPage("lobbylook")} /> /* 12-15 lobby, 12-16 six */ : null}
             {devFor(me) ? <ArcadeSwitch /> /* 12-15 lobby */ : null}
             <View style={{ height: 26 }} />
             <Eye style={{ marginTop: 0, marginBottom: 0 }} left="Analytics" right="Only you" />
