@@ -13,6 +13,7 @@ import { WorkoutState } from "../pm5/pm5";
 import { IntervalBar } from "./Intervals"; /* 12-16 endrow */
 import { EndPage, EndSheet, type EndAct, type EndStatus } from "./EndRow"; /* 12-16 endrow */
 import { RaceRoom } from "./RaceRoom";
+import { onToLog } from "../toLog";
 import { RacesPage, type RoomOpen } from "./Races"; /* 12-16 races */
 import { choose, keepLast, sendWorkout, type Workout } from "../erg/workout";
 import { ArcadeLink, ArcadePage } from "../crawler/ArcadeOptions";
@@ -230,6 +231,16 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
      and the connected screen is not drawn. */
   const [room, setRoom] = useState<RoomOpen | null>(null);
   const roomEl = room ? <RaceRoom lobby={room} onClose={() => setRoom(null)} /> : null;
+  /* A RACE DISCARDED (RaceRoom optOut, toLog.ts): the log screen, not the races page under the room. */
+  useEffect(
+    () =>
+      onToLog(() => {
+        setRoom(null);
+        setRacesOpen(false);
+        setMode(null);
+      }),
+    [],
+  );
   /* The arcade's doors: in ROW Dev its switch (arcade/gate.ts arcadeFor); the store app as it was. */
   const arcadeDoor = devFor(me) ? arcadeFor(me) : !!(me.isAdmin || me.isDev);
   /* THE WORKOUT, WRITTEN TO THE PM5 (WorkoutPicker.tsx, erg/workout.ts; owner, 2026-12-14). Live
