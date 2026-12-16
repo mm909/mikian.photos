@@ -1,5 +1,5 @@
 import { digitCount, partialShape } from "@/lib/blackoutRules";
-import { GOAL_METERS, MONTH, MONTH_NAME, MONTH_WORD, TIERS, daysElapsed, nowMs, type TotalRow } from "@/lib/row100k";
+import { GOAL_METERS, MONTH, MONTH_NAME, MONTH_WORD, TIERS, daysElapsed, fmtPaceTag, nowMs, type TotalRow } from "@/lib/row100k";
 import { previewViewOpts, type Viewer } from "@/lib/row100kViewer";
 import { monthName, type Month } from "@/lib/rowPeriod";
 import { EMPTY_BOARDS, boardView } from "../boardData";
@@ -13,6 +13,13 @@ import type { BoardMe, BoardRow, BoardTier } from "./Board100k";
 
 /* The numbers a row may print, as boardView left them: blocks for a hidden
  * total, the partial shape in the run-up, neither otherwise. */
+/* FROM 250,000 M A ROWER IS THEIR SPLIT (owner, 2026-12-16, of the phone app's board: "at 250K, I think
+ * you should get ID'd based off of the average split ... the average split of all of your meters"): the
+ * month's time over the month's meters, to the second, floored as the site's pace tag is (fmtPaceTag).
+ * Never on a row the blackout hides or half hides, and only the app draws it; /board is as it was. */
+const PACE_FROM = 250_000;
+const paceOf = (r: TotalRow): { pace?: string } => (!r.masked && !r.hideLow && r.meters >= PACE_FROM && r.seconds > 0 ? { pace: fmtPaceTag(r.meters, r.seconds) } : {});
+
 const hiddenOf = (r: TotalRow): { blocks?: number; shape?: string } =>
   r.masked
     ? { blocks: r.digits ?? digitCount(r.meters) }
@@ -84,6 +91,7 @@ export async function buildBoardPage(viewer: Viewer, month: Month = MONTH): Prom
       name: r.name,
       meters: r.meters,
       ...hiddenOf(r),
+      ...paceOf(r),
       unranked: r.unranked === true,
       me: me !== null && r.participantId === me.id,
     }));

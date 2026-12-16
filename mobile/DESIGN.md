@@ -2264,3 +2264,30 @@ PROPOSED, as a sheet of drawings: `.claude/month-looks/` (index.html, drawn in t
 Then eight ways to show time left side by side, and every stat with where it comes from. All but the whole month's days for one rower (the calendar) are figures the site already gives; the app reads 8 days of them today. In every look the card's LIVE flag gives its place to the days left.
 
 Open, his: which face for the card; whether the page leads with the rower or with everyone; whether ON PACE FOR is shown at all, and to whom (it tells most of a month's rowers they will not make 100K). Also open: a coloured card in the dark look; what the stats tab keeps if the month's page takes the bests (PLANS 9); Past events as the shelf of plates.
+
+## Round 12-16b · The month, three looks built (ROW Dev)
+
+He read the ten drawn looks (12-16) and said, look by look:
+
+DECIDED
+- **Figure numbers.** "We should have figure numbers on all of these ... so that way I can reference the figure instead of describing them." Every screen in a review sheet carries one (Fig. 2.1), from now on.
+- **Kept:** the blue ("I like the blue ... the blue header looks pretty cool ... looks unique"), the peak ("I like the peak as well ... connected to something outside of rowing"), my pick's card ("I like my pick and the peak in blue"). Best head of the page: "number 1 ... the blue, and then number 2, the peak."
+- **Dropped:** the bar and any mark for the day ("I don't like the bar"; "I don't want a marker for where I should be"), the pace line, the course ("inside or out"), the ladder's rung bar on the card, the pulse, the box score, the calendar at the top of the page, the You | Everyone switch, someone climbing the peak, the moon, the red line, the chart as ways to say time left.
+- **The card says four things:** 1226 (no "December": "that 1226 is kind of like ... the event name"), yours out of 100K, everyone's, days left in words ("The words are probably good").
+- **Never on this page:** meters to go ("I don't want to show like 65,000 left"; of the ladder, "I can infer that"), on pace for ("No, they shouldn't see where they land at this rate"). "We want to really try to not duplicate information on this screen."
+- **The page:** "Definitely you first." The head (yours, then everyone's, rowers, rows), then the board, then "a bunch of stats for the month ... We can reuse a significant amount of these modules."
+- **The cuts over 100K come back:** "we don't separate out the 250K or 500, and we should bring those back ... one at 250K and one at 500K, and then the next one would be at 1 million." And the tiers' colours: "in the old version ... they had a little bit different colors ... we should try to bring that back over."
+- **From 250K a rower is their split:** "at 250K, I think you should get ID'd based off of the average split ... it's like a premium look ... the average split of all of your meters." (The site's rule was from 500K, `PACE_TAG_FROM`; the app's board now says it from 250K.)
+- **How a round goes** (his words on process): ten drawn, his comments, three built, his comments, one final, his fixes, live. "It doesn't always have to be those numbers ... use your best judgment for how to present me items." Each round's sheet ends with where it stands on the way to the store app.
+
+BUILT, in ROW Dev only (`screens/MonthLooks.tsx`; Settings › Developer › Events tab › The month, and a 1 2 3 strip at the foot of the month's page; the store app draws the card and board as published):
+1. **Blue.** The card is the flat blue, white type. The page opens on a blue block: days left, 35,000 / 100K big, then EVERYONE, ROWERS, ROWS.
+2. **Peak.** The same, on the month's own mountain (`badges.tsx` peakOf: December is Shasta) drawn in the one blue over still water, a moon, nobody on it.
+3. **Card.** The month as a playing card (his trophies: race day's black card, race day 2's red): ace to queen, January to December, white on the blue, the ROW mark as the pip; the king left for the year. On the plain white card at the right; big at the left of the page's head, the rower's meters in the blue beside it.
+Under all three: the board with its heads in the tiers' inks (10K ink, 50K green, 100K the blue, .25M and 1M gold), the cuts LIGHTS OUT (500K), .25M and 1M over the 100K club, the split before the name from 250K (gold on black, white on ink, black on gold); then THE MONTH'S BESTS (fastest 5K and 10K, longest row, biggest day), THE DAYS and THE HOURS, the stats tab's own pieces off the stats tab's own read. In the dark look the blue is white with black type, the peak is black and white.
+The site: `boardPageData.ts` adds `pace` to a board row from 250,000 m (never on a hidden row); /board does not draw it.
+Also fixed: a kept ROW Dev look (`eventsLook.ts` kept) could miss its first read off the phone, so the app's shell wore the default until the look was picked again; it reads as an outside store now.
+
+Checked on the web build against a read-only stand-in that answers with the live site's own public board and stats, the viewer marked as rower 001: the three cards and pages light and dark, December and September (Sue 2:57 and Mikian 1:59 under LIGHTS OUT, four under .25M), the whole page to its foot, a kept look after a reload. Not checked: a phone; a rower who is signed out or hidden (the head then leads with everyone's); a month with a rower past 1M (none yet).
+
+OPEN, his: which of the three (or which card with which head); from 250K, whether the board orders by split or keeps meters with the split as the tag (built: meters); a theme for each of next year's twelve months (the peaks are that already; the cards would be another).

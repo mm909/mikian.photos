@@ -11,7 +11,8 @@ import { M2D_PATH, type M2dView } from "./M2D";
 import { useRaceDay, type RaceState } from "./RaceDay";
 import { RD1_PATH, type Rd1Board } from "./RaceDay1";
 import { cardBox, raceLive, raceSoon, rankJoinable, RaceCardTicking, skin, useRaceExtras, type Race } from "./RaceCards";
-import { setSide, useCardLook, useSide, useSplit, type Side } from "./eventsLook";
+import { setSide, useCardLook, useMonthLook, useSide, useSplit, type Side } from "./eventsLook";
+import { MonthCard, leftWords, type MonthFigs } from "./MonthLooks";
 
 /* THE EVENTS TAB, OPT IN (owner, 2026-12-12: "cards for each of these events that have like a
  * summary of where they're at and how far ... I am in them"; 2026-12-13: "What if we just have the
@@ -36,7 +37,7 @@ import { setSide, useCardLook, useSide, useSplit, type Side } from "./eventsLook
  * with Events and Races apart (the Switch) and the one race card (RaceCards.tsx). */
 
 export type EventKey = { kind: "rd2" } | { kind: "rd1" } | { kind: "m2d" } | { kind: "month"; key: string } | { kind: "past" } | { kind: "race"; id: string } | { kind: "history" };
-type Card = { key: EventKey; when: string; live: boolean; title: string; mine: string; bar?: number; all: string; flag?: string };
+type Card = { key: EventKey; when: string; live: boolean; title: string; mine: string; bar?: number; all: string; flag?: string; /* The month on the water, in numbers, for ROW Dev's three looks of its card (MonthLooks.tsx). */ figs?: MonthFigs };
 export type { Race } from "./RaceCards";
 
 const D = { paper: "#000000", ink: "#F5F5F5", gray: "#8C8C8C" };
@@ -148,6 +149,7 @@ function useEvents() {
       mine: b?.me ? (dev ? `${fmtInt(meters)} / 100K` : `You: ${fmtInt(meters)} m`) : "",
       bar: b?.me ? Math.min(1, meters / 100_000) : undefined,
       all: b ? (dev ? (b.meters ? `Everyone · ${fmtInt(b.meters)} m` : `${b.rows.length} rowers`) : `${b.meters ? `${fmtInt(b.meters)} m · ` : ""}${b.rows.length} rowers`) : "",
+      figs: b && isLive ? { key: k, title: monthName(k), mine: b.me && b.me.blocks === undefined && b.me.shape === undefined ? meters : null, all: typeof b.meters === "number" ? b.meters : null, rowers: b.rows.length, left: leftWords(b.month.days, b.month.day, true) } : undefined,
     };
   };
 
@@ -218,6 +220,9 @@ export function EventsScreen({ onOpen, onScrollDir }: { onOpen: (e: EventKey) =>
   const lookPicked = useCardLook();
   const split = devApp ? splitPicked : 1;
   const look = devApp ? lookPicked : 1;
+  /* 12-16, ROW Dev's: the month's card, three looks (MonthLooks.tsx); the store app's is the card as published. */
+  const monthLookPicked = useMonthLook();
+  const monthLook = devApp ? monthLookPicked : 0;
   const pick = useSide();
   /* A live race's card keeps up on its own, every five seconds (RaceCards.tsx useRaceExtras). */
   const extras = useRaceExtras(e.dev ? e.races.map((r) => r.id) : [], e.races.some((r) => raceLive(r)));
@@ -236,7 +241,7 @@ export function EventsScreen({ onOpen, onScrollDir }: { onOpen: (e: EventKey) =>
       </ScrollView>
     );
   const events = [e.race, e.now, e.m2d].filter((c): c is Card => !!c);
-  const eventCards = events.map((c) => <EventCard key={JSON.stringify(c.key)} c={c} dev onPress={() => onOpen(c.key)} />);
+  const eventCards = events.map((c) => (c.figs && monthLook ? <MonthCard key={`${JSON.stringify(c.key)}-${monthLook}`} look={monthLook} f={c.figs} onPress={() => onOpen(c.key)} /> : <EventCard key={JSON.stringify(c.key)} c={c} dev onPress={() => onOpen(c.key)} />));
   const openRace = (id: string) => onOpen({ kind: "race", id });
   const raceCards = (width?: number) => e.races.map((r) => <RaceCardTicking key={r.id} r={r} x={extras[r.id]} look={look} width={width} onPress={() => openRace(r.id)} />);
   const none = <Text style={[mono(10), { paddingVertical: 14, paddingHorizontal: 4 }]}>No races on</Text>;

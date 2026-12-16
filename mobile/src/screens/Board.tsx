@@ -7,6 +7,8 @@ import { useSession } from "../session";
 import { Ctl, Dateline, WordMenu, mono } from "../site";
 import { C, F, fmtInt } from "../theme";
 import { Blocks, LinkChip, Waiting, useLoad, useScrollDir, holdTouches } from "../ui";
+import type { MonthLook } from "./eventsLook";
+import { LookStrip, MonthFoot, MonthHead, SplitTag, TOP_TIERS, leftWords, tierInk, useMonthStats } from "./MonthLooks";
 
 /* THE 100K BOARD, the site's /board on a phone (board/Board100k.tsx,
  * board100kCss.ts):
@@ -167,7 +169,7 @@ export function MonthSheet({ open, onClose, top, m2d, onM2d, race, onRace, lobby
 
 export type MonthShareTarget = { month: string; label: string; hidden: boolean };
 
-export function BoardScreen({ onRower, onScrollDir, onShareables, look = "bars" }: { onRower: (n: number) => void; onScrollDir?: (down: boolean) => void; /* The month's Shareables page, for the month shown. */ onShareables?: (t: MonthShareTarget) => void; /* Which look: the board as it is, or the sheet being tried. */ look?: "bars" | "sheet" }) {
+export function BoardScreen({ onRower, onScrollDir, onShareables, look = "bars", monthLook = 0 }: { onRower: (n: number) => void; onScrollDir?: (down: boolean) => void; /* The month's Shareables page, for the month shown. */ onShareables?: (t: MonthShareTarget) => void; /* Which look: the board as it is, or the sheet being tried. */ look?: "bars" | "sheet"; /* ROW Dev's (2026-12-16, MonthLooks.tsx): the head of the page three ways, the cuts over 100K, the tiers' colours and the month's stats under the board. 0, the store app's, is the page as published. */ monthLook?: MonthLook }) {
   const dir = useScrollDir(onScrollDir);
   const { me, refresh } = useSession();
   /* The month on the screen: null is this month, whichever it is. */
@@ -176,6 +178,8 @@ export function BoardScreen({ onRower, onScrollDir, onShareables, look = "bars" 
   const { data, error, loading, reload } = useLoad(() => api<BoardView>(path), [path, me.me?.rowerNumber], path);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
+  /* The month's stats, for the rows in the head and the pieces under the board: ROW Dev's looks only. */
+  const stats = useMonthStats(monthLook && data ? data.month.key : null);
   /* WARMING UP opened into its rowers (owner, 2026-11-23: "I'm also still
    * not able to click on the warming up section and have me see those
    * rowers"). Shut again with every month change. */
@@ -232,7 +236,12 @@ export function BoardScreen({ onRower, onScrollDir, onShareables, look = "bars" 
   const head = null;
   void pick;
   if (look === "sheet") return <Sheet data={data} live={live} head={head} placed={placed} loading={loading} reload={reload} onRower={onRower} dir={dir} />;
-  const tierOf = (r: BoardRow) => data.tiers.find((t) => r.meters >= t.floor) ?? data.tiers[data.tiers.length - 1];
+  /* The cuts over 100K (MonthLooks.tsx TOP_TIERS), ROW Dev's. */
+  const tiers = monthLook ? [...TOP_TIERS, ...data.tiers] : data.tiers;
+  const tierOf = (r: BoardRow) => tiers.find((t) => r.meters >= t.floor) ?? tiers[tiers.length - 1];
+  const headInk = (key: string) => (monthLook ? tierInk(key) : C.ink);
+  const myMeters = data.me && data.me.blocks === undefined && data.me.shape === undefined && (data.me.in || data.me.meters > 0) ? data.me.meters : null;
+  const st = stats.data?.data.period.key === data.month.key ? stats.data.data : null;
   /* SHAREABLES AT THE RIGHT OF THE FIRST HEAD, AS M2D HAS THEM (owner,
    * 2026-11-28: "instead of the shareables link being underneath the meters
    * ... it should be off to the right, kind of like how it is on M2D where
@@ -240,7 +249,7 @@ export function BoardScreen({ onRower, onScrollDir, onShareables, look = "bars" 
    * would just be the 100K club"): signed in only, the month's own page
    * (SHAREABLES, App.tsx monthShareables) for the month shown, at the end
    * of the first tier's head that has anyone in it. */
-  const firstTier = data.tiers.find((t) => placed.some((x) => tierOf(x.r).key === t.key))?.key;
+  const firstTier = tiers.find((t) => placed.some((x) => tierOf(x.r).key === t.key))?.key;
   const share = (key: string) =>
     key === firstTier && me.signedIn && onShareables ? (
       <LinkChip label="Shareables" tone="accent" a11y={`Shareables for ${data.month.label}`} onPress={() => onShareables({ month: data.month.key, label: data.month.label, hidden: data.meters === null })} />
@@ -248,7 +257,8 @@ export function BoardScreen({ onRower, onScrollDir, onShareables, look = "bars" 
 
   return (
     <ScrollView {...dir} contentContainerStyle={{ paddingTop: 16, paddingBottom: 132 }} refreshControl={<RefreshControl refreshing={loading} onRefresh={pulled(reload)} tintColor={C.ink} />}>
-      <View style={{ paddingHorizontal: 20 }}>
+      {monthLook ? <View style={{ marginTop: -16 }}><MonthHead key={monthLook} look={monthLook} f={{ key: data.month.key, title: monthMark(data.month.key).replace("/", ""), mine: myMeters, all: typeof data.meters === "number" ? data.meters : null, rowers: data.rows.length, rows: st ? st.community.sessions : null, left: leftWords(data.month.days, data.month.day, live) }} /></View> : null}
+      <View style={{ paddingHorizontal: 20, display: monthLook ? "none" : "flex" }}>
         <Dateline left={head ?? data.month.label} right={live ? `Day ${data.month.day} of ${data.month.days}` : "Final standings"} days={data.month.days} day={data.month.day} />
         {/* THE MONTH'S METERS, big, over the board (owner, 2026-11-28: "I
          * want the total meters on the top of this page ... It's hard to
@@ -274,7 +284,7 @@ export function BoardScreen({ onRower, onScrollDir, onShareables, look = "bars" 
       {data.unreadable ? <Text style={[mono(11, false, C.gray), { paddingHorizontal: 20, paddingVertical: 14 }]}>The board could not be read just now.</Text> : null}
       {data.rows.length === 0 && !data.unreadable ? <Text style={[mono(11, false, C.gray), { paddingHorizontal: 20, paddingVertical: 14 }]}>{live ? "Nobody is in yet this month." : "Nobody was on this month's board."}</Text> : null}
 
-      {data.tiers.map((t) => {
+      {tiers.map((t) => {
         const rows = placed.filter((x) => tierOf(x.r).key === t.key);
         if (!rows.length) return null;
         /* WARMING UP is one line, not a list (owner, 2026-11-21: "the
@@ -286,8 +296,8 @@ export function BoardScreen({ onRower, onScrollDir, onShareables, look = "bars" 
           const mine = rows.filter((x) => x.r.me);
           return (
             <View key={t.key}>
-              <View style={{ marginHorizontal: 20, paddingTop: 26, paddingBottom: 9, borderBottomWidth: 1, borderColor: C.ink, flexDirection: "row", alignItems: "center" }}>
-                <Text style={{ flex: 1, fontFamily: F.black, fontSize: 17, lineHeight: 18, letterSpacing: 0.2, color: C.ink, textTransform: "uppercase" }}>{t.title}</Text>
+              <View style={{ marginHorizontal: 20, paddingTop: 26, paddingBottom: 9, borderBottomWidth: 1, borderColor: headInk(t.key), flexDirection: "row", alignItems: "center" }}>
+                <Text style={{ flex: 1, fontFamily: F.black, fontSize: 17, lineHeight: 18, letterSpacing: 0.2, color: headInk(t.key), textTransform: "uppercase" }}>{t.title}</Text>
                 {share(t.key)}
               </View>
               {/* The line is a button: it opens into the rowers and shuts
@@ -320,21 +330,23 @@ export function BoardScreen({ onRower, onScrollDir, onShareables, look = "bars" 
         const title = t.key === "warming" ? `Under ${Math.round((data.tiers.find((x) => x.key === "participant")?.floor ?? 10_000) / 1000)}K` : t.title.replace(/row[tv]ember/i, data.month.word);
         return (
           <View key={t.key}>
-            <View style={{ marginHorizontal: 20, paddingTop: 26, paddingBottom: 9, borderBottomWidth: 1, borderColor: C.ink, flexDirection: "row", alignItems: "center" }}>
-              <Text style={{ flex: 1, fontFamily: F.black, fontSize: 17, lineHeight: 18, letterSpacing: 0.2, color: C.ink, textTransform: "uppercase" }}>{title}</Text>
+            <View style={{ marginHorizontal: 20, paddingTop: 26, paddingBottom: 9, borderBottomWidth: 1, borderColor: headInk(t.key), flexDirection: "row", alignItems: "center" }}>
+              <Text style={{ flex: 1, fontFamily: F.black, fontSize: 17, lineHeight: 18, letterSpacing: 0.2, color: headInk(t.key), textTransform: "uppercase" }}>{title}</Text>
               {share(t.key)}
             </View>
             {rows.map(({ r, place: n }, i) => (
-              <Line key={r.rowerNumber} r={r} place={n} delay={Math.min(i, 12) * 40} onPress={() => onRower(r.rowerNumber)} />
+              <Line key={r.rowerNumber} r={r} place={n} delay={Math.min(i, 12) * 40} onPress={() => onRower(r.rowerNumber)} tag={monthLook && r.pace && t.floor >= 250_000 ? <SplitTag pace={r.pace} tier={t.key} /> : null} />
             ))}
           </View>
         );
       })}
+      {monthLook ? <MonthFoot s={st} onRower={onRower} /> : null}
+      {monthLook ? <LookStrip look={monthLook} /> : null}
     </ScrollView>
   );
 }
 
-function Line({ r, place, delay, onPress }: { r: BoardRow; place: number | null; delay: number; onPress: () => void }) {
+function Line({ r, place, delay, onPress, tag }: { r: BoardRow; place: number | null; delay: number; onPress: () => void; /* From 250K, the rower's split before their name (MonthLooks.tsx SplitTag). */ tag?: ReactNode }) {
   const hidden = r.blocks !== undefined;
   const frac = hidden ? 0 : Math.min(1, r.meters / GOAL);
   const a = useRef(new Animated.Value(0)).current;
@@ -348,6 +360,7 @@ function Line({ r, place, delay, onPress }: { r: BoardRow; place: number | null;
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", columnGap: 10, minHeight: 42, paddingTop: 11, paddingBottom: 10, borderBottomWidth: 1, borderColor: C.line }}>
         <Text style={{ width: 30, fontFamily: r.me ? F.monoBold : F.mono, fontSize: 13, color: r.me ? C.accent : C.gray, fontVariant: ["tabular-nums"] }}>{place ?? ""}</Text>
+        {tag ?? null}
         <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.bold, fontSize: 15, color: C.ink }}>
           <Text style={{ fontFamily: r.me ? F.monoBold : F.mono, fontSize: 12, color: r.me ? C.accent : C.gray }}>{String(r.rowerNumber).padStart(3, "0")} · </Text>
           {r.name}

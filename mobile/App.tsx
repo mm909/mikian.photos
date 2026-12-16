@@ -15,7 +15,7 @@ import { RaceDaySignup } from "./src/screens/RaceDay";
 import { devFor, useArcadeOn } from "./src/arcade/gate";
 import { EventsScreen, PastEvents, monthName, type EventKey } from "./src/screens/Events";
 import { PastIcon, RaceHistory } from "./src/screens/RaceCards"; /* 12-15 events3: race history, Past in the bell's place */
-import { useSide, useSplit } from "./src/screens/eventsLook";
+import { useMonthLook, useSide, useSplit } from "./src/screens/eventsLook";
 import { EventRace } from "./src/screens/EventRace";
 import { RaceDay1Results } from "./src/screens/RaceDay1";
 import { useLiveBeat } from "./src/live/watch";
@@ -346,6 +346,9 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   const evSplitPicked = useSplit();
   const evSplit = devFor(me) ? evSplitPicked : 1;
   const evSide = useSide();
+  /* 12-16, ROW Dev's: the month's page three ways (MonthLooks.tsx); the store app's is 0, as published. */
+  const monthLookPicked = useMonthLook();
+  const monthLook = devFor(me) ? monthLookPicked : 0;
   /* The month on the water, opened as its card would (a PASSED push, the notifications' board line). */
   const openMonthNow = () => {
     const k = boardMonth.months[boardMonth.months.length - 1]?.key;
@@ -797,13 +800,13 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
               ) : evt.kind === "m2d" ? (
                 <M2dScreen onRower={ev.openRower} onScrollDir={setAway} onShareables={() => setShareables({ cat: "m2d" })} onFaqPage={(focus) => ev.push({ kind: "m2dfaq", focus })} onConcept2={() => ev.push({ kind: "settings", page: "concept2" })} />
               ) : (
-                <BoardScreen onRower={ev.openRower} onScrollDir={setAway} onShareables={ev.monthShareables} />
+                <BoardScreen onRower={ev.openRower} onScrollDir={setAway} onShareables={ev.monthShareables} monthLook={monthLook} />
               )}
             </EventPop>
           ) : null}
         </View>
       ),
-    [ev, evt, stamp],
+    [ev, evt, stamp, monthLook],
   );
   const statsPane = useMemo(() => <StatsScreen onRower={ev.openRower} onRow={ev.openRow} onRankings={(period, rec) => ev.push({ kind: "rankings", period, rec })} onScrollDir={setAway} onShareables={ev.monthShareables} />, [ev]);
   const profilePane = useMemo(

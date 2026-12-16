@@ -36,6 +36,8 @@ export type BoardRow = {
   /* The run-up: "142,###" — the digits showing, a block for each covered
    * (blackoutRules.partialShape). No bar either: its width is the tail. */
   shape?: string;
+  /* The average split over the month's meters, from 250,000 m (boardPageData.ts paceOf); the phone app's board draws it, this page does not. */
+  pace?: string;
   /* One of the hidden: no place is printed (a place is a number too). */
   unranked: boolean;
   me: boolean;

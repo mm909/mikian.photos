@@ -291,7 +291,8 @@ export type FeedItem = {
 };
 export type FeedPage = { items: FeedItem[]; older: string | null; lead?: number };
 
-export type BoardRow = { rowerNumber: number; name: string; meters: number; blocks?: number; shape?: string; unranked: boolean; me: boolean };
+/* `pace`: the rower's average split over the month's meters ("2:07"), from 250,000 m (2026-12-16); missing below it, on a hidden row, and from a site before it. */
+export type BoardRow = { rowerNumber: number; name: string; meters: number; blocks?: number; shape?: string; unranked: boolean; me: boolean; pace?: string };
 export type BoardData = {
   signedIn: boolean;
   month: { key: string; label: string; name: string; word: string; days: number; day: number };

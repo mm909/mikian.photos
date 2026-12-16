@@ -1,13 +1,14 @@
 import { Pressable, Text, View } from "react-native";
 import { Eye } from "../site";
 import { C, F } from "../theme";
-import { CARD_LOOKS, SPLITS, setCardLook, setSplit, useCardLook, useSplit } from "./eventsLook";
+import { CARD_LOOKS, MONTH_LOOKS, SPLITS, setCardLook, setMonthLook, setSplit, useCardLook, useMonthLook, useSplit } from "./eventsLook";
 
 /* Settings › Developer › Events tab: how Events and Races sit apart, and the race card's look, the one
    in use ticked (as the Spectate look picker). ROW Dev's alone. */
 export function EventsLookPicker() {
   const split = useSplit();
   const card = useCardLook();
+  const month = useMonthLook();
   const row = (n: number, name: string, sub: string, on: boolean, pick: () => void) => (
     <Pressable key={n} accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={pick} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 14, minHeight: 66, borderBottomWidth: 1, borderColor: C.line, opacity: pressed ? 0.6 : 1 })}>
       <Text style={{ fontFamily: F.black, fontSize: 26, width: 28, color: on ? C.accent : C.ink }}>{n}</Text>
