@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { avatarsFor, blockedIds } from "@/lib/rowSocial";
-import { LOBBY_SEL, OPEN_AFTER_MS, SIM_HOST, heatKey, heatOf, lobbiesClosedTo, mayView, type LobbyRow } from "@/app/row100k/lobbies";
+import { LOBBY_SEL, OPEN_AFTER_MS, SIM_HOST, heatKey, heatOf, lobbiesClosedTo, mayView, resultsOf, type LobbyRow } from "@/app/row100k/lobbies";
 import { bestAt, simSnapshot, snapOf, type LiveBoat } from "@/app/row100k/raceday2Live";
 import { fmtRaceSeconds } from "@/app/row100k/raceday2";
 import { simFieldOf } from "@/app/row100k/devSims";
@@ -80,6 +80,9 @@ export async function GET(req: Request) {
     const members = await db.rowLobbyMember.findMany({ where: { lobbyId: { in: [...lobbies.keys()] }, joinedAt: { not: null } }, select: { lobbyId: true, participantId: true, meters: true, seconds: true } });
     const people = await db.rowParticipant.findMany({ where: { id: { in: [...new Set(members.map((m) => m.participantId))] } }, select: { id: true, displayName: true, rowerNumber: true } });
     const who = new Map(people.map((p) => [p.id, { name: p.displayName, numStr: num3(p.rowerNumber) }]));
+    /* A race the site has called (lobbies.ts closeIfOver: everyone home, everyone left, the limit) is
+       done, whatever the clock says (owner, 2026-12-16: a race whose rowers all left "should go away"). */
+    const ended = await resultsOf([...lobbies.keys()]).catch(() => new Map<string, unknown>());
     const rows = new Map<string, HistoryRow>();
     for (const l of lobbies.values()) {
       const ms = members.filter((m) => m.lobbyId === l.id);
@@ -93,7 +96,7 @@ export async function GET(req: Request) {
         title: l.title,
         meters: l.meters,
         startsAt: at,
-        state: now < at + OPEN_AFTER_MS ? "live" : "done",
+        state: now < at + OPEN_AFTER_MS && !ended.has(l.id) ? "live" : "done",
         rowers: l.hostId === SIM_HOST ? st.length : ms.length,
         /* A place only for a racer who rowed: in and never started is no place. */
         place: meAt >= 0 && rowed(st[meAt]) ? meAt + 1 : null,

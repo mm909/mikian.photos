@@ -374,9 +374,12 @@ export const openForMs = (meters: number): number => Math.max(OPEN_AFTER_MS, rac
                 DNF with the meters it had
      time       the limit (raceCapMs) came first: everyone not home is DNF
      empty      nobody rowed: ten minutes after the gun with no boat on the water
+     left       everyone left: nobody is in the race any more (opted out, or discarded their row), so
+                it is over at once, not on the water as "0 racing" (owner, 2026-12-16: "A race whose
+                rowers all left should go away")
    Judged on the site off the race's own lines whenever the race is read, then written once (a
    RowSetting, the race's results) and never again. */
-export type EndWhy = "all" | "connected" | "time" | "empty";
+export type EndWhy = "all" | "connected" | "time" | "empty" | "left";
 /* `early`: seconds the rower's PM5 went before the gun (owner, 2026-12-15: "Early start: not a DQ;
    note it on results ('started 2 s early')"). Their meters and time stand. */
 export type ResultRow = { k: string; name: string; place: number | null; t: number | null; m: number; status: "finished" | "dnf"; early?: number };
@@ -391,6 +394,7 @@ export function judge(gun: number, meters: number, boats: JudgeBoat[], racers: s
   const on = boats.filter((b) => b.ended || b.age < 60);
   const home = on.filter((b) => b.ended);
   const rowing = on.filter((b) => !b.ended);
+  if (!racers.length) return home.length ? "all" : "left";
   if (!boats.length) return now >= gun + 10 * 60_000 ? "empty" : null;
   if (!home.length || rowing.length) return null;
   const homeKeys = new Set(home.map((b) => b.k));

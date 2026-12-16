@@ -70,7 +70,7 @@ const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "numer
 type Joined = { name: string; numStr: string; me: boolean; num?: number; best?: string | null };
 /* `early`: seconds this rower's PM5 was running before the gun (lobbies.ts boardOf). */
 type ResultRow = { k: string; name: string; place: number | null; t: number | null; m: number; status: "finished" | "dnf"; early?: number };
-type End = { at: number; why: "all" | "connected" | "time" | "empty"; cap: number; board?: ResultRow[] };
+type End = { at: number; why: "all" | "connected" | "time" | "empty" | "left"; cap: number; board?: ResultRow[] };
 type Info = { lobby: { id: string; title: string; startsAt: number; meters: number; mine: "host" | "joined" | "invited" | null; joined: Joined[]; state: string; private: boolean; code?: string; end?: End | null; board?: ResultRow[] }; follow: string; screen?: { tv: string; overlay: string } };
 type RoomSnap = LiveSnap & RaceExtra & { end?: End | null; optCloseAt?: number; capAt?: number };
 type Boat = LiveBoat & { at: number };
@@ -319,7 +319,9 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
       setLeaving(false);
       setOut(true);
       setRacing(false);
-      if (L?.mine === "joined") void api(PATH, { body: { id: lobby.id, action: "leave" } }).then(read, () => null);
+      /* Out of the race, its director too (owner, 2026-12-16: "A race whose rowers all left should go
+         away"): the site ends a race nobody is in any more (lobbies.ts judge, "left"). */
+      if (L?.mine === "joined" || L?.mine === "host") void api(PATH, { body: { id: lobby.id, action: "leave" } }).then(read, () => null);
     } catch (e) {
       setOutSaid(e instanceof Error ? e.message : "That didn't work.");
     } finally {
@@ -685,7 +687,7 @@ export function cutAtStop(doc: TelemetryDoc): TelemetryDoc {
 /* THE RESULTS (owner, 2026-12-15: "when does a race end ... a screen where we can see"): places, the
    time, DNF under them with the meters they had; why it ended in one line. */
 function Results({ res, end, me, meters, onPick }: { res: ResultRow[]; end: End | null; me?: string; meters: number; onPick: (k: string) => void }) {
-  const why = !end ? "" : end.why === "all" ? "Everyone home" : end.why === "connected" ? "Everyone connected home" : end.why === "time" ? `Time limit ${whole(end.cap / 1000)}` : "Nobody rowed";
+  const why = !end ? "" : end.why === "all" ? "Everyone home" : end.why === "connected" ? "Everyone connected home" : end.why === "time" ? `Time limit ${whole(end.cap / 1000)}` : end.why === "left" ? "Everyone left" : "Nobody rowed";
   const dnf = res.filter((r) => r.status === "dnf").length;
   return (
     <View style={{ marginTop: 18 }}>
