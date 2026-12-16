@@ -727,7 +727,7 @@ function RacerSheet({ wave, lobbyId, sim, boat, boats, meters, me, onClose, onPi
               <Text style={{ fontFamily: F.monoBold, fontSize: 12, letterSpacing: 1.6, color: C.ink }}>← RACE</Text>
             </Pressable>
             <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, alignItems: "center" }}>
-              <TelemetryMark k={1.3} />
+              <TelemetryMark k={1.3} style={{ alignSelf: "center" }} />
             </View>
           </View>
           <HeldScroll contentContainerStyle={{ paddingBottom: 60 }}>

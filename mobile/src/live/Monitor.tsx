@@ -263,6 +263,13 @@ function Chart({ beats, s, s2, v, w, h, k, ink }: { beats: Beat[]; s: StatKey; s
   const ai = v.atBeat ? pts.findIndex((p) => p[0] === v.atBeat!.m) : -1;
   return (
     <View>
+      {two ? (
+        /* Which line is which, over the graph. */
+        <View style={{ flexDirection: "row", gap: 16 * k, paddingLeft: L, marginBottom: 6 * k }}>
+          <Text style={lab(k, ink.ink, 10)}>{"━ Drive"}</Text>
+          <Text style={lab(k, ink.gray, 10)}>{"━ Recovery"}</Text>
+        </View>
+      ) : null}
       <View {...touch.pan} collapsable={false} style={{ width: w, height: h }}>
         <Svg width={w} height={h}>
           <Line x1={L} y1={h - 0.5} x2={w} y2={h - 0.5} stroke={ink.gray} strokeOpacity={0.5} strokeWidth={1} />
@@ -280,7 +287,7 @@ function Chart({ beats, s, s2, v, w, h, k, ink }: { beats: Beat[]; s: StatKey; s
       </View>
       <View style={{ flexDirection: "row", paddingLeft: L, marginTop: 3 * k }}>
         <Text style={{ fontFamily: F.mono, fontSize: 10 * k, color: ink.gray, flex: 1 }}>{`${fmtInt(v.x0)} m`}</Text>
-        {two ? <Text style={{ fontFamily: F.mono, fontSize: 10 * k, color: ink.gray, flex: 1, textAlign: "center" }}>{"drive ━  recovery ━"}</Text> : avg.length > 1 ? <Text style={{ fontFamily: F.mono, fontSize: 10 * k, color: ink.gray, flex: 1, textAlign: "center" }}>{"- - average"}</Text> : null}
+        {avg.length > 1 ? <Text style={{ fontFamily: F.mono, fontSize: 10 * k, color: ink.gray, flex: 1, textAlign: "center" }}>{"- - average"}</Text> : null}
         <Text style={{ fontFamily: F.mono, fontSize: 10 * k, color: ink.gray }}>{`${fmtInt(v.x1)} m`}</Text>
       </View>
     </View>
@@ -479,7 +486,7 @@ export function Monitor({ now, piece, finish, beats, recs, ink, k, width }: Moni
     { key: "watts", name: "Watts", value: at("watts", now.watts ?? 0), chart: "watts" },
     { key: "rate", name: "Strokes /min", value: at("rate", now.ended ? 0 : now.spm), chart: "rate" },
     ...(has(beats, "len") ? [{ key: "len", name: "Stroke length", value: dr ? show("len", STATS.len.of(dr)) : "--", unit: "m", chart: "len" as ChartKey }] : []),
-    ...(has(beats, "drive") ? [{ key: "drive", name: "Drive · recovery", value: dr && (dr.drive ?? 0) > 0 ? `${(dr.drive ?? 0).toFixed(2)} · ${(dr.rec ?? 0).toFixed(2)}` : "--", unit: "s", chart: "drive" as ChartKey }] : []),
+    ...(has(beats, "drive") ? [{ key: "drive", name: "Drive · recovery", value: dr && (dr.drive ?? 0) > 0 ? (dr.drive ?? 0).toFixed(2) : "--", unit: dr && (dr.rec ?? 0) > 0 ? `/ ${(dr.rec ?? 0).toFixed(2)} s` : "s", chart: "drive" as ChartKey }] : []),
     { key: "work", name: "Work /stroke", value: dr ? show("work", STATS.work.of(dr)) : "--", unit: "J", chart: "work" },
     { key: "mps", name: "Meters /stroke", value: dr ? show("mps", STATS.mps.of(dr)) : "--", unit: "m", chart: "mps" },
   ];
@@ -519,8 +526,10 @@ export function Monitor({ now, piece, finish, beats, recs, ink, k, width }: Moni
         </View>
         <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={num(size, fg)}>
           {c.value}
-          {c.unit && c.value !== "--" ? <Text style={{ fontFamily: F.monoBold, fontSize: 12 * k, color: sub }}>{` ${c.unit}`}</Text> : null}
+          {c.unit && c.value !== "--" && c.unit.length <= 3 ? <Text style={{ fontFamily: F.monoBold, fontSize: 12 * k, color: sub }}>{` ${c.unit}`}</Text> : null}
         </Text>
+        {/* A longer unit (drive's "/ 1.20 s", the recovery) on a line of its own under the figure. */}
+        {c.unit && c.value !== "--" && c.unit.length > 3 ? <Text numberOfLines={1} style={{ fontFamily: F.monoBold, fontSize: 13 * k, color: sub, marginTop: -2 * k }}>{c.unit}</Text> : null}
       </>
     );
     const box = { width: wFrac as `${number}%`, paddingHorizontal: 12 * k, paddingVertical: 9 * k, borderRightWidth: right ? 2 : 0, borderBottomWidth: bottom ? 2 : 0, borderColor: rule, backgroundColor: on ? ink.ink : "transparent" };
