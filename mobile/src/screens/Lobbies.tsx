@@ -505,7 +505,14 @@ export function OpenSheet({ move, onOpen, onClose, onMade }: { /* Moving this on
               setBusy(true);
               setBad("");
               const name = title.trim() || auto;
-              const r = await onOpen({ title: name, startsAt: at, meters, private: priv });
+              /* The site's own words when it says no (the ten-a-day limit, a time gone by); else the plain line. */
+              let r: Record<string, unknown> | null = null;
+              try {
+                r = await onOpen({ title: name, startsAt: at, meters, private: priv });
+              } catch (e) {
+                setBusy(false);
+                return setBad(e instanceof Error && e.message ? e.message : "That didn't work. Try again.");
+              }
               setBusy(false);
               if (!r) return setBad("That didn't work. Try again.");
               onClose();

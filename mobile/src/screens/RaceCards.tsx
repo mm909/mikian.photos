@@ -133,7 +133,9 @@ export type RaceResultLine = { place: number | null; of: number; time: string | 
 /* WHEN, AS THE ROWER READS IT: "In 6 min" within the hour, the clock today, the day and the clock after. */
 const whenBig = (ms: number) => {
   const m = Math.ceil((ms - Date.now()) / 60_000);
-  return m <= 60 ? `In ${Math.max(1, m)} min` : sameDay(ms, Date.now()) ? hhmm(ms) : `${new Date(ms).toLocaleDateString([], { weekday: "short" })} ${hhmm(ms)}`;
+  /* A week off or more, the date: "Sat" read as this Saturday for race day's waves six weeks out (12-16b). */
+  const far = ms - Date.now() >= 6 * 86_400_000;
+  return m <= 60 ? `In ${Math.max(1, m)} min` : sameDay(ms, Date.now()) ? hhmm(ms) : `${far ? shortDate(ms) : new Date(ms).toLocaleDateString([], { weekday: "short" })} ${hhmm(ms)}`;
 };
 /* THE LEADER NOW: their last word carried on at their pace (owner, 2026-12-16: "it's not updating unless
    I have it open"), never past the finish. */
@@ -377,7 +379,7 @@ export function PastIcon({ color = C.ink, size = 26 }: { color?: string; size?: 
 
 /* ---------------------------------------------------------------- history */
 
-type HistoryRow = { id: string; title: string; meters: number; startsAt: number; state: "live" | "done"; rowers: number; place: number | null; of: number; mine: { meters: number | null; time: string | null } | null; winner: { name: string; time: string | null; meters: number | null } | null; sim: boolean };
+type HistoryRow = { id: string; title: string; meters: number; startsAt: number; state: "live" | "done"; rowers: number; place: number | null; of: number; mine: { meters: number | null; time: string | null } | null; winner: { name: string; time: string | null; meters: number | null } | null; sim: boolean; raceday?: boolean };
 type History = { mine: HistoryRow[]; all: HistoryRow[] };
 const HISTORY_PATH = `${RACES_PATH}?view=history`;
 
@@ -389,7 +391,7 @@ export function usePastRaces(on: boolean): { races: { r: Race; result: RaceResul
   const seen = new Set<string>();
   const rows = [...data.mine, ...data.all].filter((h) => h.state === "done" && !seen.has(h.id) && !!seen.add(h.id)).sort((a, b) => b.startsAt - a.startsAt);
   const races = rows.map((h) => ({
-    r: { id: h.id, title: h.title, startsAt: h.startsAt, meters: h.meters, private: false, host: { name: "", numStr: "" }, mine: h.mine ? ("joined" as const) : null, joined: Array.from({ length: h.rowers }, () => ({ name: "", numStr: "", me: false })), invited: 0, state: "done" as const, heat: 1, heats: 1, seat: null, sim: h.sim },
+    r: { id: h.id, title: h.title, startsAt: h.startsAt, meters: h.meters, private: false, host: { name: "", numStr: "" }, mine: h.mine ? ("joined" as const) : null, joined: Array.from({ length: h.rowers }, () => ({ name: "", numStr: "", me: false })), invited: 0, state: "done" as const, heat: 1, heats: 1, seat: null, sim: h.sim, raceday: h.raceday },
     result: { place: h.place, of: h.of, time: h.mine?.time ?? null, winner: h.winner },
   }));
   return { races, reload };

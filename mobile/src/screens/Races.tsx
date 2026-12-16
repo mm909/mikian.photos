@@ -160,13 +160,7 @@ export function RacesPage({ connected, onRoom, onClose, roomOpen }: { /* A PM5 i
             setMaking(false);
             reload();
           }}
-          onOpen={async (b) => {
-            try {
-              return await api<Record<string, unknown>>(LOBBIES_PATH, { body: { action: "open", ...b } });
-            } catch {
-              return null;
-            }
-          }}
+          onOpen={(b) => api<Record<string, unknown>>(LOBBIES_PATH, { body: { action: "open", ...b } })}
           /* The sheet gone first: one Modal going while another comes is a race iOS can lose. */
           onMade={(r) => setTimeout(() => onRoom(r), 500)}
         />
