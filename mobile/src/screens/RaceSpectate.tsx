@@ -147,3 +147,47 @@ export function RaceSpectate({ boats, meters, me, width, lead, all, onAll, onPic
 }
 
 const num = { fontFamily: F.mono, fontSize: 13, color: K.ink, textAlign: "right" as const, fontVariant: ["tabular-nums" as const] };
+
+/* WHO LEADS, BY HOW MUCH, AND WHEN THEY FINISH: what a watcher reads first (owner, 2026-12-16: "Test
+   singles is not the most important thing. Same with test wave and what time we started. The most
+   important thing is who is leading and how far ahead are they, and what's their expected finish
+   time"). The race room and race day's waves draw it over the field once the gun has gone.
+     LEADER   their name, big.
+     AHEAD    of second place, in seconds at second's own pace (the racers read seconds, 12-16), the
+              meters beside it.
+     FINISH   when the leader finishes at the pace they row now (their time once home). */
+export function LeaderHead({ boats, me, meters }: { boats: Boat[]; me?: string; meters: number }) {
+  const lead = boats[0];
+  if (!lead) return null;
+  const second = boats[1];
+  const finish = lead.ended ? lead.t : lead.pace > 0 && meters > 0 ? lead.t + ((meters - lead.at) / 500) * lead.pace : 0;
+  const aheadM = second ? Math.max(0, Math.round(lead.at - second.at)) : 0;
+  const v2 = second && second.pace > 0 ? 500 / second.pace : 0;
+  const aheadS = second ? (lead.ended && second.ended ? second.t - lead.t : v2 > 0 ? aheadM / v2 : 0) : 0;
+  const aheadText = !second ? "Alone" : aheadS > 0 ? `${aheadS < 60 ? aheadS.toFixed(1) : whole(aheadS)} s ahead` : aheadM > 0 ? `${aheadM.toLocaleString("en-US")} m ahead` : "Level";
+  return (
+    <View style={{ marginTop: 14 }}>
+      <Text style={kmono(10)}>{lead.ended ? "Winner" : "Leader"}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 40, lineHeight: 44, color: K.ink, textTransform: "uppercase" }}>{lead.k === me ? "You" : lead.name}</Text>
+      <View style={{ flexDirection: "row", marginTop: 10, borderTopWidth: 1, borderColor: K.line }}>
+        <View style={{ flex: 1, paddingTop: 10 }}>
+          <Text style={kmono(10)}>{second ? `Ahead of ${second.k === me ? "you" : second.name.split(" ")[0]}` : "Ahead"}</Text>
+          <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: 28, lineHeight: 32, color: K.ink, fontVariant: ["tabular-nums"] }}>{aheadText}</Text>
+          {second && aheadS > 0 && aheadM > 0 ? <Text style={[kmono(10, K.gray, 0.06), { fontVariant: ["tabular-nums"] }]}>{`${aheadM.toLocaleString("en-US")} m`}</Text> : null}
+        </View>
+        <View style={{ flex: 1, paddingTop: 10, paddingLeft: 14, borderLeftWidth: 1, borderColor: K.line }}>
+          <Text style={kmono(10)}>{lead.ended ? "Finished in" : "Finish"}</Text>
+          <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: 28, lineHeight: 32, color: K.ink, fontVariant: ["tabular-nums"] }}>{finish > 0 ? whole(finish) : "—"}</Text>
+          {!lead.ended && meters > 0 ? <Text style={[kmono(10, K.gray, 0.06), { fontVariant: ["tabular-nums"] }]}>{`${Math.max(0, Math.round(meters - lead.at)).toLocaleString("en-US")} m to go`}</Text> : null}
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/* THE RACE'S METADATA, one small line (owner, 2026-12-16: "the title and the distance ... is metadata ...
+   not the primary information"): the title, the distance, when it started, and what else is said. */
+export function Meta({ title, meters, gun, extra }: { title: string; meters: number; gun: number; extra?: string }) {
+  const at = gun ? new Date(gun).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
+  return <Text numberOfLines={2} style={[kmono(10, K.gray, 0.12), { marginTop: 4 }]}>{[title, meters ? `${meters.toLocaleString("en-US")} m` : "", at ? `Started ${at}` : "", extra ?? ""].filter(Boolean).join(" · ")}</Text>;
+}

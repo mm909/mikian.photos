@@ -10,7 +10,7 @@ import { asRower, no, yes } from "../../social";
  * here could look ... there's a race happening at this time. Let me click on it"; "there probably needs
  * to be a screen where we can see the races that I've participated in, and also just all the races that
  * have happened or are happening ... I would like to see races that I've competed in ... that's why I
- * want to see my places in races"). Read only; nothing here writes. In development: lobbies' gate.
+ * want to see my places in races"). Read only; nothing here writes. Live with the races (12-16).
  *
  * GET ?ids=a,b,c    { cards: { [id]: { faces, fastest, leader } } } what a race card may show beyond the
  *                   list (lobbies GET): up to five faces of who is in, the fastest entrant's best at the
@@ -117,14 +117,16 @@ export async function GET(req: Request) {
   const pids = [...new Set(members.map((m) => m.participantId))];
   const [people, faces] = await Promise.all([db.rowParticipant.findMany({ where: { id: { in: pids } }, select: { id: true, displayName: true, rowerNumber: true } }), avatarsFor(pids)]);
   const who = new Map(people.map((p) => [p.id, { name: p.displayName, numStr: num3(p.rowerNumber) }]));
-  const cards: Record<string, { faces: { name: string; num: string; avatar: string | null }[]; fastest: { name: string; time: string } | null; leader: { name: string; meters: number; time: string | null } | null }> = {};
+  const cards: Record<string, { faces: { name: string; num: string; avatar: string | null }[]; fastest: { name: string; time: string } | null; leader: { name: string; meters: number; time: string | null; pace: number; ended: boolean } | null }> = {};
   for (const l of ls) {
     if ((l.hostId === SIM_HOST && !viewer.isAdmin) || !(await mayView(l, me.id))) continue;
     const at = l.startsAt.getTime();
     const onWater = Date.now() >= at && Date.now() < at + OPEN_AFTER_MS;
     const ms = members.filter((m) => m.lobbyId === l.id);
     let fastest: { name: string; time: string } | null = null;
-    let leader: { name: string; meters: number; time: string | null } | null = null;
+    /* THE LEADER, with their pace (owner, 2026-12-16: "the leader is at this many meters ... it's not
+       updating unless I have it open"): the card carries them on at it between reads (RaceCards.tsx). */
+    let leader: { name: string; meters: number; time: string | null; pace: number; ended: boolean } | null = null;
     let fs: { name: string; num: string; avatar: string | null }[] = [];
     if (l.hostId === SIM_HOST) {
       const snap = simSnapshot(heatKey(l.num, heatOf(l)), await simFieldOf(l.id), at, 1, undefined, { title: l.title, meters: l.meters });
@@ -132,7 +134,7 @@ export async function GET(req: Request) {
       fs = boats.slice(0, 5).map((b) => ({ name: b.name, num: "", avatar: null }));
       const bests = boats.map((b) => b.best).filter((b): b is string => !!b);
       if (bests.length) fastest = { name: "", time: bests.sort()[0] };
-      if (onWater && boats[0] && boats[0].m > 0) leader = { name: boats[0].name, meters: Math.round(boats[0].m), time: boats[0].ended ? fmtRaceSeconds(boats[0].t) : null };
+      if (onWater && boats[0] && boats[0].m > 0) leader = { name: boats[0].name, meters: Math.round(boats[0].m), time: boats[0].ended ? fmtRaceSeconds(boats[0].t) : null, pace: boats[0].pace, ended: boats[0].ended };
     } else {
       fs = ms.slice(0, 5).map((m) => ({ name: who.get(m.participantId)?.name ?? "A rower", num: who.get(m.participantId)?.numStr ?? "", avatar: faces.get(m.participantId) ?? null }));
       const bests = await Promise.all(ms.slice(0, 40).map(async (m) => ({ pid: m.participantId, s: await bestAt(m.participantId, l.meters) })));
@@ -141,10 +143,10 @@ export async function GET(req: Request) {
       if (onWater) {
         const snap = await snapOf(heatKey(l.num, heatOf(l)), { format: "single", title: l.title, startsAt: at, meters: l.meters }).catch(() => null);
         const b = snap?.boats[0];
-        if (b && b.m > 0) leader = { name: b.name, meters: Math.round(b.m), time: b.ended ? fmtRaceSeconds(b.t) : null };
+        if (b && b.m > 0) leader = { name: b.name, meters: Math.round(b.m), time: b.ended ? fmtRaceSeconds(b.t) : null, pace: b.pace, ended: b.ended };
       }
     }
     cards[l.id] = { faces: fs, fastest, leader };
   }
-  return yes({ cards });
+  return yes({ cards, now: Date.now() });
 }

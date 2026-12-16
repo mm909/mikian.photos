@@ -2,14 +2,14 @@ import { db } from "@/lib/db";
 import { rateLimit } from "@/lib/rateLimit";
 import { blockedIds } from "@/lib/rowSocial";
 import { notifyLobbyInvite } from "@/lib/rowNotify";
-import { LOBBY_SEL, OPEN_AFTER_MS, OPT_CLOSE_MS, SERIES_MAX, SIM_HOST, byCode, codeOf, followOf, seriesNow, creditIn, ergSetOf, heatOf, heatsOut, putErgSet, inWithout, invitesOff, passOf, lobbiesClosedTo, lobbiesOut, mayView, openForMs, raceCapMs, resultsOf, settle, newCode, setInvitesOff, type LobbyRow } from "@/app/row100k/lobbies";
+import { LOBBY_SEL, OPEN_AFTER_MS, OPT_CLOSE_MS, SERIES_MAX, SIM_HOST, byCode, codeOf, followOf, seriesNow, creditIn, ergSetOf, heatOf, heatsOut, putErgSet, inWithout, invitesOff, passOf, lobbiesClosedTo, lobbiesOut, markRaceDay, mayView, openForMs, raceCapMs, resultsOf, settle, newCode, setInvitesOff, type LobbyRow } from "@/app/row100k/lobbies";
 import { raceScreenPath } from "@/app/row100k/raceScreen";
 import { asRower, no, yes } from "../social";
 
 /* Races a director may start in a day (see the open action). */
 const RACES_A_DAY = 10;
 
-/* LOBBIES (row100k/lobbies.ts). In development: the owner's alone in production.
+/* LOBBIES (row100k/lobbies.ts). Live for every rower (12-16).
  *
  * GET              { open, invites, mine, history, invitesOff }
  *                  open: public lobbies not yet done; invites: lobbies this rower was asked to;
@@ -18,7 +18,9 @@ const RACES_A_DAY = 10;
  *                  heats and who is on which erg, the link to follow it, and (its director) the
  *                  TV board's and the stream overlay's
  * POST { action }
- *   open    { title, startsAt (ms), meters, private }   a new race, its director in it, its code
+ *   open    { title, startsAt (ms), meters, private,     a new race; startsAt any minute (12-16)
+ *             raceday? }                                 raceday: an admin's, race day as a race
+ *                                                        its director in it, its code
  *                                                        four random digits; any distance 100 m
  *                                                        to 50 km (owner, 2026-12-14: "an autofill
  *                                                        ... but then letting us input something")
@@ -35,8 +37,8 @@ const RACES_A_DAY = 10;
  *                                                        Instagram"); lobbies.ts creditIn
  *   notme   { id }                                       out of a race someone put them in, result,
  *                                                        erg and all
- *   code    { code }                                     join by the race's code: having it is being
- *                                                        invited
+ *   code    { code, peek? }                              join by the race's code: having it is being
+ *                                                        invited; peek: asked to it, not yet in
  *   set     { id, meters }                               the director: every monitor in the race to this
  *                                                        piece, through each racer's phone (ergSetOf)
  *   seats   { id, heat, seats: [{ erg, rowerNumber }] }  the director: who is on which erg in a heat,
@@ -154,6 +156,8 @@ export async function POST(req: Request) {
       await db.rowLobbyMember.create({ data: { lobbyId: l.id, participantId: me.id, joinedAt: new Date() } });
       await db.rowLobbyHeat.create({ data: { lobbyId: l.id, n: 1, meters, startsAt: at } });
       first ??= l;
+      /* Race day, as a race (lobbies.ts markRaceDay): an admin's word alone. */
+      if (body.raceday === true && viewer.isAdmin) await markRaceDay(l.id);
     }
     return yes({ ok: true, id: first!.id, code, follow: followOf(first!), times });
   }
@@ -165,6 +169,15 @@ export async function POST(req: Request) {
     if (blocked.includes(l.hostId)) return no("No race has that code.", 404);
     /* Past the close (OPT_CLOSE_MS) the code opens the race to watch: they are not put in it. */
     if (Date.now() >= l.startsAt.getTime() - OPT_CLOSE_MS) return yes({ ok: true, id: l.id, code: codeOf(l), watching: true });
+    /* `peek` (the races page, 12-16: "connect your erg, and then you can opt into a race"): the code
+       opens the race, the rower asked to it (a private one may then be seen), not yet in it; OPT IN
+       in the race room puts them in once their PM5 is on. Without it, in at once, as before. */
+    if (body.peek === true) {
+      const had = await db.rowLobbyMember.findUnique({ where: { lobbyId_participantId: { lobbyId: l.id, participantId: me.id } } });
+      if (!had) await db.rowLobbyMember.create({ data: { lobbyId: l.id, participantId: me.id, invitedAt: new Date() } });
+      else if (had.declinedAt) await db.rowLobbyMember.update({ where: { lobbyId_participantId: { lobbyId: l.id, participantId: me.id } }, data: { declinedAt: null, invitedAt: had.invitedAt ?? new Date() } });
+      return yes({ ok: true, id: l.id, code: codeOf(l), title: l.title, meters: l.meters, startsAt: l.startsAt.getTime() });
+    }
     await db.rowLobbyMember.upsert({ where: { lobbyId_participantId: { lobbyId: l.id, participantId: me.id } }, create: { lobbyId: l.id, participantId: me.id, joinedAt: new Date() }, update: { joinedAt: new Date(), declinedAt: null } });
     return yes({ ok: true, id: l.id, code: codeOf(l) });
   }
@@ -207,7 +220,8 @@ export async function POST(req: Request) {
       }
       if (Date.now() >= l.startsAt.getTime() + OPEN_AFTER_MS) return no("That one is over.", 409);
       /* NO JOINING AFTER THE START (owner, 2026-12-15): opting in closes thirty seconds before the gun. */
-      if (!host && Date.now() >= l.startsAt.getTime() - OPT_CLOSE_MS) return no("Opting in has closed.", 409);
+      /* Said as the owner put it (2026-12-16): "the race is about to start, opting in has closed". */
+      if (!host && Date.now() >= l.startsAt.getTime() - OPT_CLOSE_MS) return no("The race is about to start. Opting in has closed.", 409);
       await db.rowLobbyMember.upsert({ where: key, create: { lobbyId: l.id, participantId: me.id, joinedAt: new Date() }, update: { joinedAt: new Date(), declinedAt: null } });
       return yes({ ok: true });
     }

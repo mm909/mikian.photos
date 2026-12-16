@@ -44,7 +44,7 @@ function EventRoom({ id, onClose }: { id: string; onClose: () => void }) {
     );
   return (
     <View style={{ flex: 1, backgroundColor: K.bg }}>
-      <RaceLive lobby={{ id: r.id, title: r.title }} onClose={onClose} />
+      <RaceLive lobby={{ id: r.id, title: r.title, meters: r.meters, startsAt: r.startsAt }} onClose={onClose} />
     </View>
   );
 }

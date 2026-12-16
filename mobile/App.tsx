@@ -341,7 +341,9 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
      M2D and a month's board, is a card on it. Lobbies went under the plus (RowScreen.tsx). */
   const [evt, setEvt] = useState<EventKey | null>(() => (shotName === "board" && SHOT?.get("month") ? { kind: "month", key: SHOT.get("month") as string } : null));
   /* 12-15 events3, ROW Dev's: how the events tab splits, and which side of the switch shows (eventsLook.ts). */
-  const evSplit = useSplit();
+  /* The events tab's split: ROW Dev picks; the store app is the Switch (12-16, live). */
+  const evSplitPicked = useSplit();
+  const evSplit = devFor(me) ? evSplitPicked : 1;
   const evSide = useSide();
   /* The month on the water, opened as its card would (a PASSED push, the notifications' board line). */
   const openMonthNow = () => {
@@ -972,10 +974,10 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
       <Pressable accessibilityRole="button" accessibilityLabel="M2D FAQ" onPress={() => push({ kind: "m2dfaq" })} hitSlop={8} style={press}>
         <QuestionIcon />
       </Pressable>
-    ) : t === "board" && !evt && me.me && devFor(me) && evSplit !== 2 ? (
+    ) : t === "board" && !evt && me.me && evSplit !== 2 ? (
       /* PAST IN THE BELL'S PLACE (owner, 2026-12-15: "this like kind of like rogue past events option ...
          doesn't have a home ... Maybe we can get rid of this notification bell and change and put
-         something there"), ROW Dev's, looks 1 and 3: on the switch's Races side it opens the race
+         something there"), live 12-16, looks 1 and 3: on the switch's Races side it opens the race
          history, else the past events. The bell stays on every other tab's head (the feed's first). */
       <Pressable accessibilityRole="button" accessibilityLabel={evSplit === 1 && evSide === "races" ? "Race history" : "Past events"} onPress={() => setEvt(evSplit === 1 && evSide === "races" ? { kind: "history" } : { kind: "past" })} hitSlop={8} style={press}>
         <PastIcon />

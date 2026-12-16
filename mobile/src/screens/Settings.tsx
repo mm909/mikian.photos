@@ -325,7 +325,7 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
     return wrap(
       <>
         <Setting title="Private account" body="Your rows and photos are shown only to followers you accept. You stay on the board, and your page keeps your totals." on={s.isPrivate} onChange={(v) => save({ isPrivate: v })} />
-        {devFor(me) ? <AddMeSetting /> /* 12-14 director: races, in ROW Dev */ : null}
+        {me.me ? <AddMeSetting /> /* 12-14 director; live with the races 12-16 */ : null}
         <View style={{ height: 18 }} />
         <Go label="Muted rowers" onPress={() => onPeople("muted")} />
         <Go label="Blocked rowers" onPress={() => onPeople("blocked")} />

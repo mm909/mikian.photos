@@ -21,7 +21,7 @@ import { carried, setLobby, setRacing, setRoomMonitor, setSim, setWatching, setW
 import { isRowErg, useRoom } from "../erg/roomErgs";
 import { RaceMonitor } from "./RowScreen";
 import { RoomErgs } from "./RoomErgs";
-import { RaceSpectate } from "./RaceSpectate";
+import { LeaderHead, Meta, RaceSpectate } from "./RaceSpectate";
 import { Beat as GunBeat, RaceRoom } from "./RaceRoom";
 
 /* RACE DAY 2, THE RACE SCREEN AND THE REMOTE SIGN-UP (owner, 2026-12-11: "a much better race
@@ -107,7 +107,7 @@ export function currentWave<W extends { n: number; at: number }>(waves: W[], now
 }
 
 /* `follow`: race day's WATCH THE RACE: the wave on the water now, moving on to the next as it comes. */
-export function RaceLive(props: { onClose: () => void; wave?: number; follow?: boolean; lobby?: { id: string; title: string; sim?: boolean } }) {
+export function RaceLive(props: { onClose: () => void; wave?: number; follow?: boolean; lobby?: { id: string; title: string; sim?: boolean; meters?: number; startsAt?: number } }) {
   return props.lobby ? <RaceRoom lobby={props.lobby} onClose={props.onClose} /> : <RaceWave {...props} />;
 }
 
@@ -206,7 +206,6 @@ function RaceWave({ onClose, wave: first, follow, lobby }: { onClose: () => void
   };
   /* The ergs on this phone, for this wave (owner, 2026-12-15: "I think we can just add ergs"). */
   const ours = !room.race && room.wave === s.wave;
-  const waveErgs = ours ? room.slots.filter((x) => x.racer) : [];
   const pm5s = ours ? room.slots.filter((x) => x.state === "on").length : 0;
   /* RACING WITH NOTHING TO PRESS: in the race and the PM5 on is racing. */
   const autoRace = inWave && !s.sim && s.phase === "live";
@@ -294,12 +293,30 @@ function RaceWave({ onClose, wave: first, follow, lobby }: { onClose: () => void
             <Text style={{ fontSize: 22, color: K.ink }}>×</Text>
           </Pressable>
           <Wordmark cap={18} markColor="#2b9ad6" color={K.ink} />
-          <View style={{ width: 44 }} />
+          {/* THE ERGS, OFF THE WATCHING SCREEN (owner, 2026-12-16: "The managing of who's on what rower and
+              connecting the 10 rowers ... should be on a separate screen from what I'm looking at ... I want
+              to see exactly what the users are seeing"): the wave's settings, an admin's. */}
+          {one && admin && phase !== "done" ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="Wave settings" onPress={() => setErgsOpen(true)} hitSlop={8} style={({ pressed }) => ({ height: 34, paddingHorizontal: 12, borderRadius: 17, borderWidth: 1, borderColor: K.line, justifyContent: "center", opacity: pressed ? 0.6 : 1 })}>
+              <Text style={kmono(10, K.ink, 0.12)}>{pm5s ? `Settings · ${pm5s}` : "Settings"}</Text>
+            </Pressable>
+          ) : (
+            <View style={{ width: 44 }} />
+          )}
         </Animated.View>
         <Animated.View style={{ flex: 1, opacity: fade }}>
         <ScrollView contentContainerStyle={{ paddingHorizontal: 22, paddingBottom: 40 }}>
-          <Text style={kmono(11)}>{`${lobby ? "Race" : one ? `Race day 2 · ${(snap?.meters ?? 5000).toLocaleString("en-US")} m` : "Race day 2"}${phase === "live" ? " · live" : phase === "done" ? " · finished" : ""}`}</Text>
-          {one && wv ? (
+          {/* ON THE WATER, WHO LEADS FIRST (owner, 2026-12-16: "Test singles is not the most important thing.
+              Same with test wave and what time we started"): the wave's name, distance and start are one small
+              line; the leader, how far ahead, the finish over the field (RaceSpectate.tsx LeaderHead). */}
+          {one && wv && (phase === "live" || phase === "done") ? (
+            <>
+              <Meta title={`Race day 2 · ${wv.test ? "Test " : ""}${wv.format === "double" ? "doubles" : "singles"}${wv.test ? "" : ` · wave ${wv.n}`}`} meters={snap?.meters ?? 0} gun={snap?.startsAt ?? 0} />
+              <LeaderHead boats={boats} me={snap?.me} meters={want} />
+            </>
+          ) : null}
+          {one && wv && (phase === "live" || phase === "done") ? null : <Text style={kmono(11)}>{`${lobby ? "Race" : one ? `Race day 2 · ${(snap?.meters ?? 5000).toLocaleString("en-US")} m` : "Race day 2"}${phase === "live" ? " · live" : phase === "done" ? " · finished" : ""}`}</Text>}
+          {one && wv && !(phase === "live" || phase === "done") ? (
             <>
               <Text style={{ fontFamily: F.black, fontSize: 40, lineHeight: 42, color: K.ink, textTransform: "uppercase", marginTop: 8 }}>{`${wv.test ? "Test · " : ""}${wv.format === "double" ? "Doubles" : "Singles"}`}</Text>
               <Text style={[kmono(11, K.ink, 0.16), { marginTop: 4 }]}>{`${wv.test ? "Test wave" : `Wave ${wv.n}`} · ${wv.time}`}</Text>
@@ -322,7 +339,9 @@ function RaceWave({ onClose, wave: first, follow, lobby }: { onClose: () => void
           </View>}
 
           {/* THE HEAD: before the gun, the wait; while racing, what matters live; after, the result. */}
-          {phase === "live" && leader ? (
+          {one && phase === "live" && leader ? (
+            <Text style={[kmono(10, K.gray, 0.12), { marginTop: 12 }]}>{`Race clock ${clockOf(raceS).replace(/\.\d$/, "")}${meB ? ` · you ${ordinal(meIdx + 1)} of ${boats.length}` : ""} · ${snap?.room ?? 0} in the room · ${snap?.remote ?? 0} remote`}</Text>
+          ) : one && phase === "done" ? null : phase === "live" && leader ? (
             <View style={{ marginTop: 18 }}>
               <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" }}>
                 <View>
@@ -378,23 +397,7 @@ function RaceWave({ onClose, wave: first, follow, lobby }: { onClose: () => void
               there, then I should be able to do that"): the room's ergs on this phone, for this wave
               (erg/roomErgs.ts, the Connect test's ten), each with who is on it; the race director's
               (an admin's: the race takes another rower's word from an admin's phone alone). */}
-          {one && admin && phase !== "done" ? (
-            <View style={{ marginTop: 12, borderRadius: 14, borderWidth: 1, borderColor: K.line, backgroundColor: K.card, paddingHorizontal: 14 }}>
-              {waveErgs.map((x) => (
-                <Pressable key={x.n} accessibilityRole="button" onPress={() => setErgsOpen(true)} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 12, borderBottomWidth: 1, borderColor: K.line }}>
-                  <Text style={{ fontFamily: F.black, fontSize: 16, color: K.ink, width: 26 }}>{x.n}</Text>
-                  <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.bold, fontSize: 15, color: x.racer ? K.ink : K.dim }}>{x.racer ? x.racer.name : "Nobody on it"}</Text>
-                  <Text numberOfLines={1} style={kmono(9, x.state === "dropped" ? K.warn : x.state === "on" ? K.gray : K.dim, 0.08)}>{x.state === "on" ? x.found?.name ?? "PM5" : x.state === "connecting" ? "Connecting" : x.state === "dropped" ? "Dropped" : "No PM5"}</Text>
-                </Pressable>
-              ))}
-              <Pressable accessibilityRole="button" onPress={() => setErgsOpen(true)} style={({ pressed }) => ({ paddingVertical: 14, opacity: pressed ? 0.6 : 1 })}>
-                <View style={{ flexDirection: "row", alignItems: "center" }}>
-                  <Text style={{ flex: 1, fontFamily: F.black, fontSize: 15, color: K.room, textTransform: "uppercase" }}>+ Add erg</Text>
-                  {pm5s ? <Text style={kmono(9, K.gray, 0.08)}>{`${pm5s} PM5${pm5s === 1 ? "" : "s"} ›`}</Text> : null}
-                </View>
-              </Pressable>
-            </View>
-          ) : null}
+          {/* + ADD ERG and the wave's ergs moved to SETTINGS in the head (12-16). */}
           {s.racing && snap && snap.kept === false ? <Text style={[kmono(10, K.warn, 0.1), { marginTop: 8 }]}>The race is full. Your row still counts on your monitor.</Text> : null}
 
           {/* THE DIRECTOR'S BUTTONS (owner, 2026-12-13: "if we can make it the same screen, that

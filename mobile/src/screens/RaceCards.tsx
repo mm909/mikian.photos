@@ -3,7 +3,8 @@ import { Pressable, ScrollView, Text, View, type ViewStyle } from "react-native"
 import Svg, { Path } from "react-native-svg";
 import { api } from "../api";
 import { C, F, fmtInt, isDark } from "../theme";
-import { Avatar, useLoad, useScrollDir } from "../ui";
+import { Logo } from "../logo";
+import { Avatar, TelemetryMark, useLoad, useScrollDir } from "../ui";
 import type { LobbyList } from "./Lobbies";
 import type { CardLook } from "./eventsLook";
 
@@ -18,7 +19,8 @@ import type { CardLook } from "./eventsLook";
  *             that have happened or are happening ... I want to see my places in races". */
 
 export type Race = LobbyList["open"][number];
-export type RaceExtra = { faces: { name: string; num: string; avatar: string | null }[]; fastest: { name: string; time: string } | null; leader: { name: string; meters: number; time: string | null } | null };
+/* `leader.pace` and `ended` (12-16) carry the leader on between reads; `got` is when the phone had it. */
+export type RaceExtra = { faces: { name: string; num: string; avatar: string | null }[]; fastest: { name: string; time: string } | null; leader: { name: string; meters: number; time: string | null; pace?: number; ended?: boolean; got?: number } | null };
 export const RACES_PATH = "/api/row100k/app/lobbies/races";
 
 /* RACES: when, in the fewest words. */
@@ -58,16 +60,23 @@ const shortDate = (ms: number) => new Date(ms).toLocaleDateString([], { month: "
 
 /* A CARD KEEPS ITS EDGE IN DARK MODE (owner, 2026-12-15: "I have my phone in dark mode ... we were
    supposed to color these races like a special color ... on dark mode, they don't really stand out. In
-   fact, they lose their borders"). The special cards (races, race day) were black with a black edge:
-   on the black page, nothing. In the light look they stay black on white; in the dark look they keep
-   their black and gain a white edge, and the plain cards (the month, M2D) sit on a lifted grey with a
-   grey edge, so the two kinds still read apart. ROW Dev's: the store app is as published. */
+   fact, they lose their borders"). The special cards (race day) were black with a black edge: on the
+   black page, nothing. In the light look they stay black on white; in the dark look they keep their
+   black and gain a white edge, and the plain cards sit on a lifted grey with a grey edge, so the two
+   kinds still read apart.
+   RACES ARE PLAIN NOW, RACE DAY ALONE IS BLACK (owner, 2026-12-16: "We probably can't have everything in
+   this white on black font. We probably can just have like race day in that font ... We can still label
+   or brand them with the telemetry branding or colour scheme, but use it sparingly, because if every race
+   is white on black, then maybe the UI doesn't look very good"): a race card is the plain card; a race
+   started as race day (raceSkin) and race day's own cards wear the black. */
 export type Skin = { bg: string; ink: string; gray: string; edge: string; edgeW: number; track: string; pill: string; onPill: string };
 export function skin(special: boolean, dev = true): Skin {
   const dark = dev && isDark();
   if (special) return dark ? { bg: "#000000", ink: "#F5F5F5", gray: "#9A9A9A", edge: "#F5F5F5", edgeW: 1.5, track: "#2a2a2a", pill: "#F5F5F5", onPill: "#000000" } : { bg: "#000000", ink: "#F5F5F5", gray: "#8C8C8C", edge: "#000000", edgeW: 1, track: "#262626", pill: C.accent, onPill: "#FFFFFF" };
   return dark ? { bg: "#141414", ink: C.ink, gray: C.gray, edge: "#3a3a3a", edgeW: 1, track: "#2a2a2a", pill: C.accent, onPill: C.onAccent } : { bg: C.paper, ink: C.ink, gray: C.gray, edge: C.line, edgeW: 1, track: C.pale, pill: C.accent, onPill: C.onAccent };
 }
+/* A race's card: race day's black, else the plain card. */
+export const raceSkin = (r: Pick<Race, "raceday">): Skin => skin(!!r.raceday);
 export const cardBox = (k: Skin, pressed: boolean): ViewStyle => ({ padding: 16, borderRadius: 16, borderWidth: k.edgeW, borderColor: k.edge, backgroundColor: k.bg, opacity: pressed ? 0.8 : 1 });
 const mono = (size: number, color: string) => ({ fontFamily: F.mono, fontSize: size, letterSpacing: size * 0.12, color, textTransform: "uppercase" as const });
 
@@ -83,7 +92,7 @@ function Pill({ k, text }: { k: Skin; text: string }) {
 function When({ r, k, size = 11 }: { r: Race; k: Skin; size?: number }) {
   if (raceLive(r)) return <Pill k={k} text="Live" />;
   const soon = raceSoon(r);
-  return <Text style={[mono(size, soon ? (isDark() ? k.ink : C.accentLight) : k.gray), soon ? { fontFamily: F.monoBold } : null]}>{raceWhen(r)}</Text>;
+  return <Text style={[mono(size, soon ? (isDark() || k.bg === "#000000" ? k.ink : C.accent) : k.gray), soon ? { fontFamily: F.monoBold } : null]}>{raceWhen(r)}</Text>;
 }
 function YouIn({ r, k }: { r: Race; k: Skin }) {
   return youIn(r) ? <Text style={mono(10, k.ink)}>You're in</Text> : null;
@@ -100,7 +109,6 @@ function Faces({ x, k, size = 26 }: { x: RaceExtra | undefined; k: Skin; size?: 
     </View>
   );
 }
-const leaderLine = (x: RaceExtra | undefined) => (x?.leader ? `Leader · ${x.leader.name.split(" ")[0]} · ${x.leader.time ?? `${fmtInt(x.leader.meters)} m`}` : "");
 const fastestLine = (x: RaceExtra | undefined) => (x?.fastest ? `Fastest in · ${x.fastest.name ? `${x.fastest.name.split(" ")[0]} ` : ""}${x.fastest.time}` : "");
 
 /* A second's tick, for the countdown look alone. */
@@ -113,28 +121,79 @@ function useTick(on: boolean) {
   }, [on]);
 }
 
-/* ---------------------------------------------------------------- the card, four ways */
+/* ---------------------------------------------------------------- the card */
 
-export function RaceCard({ r, x, look, onPress, width }: { r: Race; x?: RaceExtra; look: CardLook; onPress: () => void; width?: number }) {
-  const k = skin(true);
+/* WHEN, AS THE ROWER READS IT: "In 6 min" within the hour, the clock today, the day and the clock after. */
+const whenBig = (ms: number) => {
+  const m = Math.ceil((ms - Date.now()) / 60_000);
+  return m <= 60 ? `In ${Math.max(1, m)} min` : sameDay(ms, Date.now()) ? hhmm(ms) : `${new Date(ms).toLocaleDateString([], { weekday: "short" })} ${hhmm(ms)}`;
+};
+/* THE LEADER NOW: their last word carried on at their pace (owner, 2026-12-16: "it's not updating unless
+   I have it open"), never past the finish. */
+export function leaderNow(x: RaceExtra | undefined, meters: number): number | null {
+  const l = x?.leader;
+  if (!l) return null;
+  if (l.ended || !l.pace || l.pace <= 0 || !l.got) return Math.min(meters, l.meters);
+  return Math.min(meters, Math.round(l.meters + ((Date.now() - l.got) / 1000) * (500 / l.pace)));
+}
+/* The card's one action (the races page): CONNECT YOUR ROWER, telemetry-branded, before a PM5 is on;
+   OPT IN once it is (owner, 2026-12-16: "connect your erg, and then you can opt into a race ... the
+   button is connect your erg, not opt in"). */
+export type CardAction = { label: string; kind: "connect" | "optin" | "plain"; onPress: () => void; busy?: boolean };
+export function ActionBtn({ a, k }: { a: CardAction; k: Skin }) {
+  const tele = a.kind === "connect";
+  const fill = tele ? "#000000" : a.kind === "optin" ? (k.bg === "#000000" ? k.ink : C.accent) : "transparent";
+  const ink = tele ? "#FFFFFF" : a.kind === "optin" ? (k.bg === "#000000" ? "#000000" : C.onAccent) : k.ink;
+  return (
+    <Pressable accessibilityRole="button" disabled={a.busy} onPress={a.onPress} style={({ pressed }) => ({ marginTop: 14, height: 52, borderRadius: 12, flexDirection: "row", gap: 10, alignItems: "center", justifyContent: "center", backgroundColor: fill, borderWidth: tele && isDark() ? 1 : a.kind === "plain" ? 1 : 0, borderColor: tele ? "#FFFFFF" : k.ink, opacity: a.busy ? 0.5 : pressed ? 0.8 : 1 })}>
+      {tele ? <Logo size={20} color="#FFFFFF" /> : null}
+      <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: 17, color: ink, textTransform: "uppercase" }}>{a.busy ? "One moment" : a.label}</Text>
+    </Pressable>
+  );
+}
+
+/* ONE RACE CARD, EVERYWHERE (owner, 2026-12-16: "a couple different places that we're displaying these
+ * races, and we should probably have them unified so we don't have to design two different UIs"): the
+ * events tab's Races, the races page and the connected screen draw this card.
+ *
+ *   BEFORE THE GUN  (12-15: "1) when it starts and how long it is (distance in meters, big), 2) title and
+ *                   how many rowers. Profile photos of who's in"): the distance big at the left, when at
+ *                   the right; the title, the rowers, their faces.
+ *   LIVE            (12-16: "the leader is at this many meters ... what I'm seeing right now is the distance
+ *                   [of the race] as the main item, and not the distance that the leader is at"): LIVE in
+ *                   the telemetry mark, the leader's meters big ("Leader at 4,000 m"), the race's distance
+ *                   second; carried on each second at the leader's pace between reads.
+ *   ACTION          optional, at the foot: Connect your rower / Opt in (the races page).
+ *
+ * Looks 2 to 4 (12-15) stay in Settings › Developer › Events tab for ROW Dev. */
+export function RaceCard({ r, x, look, onPress, width, action }: { r: Race; x?: RaceExtra; look: CardLook; onPress: () => void; width?: number; action?: CardAction }) {
+  const k = raceSkin(r);
   const n = r.joined.length;
   const lv = raceLive(r);
   const body = (() => {
-    /* LIVE, EVERY LOOK (owner, 2026-12-15: "say LIVE, the distance, the leader and where they are
-       ('10,000 M · Leader Mikian at 4,000 M'), how many rowers, photos. Never the start time once live"). */
     if (lv) {
-      const lead = x?.leader ? `Leader ${x.leader.name.split(" ")[0]} at ${fmtInt(x.leader.meters)} m` : "";
+      const at = leaderNow(x, r.meters);
+      const home = !!x?.leader?.ended;
       return (
         <>
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-            <Pill k={k} text="Live" />
+            <TelemetryMark word="LIVE" />
             <YouIn r={r} k={k} />
           </View>
-          <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: 30, lineHeight: 34, color: k.ink, marginTop: 8, fontVariant: ["tabular-nums"] }}>{`${fmtInt(r.meters)} m`}</Text>
-          {lead ? <Text numberOfLines={1} style={[mono(11, k.ink), { marginTop: 4 }]}>{lead}</Text> : null}
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 12 }}>
+          {x?.leader && at !== null ? (
+            <>
+              <Text numberOfLines={1} style={[mono(10, k.gray), { marginTop: 12 }]}>{home ? `${x.leader.name.split(" ")[0]} · home` : `Leader · ${x.leader.name.split(" ")[0]}`}</Text>
+              <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 34, lineHeight: 38, color: k.ink, fontVariant: ["tabular-nums"] }}>
+                {home && x.leader.time ? x.leader.time : `${fmtInt(at)} m`}
+                <Text style={{ fontFamily: F.bold, fontSize: 16, color: k.gray }}>{`  of ${fmtInt(r.meters)} m`}</Text>
+              </Text>
+            </>
+          ) : (
+            <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: 30, lineHeight: 34, color: k.ink, marginTop: 10, fontVariant: ["tabular-nums"] }}>{`${fmtInt(r.meters)} m`}</Text>
+          )}
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 10 }}>
             <Faces x={x} k={k} />
-            <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.bold, fontSize: 15, color: k.ink }}>{rowersOf(n)}<Text style={{ color: k.gray }}>{`  ·  ${r.title}`}</Text></Text>
+            <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.bold, fontSize: 15, color: k.ink }}>{r.title}<Text style={{ color: k.gray }}>{`  ·  ${rowersOf(n)}`}</Text></Text>
           </View>
         </>
       );
@@ -147,7 +206,7 @@ export function RaceCard({ r, x, look, onPress, width }: { r: Race; x?: RaceExtr
           <View style={{ width: 96, paddingRight: 12, borderRightWidth: 1, borderColor: k.track }}>
             <Text style={{ fontFamily: F.black, fontSize: 30, lineHeight: 34, color: k.ink }}>{t}</Text>
             <Text style={mono(10, k.gray)}>{ap ?? ""}</Text>
-            <View style={{ marginTop: 6 }}>{lv ? <Pill k={k} text="Live" /> : <Text style={[mono(10, raceSoon(r) ? (isDark() ? k.ink : C.accentLight) : k.gray), { fontFamily: F.monoBold }]}>{raceSoon(r) ? `In ${minsTo(r.startsAt)} min` : dayOf(r.startsAt)}</Text>}</View>
+            <View style={{ marginTop: 6 }}><Text style={[mono(10, raceSoon(r) ? (isDark() ? k.ink : C.accent) : k.gray), { fontFamily: F.monoBold }]}>{raceSoon(r) ? `In ${minsTo(r.startsAt)} min` : dayOf(r.startsAt)}</Text></View>
           </View>
           <View style={{ flex: 1, paddingLeft: 14 }}>
             <Text numberOfLines={2} style={{ fontFamily: F.black, fontSize: 19, lineHeight: 22, color: k.ink, textTransform: "uppercase" }}>{r.title}</Text>
@@ -157,9 +216,9 @@ export function RaceCard({ r, x, look, onPress, width }: { r: Race; x?: RaceExtr
         </View>
       );
     }
-    /* 3 · FACES: who's in, the fastest of them; on the water, who leads. */
+    /* 3 · FACES: who's in, the fastest of them. */
     if (look === 3) {
-      const third = lv ? leaderLine(x) : fastestLine(x);
+      const third = fastestLine(x);
       return (
         <>
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
@@ -178,18 +237,18 @@ export function RaceCard({ r, x, look, onPress, width }: { r: Race; x?: RaceExtr
         </>
       );
     }
-    /* 4 · COUNTDOWN: a clock, big: down to the gun, then up from it (the race's clock); live, the leader. */
+    /* 4 · COUNTDOWN: a clock, big, down to the gun. */
     if (look === 4) {
       const left = r.startsAt - Date.now();
-      const within = !lv && left <= 60 * 60_000;
+      const within = left <= 60 * 60_000;
       const s = Math.max(0, Math.ceil(Math.abs(left) / 1000));
       const mmss = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-      const big = lv || within ? mmss : hhmm(r.startsAt).replace(/\s?[AP]M$/i, "");
-      const under = lv ? (x?.leader ? `${x.leader.name.split(" ")[0]} leads · ${x.leader.time ?? `${fmtInt(x.leader.meters)} m`}` : "Since the gun") : within ? `To the gun · ${hhmm(r.startsAt)}` : `${dayOf(r.startsAt)} · ${hhmm(r.startsAt).split(" ")[1] ?? ""}`;
+      const big = within ? mmss : hhmm(r.startsAt).replace(/\s?[AP]M$/i, "");
+      const under = within ? `To the gun · ${hhmm(r.startsAt)}` : `${dayOf(r.startsAt)} · ${hhmm(r.startsAt).split(" ")[1] ?? ""}`;
       return (
         <>
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-            {lv ? <Pill k={k} text="Live" /> : <Text style={mono(10, k.gray)}>{within ? "Starts in" : "Starts"}</Text>}
+            <Text style={mono(10, k.gray)}>{within ? "Starts in" : "Starts"}</Text>
             <YouIn r={r} k={k} />
           </View>
           <Text style={{ fontFamily: F.black, fontSize: 44, lineHeight: 50, color: k.ink, marginTop: 4, fontVariant: ["tabular-nums"] }}>{big}</Text>
@@ -202,45 +261,64 @@ export function RaceCard({ r, x, look, onPress, width }: { r: Race; x?: RaceExtr
         </>
       );
     }
-    /* 1 · TICKET: today's card with the words fixed: when on top, the name big, distance and rowers. */
+    /* 1 · THE CARD: the distance big and when; the title, the rowers, their faces. */
+    const soon = raceSoon(r);
     return (
       <>
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-          <When r={r} k={k} size={10} />
-          <YouIn r={r} k={k} />
+        <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
+          <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: 30, lineHeight: 34, color: k.ink, fontVariant: ["tabular-nums"] }}>{`${fmtInt(r.meters)} m`}</Text>
+          <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: 20, color: soon && k.bg !== "#000000" && !isDark() ? C.accent : k.ink, fontVariant: ["tabular-nums"] }}>{whenBig(r.startsAt)}</Text>
         </View>
-        <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: 22, lineHeight: 26, color: k.ink, textTransform: "uppercase", marginTop: 6 }}>{r.title}</Text>
-        <Text numberOfLines={1} style={{ fontFamily: F.bold, fontSize: 15, color: k.ink, marginTop: 8 }}>
-          {distOf(r.meters)}
-          <Text style={{ color: k.gray }}>{`  ·  ${rowersOf(n)}`}</Text>
-        </Text>
-        {lv && x?.leader ? <Text numberOfLines={1} style={[mono(10, k.gray), { marginTop: 6 }]}>{leaderLine(x)}</Text> : null}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 10 }}>
+          <Faces x={x} k={k} />
+          <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.bold, fontSize: 15, color: k.ink }}>
+            {r.title}
+            <Text style={{ color: k.gray }}>{`  ·  ${rowersOf(n)}${youIn(r) ? "  ·  You're in" : r.mine === "invited" ? "  ·  Invited" : ""}`}</Text>
+          </Text>
+        </View>
       </>
     );
   })();
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${r.title}, ${raceWhen(r)}, ${distOf(r.meters)}, ${rowersOf(n)}`} onPress={onPress} style={({ pressed }) => [cardBox(k, pressed), { marginBottom: 10 }, width ? { width, marginBottom: 0, marginRight: 10 } : null]}>
       {body}
+      {action ? <ActionBtn a={action} k={k} /> : null}
     </Pressable>
   );
 }
-/* The countdown look ticks each second; the others ride the tab's minute. */
+/* Live cards tick each second (the leader carried on), the countdown look too; the rest ride the list. */
 export function RaceCardTicking(p: Parameters<typeof RaceCard>[0]) {
-  useTick(p.look === 4);
+  useTick(p.look === 4 || raceLive(p.r));
   return <RaceCard {...p} />;
 }
 
-/* What the cards may show beyond the list, for the races shown. */
-export function useRaceExtras(ids: string[]): Record<string, RaceExtra> {
+/* What the cards may show beyond the list, for the races shown. Read every 30 s; every 5 s while one of
+   them is on the water (`fast`), so a live card keeps up on its own, list open or not (owner, 2026-12-16:
+   "it's not updating unless I have it open. It's just kind of failing a little bit on that section"). The
+   leader is stamped with when the phone had them, and carried on from there (leaderNow). */
+export function useRaceExtras(ids: string[], fast = false): Record<string, RaceExtra> {
   const key = ids.join(",");
   const path = key ? `${RACES_PATH}?ids=${encodeURIComponent(key)}` : null;
-  const got = useLoad(() => (path ? api<{ cards: Record<string, RaceExtra> }>(path) : Promise.resolve(null)), [path], path);
+  const [cards, setCards] = useState<Record<string, RaceExtra>>({});
   useEffect(() => {
     if (!path) return;
-    const t = setInterval(() => void got.reload(), 30_000);
-    return () => clearInterval(t);
-  }, [path, got.reload]);
-  return got.data?.cards ?? {};
+    let on = true;
+    const read = () =>
+      api<{ cards: Record<string, RaceExtra> }>(path)
+        .then((d) => {
+          if (!on) return;
+          const got = Date.now();
+          setCards(Object.fromEntries(Object.entries(d.cards).map(([id, x]) => [id, x.leader ? { ...x, leader: { ...x.leader, got } } : x])));
+        })
+        .catch(() => null);
+    void read();
+    const t = setInterval(read, fast ? 5000 : 30_000);
+    return () => {
+      on = false;
+      clearInterval(t);
+    };
+  }, [path, fast]);
+  return cards;
 }
 
 /* ---------------------------------------------------------------- the glyph for Past */

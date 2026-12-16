@@ -13,8 +13,8 @@ import { holdTouches, useModalHold } from "../ui";
 import type { TelemetryDoc } from "../pm5/session";
 import { RaceMonitor } from "./RowScreen";
 import { RacerSheet } from "./RaceLive";
-import { RaceSpectate } from "./RaceSpectate";
-import { RaceBar, shareRace, type RaceExtra } from "./RaceDirector";
+import { LeaderHead, Meta, RaceSpectate } from "./RaceSpectate";
+import { RaceSettings, shareRace, type RaceExtra } from "./RaceDirector";
 import { ProfileScreen } from "./Profile";
 
 /* THE RACE ROOM: ONE SCREEN FOR A RACE (owner, 2026-12-15: "I feel like there are several screens that
@@ -74,7 +74,11 @@ type Info = { lobby: { id: string; title: string; startsAt: number; meters: numb
 type RoomSnap = LiveSnap & RaceExtra & { end?: End | null; optCloseAt?: number; capAt?: number };
 type Boat = LiveBoat & { at: number };
 
-export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: string }; onClose: () => void }) {
+/* `meters` and `startsAt` from the card that opened it (owner, 2026-12-16: "the values kind of defaulted
+   at a 5K and then got filled in at 1K"): the race's own distance from the first frame, never a 5K
+   stand-in; nothing at all until it is known. `optIn`: OPT IN pressed on a card with a PM5 on (the
+   races page), done as the room opens. */
+export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: string; meters?: number; startsAt?: number; optIn?: boolean }; onClose: () => void }) {
   const s = useRaceLive();
   const erg = useErgNow();
   const { me } = useSession();
@@ -87,6 +91,10 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
   const [said, setSaid] = useState("");
   const [share, setShare] = useState(false);
   const [profile, setProfile] = useState<number | null>(null);
+  /* THE RACE'S SETTINGS, its director's (owner, 2026-12-16: "The managing of who's on what rower and
+     connecting the 10 rowers ... should be on a separate screen from what I'm looking at ... I want to
+     see exactly what the users are seeing"): off the watching screen, a page of its own. */
+  const [settings, setSettings] = useState(false);
   const [pick, setPick] = useState<string | null>(null);
   const [all, setAll] = useState(false);
   /* ← RACE from the monitor: the field, until YOUR MONITOR. */
@@ -132,8 +140,9 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
   const snap = s.snap && s.lobby === lobby.id ? (s.snap as RoomSnap) : null;
   const L = info?.lobby ?? null;
   const siteNow = Date.now() + s.skew;
-  const gun = snap?.startsAt ?? L?.startsAt ?? 0;
-  const meters = snap?.meters ?? L?.meters ?? 5000;
+  const gun = snap?.startsAt ?? L?.startsAt ?? lobby.startsAt ?? 0;
+  /* 0 until the race says (no 5K stand-in, 12-16). */
+  const meters = snap?.meters ?? L?.meters ?? lobby.meters ?? 0;
   const toGun = gun ? (gun - siteNow) / 1000 : Infinity;
   const optCloseAt = snap?.optCloseAt ?? gun - 30_000;
   const closed = siteNow >= optCloseAt;
@@ -252,6 +261,18 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
     if (!(await act({ action: "join" }))) return;
     if (erg && ergOn && !demo && erg.live.targetM !== meters && s.setPiece) await s.setPiece(meters).catch(() => setSaid("Your PM5 didn't take it. Set it on the monitor."));
   };
+  /* OPT IN FROM THE CARD (the races page): once the race is read, the PM5 on, opting in still open. */
+  const autoIn = useRef(!!lobby.optIn);
+  useEffect(() => {
+    if (!autoIn.current || !L || busy) return;
+    if (inRace || closed || !ergOn) {
+      autoIn.current = false;
+      return;
+    }
+    autoIn.current = false;
+    void optIn();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [L, ergOn, inRace, closed]);
   const setIt = () => {
     if (!s.setPiece) return;
     setBusy(true);
@@ -301,7 +322,7 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
       setBusy(false);
     }
   };
-  const director = !!snap?.director;
+  const director = !!snap?.director || L?.mine === "host";
   const title = L?.title ?? lobby.title;
 
   /* ---- the racer's monitor ---- */
@@ -356,10 +377,18 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
         {sureLeave ? <Text style={kmono(10, K.warn, 0.1)}>Tap again to leave</Text> : <Text style={{ fontSize: 24, color: K.ink }}>×</Text>}
       </Pressable>
       <Text style={kmono(10, phase === "live" ? K.red : K.gray, 0.2)}>{phase === "live" ? "● Live" : phase === "done" ? "Finished" : inRace ? "You're in" : ""}</Text>
-      {/* THE SHARE, where the bell is on the app's other screens (owner, 2026-12-15). */}
-      <Pressable accessibilityRole="button" accessibilityLabel="Share this race" onPress={() => setShare(true)} hitSlop={10} style={({ pressed }) => ({ height: 34, paddingHorizontal: 12, borderRadius: 17, borderWidth: 1, borderColor: K.ink, justifyContent: "center", opacity: pressed ? 0.6 : 1 })}>
-        <Text style={kmono(10, K.ink, 0.12)}>Share</Text>
-      </Pressable>
+      <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
+        {/* SETTINGS, the director's (and an admin's on a made-up race): the race's own page. */}
+        {director || (admin && L?.mine === null && !!info?.screen) ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Race settings" onPress={() => setSettings(true)} hitSlop={10} style={({ pressed }) => ({ height: 34, paddingHorizontal: 12, borderRadius: 17, borderWidth: 1, borderColor: K.line, justifyContent: "center", opacity: pressed ? 0.6 : 1 })}>
+            <Text style={kmono(10, K.ink, 0.12)}>Settings</Text>
+          </Pressable>
+        ) : null}
+        {/* THE SHARE, where the bell is on the app's other screens (owner, 2026-12-15). */}
+        <Pressable accessibilityRole="button" accessibilityLabel="Share this race" onPress={() => setShare(true)} hitSlop={10} style={({ pressed }) => ({ height: 34, paddingHorizontal: 12, borderRadius: 17, borderWidth: 1, borderColor: K.ink, justifyContent: "center", opacity: pressed ? 0.6 : 1 })}>
+          <Text style={kmono(10, K.ink, 0.12)}>Share</Text>
+        </Pressable>
+      </View>
     </View>
   );
 
@@ -368,17 +397,27 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
       {/* The distance, big; a code only on a private race (owner, 2026-12-15: "show a code only on a
           private lobby"). */}
       <View style={{ flexDirection: "row", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
-        <Text style={{ fontFamily: F.black, fontSize: 26, lineHeight: 30, color: K.ink, textTransform: "uppercase", fontVariant: ["tabular-nums"] }}>{dist(meters)}</Text>
+        <Text style={{ fontFamily: F.black, fontSize: 26, lineHeight: 30, color: K.ink, textTransform: "uppercase", fontVariant: ["tabular-nums"] }}>{meters ? dist(meters) : " "}</Text>
         {L?.private ? <Text style={kmono(11)}>{`Private${L.code && L.mine ? ` · code ${L.code}` : ""}`}</Text> : null}
       </View>
       <Text numberOfLines={2} style={{ fontFamily: F.black, fontSize: 34, lineHeight: 38, color: K.ink, textTransform: "uppercase", marginTop: 4 }}>{title}</Text>
-      {director ? <RaceBar lobby={{ id: lobby.id, title }} snap={snap} /> : null}
+      {/* The erg the director put this rower on; the rest of the director's bar is in SETTINGS (12-16). */}
+      {snap?.seated ? <Text style={[kmono(10, "#2b9ad6", 0.12), { marginTop: 8 }]}>{`You're on erg ${snap.seated.erg}`}</Text> : null}
     </View>
   );
 
+  /* THE RACE'S SETTINGS (RaceDirector.tsx RaceSettings): over the room, the room's own. */
+  const settingsEl = settings && L ? (
+    <RaceSettings
+      race={{ id: lobby.id, title, startsAt: gun, meters, private: L.private, code: L.code, state: L.state }}
+      onChanged={() => void read()}
+      onCancelled={() => (setSettings(false), onClose())}
+      onClose={() => setSettings(false)}
+    />
+  ) : null;
+
   /* ---- after the gun: the field, then the results ---- */
   if (phase !== "pre") {
-    const leader = boats[0];
     const home = boats.filter((b) => b.ended).length;
     const res: ResultRow[] = end?.board ?? L?.board ?? [];
     return (
@@ -387,27 +426,17 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
         <SafeAreaView {...holdTouches} style={{ flex: 1, backgroundColor: K.bg }}>
           {head}
           <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40, width: "100%", maxWidth: 760, alignSelf: "center" }}>
-            {titleBlock}
+            {phase === "done" ? titleBlock : <Meta title={title} meters={meters} gun={gun} extra={L?.private ? "Private" : ""} />}
+            {phase !== "done" && snap?.seated ? <Text style={[kmono(10, "#2b9ad6", 0.12), { marginTop: 6 }]}>{`You're on erg ${snap.seated.erg}`}</Text> : null}
             {phase === "done" ? (
               <Results res={res} end={end} me={snap?.me} meters={meters} onPick={(k) => (boats.some((b) => b.k === k) ? setPick(k) : null)} />
             ) : (
               <>
-                {/* WHAT A WATCHER READS FIRST (owner, 2026-12-15: "who the leader is, how many people are
-                    there"): the race's clock, the leader and what they have left, how many are home. */}
-                <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", marginTop: 16 }}>
-                  <View>
-                    <Text style={kmono(10)}>Race clock</Text>
-                    <Text style={{ fontFamily: F.black, fontSize: 44, lineHeight: 48, color: K.ink, fontVariant: ["tabular-nums"] }}>{whole(-toGun)}</Text>
-                  </View>
-                  {leader ? (
-                    <View style={{ alignItems: "flex-end", flexShrink: 1, marginLeft: 12 }}>
-                      <Text style={kmono(10)}>Leader</Text>
-                      <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: 20, color: K.ink, textTransform: "uppercase" }}>{leader.k === snap?.me ? "You" : leader.name}</Text>
-                      <Text style={[kmono(11, K.ink, 0.06), { fontVariant: ["tabular-nums"] }]}>{leader.ended ? `Home ${whole(leader.t)}` : `${Math.max(0, Math.round(meters - leader.at)).toLocaleString("en-US")} m to go`}</Text>
-                    </View>
-                  ) : null}
-                </View>
-                <Text style={[kmono(10, K.gray, 0.12), { marginTop: 8 }]}>{`${boats.length - home} racing · ${home} home${snap?.capAt ? ` · limit ${whole((snap.capAt - gun) / 1000)}` : ""}`}</Text>
+                {/* WHAT A WATCHER READS FIRST (owner, 2026-12-16: "Test singles is not the most important
+                    thing. Same with test wave and what time we started. The most important thing is who is
+                    leading and how far ahead are they, and what's their expected finish time"). */}
+                <LeaderHead boats={boats} me={snap?.me} meters={meters} />
+                <Text style={[kmono(10, K.gray, 0.12), { marginTop: 12 }]}>{`Race clock ${whole(-toGun)} · ${boats.length - home} racing · ${home} home${snap?.capAt ? ` · limit ${whole((snap.capAt - gun) / 1000)}` : ""}`}</Text>
                 {boats.length ? (
                   <RaceSpectate boats={boats} meters={meters} me={snap?.me} width={Math.min(width, 760)} lead={10} all={all} onAll={() => setAll(!all)} onPick={setPick} />
                 ) : (
@@ -425,6 +454,7 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
         </SafeAreaView>
         {pick && snap ? <RacerSheet wave={snap.wave} lobbyId={lobby.id} boat={boats.find((b) => b.k === pick) ?? null} boats={boats} me={snap.me} meters={meters} onClose={() => setPick(null)} /> : null}
         {share ? <ShareSheet title={title} code={L?.private ? (snap?.code ?? L?.code) : undefined} follow={snap?.follow ?? info?.follow} screen={snap?.screen ?? info?.screen} onClose={() => setShare(false)} /> : null}
+        {settingsEl}
       </Modal>
     );
   }
@@ -517,7 +547,8 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
           {!ergOn && closed ? <Text style={kmono(10, K.warn, 0.08)}>Connect before the start to race.</Text> : null}
         </>
       ) : closed ? (
-        <Text style={[kmono(11, K.gray, 0.12), { textAlign: "center", paddingVertical: 6 }]}>Opting in has closed</Text>
+        /* Said as the owner put it (2026-12-16): "the race is about to start, opting in has closed". */
+        <Text style={[kmono(11, K.gray, 0.12), { textAlign: "center", paddingVertical: 6, lineHeight: 18 }]}>{"The race is about to start.\nOpting in has closed."}</Text>
       ) : ergOn ? (
         <>
           {pm5Line}
@@ -572,6 +603,7 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
       </SafeAreaView>
       {pick && snap ? <RacerSheet wave={snap.wave} lobbyId={lobby.id} boat={boats.find((b) => b.k === pick) ?? null} boats={boats} me={snap.me} meters={meters} onClose={() => setPick(null)} /> : null}
       {share ? <ShareSheet title={title} code={L?.private ? (snap?.code ?? L?.code) : undefined} follow={snap?.follow ?? info?.follow} screen={snap?.screen ?? info?.screen} onClose={() => setShare(false)} /> : null}
+      {settingsEl}
       {profile !== null ? (
         <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={() => setProfile(null)}>
           <SafeAreaView {...holdTouches} style={{ flex: 1, backgroundColor: C.paper }}>
@@ -718,20 +750,14 @@ function Results({ res, end, me, meters, onPick }: { res: ResultRow[]; end: End 
 }
 
 /* THE SHARE (owner, 2026-12-15: "I want those share links, these sort of like the links for spectating
-   on different devices"): the follow link for a phone, the TV wall, the stream overlay. */
+   on different devices"). ONE THING TO PRESS (owner, 2026-12-16: "we should probably simplify the screen
+   to make it clear that most people are going to be clicking share follow on a phone ... What it's
+   linking to right now is fine"): SEND THE FOLLOW LINK, big, by the phone's share sheet; COPY beside it;
+   the code on a private race; the TV wall and the stream overlay folded under MORE, copied. */
 function ShareSheet({ title, code, follow, screen, onClose }: { title: string; code?: string; follow?: string; screen?: { tv: string; overlay: string }; onClose: () => void }) {
   const [copied, setCopied] = useState("");
-  const line = (label: string, path: string | undefined, sharePhone = false) =>
-    path ? (
-      <View key={label} style={{ paddingVertical: 14, borderBottomWidth: 1, borderColor: K.line }}>
-        <Text style={{ fontFamily: F.bold, fontSize: 17, color: K.ink }}>{label}</Text>
-        <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}>
-          {sharePhone ? <Chip label="Share" fill onPress={() => void shareRace(title, path)} /> : null}
-          <Chip label={copied === label ? "Copied" : "Copy"} fill={!sharePhone} onPress={() => void copyLink(`${SITE}${path}`).then(() => (setCopied(label), setTimeout(() => setCopied(""), 2000)))} />
-          {sharePhone ? null : <Chip label="Open" onPress={() => void Linking.openURL(`${SITE}${path}`).catch(() => null)} />}
-        </View>
-      </View>
-    ) : null;
+  const [more, setMore] = useState(false);
+  const copy = (label: string, path: string) => void copyLink(`${SITE}${path}`).then(() => (setCopied(label), setTimeout(() => setCopied(""), 2000)));
   useModalHold();
   return (
     <Modal visible transparent animationType="slide" supportedOrientations={ORIENT} onRequestClose={onClose}>
@@ -742,9 +768,35 @@ function ShareSheet({ title, code, follow, screen, onClose }: { title: string; c
           <Text style={{ fontFamily: F.black, fontSize: 24, color: K.ink, textTransform: "uppercase" }}>Share</Text>
           {code ? <Text style={kmono(12, K.ink, 0.24)}>{`Code ${code}`}</Text> : null}
         </View>
-        {line("Follow on a phone", follow, true)}
-        {line("TV wall", screen?.tv)}
-        {line("Stream overlay", screen?.overlay)}
+        {follow ? (
+          <>
+            <Pressable accessibilityRole="button" onPress={() => void shareRace(title, follow)} style={({ pressed }) => ({ marginTop: 18, height: 60, borderRadius: 14, backgroundColor: K.ink, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.8 : 1 })}>
+              <Text style={{ fontFamily: F.black, fontSize: 19, color: K.bg, textTransform: "uppercase" }}>Send the follow link</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={() => copy("follow", follow)} style={({ pressed }) => ({ marginTop: 10, height: 48, borderRadius: 12, borderWidth: 1, borderColor: K.line, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
+              <Text style={kmono(12, K.ink, 0.12)}>{copied === "follow" ? "Copied" : "Copy the link"}</Text>
+            </Pressable>
+          </>
+        ) : (
+          <ActivityIndicator color={K.ink} style={{ marginTop: 20 }} />
+        )}
+        {screen ? (
+          <Pressable accessibilityRole="button" onPress={() => setMore(!more)} hitSlop={8} style={{ marginTop: 18, alignSelf: "flex-start" }}>
+            <Text style={[kmono(10, K.gray, 0.12), { textDecorationLine: "underline" }]}>{more ? "Less" : "TV wall · Stream overlay"}</Text>
+          </Pressable>
+        ) : null}
+        {more && screen ? (
+          <View style={{ marginTop: 8 }}>
+            {([["tv", "TV wall", screen.tv], ["overlay", "Stream overlay", screen.overlay]] as const).map(([k, label, path]) => (
+              <View key={k} style={{ flexDirection: "row", alignItems: "center", paddingVertical: 10, borderTopWidth: 1, borderColor: K.line }}>
+                <Text style={{ flex: 1, fontFamily: F.bold, fontSize: 15, color: K.ink }}>{label}</Text>
+                <Chip label={copied === k ? "Copied" : "Copy"} onPress={() => copy(k, path)} />
+                <View style={{ width: 8 }} />
+                <Chip label="Open" onPress={() => void Linking.openURL(`${SITE}${path}`).catch(() => null)} />
+              </View>
+            ))}
+          </View>
+        ) : null}
       </View>
       </View>
     </Modal>

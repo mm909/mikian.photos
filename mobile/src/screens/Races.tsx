@@ -1,0 +1,183 @@
+import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, PanResponder, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { api } from "../api";
+import { devFor } from "../arcade/gate";
+import { BackIcon } from "../icons";
+import { MAX_W } from "../layout";
+import { useSession } from "../session";
+import { C, F } from "../theme";
+import { TelemetryMark } from "../ui";
+import { LOBBIES_PATH, OpenSheet, type LobbyList } from "./Lobbies";
+import { ActionBtn, RaceCardTicking, raceLive, rankJoinable, skin, useRaceExtras, type CardAction, type Race } from "./RaceCards";
+
+/* THE RACES PAGE (owner, 2026-12-16: "I need a place where I can browse races that are going to happen,
+ * and find and start and have an option to start a race. We're already making sure this is going to be a
+ * PAGE, not a little module that flies up"; "You are sitting at your rower ... you are either going to
+ * start your own workout or join a race, or you're looking for a race to join"; "Ultimately I would like
+ * to be able to browse the races without having to connect my rower"). Opened from the connect page and
+ * from the connected screen's race callout (RowScreen.tsx holds it, and the race room over it).
+ *
+ *   THE HEAD     ← back (a swipe right too), RACES, START at the right ("start a race (button top right
+ *                or at the bottom)").
+ *   A CODE       "Codes stay (private lobbies don't list; you're shared a code)": the code opens the race;
+ *                the rower is asked to it, not put in (lobbies code { peek }), and opts in in the room.
+ *   THE LIST     the races you can still opt into, best first (RaceCards.tsx rankJoinable: rowers in
+ *                against minutes to the gun), then the ones on the water. One card, the events tab's.
+ *                Its button: CONNECT YOUR ROWER, telemetry-branded, before a PM5 is on (it opens the
+ *                race room, where the PM5 is connected); OPT IN once one is (the room opens and opts in,
+ *                the race's distance written to the PM5). No past races ("I probably don't care about my
+ *                past races ... on this section").
+ *   EMPTY        "when there's no races ... a prompt to create a race. And then actually it should
+ *                probably be connect to your rower ... some sort of telemetry branded connect to your
+ *                rower button". */
+
+export type RoomOpen = { id: string; title: string; meters?: number; startsAt?: number; /* Opt in as the room opens (OPT IN on a card, a PM5 on). */ optIn?: boolean };
+const mono = (size: number, color: string) => ({ fontFamily: F.mono, fontSize: size, letterSpacing: size * 0.12, color, textTransform: "uppercase" as const });
+
+/* The list, read now and every half minute; a live race keeps up through its card (useRaceExtras). */
+function useRaceList(): { list: LobbyList | null; reload: () => void } {
+  const [list, setList] = useState<LobbyList | null>(null);
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    let on = true;
+    api<LobbyList>(LOBBIES_PATH)
+      .then((l) => on && setList(l))
+      .catch(() => on && setList((x) => x ?? { ok: false, open: [], invites: [], mine: [], history: [], invitesOff: false }));
+    const t = setTimeout(() => setN((x) => x + 1), 30_000);
+    return () => {
+      on = false;
+      clearTimeout(t);
+    };
+  }, [n]);
+  return { list, reload: () => setN((x) => x + 1) };
+}
+
+export function RacesPage({ connected, onConnect, onRoom, onClose }: { /* A PM5 is on: OPT IN; else CONNECT YOUR ROWER. */ connected: boolean; /* The empty page's CONNECT YOUR ROWER: back to the connect page, looking. */ onConnect: () => void; onRoom: (r: RoomOpen) => void; onClose: () => void }) {
+  const { me } = useSession();
+  const { list, reload } = useRaceList();
+  const [making, setMaking] = useState(false);
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => tick((x) => x + 1), 15_000);
+    return () => clearInterval(t);
+  }, []);
+  /* SWIPE RIGHT GOES BACK, as on the connected screen. */
+  const backRef = useRef(onClose);
+  backRef.current = onClose;
+  const swipe = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_e, g) => g.dx > 24 && Math.abs(g.dx) > Math.abs(g.dy) * 2.2,
+      onPanResponderRelease: (_e, g) => {
+        if (g.dx > 80 || g.vx > 0.6) backRef.current();
+      },
+    }),
+  ).current;
+
+  const seen = new Set<string>();
+  const all: Race[] = list ? [...list.invites, ...list.mine, ...list.open].filter((l) => l.state !== "done" && !(l.locked && l.mine === null) && !seen.has(l.id) && (seen.add(l.id), true)) : [];
+  const joinable = rankJoinable(all);
+  const onWater = all.filter((r) => !joinable.includes(r) && raceLive(r)).sort((a, b) => a.startsAt - b.startsAt);
+  const shown = [...joinable, ...onWater];
+  const extras = useRaceExtras(shown.map((r) => r.id), onWater.length > 0);
+  const open = (r: Race, optIn = false) => onRoom({ id: r.id, title: r.title, meters: r.meters, startsAt: r.startsAt, optIn });
+  const actionOf = (r: Race): CardAction | undefined => {
+    if (!joinable.includes(r) || r.mine === "joined" || r.mine === "host") return undefined;
+    return connected ? { label: "Opt in", kind: "optin", onPress: () => open(r, true) } : { label: "Connect your rower", kind: "connect", onPress: () => open(r) };
+  };
+
+  return (
+    <View style={{ flex: 1, backgroundColor: C.paper }} {...swipe.panHandlers}>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8, paddingTop: 6, minHeight: 60 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onClose} hitSlop={8} style={({ pressed }) => ({ width: 52, height: 52, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 })}>
+          <BackIcon size={28} />
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Start a race" onPress={() => setMaking(true)} hitSlop={8} style={({ pressed }) => ({ height: 44, paddingHorizontal: 16, marginRight: 8, borderRadius: 10, backgroundColor: C.accent, flexDirection: "row", alignItems: "center", gap: 6, opacity: pressed ? 0.8 : 1 })}>
+          <Text style={{ fontFamily: F.black, fontSize: 20, lineHeight: 22, color: C.onAccent }}>+</Text>
+          <Text style={{ fontFamily: F.black, fontSize: 15, color: C.onAccent, textTransform: "uppercase" }}>Start</Text>
+        </Pressable>
+      </View>
+      <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 120, width: "100%", maxWidth: MAX_W, alignSelf: "center" }}>
+        <Text style={{ fontFamily: F.black, fontSize: 40, lineHeight: 44, color: C.ink, textTransform: "uppercase" }}>Races</Text>
+        <CodeJoin onOpen={(r) => onRoom(r)} />
+        {!list ? <ActivityIndicator color={C.ink} style={{ marginTop: 30 }} /> : null}
+        {list && !shown.length ? (
+          <Empty connected={connected} onStart={() => setMaking(true)} onConnect={onConnect} />
+        ) : (
+          <View style={{ marginTop: 18 }}>
+            {joinable.map((r) => (
+              <RaceCardTicking key={r.id} r={r} x={extras[r.id]} look={1} onPress={() => open(r)} action={actionOf(r)} />
+            ))}
+            {onWater.length ? <Text style={[mono(10, C.gray), { marginTop: 14, marginBottom: 8 }]}>On the water</Text> : null}
+            {onWater.map((r) => (
+              <RaceCardTicking key={r.id} r={r} x={extras[r.id]} look={1} onPress={() => open(r)} />
+            ))}
+          </View>
+        )}
+      </ScrollView>
+      {making ? (
+        <OpenSheet
+          raceday={devFor(me)}
+          onClose={() => {
+            setMaking(false);
+            reload();
+          }}
+          onOpen={async (b) => {
+            try {
+              return await api<Record<string, unknown>>(LOBBIES_PATH, { body: { action: "open", ...b } });
+            } catch {
+              return null;
+            }
+          }}
+          onMade={(r) => onRoom(r)}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+/* HAVE A CODE: digits, as every race's code is; the race opens, the rower asked to it. */
+function CodeJoin({ onOpen }: { onOpen: (r: RoomOpen) => void }) {
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [bad, setBad] = useState("");
+  const go = async () => {
+    if (code.length < 4 || busy) return;
+    setBusy(true);
+    setBad("");
+    try {
+      const r = await api<{ id: string; title?: string; meters?: number; startsAt?: number }>(LOBBIES_PATH, { body: { action: "code", code, peek: true } });
+      setCode("");
+      onOpen({ id: r.id, title: r.title ?? "", meters: r.meters, startsAt: r.startsAt });
+    } catch (e) {
+      setBad(e instanceof Error ? e.message : "No race has that code.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <View style={{ marginTop: 14 }}>
+      <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
+        <TextInput value={code} onChangeText={(v) => setCode(v.replace(/\D/g, "").slice(0, 6))} onSubmitEditing={() => void go()} placeholder="Have a code?" placeholderTextColor={C.gray} keyboardType="number-pad" inputMode="numeric" maxLength={6} style={{ flex: 1, height: 52, borderRadius: 12, borderWidth: 1, borderColor: C.line, paddingHorizontal: 14, fontFamily: F.bold, fontSize: 18, color: C.ink, letterSpacing: 2 }} />
+        <Pressable accessibilityRole="button" disabled={code.length < 4 || busy} onPress={() => void go()} style={({ pressed }) => ({ height: 52, paddingHorizontal: 18, borderRadius: 12, borderWidth: 1, borderColor: C.ink, justifyContent: "center", opacity: code.length < 4 || busy ? 0.4 : pressed ? 0.7 : 1 })}>
+          <Text style={{ fontFamily: F.black, fontSize: 15, color: C.ink, textTransform: "uppercase" }}>{busy ? "…" : "Join"}</Text>
+        </Pressable>
+      </View>
+      {bad ? <Text style={[mono(10, C.accent), { marginTop: 6 }]}>{bad}</Text> : null}
+    </View>
+  );
+}
+
+/* NO RACES: start one; and with no PM5 on, connect it, in the telemetry mark. */
+function Empty({ connected, onStart, onConnect }: { connected: boolean; onStart: () => void; onConnect: () => void }) {
+  const k = skin(false);
+  return (
+    <View style={{ marginTop: 36, alignItems: "stretch" }}>
+      <TelemetryMark />
+      <Text style={{ fontFamily: F.black, fontSize: 28, lineHeight: 32, color: C.ink, marginTop: 12 }}>No races right now.</Text>
+      <Pressable accessibilityRole="button" onPress={onStart} style={({ pressed }) => ({ marginTop: 18, height: 56, borderRadius: 12, backgroundColor: C.accent, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.8 : 1 })}>
+        <Text style={{ fontFamily: F.black, fontSize: 18, color: C.onAccent, textTransform: "uppercase" }}>Start a race</Text>
+      </Pressable>
+      {connected ? null : <ActionBtn a={{ label: "Connect your rower", kind: "connect", onPress: onConnect }} k={k} />}
+    </View>
+  );
+}

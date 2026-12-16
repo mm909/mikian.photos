@@ -5,6 +5,10 @@ import { copyLink, shareLink } from "../files";
 import { F } from "../theme";
 import { useLoad } from "../ui";
 import { loadHeat } from "../erg/roomErgs";
+import { devFor } from "../arcade/gate";
+import { useSession } from "../session";
+import { InviteSheet, OpenSheet, type LobbyList } from "./Lobbies";
+import { RoomErgs } from "./RoomErgs";
 
 /* THE RACE DIRECTOR'S, AND THE SHARE (owner, 2026-12-14). Drawn on the race screen (RaceLive.tsx,
  * one marked line: RaceBar) and from the races list (Lobbies.tsx). White on black, as races are.
@@ -44,6 +48,106 @@ export async function shareRace(title: string, follow: string): Promise<void> {
   /* The link alone (owner, 2026-12-11: "let's not have the text. Let's just have the link"). */
   void title;
   await shareLink("", followUrl(follow)).catch(() => null);
+}
+
+/* ---- the race's settings, its director's ---------------------------------- */
+
+/* THE RACE'S OWN SETTINGS (owner, 2026-12-16: "The managing of who's on what rower and connecting the 10
+ * rowers ... should be on a separate screen from what I'm looking at ... I want to see exactly what the
+ * users are seeing"; "When I get there, I go into the settings menu and connect erg 1, erg 2, erg 3, and
+ * assign: I'm on erg 1, this person erg 2, this person erg 3. These 2 people are joining us remotely. The
+ * race starts at that set time"). Reached from SETTINGS in the race room's head, its director's alone.
+ *
+ *   CHANGE          the time (any minute) and the name, before the gun.
+ *   ADD ROWERS      puts them in the race (lobbies add: assigned is credited).
+ *   ERGS ON THIS PHONE  ROW Dev's until the owner has tried it in the room: the room's ten ergs
+ *                   (RoomErgs.tsx, erg/roomErgs.ts, race day's), locked to this race: pair a PM5 on each,
+ *                   who is on it (the race's rowers, or anyone on ROW, put in the race as they are
+ *                   picked), SEND A WORKOUT to every paired erg. Remote rowers join as ever.
+ *   HEATS           ROW Dev's: the config sheet (HeatSheet).
+ *   SCREENS         the TV wall's and the stream overlay's links (DirectorSettings).
+ *   CANCEL          two taps. */
+type Race = LobbyList["open"][number];
+export function RaceSettings({ race, onChanged, onCancelled, onClose }: { race: { id: string; title: string; startsAt: number; meters: number; private: boolean; code?: string; state: string }; onChanged: () => void; onCancelled: () => void; onClose: () => void }) {
+  const dev = devFor(useSession().me);
+  const [open, setOpen] = useState<null | "change" | "add" | "ergs" | "heats" | "screens">(null);
+  const [sure, setSure] = useState(false);
+  const [said, setSaid] = useState("");
+  const before = Date.now() < race.startsAt;
+  const row = (label: string, sub: string, onPress: () => void, tag?: string) => (
+    <Pressable key={label} accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", minHeight: 64, paddingVertical: 12, borderBottomWidth: 1, borderColor: K.line, opacity: pressed ? 0.6 : 1 })}>
+      <View style={{ flex: 1 }}>
+        <Text style={{ fontFamily: F.black, fontSize: 18, color: K.ink, textTransform: "uppercase" }}>{label}</Text>
+        {sub ? <Text style={[kmono(10, K.gray, 0.08), { marginTop: 3 }]}>{sub}</Text> : null}
+      </View>
+      {tag ? <Text style={[kmono(9, K.room, 0.12), { marginRight: 10 }]}>{tag}</Text> : null}
+      <Text style={{ fontFamily: F.black, fontSize: 20, color: K.gray }}>›</Text>
+    </Pressable>
+  );
+  const cancel = async () => {
+    if (!sure) {
+      setSure(true);
+      setTimeout(() => setSure(false), 4000);
+      return;
+    }
+    try {
+      await api(PATH, { body: { action: "cancel", id: race.id } });
+      onCancelled();
+    } catch (e) {
+      setSaid(e instanceof Error ? e.message : "Not cancelled.");
+    }
+  };
+  const when = new Date(race.startsAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return (
+    <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: K.bg }}>
+        <View style={{ height: 56, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 12 }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Back to the race" onPress={onClose} hitSlop={10} style={{ height: 44, justifyContent: "center", paddingHorizontal: 8 }}>
+            <Text style={kmono(12, K.ink, 0.16)}>← Race</Text>
+          </Pressable>
+          <Text style={kmono(11, K.gray, 0.16)}>Settings</Text>
+          <View style={{ width: 70 }} />
+        </View>
+        <ScrollView contentContainerStyle={{ paddingHorizontal: 22, paddingBottom: 60 }}>
+          <Text numberOfLines={2} style={{ fontFamily: F.black, fontSize: 30, lineHeight: 34, color: K.ink, textTransform: "uppercase" }}>{race.title}</Text>
+          <Text style={[kmono(10, K.gray, 0.12), { marginTop: 4, marginBottom: 14 }]}>{[`${race.meters.toLocaleString("en-US")} m`, when, race.private ? "Private" : "Public", race.code ? `Code ${race.code}` : ""].filter(Boolean).join(" · ")}</Text>
+          <View style={{ borderTopWidth: 1, borderColor: K.line }}>
+            {before ? row("Change", "The time and the name", () => setOpen("change")) : null}
+            {row("Add rowers", "Put them in the race", () => setOpen("add"))}
+            {dev ? row("Ergs on this phone", "Connect ergs, who's on each, a workout to all", () => setOpen("ergs"), "Dev") : null}
+            {dev ? row("Heats", "Who's on which erg, heat by heat", () => setOpen("heats"), "Dev") : null}
+            {row("Screens", "TV wall · Stream overlay", () => setOpen("screens"))}
+          </View>
+          {race.state !== "done" ? (
+            <Pressable accessibilityRole="button" onPress={() => void cancel()} hitSlop={8} style={{ marginTop: 26, alignSelf: "flex-start" }}>
+              <Text style={[kmono(11, sure ? K.warn : K.gray, 0.12), { textDecorationLine: "underline" }]}>{sure ? "Sure? Tap again" : "Cancel the race"}</Text>
+            </Pressable>
+          ) : null}
+          {said ? <Text style={[kmono(10, K.warn, 0.08), { marginTop: 10 }]}>{said}</Text> : null}
+        </ScrollView>
+      </SafeAreaView>
+      {open === "change" ? (
+        <OpenSheet
+          move={{ id: race.id, title: race.title, startsAt: race.startsAt, meters: race.meters, private: race.private } as Race}
+          onClose={() => setOpen(null)}
+          onOpen={async (b) => {
+            try {
+              const r = await api<Record<string, unknown>>(PATH, { body: { action: "edit", id: race.id, startsAt: b.startsAt, title: b.title } });
+              onChanged();
+              return r;
+            } catch (e) {
+              setSaid(e instanceof Error ? e.message : "Not saved.");
+              return null;
+            }
+          }}
+        />
+      ) : null}
+      {open === "add" ? <InviteSheet lobby={{ id: race.id, title: race.title, mine: "host" }} onClose={() => setOpen(null)} onSent={onChanged} /> : null}
+      {open === "ergs" ? <RoomErgs race={{ id: race.id, title: race.title }} title={race.title} onClose={() => (setOpen(null), onChanged())} /> : null}
+      {open === "heats" ? <HeatSheet lobbyId={race.id} onClose={() => (setOpen(null), onChanged())} /> : null}
+      {open === "screens" ? <DirectorSettings lobbyId={race.id} onClose={() => setOpen(null)} /> : null}
+    </Modal>
+  );
 }
 
 /* ---- the bar on the race screen ---------------------------------------- */
