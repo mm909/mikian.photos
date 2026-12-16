@@ -64,6 +64,7 @@ import { Splash, holdSplash } from "./src/splash";
 import { TelemetryHost } from "./src/arcade/TelemetryScreen";
 import { Playtest } from "./src/crawler/Playtest";
 import { loadTuning } from "./src/crawler/tuning";
+import { onToLog } from "./src/toLog";
 
 /* Android pads the app clear of its own bars (src/insets.tsx); required here
    and only on Android, so an iPhone build without the module never loads it. */
@@ -752,6 +753,8 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
    * only handlers that never change (useLatest), it is drawn again when what
    * it shows changes, not each time the shell is. */
   const ev = useLatest({ openRower, openRow, openWatch, openPeople, tapPlus, openLog, push, monthShareables, onPlus });
+  /* A race's Discard lands on the log (src/toLog.ts, 12-16b). */
+  useEffect(() => onToLog(() => ev.openLog()), [ev]);
   const feedIn = !over && tab === "feed";
   /* A SECOND PRESS ON THE TAB ALREADY OPEN (owner, 2026-12-01: "if I am
    * already on the home page and I click the home icon, it should throw me

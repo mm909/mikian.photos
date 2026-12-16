@@ -17,6 +17,7 @@ import { RacerSheet } from "./RaceLive";
 import { LeaderHead, Meta, RaceSpectate } from "./RaceSpectate";
 import { RaceSettings, shareRace, type RaceExtra } from "./RaceDirector";
 import { ProfileScreen } from "./Profile";
+import { toLog } from "../toLog";
 
 /* THE RACE ROOM: ONE SCREEN FOR A RACE (owner, 2026-12-15: "I feel like there are several screens that
  * look almost the same, that have almost the same functionality, that we should try to reduce for just
@@ -314,6 +315,18 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
           if (!doc) throw new Error("Too short to log.");
           await api("/api/row100k/app/erg", { body: { doc: cutAtStop(doc), log: {} } });
         }
+      }
+      /* DISCARD LANDS ON THE LOG SCREEN (owner, 2026-12-16, the bug: "← Back → Discard ... landed on a
+         live view ... nobody on the water yet · 0 racing"): the piece dropped and the PM5 kept, as a
+         discarded row's are (RowScreen lobby), out of the race, the room shut, the log in front. */
+      if (!keep) {
+        if (erg.demo && !erg.dummy) erg.discard();
+        else erg.drop();
+        setRacing(false);
+        if (L?.mine === "joined") void api(PATH, { body: { id: lobby.id, action: "leave" } }).catch(() => null);
+        onClose();
+        toLog();
+        return;
       }
       erg.discard();
       setLeaving(false);
