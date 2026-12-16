@@ -153,8 +153,8 @@ const num = { fontFamily: F.mono, fontSize: 13, color: K.ink, textAlign: "right"
    important thing is who is leading and how far ahead are they, and what's their expected finish
    time"). The race room and race day's waves draw it over the field once the gun has gone.
      LEADER   their name, big.
-     AHEAD    of second place, in seconds at second's own pace (the racers read seconds, 12-16), the
-              meters beside it.
+     AHEAD    of second place, in seconds at the leader's speed (the field's GAP; the racers read
+              seconds, 12-16), the meters under it.
      FINISH   when the leader finishes at the pace they row now (their time once home). */
 export function LeaderHead({ boats, me, meters }: { boats: Boat[]; me?: string; meters: number }) {
   const lead = boats[0];
@@ -162,8 +162,9 @@ export function LeaderHead({ boats, me, meters }: { boats: Boat[]; me?: string; 
   const second = boats[1];
   const finish = lead.ended ? lead.t : lead.pace > 0 && meters > 0 ? lead.t + ((meters - lead.at) / 500) * lead.pace : 0;
   const aheadM = second ? Math.max(0, Math.round(lead.at - second.at)) : 0;
-  const v2 = second && second.pace > 0 ? 500 / second.pace : 0;
-  const aheadS = second ? (lead.ended && second.ended ? second.t - lead.t : v2 > 0 ? aheadM / v2 : 0) : 0;
+  /* At the leader's speed, as the field's GAP column reckons it, so the two say the same. */
+  const v = lead.pace > 0 ? 500 / lead.pace : 0;
+  const aheadS = second ? (lead.ended && second.ended ? second.t - lead.t : v > 0 ? aheadM / v : 0) : 0;
   const aheadText = !second ? "Alone" : aheadS > 0 ? (aheadS < 60 ? `${aheadS.toFixed(1)} s` : whole(aheadS)) : aheadM > 0 ? `${aheadM.toLocaleString("en-US")} m` : "Level";
   return (
     <View style={{ marginTop: 14 }}>

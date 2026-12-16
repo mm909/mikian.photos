@@ -142,10 +142,12 @@ export function leaderNow(x: RaceExtra | undefined, meters: number): number | nu
 export type CardAction = { label: string; kind: "connect" | "optin" | "plain"; onPress: () => void; busy?: boolean };
 export function ActionBtn({ a, k }: { a: CardAction; k: Skin }) {
   const tele = a.kind === "connect";
+  /* On black (race day's card, the dark look) the black button keeps a white edge. */
+  const onBlack = k.bg === "#000000" || isDark();
   const fill = tele ? "#000000" : a.kind === "optin" ? (k.bg === "#000000" ? k.ink : C.accent) : "transparent";
   const ink = tele ? "#FFFFFF" : a.kind === "optin" ? (k.bg === "#000000" ? "#000000" : C.onAccent) : k.ink;
   return (
-    <Pressable accessibilityRole="button" disabled={a.busy} onPress={a.onPress} style={({ pressed }) => ({ marginTop: 14, height: 52, borderRadius: 12, flexDirection: "row", gap: 10, alignItems: "center", justifyContent: "center", backgroundColor: fill, borderWidth: tele && isDark() ? 1 : a.kind === "plain" ? 1 : 0, borderColor: tele ? "#FFFFFF" : k.ink, opacity: a.busy ? 0.5 : pressed ? 0.8 : 1 })}>
+    <Pressable accessibilityRole="button" disabled={a.busy} onPress={a.onPress} style={({ pressed }) => ({ marginTop: 14, height: 52, borderRadius: 12, flexDirection: "row", gap: 10, alignItems: "center", justifyContent: "center", backgroundColor: fill, borderWidth: (tele && onBlack) || a.kind === "plain" ? 1.5 : 0, borderColor: tele ? "#FFFFFF" : k.ink, opacity: a.busy ? 0.5 : pressed ? 0.8 : 1 })}>
       {tele ? <Logo size={20} color="#FFFFFF" /> : null}
       <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: 17, color: ink, textTransform: "uppercase" }}>{a.busy ? "One moment" : a.label}</Text>
     </Pressable>
