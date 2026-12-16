@@ -3,13 +3,15 @@ import { Pressable, ScrollView, Text, View, type TextStyle } from "react-native"
 import { api, peek, type BoardData } from "../api";
 import { devFor } from "../arcade/gate";
 import { useSession } from "../session";
-import { C, F, fmtInt } from "../theme";
+import { C, F, fmtInt, isDark } from "../theme";
 import { useLoad, useScrollDir } from "../ui";
 import { monthMark, useBoardMonth } from "./Board";
 import { LOBBIES_PATH, type LobbyList } from "./Lobbies";
 import { M2D_PATH, type M2dView } from "./M2D";
 import { useRaceDay, type RaceState } from "./RaceDay";
 import { RD1_PATH, type Rd1Board } from "./RaceDay1";
+import { cardBox, raceLive, raceSoon, RaceCardTicking, skin, useRaceExtras, type Race } from "./RaceCards";
+import { setSide, useCardLook, useSide, useSplit, type Side } from "./eventsLook";
 
 /* THE EVENTS TAB, OPT IN (owner, 2026-12-12: "cards for each of these events that have like a
  * summary of where they're at and how far ... I am in them"; 2026-12-13: "What if we just have the
@@ -32,9 +34,9 @@ import { RD1_PATH, type Rd1Board } from "./RaceDay1";
  * race day 2, then past events. Soon, Up next and Timeline were tried on 12-14 and dropped (git has
  * them). The races rowers start (lobbies) stay the owner's dev app's (devFor) until he opens them. */
 
-export type EventKey = { kind: "rd2" } | { kind: "rd1" } | { kind: "m2d" } | { kind: "month"; key: string } | { kind: "past" } | { kind: "race"; id: string };
+export type EventKey = { kind: "rd2" } | { kind: "rd1" } | { kind: "m2d" } | { kind: "month"; key: string } | { kind: "past" } | { kind: "race"; id: string } | { kind: "history" };
 type Card = { key: EventKey; when: string; live: boolean; title: string; mine: string; bar?: number; all: string; flag?: string };
-export type Race = LobbyList["open"][number];
+export type { Race } from "./RaceCards";
 
 const D = { paper: "#000000", ink: "#F5F5F5", gray: "#8C8C8C" };
 const mono = (size: number, color = C.gray) => ({ fontFamily: F.mono, fontSize: size, letterSpacing: size * 0.12, color, textTransform: "uppercase" as const });
@@ -53,19 +55,10 @@ const shortDay = (iso: string) => {
   return m ? `${MON[Number(m[2]) - 1]} ${Number(m[3])}` : iso;
 };
 
-/* RACES: when, in the fewest words. */
-export const hhmm = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-const sameDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString();
-export const dayOf = (ms: number) => (sameDay(ms, Date.now()) ? "Today" : sameDay(ms, Date.now() + 86_400_000) ? "Tomorrow" : new Date(ms).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }));
-export const distOf = (m: number) => (m % 1000 === 0 ? `${m / 1000}K` : `${m} m`);
-const SOON_MS = 30 * 60_000;
-const REMOTE_PATH = "/api/row100k/raceday2/remote";
-/* A race is live from its gun until the site says it is done (lobbies.ts OPEN_AFTER_MS). */
-export const raceLive = (r: Race, now = Date.now()) => r.state !== "done" && now >= r.startsAt;
-const raceSoon = (r: Race, now = Date.now()) => !raceLive(r, now) && r.startsAt - now <= SOON_MS;
+/* RACES: when, in the fewest words (RaceCards.tsx, read here and by EventRace). */
+export { dayOf, distOf, hhmm, raceLive, raceWhen } from "./RaceCards";
 const minsTo = (ms: number) => Math.max(1, Math.ceil((ms - Date.now()) / 60_000));
-const minsIn = (ms: number) => Math.max(0, Math.floor((Date.now() - ms) / 60_000));
-export const raceWhen = (r: Race) => (raceLive(r) ? `Live · ${minsIn(r.startsAt)} min in` : raceSoon(r) ? `In ${minsTo(r.startsAt)} min · ${hhmm(r.startsAt)}` : `${dayOf(r.startsAt)} · ${hhmm(r.startsAt)}`);
+const REMOTE_PATH = "/api/row100k/raceday2/remote";
 /* RACE DAY 2 ON THE CLOCK (owner, 2026-12-15: "this event page shows it as like happening now
    type of deal, or about to happen ... where we have live in 7 minutes"). The race's state gives
    its day and its timeline as Las Vegas wall clock ("6:15 PM"); the first wave's gun and the close
@@ -102,7 +95,6 @@ function rd2Clock(r: RaceState["race"], now = Date.now()): { live: boolean; flag
   if (now < first && first - now <= SOON_RD2_MS) return { live: false, flag: `Live in ${minsTo(first)} min` };
   return { live: false };
 }
-const raceAbout = (r: Race) => `${distOf(r.meters)} · ${r.joined.length} in${r.mine === "host" || r.mine === "joined" ? " · you're in" : ""}`;
 
 /* Everything the cards and the past page read, read once. */
 function useEvents() {
@@ -213,11 +205,92 @@ type Ev = ReturnType<typeof useEvents>;
 export function EventsScreen({ onOpen, onScrollDir }: { onOpen: (e: EventKey) => void; onScrollDir?: (down: boolean) => void }) {
   const { style: underStyle, ...dir } = useScrollDir(onScrollDir);
   const e = useEvents();
+  const split = useSplit();
+  const look = useCardLook();
+  const pick = useSide();
+  const extras = useRaceExtras(e.dev ? e.races.map((r) => r.id) : []);
+  /* The switch opens on Races while one is on the water or starts within half an hour, else on Events,
+     until the rower picks a side; then it stays where they left it. */
+  const hot = e.races.some((r) => raceLive(r) || raceSoon(r));
+  const side: Side = pick ?? (hot ? "races" : "events");
+  useEffect(() => {
+    if (e.dev && split === 1 && pick === null && e.races.length) setSide(side);
+  }, [e.dev, split, pick, side, e.races.length]);
+  if (!e.dev)
+    return (
+      <ScrollView {...dir} style={[{ flex: 1, backgroundColor: C.paper }, underStyle]} contentContainerStyle={{ padding: 20, paddingBottom: 140 }}>
+        <Cards e={e} onOpen={onOpen} />
+        <PastLine onOpen={onOpen} />
+      </ScrollView>
+    );
+  const events = [e.race, e.now, e.m2d].filter((c): c is Card => !!c);
+  const eventCards = events.map((c) => <EventCard key={JSON.stringify(c.key)} c={c} dev onPress={() => onOpen(c.key)} />);
+  const openRace = (id: string) => onOpen({ kind: "race", id });
+  const raceCards = (width?: number) => e.races.map((r) => <RaceCardTicking key={r.id} r={r} x={extras[r.id]} look={look} width={width} onPress={() => openRace(r.id)} />);
+  const none = <Text style={[mono(10), { paddingVertical: 14, paddingHorizontal: 4 }]}>No races on</Text>;
   return (
     <ScrollView {...dir} style={[{ flex: 1, backgroundColor: C.paper }, underStyle]} contentContainerStyle={{ padding: 20, paddingBottom: 140 }}>
-      <Cards e={e} onOpen={onOpen} />
-      <PastLine onOpen={onOpen} />
+      {split === 1 ? (
+        /* 1 · SWITCH (owner, 2026-12-15: "Maybe there's an events and then a races tab or something"):
+           EVENTS | RACES, one side at a time; the head's Past opens the side's history. */
+        <>
+          <Segments side={side} hot={hot} onPick={setSide} />
+          {side === "events" ? eventCards : e.races.length ? raceCards() : none}
+        </>
+      ) : split === 2 ? (
+        /* 2 · SECTIONS: both on one page, races first ("races go above these ones"); history and past on
+           the headings, the bell left where it was. */
+        <>
+          <Heading text="Races" more="History" onMore={() => onOpen({ kind: "history" })} first />
+          {e.races.length ? raceCards() : none}
+          <Heading text="Events" more="Past" onMore={() => onOpen({ kind: "past" })} />
+          {eventCards}
+        </>
+      ) : (
+        /* 3 · STRIP: the races slide sideways over the events; the head's Past is the events' past, the
+           strip's last tile the races'. */
+        <>
+          <Heading text="Races" more="History" onMore={() => onOpen({ kind: "history" })} first />
+          {e.races.length ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20, marginBottom: 10 }} contentContainerStyle={{ paddingHorizontal: 20 }}>
+              {raceCards(e.races.length === 1 ? 350 : 290)}
+            </ScrollView>
+          ) : (
+            none
+          )}
+          <Heading text="Events" />
+          {eventCards}
+        </>
+      )}
     </ScrollView>
+  );
+}
+
+/* EVENTS | RACES, the switch at the top of look 1; a dot on RACES while one is on or about to be. */
+function Segments({ side, hot, onPick }: { side: Side; hot: boolean; onPick: (s: Side) => void }) {
+  const seg = (s: Side, label: string) => {
+    const on = side === s;
+    return (
+      <Pressable key={s} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onPick(s)} style={({ pressed }) => ({ flex: 1, height: 38, borderRadius: 10, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 6, backgroundColor: on ? C.ink : "transparent", opacity: pressed ? 0.7 : 1 })}>
+        <Text style={{ fontFamily: F.black, fontSize: 14, letterSpacing: 0.6, color: on ? C.paper : C.gray, textTransform: "uppercase" }}>{label}</Text>
+        {s === "races" && hot ? <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: on ? C.paper : C.accent }} /> : null}
+      </Pressable>
+    );
+  };
+  return <View style={{ flexDirection: "row", padding: 3, borderRadius: 13, borderWidth: 1, borderColor: isDark() ? "#3a3a3a" : C.line, marginBottom: 14 }}>{[seg("events", "Events"), seg("races", "Races")]}</View>;
+}
+
+/* A section's name, and at its right the way to what is over. */
+function Heading({ text, more, onMore, first }: { text: string; more?: string; onMore?: () => void; first?: boolean }) {
+  return (
+    <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: first ? 0 : 18, marginBottom: 10, paddingHorizontal: 4 }}>
+      <Text style={{ fontFamily: F.black, fontSize: 18, color: C.ink, textTransform: "uppercase" }}>{text}</Text>
+      {more && onMore ? (
+        <Pressable accessibilityRole="button" onPress={onMore} hitSlop={10} style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}>
+          <Text style={{ fontFamily: F.bold, fontSize: 15, color: C.accent }}>{`${more} ›`}</Text>
+        </Pressable>
+      ) : null}
+    </View>
   );
 }
 
@@ -230,33 +303,13 @@ function PastLine({ onOpen }: { onOpen: (e: EventKey) => void }) {
   );
 }
 
-/* THE CARDS: this month, M2D, race day 2; the races under them in the dev app.
-   ROW Dev's order (owner, 2026-12-15: "races go above these ones, at least race day 2 for sure"):
-   race day 2, the races rowers start, then the month, M2D; past under them all. */
+/* THE STORE APP'S CARDS: this month, M2D, race day 2, as published. */
 function Cards({ e, onOpen }: { e: Ev; onOpen: (k: EventKey) => void }) {
-  if (e.dev) {
-    const below = [e.now, e.m2d].filter((c): c is Card => !!c);
-    return (
-      <>
-        {e.race ? <EventCard c={e.race} dev onPress={() => onOpen(e.race!.key)} /> : null}
-        {e.races.map((r) => (
-          <RaceCard key={r.id} r={r} dev onPress={() => onOpen({ kind: "race", id: r.id })} />
-        ))}
-        {below.map((c) => (
-          <EventCard key={JSON.stringify(c.key)} c={c} dev onPress={() => onOpen(c.key)} />
-        ))}
-      </>
-    );
-  }
   const cards = [e.now, e.m2d, e.race].filter((c): c is Card => !!c);
   return (
     <>
       {cards.map((c) => (
         <EventCard key={JSON.stringify(c.key)} c={c} onPress={() => onOpen(c.key)} />
-      ))}
-      {e.races.length ? <Text style={[mono(10), { marginTop: 16, marginBottom: 2, marginLeft: 4 }]}>Races</Text> : null}
-      {e.races.map((r) => (
-        <RaceCard key={r.id} r={r} onPress={() => onOpen({ kind: "race", id: r.id })} />
       ))}
     </>
   );
@@ -273,10 +326,12 @@ export function PastEvents({ onOpen, onScrollDir }: { onOpen: (e: EventKey) => v
         /* Race day 1 white on black (owner, 2026-12-15: "on the past events, let's color race day 1
            with that white on black instead of the black on white"), in ROW Dev. */
         const dark = dev && c.key.kind === "rd1";
-        const ink = dark ? D.ink : C.ink;
-        const gray = dark ? D.gray : C.gray;
+        /* Its edge kept in the dark look (RaceCards.tsx skin). */
+        const k = skin(true);
+        const ink = dark ? k.ink : C.ink;
+        const gray = dark ? k.gray : C.gray;
         return (
-          <Pressable key={JSON.stringify(c.key)} accessibilityRole="button" onPress={() => onOpen(c.key)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", paddingVertical: 14, borderBottomWidth: 1, borderColor: dark ? D.paper : C.line, opacity: pressed ? 0.6 : 1, ...(dark ? { backgroundColor: D.paper, paddingHorizontal: 14, borderRadius: 12, marginVertical: 6 } : null) })}>
+          <Pressable key={JSON.stringify(c.key)} accessibilityRole="button" onPress={() => onOpen(c.key)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", paddingVertical: 14, borderBottomWidth: 1, borderColor: dark ? k.edge : C.line, opacity: pressed ? 0.6 : 1, ...(dark ? { backgroundColor: k.bg, borderWidth: k.edgeW, paddingHorizontal: 14, borderRadius: 12, marginVertical: 6 } : null) })}>
             <View style={{ flex: 1, paddingRight: 10 }}>
               <Title c={c} dev={dev} style={{ fontFamily: F.black, fontSize: 18, color: ink, textTransform: "uppercase" }} />
               <Text numberOfLines={1} style={[mono(10, gray), { marginTop: 3 }]}>{c.all}</Text>
@@ -302,35 +357,23 @@ function Title({ c, dev, style }: { c: Card; dev?: boolean; style: TextStyle }) 
 }
 
 function EventCard({ c, onPress, dev }: { c: Card; onPress: () => void; dev?: boolean }) {
-  const dark = c.key.kind === "rd2" || c.key.kind === "rd1";
-  const ink = dark ? D.ink : C.ink;
-  const gray = dark ? D.gray : C.gray;
+  const special = c.key.kind === "rd2" || c.key.kind === "rd1";
+  /* The edge kept in the dark look, ROW Dev's (RaceCards.tsx skin); the store app's as published. */
+  const k = skin(special, !!dev);
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ marginBottom: 10, padding: 16, borderRadius: 16, borderWidth: 1, borderColor: dark ? "#000" : C.line, backgroundColor: dark ? "#000" : C.paper, opacity: pressed ? 0.8 : 1 })}>
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [cardBox(k, pressed), { marginBottom: 10 }]}>
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-        <Text style={mono(10, gray)}>{c.when}</Text>
-        {c.flag ? <Text style={[mono(c.live ? 12 : 11, C.accent), { fontFamily: F.monoBold }]}>{c.flag}</Text> : c.live ? <Text style={mono(10, C.accent)}>Live</Text> : null}
+        <Text style={mono(10, k.gray)}>{c.when}</Text>
+        {c.flag ? <Text style={[mono(c.live ? 12 : 11, special && dev && isDark() ? k.ink : C.accent), { fontFamily: F.monoBold }]}>{c.flag}</Text> : c.live ? <Text style={mono(10, C.accent)}>Live</Text> : null}
       </View>
-      <Title c={c} dev={dev} style={{ fontFamily: F.black, fontSize: 24, lineHeight: 26, color: ink, textTransform: "uppercase", marginTop: 6 }} />
-      {c.mine ? <Text style={{ fontFamily: F.bold, fontSize: 16, color: ink, marginTop: 8 }}>{c.mine}</Text> : null}
+      <Title c={c} dev={dev} style={{ fontFamily: F.black, fontSize: 24, lineHeight: 26, color: k.ink, textTransform: "uppercase", marginTop: 6 }} />
+      {c.mine ? <Text style={{ fontFamily: F.bold, fontSize: 16, color: k.ink, marginTop: 8 }}>{c.mine}</Text> : null}
       {c.bar !== undefined ? (
-        <View style={{ height: 6, borderRadius: 3, backgroundColor: dark ? "#262626" : C.pale, marginTop: 8, overflow: "hidden" }}>
-          <View style={{ width: `${Math.round(c.bar * 100)}%`, height: 6, backgroundColor: ink }} />
+        <View style={{ height: 6, borderRadius: 3, backgroundColor: k.track, marginTop: 8, overflow: "hidden" }}>
+          <View style={{ width: `${Math.round(c.bar * 100)}%`, height: 6, backgroundColor: k.ink }} />
         </View>
       ) : null}
-      {c.all ? <Text numberOfLines={1} adjustsFontSizeToFit style={[mono(10, gray), { marginTop: 8 }]}>{c.all}</Text> : null}
-    </Pressable>
-  );
-}
-
-/* A race as a card: what it is and when, no buttons (owner, 2026-12-14). */
-function RaceCard({ r, onPress, dev }: { r: Race; onPress: () => void; dev?: boolean }) {
-  const lv = raceLive(r);
-  return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ ...(dev ? { marginBottom: 10 } : { marginTop: 8 }), padding: 16, borderRadius: 16, backgroundColor: D.paper, opacity: pressed ? 0.85 : 1 })}>
-      <Text style={mono(10, lv ? C.accent : D.gray)}>{raceWhen(r)}</Text>
-      <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: 22, lineHeight: 26, color: D.ink, textTransform: "uppercase", marginTop: 6 }}>{r.title}</Text>
-      <Text numberOfLines={1} style={[mono(10, D.gray), { marginTop: 8 }]}>{raceAbout(r)}</Text>
+      {c.all ? <Text numberOfLines={1} adjustsFontSizeToFit style={[mono(10, k.gray), { marginTop: 8 }]}>{c.all}</Text> : null}
     </Pressable>
   );
 }

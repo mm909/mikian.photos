@@ -32,6 +32,7 @@ Every feature built behind `devFor` (src/arcade/gate.ts) has a line here until i
 
 | The race room: one screen a race (connect, opt in, closes 30 s out, the quiet 15 s, red 3-2-1-GO, the monitor with the race page, the field for watchers, share, results; a race ends on all home / connected home / limit) and a race in 2 minutes | RaceRoom.tsx, RaceSpectate.tsx, RowScreen.tsx RaceMonitor; lobbies.ts judge | A real PM5 and two phones (12-15, dec15-raceflow) |
 | Spectating one rower, five looks (ROW header, LAST 500 M · ALL, running average, force curve scrubbed); the store app keeps look 1 as it was | Settings › Developer › Spectate look; live/Looks.tsx | The owner picks a look |
+| Events tab: Events and Races apart (Switch / Sections / Strip), Past in the bell's place, race card four looks, race history with places, dark-mode card edges | Settings › Developer › Events tab; Events.tsx, RaceCards.tsx, lobbies/races | The owner picks a split and a card (12-15, dec15-events3) |
 | Arcade | arcadeFor | January or later |
 
 ## Gone live
