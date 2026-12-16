@@ -413,7 +413,7 @@ function StartWheels({ at, onAt }: { at: number; onAt: (ms: number) => void }) {
    probably want more like an autofill, something that's autofilled, but then letting us input
    something there ... with just like a text box"; "Maybe we just do public, private, and private you
    have a code, and public is just public"). Once started, the race's code and its link to send. */
-function OpenSheet({ move, onOpen, onClose }: { /* Moving this one: its time and name only. */ move?: LobbyOut; onOpen: (b: { title: string; startsAt: number; meters: number; private: boolean; repeat?: { times: number; everyMin: number; titles: string[] } }) => Promise<Record<string, unknown> | null>; onClose: () => void }) {
+export function OpenSheet({ move, onOpen, onClose }: { /* Moving this one: its time and name only. */ move?: LobbyOut; onOpen: (b: { title: string; startsAt: number; meters: number; private: boolean; repeat?: { times: number; everyMin: number; titles: string[] } }) => Promise<Record<string, unknown> | null>; onClose: () => void }) {
   const first = move ? move.startsAt : Math.ceil((Date.now() + 5 * 60_000) / 60_000) * 60_000;
   /* THE START, ON WHEELS (owner, 2026-12-14: "we need a better date/time picker when we are setting
      what time the race starts"): quick picks for soon, and day · hour · minute · AM/PM wheels. */

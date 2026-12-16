@@ -31,8 +31,23 @@ const SOON_MS = 30 * 60_000;
 export const raceLive = (r: Race, now = Date.now()) => r.state !== "done" && now >= r.startsAt;
 export const raceSoon = (r: Race, now = Date.now()) => !raceLive(r, now) && r.startsAt - now <= SOON_MS;
 const minsTo = (ms: number) => Math.max(1, Math.ceil((ms - Date.now()) / 60_000));
-const minsIn = (ms: number) => Math.max(0, Math.floor((Date.now() - ms) / 60_000));
-export const raceWhen = (r: Race) => (raceLive(r) ? `Live · ${minsIn(r.startsAt)} min in` : raceSoon(r) ? `In ${minsTo(r.startsAt)} min · ${hhmm(r.startsAt)}` : `${dayOf(r.startsAt)} · ${hhmm(r.startsAt)}`);
+export const raceWhen = (r: Race) => (raceLive(r) ? "Live" : raceSoon(r) ? `In ${minsTo(r.startsAt)} min · ${hhmm(r.startsAt)}` : `${dayOf(r.startsAt)} · ${hhmm(r.startsAt)}`);
+/* JOINABLE: not started, and opting in not closed (30 s before the gun, lobbies.ts OPT_CLOSE_MS). */
+export const OPT_CLOSE_MS = 30_000;
+export const raceJoinable = (r: Race, now = Date.now()) => r.state === "waiting" && r.startsAt - now > OPT_CLOSE_MS;
+/* THE RACES TO JOIN, BEST FIRST (owner, 2026-12-15: "a 5K starting in 6 min with 300 rowers beats one
+ * starting in 1 min with 2 rowers"). Not the soonest alone. The score:
+ *
+ *     score = log2(rowers + 2) / (minutes to the gun + 5)
+ *
+ * The rowers count by their log (300 in is a big race, but not 150 times a race of 2), the wait divides
+ * (a race in 3 hours sinks under one in 10 min), and the + 5 keeps a race a minute out from beating
+ * everything for being near. 300 in 6 min: 8.2/11 = 0.75; 2 in 1 min: 2/6 = 0.33; 300 in 3 h: 0.04.
+ * Distance does not count: a rower comes for a distance, and every distance is listed. Ties: the sooner. */
+export const joinScore = (r: Race, now = Date.now()) => Math.log2(r.joined.length + 2) / (Math.max(0, r.startsAt - now) / 60_000 + 5);
+export const rankJoinable = (list: Race[], now = Date.now()): Race[] =>
+  list.filter((r) => raceJoinable(r, now)).sort((a, b) => joinScore(b, now) - joinScore(a, now) || a.startsAt - b.startsAt);
+
 /* "10 rowers" (owner, 2026-12-15: "I see 10 in, but I need to maybe 10 rowers"). */
 export const rowersOf = (n: number) => `${n} rower${n === 1 ? "" : "s"}`;
 const youIn = (r: Race) => r.mine === "host" || r.mine === "joined";
@@ -66,7 +81,7 @@ function Pill({ k, text }: { k: Skin; text: string }) {
 }
 /* The soon line in the accent, the rest grey. */
 function When({ r, k, size = 11 }: { r: Race; k: Skin; size?: number }) {
-  if (raceLive(r)) return <Pill k={k} text={`Live · ${minsIn(r.startsAt)} min in`} />;
+  if (raceLive(r)) return <Pill k={k} text="Live" />;
   const soon = raceSoon(r);
   return <Text style={[mono(size, soon ? (isDark() ? k.ink : C.accentLight) : k.gray), soon ? { fontFamily: F.monoBold } : null]}>{raceWhen(r)}</Text>;
 }
@@ -105,6 +120,25 @@ export function RaceCard({ r, x, look, onPress, width }: { r: Race; x?: RaceExtr
   const n = r.joined.length;
   const lv = raceLive(r);
   const body = (() => {
+    /* LIVE, EVERY LOOK (owner, 2026-12-15: "say LIVE, the distance, the leader and where they are
+       ('10,000 M · Leader Mikian at 4,000 M'), how many rowers, photos. Never the start time once live"). */
+    if (lv) {
+      const lead = x?.leader ? `Leader ${x.leader.name.split(" ")[0]} at ${fmtInt(x.leader.meters)} m` : "";
+      return (
+        <>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+            <Pill k={k} text="Live" />
+            <YouIn r={r} k={k} />
+          </View>
+          <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: 30, lineHeight: 34, color: k.ink, marginTop: 8, fontVariant: ["tabular-nums"] }}>{`${fmtInt(r.meters)} m`}</Text>
+          {lead ? <Text numberOfLines={1} style={[mono(11, k.ink), { marginTop: 4 }]}>{lead}</Text> : null}
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 12 }}>
+            <Faces x={x} k={k} />
+            <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.bold, fontSize: 15, color: k.ink }}>{rowersOf(n)}<Text style={{ color: k.gray }}>{`  ·  ${r.title}`}</Text></Text>
+          </View>
+        </>
+      );
+    }
     /* 2 · CLOCK: the gun's time big at the left, the name and the rest at the right. */
     if (look === 2) {
       const [t, ap] = hhmm(r.startsAt).split(" ");

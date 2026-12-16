@@ -24,6 +24,8 @@ import { arcadeFor, devFor } from "../arcade/gate";
 import { REPLAYS, type ReplayKind } from "../erg/replay";
 import { AddMeSetting, ErgsPage, SimsPage } from "./DevRaces"; /* 12-14 director */
 import { EventsLookPicker } from "./EventsLookPicker"; /* 12-15 events3 */
+import { ArcadeSwitch, LobbyLookPicker } from "./LobbyLookPicker"; /* 12-15 lobby */
+import { CLUB_HIDDEN } from "../club";
 import { openTelemetry } from "../telemetryDemo";
 import { useSession } from "../session";
 import { STAMP } from "../splash";
@@ -67,7 +69,7 @@ import { useNameCheck } from "../nameCheck";
  * account's reset, and the way to PASSWORD. */
 /* An admin's ten-minute pass, then the page in the browser sheet; the phone
  * turns freely until the sheet is closed. */
-export type SettingsPage = "sims" | "ergs" | "connect" | "account" | "privacy" | "notifications" | "appearance" | "concept2" | "developer" | "password" | "planner" | "return" | "m2d" | "usage" | "analytics" | "costs" | "churn" | "utilities" | "plan" | "about" | "arcade" | "glossary" | "tuning" | "telemetry" | "igfollow" | "raceday" | "eventslook";
+export type SettingsPage = "sims" | "ergs" | "connect" | "account" | "privacy" | "notifications" | "appearance" | "concept2" | "developer" | "password" | "planner" | "return" | "m2d" | "usage" | "analytics" | "costs" | "churn" | "utilities" | "plan" | "about" | "arcade" | "glossary" | "tuning" | "telemetry" | "igfollow" | "raceday" | "eventslook" | "lobbylook";
 
 const KIND: Record<string, [string, string]> = {
   passed: ["A rower I follow passes me", "At most one a day, however many passed."],
@@ -167,7 +169,7 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
             {me.isAdmin ? <Go label="Concept2 Logbook" sub="Send your rows there by themselves" onPress={() => onPage("concept2")} /> : null}
             {me.isAdmin ? <Go label="Utilities" sub="The meters planner" onPress={() => onPage("utilities")} /> : null}
             {me.isAdmin ? <Go label="All telemetry" sub="With the recordings no row is tied to" onPress={() => onPage("telemetry")} /> : null}
-            <Go label="Developer" sub={me.isAdmin ? "Row Club, analytics, the wiki" : "Reset this account"} onPress={() => onPage("developer")} />
+            <Go label="Developer" sub={me.isAdmin ? "Analytics, the wiki" : "Reset this account"} onPress={() => onPage("developer")} />
             {/* The arcade's rows in ROW Dev only (arcade/gate.ts; owner, 2026-12-12: retired from the store app). */}
             {arcadeFor(me) ? (
               <>
@@ -265,15 +267,16 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
       <>
         {me.isAdmin ? (
           <>
-            <Eye style={{ marginTop: 0, marginBottom: 0 }} left="Row Club" right="In development" />
-            {/* ROW CLUB (owner, 2026-11-28): the host opens a lobby from here;
-                a rower finds an open one on the plus at the top. */}
-            {onClub ? <Go label="Row Club" sub="Open a lobby and start a row for everyone." onPress={onClub} /> : null}
+            <Eye style={{ marginTop: 0, marginBottom: 0 }} left="In development" />
+            {/* ROW CLUB (owner, 2026-11-28): the host opened a lobby from here. Hidden 12-15 (src/club.ts CLUB_HIDDEN). */}
+            {onClub && !CLUB_HIDDEN ? <Go label="Row Club" sub="Open a lobby and start a row for everyone." onPress={onClub} /> : null}
             {/* 12-14 director: the made-up races and the PM5s we know, in ROW Dev (DevRaces.tsx). */}
             {devFor(me) ? <Go label="Simulations" sub="A race of 300 mid-race, a rower live, a race about to start, race day mid-race" onPress={() => onPage("sims")} /> : null}
             {devFor(me) ? <Go label="Ergs" sub="Every PM5 we have data from" onPress={() => onPage("ergs")} /> : null}
             {devFor(me) ? <Go label="Connect test" sub="Several ergs at once" onPress={() => onPage("connect")} /> : null}
             {devFor(me) ? <Go label="Events tab" sub="Events and races apart, three ways; the race card, four" onPress={() => onPage("eventslook")} /> /* 12-15 events3 */ : null}
+            {devFor(me) ? <Go label="Connected screen" sub="Two ways: Question, Lobby" onPress={() => onPage("lobbylook")} /> /* 12-15 lobby */ : null}
+            {devFor(me) ? <ArcadeSwitch /> /* 12-15 lobby */ : null}
             <View style={{ height: 26 }} />
             <Eye style={{ marginTop: 0, marginBottom: 0 }} left="Analytics" right="Only you" />
             <AnalyticsRows onPage={onPage} />
@@ -311,6 +314,7 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
   if (page === "ergs") return wrap(devFor(me) ? <ErgsPage /> : null);
   if (page === "connect") return wrap(devFor(me) ? <ConnectTest /> : null);
   if (page === "eventslook") return wrap(devFor(me) ? <EventsLookPicker /> : null);
+  if (page === "lobbylook") return wrap(devFor(me) ? <LobbyLookPicker /> : null);
   if (page === "glossary") return wrap(<GlossaryPage />);
   if (page === "appearance") {
     return wrap(<Setting title="Dark mode" body="Ink for the page, cream for the type. Only on this phone." on={look.dark} onChange={look.setDark} />);

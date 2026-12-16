@@ -12,7 +12,7 @@ import { useRaceDayFeed } from "./src/erg/raceDayLive";
 import * as Updates from "expo-updates";
 import { RaceDayEvent } from "./src/screens/RaceDayEvent";
 import { RaceDaySignup } from "./src/screens/RaceDay";
-import { devFor } from "./src/arcade/gate";
+import { devFor, useArcadeOn } from "./src/arcade/gate";
 import { EventsScreen, PastEvents, monthName, type EventKey } from "./src/screens/Events";
 import { PastIcon, RaceHistory } from "./src/screens/RaceCards"; /* 12-15 events3: race history, Past in the bell's place */
 import { useSide, useSplit } from "./src/screens/eventsLook";
@@ -266,6 +266,8 @@ function Root({ dark }: { dark: boolean }) {
 
 function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<typeof useErg>; init: Nav; onNav: (n: Nav) => void }) {
   const { refresh, me, asRower, flipView, ready } = useSession();
+  /* ROW DEV'S ARCADE SWITCH (arcade/gate.ts): every screen draws again when it moves. */
+  useArcadeOn();
   const win = useWindowDimensions();
   /* THE FIRST TOUCH (screens/Intro.tsx): once on a phone, for an account
    * that is not yet a rower; "replay" is the owner's look at it from
@@ -907,7 +909,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   /* Every screen's name is set in the mark's own face with one letter in
    * the blue (owner, 2026-11-22: "let's try and have that always have one
    * item blue in it ... and we should also retain that same font"). */
-  if (top && !mark) mark = (top.kind === "news" ? "Notifications" : top.kind === "settings" ? (top.page === "planner" ? "Exposure" : top.page === "return" ? "M2D return" : top.page === "m2d" ? "M2D" : top.page === "usage" ? "App usage" : top.page === "analytics" ? "Analytics" : top.page === "costs" ? "Costs" : top.page === "churn" ? "Churn" : top.page === "igfollow" ? "Instagram" : top.page === "raceday" ? "Race day" : top.page === "concept2" ? "Concept2" : top.page === "plan" ? "Planner" : top.page === "tuning" ? "Game tuning" : top.page === "telemetry" ? "Telemetry" : top.page === "eventslook" ? "Events tab" : (top.page ?? "Settings")) : top.kind === "stories" || top.kind === "story" || top.kind === "metric" ? "FAQs" : top.kind === "people" ? PEOPLE[top.list] : top.kind === "rankings" ? "Rankings" : top.kind === "erg" || top.kind === "demo" || top.kind === "telemetrylog" || top.kind === "dragfactor" ? "Telemetry" : top.kind === "bests" ? "Bests" : top.kind === "club" ? "Row Club" : top.kind === "watch" ? (devFor(me) ? "Telemetry" /* ROW Dev, 12-15: drawn as the telemetry mark, below */ : "Live") : top.kind === "wiki" ? "Wiki" : top.kind === "locker" ? "Locker" : top.kind === "m2dfaq" ? "M2D" : "Row").toUpperCase();
+  if (top && !mark) mark = (top.kind === "news" ? "Notifications" : top.kind === "settings" ? (top.page === "planner" ? "Exposure" : top.page === "return" ? "M2D return" : top.page === "m2d" ? "M2D" : top.page === "usage" ? "App usage" : top.page === "analytics" ? "Analytics" : top.page === "costs" ? "Costs" : top.page === "churn" ? "Churn" : top.page === "igfollow" ? "Instagram" : top.page === "raceday" ? "Race day" : top.page === "concept2" ? "Concept2" : top.page === "plan" ? "Planner" : top.page === "tuning" ? "Game tuning" : top.page === "telemetry" ? "Telemetry" : top.page === "eventslook" ? "Events tab" : top.page === "lobbylook" ? "Connected" : (top.page ?? "Settings")) : top.kind === "stories" || top.kind === "story" || top.kind === "metric" ? "FAQs" : top.kind === "people" ? PEOPLE[top.list] : top.kind === "rankings" ? "Rankings" : top.kind === "erg" || top.kind === "demo" || top.kind === "telemetrylog" || top.kind === "dragfactor" ? "Telemetry" : top.kind === "bests" ? "Bests" : top.kind === "club" ? "Row Club" : top.kind === "watch" ? (devFor(me) ? "Telemetry" /* ROW Dev, 12-15: drawn as the telemetry mark, below */ : "Live") : top.kind === "wiki" ? "Wiki" : top.kind === "locker" ? "Locker" : top.kind === "m2dfaq" ? "M2D" : "Row").toUpperCase();
   /* The shared bar is up over an opened page, and while its mark rolls home;
    * otherwise the tabs' own heads are (above, `returning`). The search tab's
    * head is its field, which no mark rolls into. */

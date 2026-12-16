@@ -71,6 +71,12 @@ export async function clubDo(action: "open" | "start" | "unstart" | "end" | "joi
 }
 
 /* The club row is on (or counting down) and this phone is in it. */
+/* ROW CLUB IS HIDDEN (owner, 2026-12-15: "Row Club is deprecated; races replace it. Hide it ... the
+ * name comes back later for a real row club"). The code stays; with the lobby never read, no door to it
+ * is drawn: the plus never lights for one, the monitor has no club page, no countdown, and Settings
+ * has no Row Club row. Bring it back by setting this to false. */
+export const CLUB_HIDDEN = true;
+
 export const clubRowing = (c: Club): boolean => !!c.lobby?.joined && c.startAt !== null;
 
 /* Held at the app's root: the lobby read now and then, faster while one is
@@ -78,7 +84,7 @@ export const clubRowing = (c: Club): boolean => !!c.lobby?.joined && c.startAt !
  * screen is in front. */
 export function useClubFeed(signedIn: boolean, fast: boolean): void {
   useEffect(() => {
-    if (!signedIn) return;
+    if (!signedIn || CLUB_HIDDEN) return;
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const tick = async () => {

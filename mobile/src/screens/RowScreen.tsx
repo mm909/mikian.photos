@@ -8,6 +8,8 @@ import type { TelemetryDoc } from "../pm5/session";
 import { arcadeFor, devFor } from "../arcade/gate";
 import { LOBBIES_PATH, LobbiesScreen, clock, type LobbyList } from "./Lobbies";
 import { WorkoutPicker } from "./WorkoutPicker";
+import { Connected } from "./Connected"; /* 12-15 lobby */
+import { RaceRoom } from "./RaceRoom";
 import { choose, keepLast, sendWorkout, type Workout } from "../erg/workout";
 import { ArcadeLink, ArcadePage } from "../crawler/ArcadeOptions";
 import { useSession } from "../session";
@@ -213,6 +215,13 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
   /* ROW TOGETHER, the lobbies (Lobbies.tsx), over this screen. In development: the owner's. */
   const lobbies = devFor(me);
   const [lobbyOpen, setLobbyOpen] = useState(false);
+  /* A RACE PRESSED ON THE CONNECTED SCREEN (Connected.tsx, ROW Dev, 12-15): its race room, held here,
+     the first thing under each of this screen's roots, so it lives on while the room has the monitor
+     and the connected screen is not drawn. */
+  const [room, setRoom] = useState<{ id: string; title: string } | null>(null);
+  const roomEl = room ? <RaceRoom lobby={room} onClose={() => setRoom(null)} /> : null;
+  /* The arcade's doors: in ROW Dev its switch (arcade/gate.ts arcadeFor); the store app as it was. */
+  const arcadeDoor = devFor(me) ? arcadeFor(me) : !!(me.isAdmin || me.isDev);
   /* THE WORKOUT, WRITTEN TO THE PM5 (WorkoutPicker.tsx, erg/workout.ts; owner, 2026-12-14). Live
      for everyone (owner, 2026-12-15: "something I'd like to move to prod today ... is the write back.
      I tested it yesterday and it worked well"). A demo row is not written to (the simulator takes no commands); the
@@ -477,7 +486,23 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
     );
   }
   /* THE RACE ROOM HAS THE MONITOR (RaceRoom.tsx): one monitor, not two. */
-  if (erg.phase === "live" && raceOpen.roomMonitor) return <View style={{ flex: 1 }} />;
+  if (erg.phase === "live" && raceOpen.roomMonitor) return <View style={{ flex: 1 }}>{roomEl}</View>;
+  if (erg.phase === "live" && mode === null && devFor(me)) {
+    return (
+      <View style={{ flex: 1 }}>
+        {roomEl}
+        <Connected
+          erg={erg}
+          tally={ergTally(erg.name)}
+          picker={<WorkoutPicker cta={setSaid ? "Row anyway" : "Row"} busy={setting} said={setSaid} onGo={(w) => void goRow(w)} />}
+          onBack={leave}
+          onDisconnect={disconnect}
+          onRoom={setRoom}
+          arcade={arcadeFor(me) ? () => setMode("arcade") : undefined}
+        />
+      </View>
+    );
+  }
   if (erg.phase === "live" && mode === null) {
     return (
       /* A phone's width of column on an iPad (src/layout.ts): the monitor takes the whole screen, its picker does not. */
@@ -522,6 +547,7 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
     };
     return (
       <View style={{ flex: 1 }}>
+        {roomEl}
         {waiting ? (
           <Pressable accessibilityRole="button" accessibilityLabel={`Log the ${fmtInt(waiting.meters)} meters you rowed`} onPress={() => openOld(waiting)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, paddingHorizontal: 20, minHeight: 52, borderBottomWidth: 1, borderColor: C.line, backgroundColor: C.paper, opacity: pressed ? 0.6 : 1 })}>
             <Text style={[styles.body, { flex: 1, color: C.ink }]} numberOfLines={1}>
@@ -566,6 +592,18 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
         }}
         onLeave={leave}
         onDisconnect={disconnect}
+        lobby={
+          devFor(me)
+            ? () => {
+                /* BACK TO THE CONNECTED SCREEN, the monitor kept (owner, 2026-12-15: "Discard must NOT
+                   disconnect"): the piece dropped (a logged one stays logged), the picker again. A demo
+                   stops, as its Discard always did. */
+                if (erg.demo) return disconnect();
+                erg.drop();
+                setMode(null);
+              }
+            : undefined
+        }
       />
       </View>
     );
@@ -579,7 +617,7 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
   };
   /* THE ARCADE'S SCREEN, in place of the connect page (crawler/ArcadeOptions.tsx). The looking
    * for monitors goes on behind it; a demo row stops it first. */
-  if (arcadeOpen && (me.isAdmin || me.isDev) && (erg.phase === "idle" || erg.phase === "scanning")) {
+  if (arcadeOpen && arcadeDoor && (erg.phase === "idle" || erg.phase === "scanning")) {
     const demo = (speed: number) => () => {
       setArcadeOpen(false);
       demoGo(speed);
@@ -599,6 +637,7 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
   }
   return (
     <View style={{ flex: 1 }}>
+      {roomEl}
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16 }} keyboardShouldPersistTaps="handled">
         {/* THE TELEMETRY BOX (owner, 2026-11-29: "up top where we say
             telemetry. Let's make that in the nice box like we have it on
@@ -634,7 +673,7 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
             ... run a demo row real time? Because they probably shouldn't"). */}
         {lobbySheet}
         {lobbies ? <RowTogether onPress={() => setLobbyOpen(true)} /> : null}
-        {(erg.phase === "idle" || erg.phase === "scanning") && (me.isAdmin || me.isDev) ? (
+        {(erg.phase === "idle" || erg.phase === "scanning") && arcadeDoor ? (
           <View style={{ marginTop: 8 }}>
             <ArcadeLink label="Arcade" onPress={() => setArcadeOpen(true)} />
           </View>
@@ -821,7 +860,7 @@ export function RaceMonitor({ erg, page, badge, onBack, onDone }: { erg: Erg; /*
   );
 }
 
-function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone, onRead, onLeave, onDisconnect, race: inRace }: { /* In a race (RaceMonitor): its page after the pace, the place on the bar, ← RACE. */ race?: { page: ReactNode; badge: string }; erg: Erg; /* Counts each open of the log (RowScreen `opened`): a row held and come back to opens on the pause page. */ resumed: number; /* The arcade was picked over a free row (RowScreen, `mode`); the owner's alone for now. */ arcade: boolean; /* The page to open on, when the monitor is drawn again mid-row (a demo scrubbed). */ startPage?: number; onPage: (n: number) => void; /* LOG, on a piece that has not logged itself. */ onLog: () => void | Promise<void>; /* The row is logged: on to the form for its photos, or straight to its page. */ onAdd: () => void; onDone: () => void; onRead: () => void; onLeave: () => void; /* Let the monitor go, back to the connect page (RowScreen disconnect). */ onDisconnect: () => void }) {
+function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone, onRead, onLeave, onDisconnect, lobby: toLobby, race: inRace }: { /* ROW DEV (12-15): back to the connected screen, the monitor kept (RowScreen); the row's end is a page, not buttons over the monitor. */ lobby?: () => void; /* In a race (RaceMonitor): its page after the pace, the place on the bar, ← RACE. */ race?: { page: ReactNode; badge: string }; erg: Erg; /* Counts each open of the log (RowScreen `opened`): a row held and come back to opens on the pause page. */ resumed: number; /* The arcade was picked over a free row (RowScreen, `mode`); the owner's alone for now. */ arcade: boolean; /* The page to open on, when the monitor is drawn again mid-row (a demo scrubbed). */ startPage?: number; onPage: (n: number) => void; /* LOG, on a piece that has not logged itself. */ onLog: () => void | Promise<void>; /* The row is logged: on to the form for its photos, or straight to its page. */ onAdd: () => void; onDone: () => void; onRead: () => void; onLeave: () => void; /* Let the monitor go, back to the connect page (RowScreen disconnect). */ onDisconnect: () => void }) {
   const { live, name, error, demo, auto } = erg;
   /* The row's game (arcade/games.ts) is told the row's id once it has one. */
   const boundRow = useRef<string | null>(null);
@@ -969,6 +1008,20 @@ function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone
   const still = at - moved.current.at > IDLE_MS;
   const finished = live.ended && at - endedSince.current >= END_HOLD_MS;
   const over = meters >= 1 && (finished || !!error || still || !!auto);
+  /* THE END IS A PAGE (owner, 2026-12-15: "Do NOT show Log/Discard on the monitor when the rower stops
+   * (e.g. during rest). Instead, swipe over to an end screen ... total meters, total time, Log or
+   * Discard. No stats there"). ROW Dev's: no buttons come up over the monitor when the meters stand
+   * still; the end page is a swipe to the left, and the app turns to it when the PM5 says the piece is
+   * finished (or the connection goes). The race room's monitor is as it was. */
+  const endPage = !!toLobby && !inRace;
+  /* ← BACK, TO THE CONNECTED SCREEN: a row with meters on it asks Log or Discard first ("never lose
+     the row"). */
+  const [askBack, setAskBack] = useState(false);
+  const back = () => {
+    if (!toLobby) return onLeave();
+    if (canLog && auto?.state !== "saved") return setAskBack(true);
+    toLobby();
+  };
   /* A demo row's LOG is a pretend one (Faked); its analytics on their own
    * are the second line. Eight strokes in, there is a piece to read. */
   const canRead = demo && live.strokes >= 8;
@@ -1179,6 +1232,15 @@ function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone
     pages.current?.scrollTo({ x: n * w, animated: n > page });
     setPage(n);
   };
+  /* THE PIECE IS FINISHED (or the monitor gone): the end page, once each time it happens. */
+  const endNow = endPage && meters >= 1 && (finished || !!error);
+  useEffect(() => {
+    if (!endNow || !w) return;
+    pages.current?.scrollTo({ x: 0, animated: true });
+    setPage(0);
+    // Only as it turns true.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [endNow]);
   /* THE ARCADE PICKED, THE ARCADE IN VIEW: before the first stroke the
    * pages sit on it, again as the monitor names its distance and the pages
    * are laid out anew. */
@@ -1245,10 +1307,13 @@ function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone
                 {error && !demo ? <Big label="Reconnect" quiet onPress={erg.connect} k={k} /> : null}
               </>
             )}
-            <Big label="Resume later" quiet onPress={onLeave} k={k} />
+            {/* RESUME LATER IS GONE IN ROW DEV (owner, 2026-12-15: "'Resume later' keeps counting on the PM5;
+                drop it. Only two ways out: Log it (finish) or Back to the lobby"). */}
+            {endPage ? null : <Big label="Resume later" quiet onPress={onLeave} k={k} />}
             {/* NOTHING ROWED, NOTHING TO ASK: DISCONNECT, back to the connect page for another monitor
-                (owner, 2026-12-13). With meters on it, DISCARD asks twice and then does the same. */}
-            {auto?.state === "saved" || auto?.state === "saving" || asking ? null : canLog ? <Big label={sureDrop ? "Sure? Discard" : "Discard"} quiet warn={sureDrop} onPress={() => (sureDrop ? (setSureDrop(false), onDisconnect()) : setSureDrop(true))} k={k} /> : <Big label={demo ? "Stop the demo" : "Disconnect"} quiet onPress={onDisconnect} k={k} />}
+                (owner, 2026-12-13). With meters on it, DISCARD asks twice and then does the same.
+                ROW Dev: DISCARD and BACK keep the monitor, to the connected screen (toLobby). */}
+            {auto?.state === "saved" || auto?.state === "saving" || asking ? null : canLog ? <Big label={sureDrop ? "Sure? Discard" : "Discard"} quiet warn={sureDrop} onPress={() => (sureDrop ? (setSureDrop(false), endPage && toLobby ? toLobby() : onDisconnect()) : setSureDrop(true))} k={k} /> : endPage && toLobby ? <Big label="Back" quiet onPress={toLobby} k={k} /> : <Big label={demo ? "Stop the demo" : "Disconnect"} quiet onPress={onDisconnect} k={k} />}
             {analytics}
           </View>
         </View>
@@ -1286,12 +1351,12 @@ function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone
       {dotsOff ? null : (
       <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: padX, paddingTop: wide ? 2 : 12 }}>
         <Animated.View pointerEvents={backShown ? "auto" : "none"} style={{ flex: 1, alignItems: "flex-start", opacity: page === 0 ? 1 : backFade }}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Back to the app. The row keeps recording." onPress={onLeave} hitSlop={10} style={{ minHeight: (wide ? 34 : 40) * k, justifyContent: "center" }}>
-            <Text style={{ fontFamily: F.monoBold, fontSize: 12 * k, letterSpacing: 2.2, color: C.ink }}>{inRace ? "← RACE" : "← APP"}</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={endPage ? "Back to the connected screen" : "Back to the app. The row keeps recording."} onPress={endPage ? back : onLeave} hitSlop={10} style={{ minHeight: (wide ? 34 : 40) * k, minWidth: endPage ? 64 * k : undefined, justifyContent: "center" }}>
+            <Text style={{ fontFamily: F.monoBold, fontSize: (endPage ? 14 : 12) * k, letterSpacing: 2.2, color: C.ink }}>{inRace ? "← RACE" : endPage ? "← BACK" : "← APP"}</Text>
           </Pressable>
         </Animated.View>
         <Text accessibilityRole="header" numberOfLines={1} style={{ fontFamily: F.monoBold, fontSize: 13 * k, letterSpacing: 2.4, color: C.ink }}>
-          {(order[Math.min(page, last)] === "show" && !showOn ? "Show" : TITLE[order[Math.min(page, last)]]).toUpperCase()}
+          {(order[Math.min(page, last)] === "show" && !showOn ? "Show" : endPage && order[Math.min(page, last)] === "pause" ? "End" : TITLE[order[Math.min(page, last)]]).toUpperCase()}
         </Text>
         <View style={{ flex: 1, alignItems: "flex-end" }}>
           <Eyebrow style={[{ color: error ? C.accent : inRace ? C.ink : undefined }, k > 1 ? { fontSize: 11 * k } : null]}>{inRace && !error ? inRace.badge : who}</Eyebrow>
@@ -1329,6 +1394,21 @@ function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone
         </>
       )}
       {error ? <Text style={[styles.body, { color: C.accent, paddingHorizontal: padX, marginBottom: 6 }]}>{error}</Text> : null}
+      {askBack ? (
+        <Modal visible transparent animationType="fade" supportedOrientations={["portrait", "landscape"]} onRequestClose={() => setAskBack(false)}>
+          <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "center", padding: 20 }}>
+            <View style={{ backgroundColor: C.paper, padding: 22, width: "100%", maxWidth: 520 * k, alignSelf: "center" }}>
+              <Text style={{ fontFamily: F.black, fontSize: 30 * k, lineHeight: 34 * k, color: C.ink, marginBottom: 6 }}>Log or discard?</Text>
+              <Text style={{ fontFamily: F.black, fontSize: 22 * k, color: C.soft, fontVariant: ["tabular-nums"], marginBottom: 18 }}>
+                {fmtInt(meters)} m · {fmtClock(live.elapsedS, false)}
+              </Text>
+              <Big label={`Log ${fmtInt(meters)} m`} onPress={() => (setAskBack(false), void log())} k={k} />
+              <Big label="Discard" quiet warn onPress={() => (setAskBack(false), toLobby?.())} k={k} />
+              <Big label="Keep rowing" quiet onPress={() => setAskBack(false)} k={k} />
+            </View>
+          </View>
+        </Modal>
+      ) : null}
       {/* While the rower is rowing the screen is numbers and nothing else.
           The buttons come up by themselves once the piece is over or the
           handle has been down a few seconds. */}
@@ -1342,7 +1422,9 @@ function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone
           2026-11-28: "I don't want it to say pick up the phone to log ...
           they're just going to do it anyways"); upright it is the buttons. A phone locked upright is never on its side, so
           its buttons come up as before. */}
-      {over && showOn && wide && page !== 0 ? (
+      {endPage ? (
+        <View style={{ height: wide ? 4 : 8 }} />
+      ) : over && showOn && wide && page !== 0 ? (
         <View style={{ height: 8 }} />
       ) : over && page !== 0 ? <View style={{ paddingHorizontal: padX, paddingBottom: wide ? 6 : 16 }}>{wide || k > 1 ? <View style={{ width: Math.min(520 * k, w - padX * 2), alignSelf: "center" }}>{ends}</View> : ends}</View> : dotsOff ? null : <View style={{ height: wide ? 4 : 8 }} />}
     </View>

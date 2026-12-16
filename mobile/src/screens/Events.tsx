@@ -10,7 +10,7 @@ import { LOBBIES_PATH, type LobbyList } from "./Lobbies";
 import { M2D_PATH, type M2dView } from "./M2D";
 import { useRaceDay, type RaceState } from "./RaceDay";
 import { RD1_PATH, type Rd1Board } from "./RaceDay1";
-import { cardBox, raceLive, raceSoon, RaceCardTicking, skin, useRaceExtras, type Race } from "./RaceCards";
+import { cardBox, raceLive, raceSoon, rankJoinable, RaceCardTicking, skin, useRaceExtras, type Race } from "./RaceCards";
 import { setSide, useCardLook, useSide, useSplit, type Side } from "./eventsLook";
 
 /* THE EVENTS TAB, OPT IN (owner, 2026-12-12: "cards for each of these events that have like a
@@ -193,7 +193,11 @@ function useEvents() {
   /* THE RACES rowers start (lobbies.ts): every one still to row or on the water, soonest first. */
   const l = lobbies.data;
   const seen = new Set<string>();
-  const list: Race[] = !races ? [] : [...(l?.mine ?? []), ...(l?.invites ?? []), ...(l?.open ?? [])].filter((r) => r.state !== "done" && !seen.has(r.id) && !!seen.add(r.id)).sort((a, b) => a.startsAt - b.startsAt);
+  const list0: Race[] = !races ? [] : [...(l?.mine ?? []), ...(l?.invites ?? []), ...(l?.open ?? [])].filter((r) => r.state !== "done" && !seen.has(r.id) && !!seen.add(r.id));
+  /* JOINABLE FIRST, BEST FIRST (owner, 2026-12-15: he should not scroll past live races to find one to
+     opt into; RaceCards.tsx rankJoinable), then the live ones and those closing, the soonest first. */
+  const joinable = rankJoinable(list0);
+  const list: Race[] = [...joinable, ...list0.filter((r) => !joinable.includes(r)).sort((a, b) => a.startsAt - b.startsAt)];
   return { dev, now: live ? month(live, true) : null, m2d: m2dCard && !v?.window.over ? m2dCard : null, race: rd2Card, past, races: list };
 }
 type Ev = ReturnType<typeof useEvents>;

@@ -9,6 +9,7 @@ import { PENDING_MIN_M, dropPending, putPending } from "../store";
 import { sendHeld } from "../upload";
 import { armAuto, autoOf, logsItself, onAuto, sendPiece, sweep, type AutoState } from "../autolog";
 import { noteErg } from "./roomErgs";
+import { terminate } from "../pm5/csafe";
 
 /* THE ROW IN PROGRESS, held above the screens (owner, 2026-11-20: "allow me
  * to go to another part of the app and have it not disrupt the logging of
@@ -77,6 +78,10 @@ export type Erg = {
   /* Drop the connection and whatever was recorded, the copy kept on the
    * phone included: the rower logged it, or said to throw it away. */
   discard: () => void;
+  /* DISCARD THAT KEEPS THE MONITOR (owner, 2026-12-15: "discard must keep the rower connected and go
+   * back to this screen"): the piece and its kept copy are dropped, the PM5 stays connected, and is told
+   * to stop the piece. What it says of that piece after is not taken up again; the next piece is. */
+  drop: () => void;
   /* The whole piece as a saved document, or undefined when it is too short
    * to analyse. Does not end the row. */
   doc: () => TelemetryDoc | undefined;
@@ -213,11 +218,22 @@ export function useErg(): Erg {
   const marks = useRef<Mark[]>([]);
   const trail = useRef<Trail[]>([]);
 
+  /* A piece dropped while the monitor stays connected (drop): its meters and time, until the monitor
+   * is on another piece (fewer meters, less time) or at nothing. */
+  const dropped2 = useRef<{ m: number; s: number } | null>(null);
   const handlers: Handlers = {
     onPacket: (p) => {
       const wasOver = model.get().ended;
       model.feed(p);
       const l = model.get();
+      const gone = dropped2.current;
+      if (gone) {
+        if (l.meters < 1 || l.meters + 5 < gone.m || l.elapsedS + 2 < gone.s) dropped2.current = null;
+        else {
+          model.reset();
+          return;
+        }
+      }
       if (!piece.current && !isDemo.current && l.meters >= 1) piece.current = { id: `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, at: Date.now() - Math.round(l.elapsedS * 1000) };
       /* By the packets' own clock as well as the timer below: a timer may
        * not run while the app is behind another, and packets still land. */
@@ -277,6 +293,7 @@ export function useErg(): Erg {
     setDemoOpt(null);
     setAuto(null);
     dropped.current = false;
+    dropped2.current = null;
     if (endTimer.current) clearTimeout(endTimer.current);
     model.reset();
     piece.current = null;
@@ -353,6 +370,18 @@ export function useErg(): Erg {
       fresh();
       if (p) dropPending(p.id).catch(() => null);
       setPhase("idle");
+    },
+    drop: () => {
+      if (isDemo.current) return;
+      const p = piece.current;
+      const l = model.get();
+      const gone = l.meters >= 1 ? { m: l.meters, s: l.elapsedS } : null;
+      /* A logged piece is the site's: only the copy on the phone goes. */
+      if (p && autoOf(p.id)?.state !== "saved") dropPending(p.id).catch(() => null);
+      const lk = link.current;
+      fresh();
+      dropped2.current = gone;
+      if (lk?.send) void lk.send(terminate()).catch(() => null);
     },
     doc: () => {
       try {

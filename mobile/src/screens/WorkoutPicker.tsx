@@ -56,8 +56,8 @@ export function WorkoutPicker({ only, start, cta, busy, said, onGo }: { only?: K
           {kinds.map((x, i) => {
             const on = x.k === kind;
             return (
-              <Pressable key={x.k} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => setKind(x.k)} style={{ flex: 1, height: 40, alignItems: "center", justifyContent: "center", backgroundColor: on ? C.ink : "transparent", borderLeftWidth: i ? 1 : 0, borderColor: C.line }}>
-                <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.monoBold, fontSize: 11, letterSpacing: 1.2, color: on ? C.paper : C.ink, textTransform: "uppercase" }}>{x.label}</Text>
+              <Pressable key={x.k} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => setKind(x.k)} style={{ flex: 1, height: 52, alignItems: "center", justifyContent: "center", backgroundColor: on ? C.ink : "transparent", borderLeftWidth: i ? 1 : 0, borderColor: C.line }}>
+                <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.monoBold, fontSize: 12, letterSpacing: 1.2, color: on ? C.paper : C.ink, textTransform: "uppercase" }}>{x.label}</Text>
               </Pressable>
             );
           })}
@@ -71,7 +71,7 @@ export function WorkoutPicker({ only, start, cta, busy, said, onGo }: { only?: K
             <Big text={`${m.toLocaleString("en-US")} m`} />
             <Picks
               picks={[2000, 5000, 10000].map((x) => ({ label: `${x / 1000}K`, on: m === x, go: () => setMeters(x) }))}
-              custom={{ label: "Meters", value: String(m), keyboard: "number-pad", set: (t) => setMeters(Number(t.replace(/\D/g, "")) || 0) }}
+              custom={{ label: "Meters", value: String(m), clock: false, set: (t) => setMeters(Number(t.replace(/\D/g, "")) || 0) }}
             />
           </>
         ) : null}
@@ -80,7 +80,7 @@ export function WorkoutPicker({ only, start, cta, busy, said, onGo }: { only?: K
             <Big text={clockWords(s)} />
             <Picks
               picks={[20 * 60, 30 * 60, 3600].map((x) => ({ label: clockWords(x), on: s === x, go: () => setSeconds(x) }))}
-              custom={{ label: "m:ss", value: clockWords(s), keyboard: "numbers-and-punctuation", set: (t) => setSeconds(parseClock(t) ?? 0) }}
+              custom={{ label: "Time", value: clockWords(s), clock: true, set: (t) => setSeconds(parseClock(t) ?? 0) }}
             />
           </>
         ) : null}
@@ -101,9 +101,9 @@ export function WorkoutPicker({ only, start, cta, busy, said, onGo }: { only?: K
               <Chip label="Meters" on={v.unit === "distance"} onPress={() => setIv({ ...v, unit: "distance", work: v.unit === "distance" ? v.work : 500 })} />
             </View>
             <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}>
-              <Field label="On" value={v.unit === "time" ? clockWords(v.work) : String(v.work)} keyboard={v.unit === "time" ? "numbers-and-punctuation" : "number-pad"} set={(t) => setIv({ ...v, work: (v.unit === "time" ? parseClock(t) : Number(t.replace(/\D/g, ""))) ?? 0 })} />
-              <Field label="Off" value={clockWords(v.rest)} keyboard="numbers-and-punctuation" set={(t) => setIv({ ...v, rest: Math.min(LIMITS.maxRestS, parseClock(t) ?? 0) })} />
-              <Field label="Rounds" value={v.count ? String(v.count) : ""} placeholder="Open" keyboard="number-pad" set={(t) => setIv({ ...v, count: Math.min(LIMITS.maxIntervals, Number(t.replace(/\D/g, "")) || 0) })} />
+              <Field label="On" value={v.unit === "time" ? clockWords(v.work) : String(v.work)} clock={v.unit === "time"} set={(t) => setIv({ ...v, work: (v.unit === "time" ? parseClock(t) : Number(t.replace(/\D/g, ""))) ?? 0 })} />
+              <Field label="Off" value={clockWords(v.rest)} clock set={(t) => setIv({ ...v, rest: Math.min(LIMITS.maxRestS, parseClock(t) ?? 0) })} />
+              <Field label="Rounds" value={v.count ? String(v.count) : ""} placeholder="Open" set={(t) => setIv({ ...v, count: Math.min(LIMITS.maxIntervals, Number(t.replace(/\D/g, "")) || 0) })} />
             </View>
           </>
         ) : null}
@@ -127,51 +127,60 @@ function Big({ text }: { text: string }) {
 
 function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} style={{ flex: 1, height: 38, borderWidth: 1, borderColor: on ? C.ink : C.line, backgroundColor: on ? C.ink : "transparent", alignItems: "center", justifyContent: "center", paddingHorizontal: 4 }}>
-      <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.monoBold, fontSize: 12, color: on ? C.paper : C.ink }}>{label}</Text>
+    <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} style={{ flex: 1, height: BOX_H, borderWidth: 1, borderColor: on ? C.ink : C.line, backgroundColor: on ? C.ink : "transparent", alignItems: "center", justifyContent: "center", paddingHorizontal: 4 }}>
+      <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.monoBold, fontSize: 14, color: on ? C.paper : C.ink }}>{label}</Text>
     </Pressable>
   );
 }
 
-type Kb = "number-pad" | "numbers-and-punctuation";
-/* A box that keeps what is typed until it is left, then takes it. */
-function Field({ label, value, placeholder, keyboard, set }: { label: string; value: string; placeholder?: string; keyboard: Kb; set: (t: string) => void }) {
+/* EVERY BOX THE SAME SIZE (owner, 2026-12-15: "The custom meters box and the 2K/5K/10K chips are different
+   sizes → same size"), and big enough for a thumb. */
+const BOX_H = 52;
+
+/* TIME ON THE NUMBER PAD (owner, 2026-12-15: "meters uses the number pad, TIME uses the text keyboard →
+   fix"): digits only, put in their places from the right as they are typed, as the log form takes a
+   time ("2000" is 20:00, "130" is 1:30, "45" is 45 s). */
+const digitsClock = (d: string): string => (d.length <= 2 ? d : d.length <= 4 ? `${d.slice(0, -2)}:${d.slice(-2)}` : `${d.slice(0, -4)}:${d.slice(-4, -2)}:${d.slice(-2)}`);
+const clockOfDigits = (d: string): string => (d.length <= 2 ? `0:${d.padStart(2, "0")}` : digitsClock(d));
+
+/* A box that keeps what is typed until it is left, then takes it. `clock`: a time, on the number pad. */
+function Field({ label, value, placeholder, clock, bare, on, set }: { label: string; value: string; placeholder?: string; clock?: boolean; /* No label over it: the box sits in a row of picks, their size. */ bare?: boolean; on?: boolean; set: (t: string) => void }) {
   const [text, setText] = useState<string | null>(null);
+  const take = () => {
+    if (text !== null && !(clock && !text.replace(/\D/g, ""))) set(clock ? clockOfDigits(text.replace(/\D/g, "")) : text);
+    setText(null);
+  };
+  const shown = text === null ? value : clock ? digitsClock(text.replace(/\D/g, "")) : text;
   return (
     <View style={{ flex: 1 }}>
-      <Text style={{ fontFamily: F.mono, fontSize: 10, letterSpacing: 1.2, color: C.gray, textTransform: "uppercase", marginBottom: 4 }}>{label}</Text>
+      {bare ? null : <Text style={{ fontFamily: F.mono, fontSize: 10, letterSpacing: 1.2, color: C.gray, textTransform: "uppercase", marginBottom: 4 }}>{label}</Text>}
       <TextInput
         accessibilityLabel={label}
-        value={text ?? value}
+        value={shown}
         placeholder={placeholder}
         placeholderTextColor={C.gray}
-        keyboardType={keyboard}
+        keyboardType="number-pad"
+        inputMode="numeric"
         returnKeyType="done"
         selectTextOnFocus
-        onChangeText={setText}
-        onEndEditing={() => {
-          if (text !== null) set(text);
-          setText(null);
-        }}
-        onBlur={() => {
-          if (text !== null) set(text);
-          setText(null);
-        }}
-        style={{ height: 44, borderWidth: 1, borderColor: C.line, paddingHorizontal: 12, fontFamily: F.bold, fontSize: 17, color: C.ink, fontVariant: ["tabular-nums"] }}
+        onChangeText={(t) => setText(clock ? t.replace(/\D/g, "").slice(-6) : t)}
+        onEndEditing={take}
+        onBlur={take}
+        style={{ height: BOX_H, borderWidth: 1, borderColor: on ? C.ink : C.line, backgroundColor: on ? C.ink : "transparent", paddingHorizontal: 8, fontFamily: F.bold, fontSize: 17, color: on ? C.paper : C.ink, fontVariant: ["tabular-nums"], textAlign: bare ? "center" : "left" }}
       />
     </View>
   );
 }
 
-function Picks({ picks, custom }: { picks: { label: string; on: boolean; go: () => void }[]; custom: { label: string; value: string; keyboard: Kb; set: (t: string) => void } }) {
+function Picks({ picks, custom }: { picks: { label: string; on: boolean; go: () => void }[]; custom: { label: string; value: string; clock: boolean; set: (t: string) => void } }) {
+  /* The box is the fourth pick: empty while a pick is on, the number in it (on) when it is another. */
+  const other = !picks.some((p) => p.on);
   return (
-    <View style={{ flexDirection: "row", gap: 6, marginTop: 12, alignItems: "flex-end" }}>
+    <View style={{ flexDirection: "row", gap: 6, marginTop: 12 }}>
       {picks.map((p) => (
         <Chip key={p.label} label={p.label} on={p.on} onPress={p.go} />
       ))}
-      <View style={{ flex: 1.3 }}>
-        <Field label={custom.label} value={custom.value} keyboard={custom.keyboard} set={custom.set} />
-      </View>
+      <Field bare label={custom.label} placeholder="Other" value={other ? custom.value : ""} on={other} clock={custom.clock} set={custom.set} />
     </View>
   );
 }
