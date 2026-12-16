@@ -98,9 +98,13 @@ export type TelemetryCurve = { n: number; points: number[] };
  * workout, track work vs rest, never auto-discard on a new interval"; "label each interval work vs
  * rest, with rest times"). The work and the rest that follows it, in the document's integer units.
  *
- * TOTALS ARE WORK ONLY: an interval document's totals (meters, time, pace) are the sum of its
- * intervals' WORK, the way Concept2's own logbook adds an interval workout up; the rest — its time,
- * and any meters paddled in it — is kept here, beside each interval, and never in the totals.
+ * THE TOTAL METERS COUNT THE REST'S (owner, 2026-12-16: "Total can count the rest meters as
+ * well"): an interval document's totals.meters is its intervals' work meters and the meters pulled
+ * in their rests (restOf), the way Concept2 credits rest meters to a rower's total. Its time and pace
+ * are the WORK's alone (workOf), as Concept2's logbook adds an interval workout up; the rest's time
+ * is kept here, beside each interval, and never in the totals. Before 2026-12-16 the meters were the
+ * work's alone too (the rest's were almost always none). The monitor's own summary (0x39) is the
+ * work alone and is not read for these totals, so a rest meter is never counted twice.
  *
  * `startHundredths` is where the work began on the piece's whole clock (work and rest, from the
  * first stroke), so the work runs to start + work and the rest to start + work + rest.
@@ -373,13 +377,13 @@ export function buildTelemetryDoc(model: TelemetryModel, now = new Date()): Tele
   /* An interval workout's totals are its work alone (TelemetryInterval): summed here, never read off
    * the monitor's status, whose clock and meters start again with every interval. */
   const work = intervals ? workOf(intervals) : null;
-  const meters = work ? work.meters : Math.floor(summary.s39?.distanceM ?? g?.distanceM ?? lastStroke?.distanceM ?? 0);
+  const meters = work && intervals ? work.meters + restOf(intervals).meters : Math.floor(summary.s39?.distanceM ?? g?.distanceM ?? lastStroke?.distanceM ?? 0);
   const tenths = work ? work.tenths : Math.round((summary.s39?.elapsedHundredths ?? g?.elapsedHundredths ?? r(lastStroke?.elapsedS, 100)) / 10);
   const totals: TelemetryTotals = {
     meters,
     tenths,
     strokes: lastStroke?.n ?? 0,
-    avgPaceTenths: work ? derivePaceTenths(meters, tenths) : (summaryPaceTenths(summary) ?? (model.a1?.averagePaceS ? Math.round(model.a1.averagePaceS * 10) : null) ?? derivePaceTenths(meters, tenths)),
+    avgPaceTenths: work ? derivePaceTenths(work.meters, tenths) : (summaryPaceTenths(summary) ?? (model.a1?.averagePaceS ? Math.round(model.a1.averagePaceS * 10) : null) ?? derivePaceTenths(meters, tenths)),
     avgWatts: orNull(summary.s3a?.watts) ?? orNull(model.a2?.averagePowerW) ?? orNull(model.a1?.averagePowerW) ?? mean(model.strokes.map((s) => s.watts)),
     avgSpm: orNull(summary.s39?.avgStrokeRate) ?? mean(model.strokes.map((s) => s.spm)),
     avgHr: orNull(summary.s39?.avgHeartRate) ?? mean(model.strokes.map((s) => s.hr)),
@@ -440,6 +444,17 @@ export function workOf(intervals: TelemetryInterval[]): { meters: number; tenths
   for (const v of intervals) {
     m += v.workTenths;
     h += v.workHundredths;
+  }
+  return { meters: Math.floor(m / 10), tenths: Math.round(h / 10) };
+}
+
+/* The rests of an interval workout: the meters pulled in them (whole) and their time (tenths). */
+export function restOf(intervals: TelemetryInterval[]): { meters: number; tenths: number } {
+  let m = 0;
+  let h = 0;
+  for (const v of intervals) {
+    m += v.restTenths;
+    h += v.restHundredths;
   }
   return { meters: Math.floor(m / 10), tenths: Math.round(h / 10) };
 }

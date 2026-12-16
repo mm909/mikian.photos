@@ -48,9 +48,15 @@ import { buildTelemetryDoc, fitTelemetryDoc, type TelemetryCurve, type Telemetry
  * rest for the row stopping, and each new interval for a new row). `index` counts from 1; `of` is
  * how many the workout has, when the app wrote it to the monitor (null for one set at the PM5, or an
  * open-ended one); `restLeft` is the seconds of rest still to go, when the monitor says. `workS` and
- * `workM` are this interval's own work so far. For the live monitor's indicator ("3 / 8 · WORK",
- * "REST 0:24"), which is not drawn yet. */
-export type IntervalNow = { index: number; of: number | null; phase: "work" | "rest"; restLeft?: number; workS: number; workM: number };
+ * `workM` are this interval's own work so far; `restS` and `restM` its rest so far (meters pulled in
+ * a rest: owner, 2026-12-16, "They might be rowing some meters during the rest periods as well").
+ * `plan` is one interval's work (seconds or meters) and rest (seconds), off the picker when the app
+ * wrote the workout, else off what the monitor says (the work on its status, the rest off its rest
+ * clock); null parts are not known yet. `past` is every interval that is over. For the live
+ * monitor's timeline (screens/Intervals.tsx IntervalBar, owner 12-16: "a horizontal timeline of the
+ * interval ... label it with colours, work, rest ... show how close they are"). */
+export type IntervalPart = { workS: number; workM: number; restS: number; restM: number };
+export type IntervalNow = IntervalPart & { index: number; of: number | null; phase: "work" | "rest"; restLeft?: number; plan: { unit: "time" | "distance"; work: number | null; rest: number | null }; past: IntervalPart[]; /* The workout is over. */ over?: boolean };
 
 export type Live = {
   /* Any packet seen yet. */
@@ -93,14 +99,16 @@ export type Live = {
   /* The last stroke's drive length, meters (the race's stroke log, erg/trail.ts). */
   driveM: number;
   /* An interval workout: where it is (IntervalNow). Absent on any other piece. On an interval
-   * workout `elapsedS` and `meters` are the WORK so far, all the intervals added up; they stand
-   * still through each rest and go on from there. */
+   * workout `elapsedS` is the WORK so far, all the intervals added up, standing still through each
+   * rest; `meters` is the work AND any meters pulled in the rests (owner, 2026-12-16: "Total can
+   * count the rest meters as well"), and `avgPace` the work's alone. `workM` is the work's meters. */
   interval?: IntervalNow;
   /* JOINED MID-PIECE (owner, 2026-12-16: "if I join halfway through a 5K, even though we'll only
    * have half of the data, that's okay. We can still trust it"): where the monitor's own clock and
    * meters stood when the phone first heard it, when a piece was already under way. Absent when the
    * phone was there from the start. */
   joined?: { s: number; m: number };
+  workM?: number;
 };
 
 export const EMPTY_LIVE: Live = {
@@ -176,7 +184,7 @@ export function createLive(onNewPiece?: (was: Live, doc: TelemetryDoc | undefine
    * that are over, `cur` the one being rowed or rested, and what the screens get as the row's
    * meters and time is the two together — the work only (the rest is kept beside each interval,
    * TelemetryInterval in pm5/session.ts). */
-  type Iv = { n: number; startS: number; fromM: number; workS: number; workM: number; restS: number; restM: number; phase: "work" | "rest"; restFirst: number | null; restLast: number | null; restWall: number };
+  type Iv = { n: number; startS: number; fromM: number; workS: number; workM: number; restS: number; restM: number; phase: "work" | "rest"; restFirst: number | null; restLast: number | null; restWall: number; /* The rest meters the monitor said first in this rest (a count that runs on across rests, below). */ restM0: number | null };
   let ivOn = false;
   let ivType = -1;
   let ivDone: Iv[] = [];
@@ -188,6 +196,7 @@ export function createLive(onNewPiece?: (was: Live, doc: TelemetryDoc | undefine
   let doneWorkS = 0;
   let doneWorkM = 0;
   let doneClockS = 0;
+  let doneRestM = 0;
   let ivOver = false;
   /* Strokes counted again from one each interval are numbered on from the last. */
   let strokeBase = 0;
@@ -210,7 +219,7 @@ export function createLive(onNewPiece?: (was: Live, doc: TelemetryDoc | undefine
     cur = null;
     base = { t: 0, m: 0 };
     lastRaw = { t: 0, m: 0 };
-    doneWorkS = doneWorkM = doneClockS = 0;
+    doneWorkS = doneWorkM = doneClockS = doneRestM = 0;
     ivOver = false;
     strokeBase = 0;
     rawStrokePrev = 0;
@@ -239,8 +248,9 @@ export function createLive(onNewPiece?: (was: Live, doc: TelemetryDoc | undefine
     doneWorkS += v.workS;
     doneWorkM += v.workM;
     doneClockS += v.workS + v.restS;
+    doneRestM += v.restM;
   };
-  const openIv = (): Iv => ({ n: ivDone.length + 1, startS: doneClockS, fromM: doneWorkM, workS: 0, workM: 0, restS: 0, restM: 0, phase: "work", restFirst: null, restLast: null, restWall: Date.now() });
+  const openIv = (): Iv => ({ n: ivDone.length + 1, startS: doneClockS, fromM: doneWorkM, workS: 0, workM: 0, restS: 0, restM: 0, phase: "work", restFirst: null, restLast: null, restWall: Date.now(), restM0: null });
   /* The interval states the PM5 rests in: the rest itself, and its way in and out. */
   const RESTING = new Set<number>([WorkoutState.INTERVALREST, WorkoutState.INTERVALWORKTIMETOREST, WorkoutState.INTERVALWORKDISTANCETOREST, WorkoutState.INTERVALRESTENDTOWORKTIME, WorkoutState.INTERVALRESTENDTOWORKDISTANCE]);
   const INTERVAL_TYPES = new Set<number>([6, 7, 8, 9, 12]);
@@ -290,6 +300,7 @@ export function createLive(onNewPiece?: (was: Live, doc: TelemetryDoc | undefine
       cur.restWall = Date.now();
       cur.restFirst = null;
       cur.restLast = null;
+      cur.restM0 = null;
       return;
     }
     /* Resting. */
@@ -306,15 +317,31 @@ export function createLive(onNewPiece?: (was: Live, doc: TelemetryDoc | undefine
     base = raw.t >= lastRaw.t * 0.5 && raw.t > 1 ? raw : { t: 0, m: 0 };
     lastRaw = raw;
   };
-  /* The work so far, every interval added up. */
-  const workNow = () => ({ s: doneWorkS + (cur?.workS ?? 0), m: doneWorkM + (cur?.workM ?? 0) });
+  /* The work so far, every interval added up; and the meters pulled in the rests beside it. */
+  const workNow = () => ({ s: doneWorkS + (cur?.workS ?? 0), m: doneWorkM + (cur?.workM ?? 0), restM: doneRestM + (cur?.restM ?? 0) });
+  /* One interval's work and rest: the picker's when the app wrote the workout; else the monitor's
+     own (its status carries one interval's work: time in hundredths or meters), and the rest off
+     the first rest it counted down, or the rests that are over. */
+  const planOf = (): IntervalNow["plan"] => {
+    const p = planned();
+    if (p) return { unit: p.unit, work: p.work, rest: p.rest };
+    const unit = gen?.workoutDurationType === DurationType.DISTANCE ? "distance" : "time";
+    const work = gen && gen.workoutDuration > 0 && (gen.workoutDurationType === DurationType.DISTANCE || gen.workoutDurationType === DurationType.TIME) ? (unit === "time" ? gen.workoutDuration / 100 : gen.workoutDuration) : null;
+    const counted = [...ivDone, ...(cur ? [cur] : [])].find((v) => v.restFirst !== null && v.restLast !== null && v.restLast < v.restFirst);
+    const rest = counted && counted.restFirst !== null ? Math.round(counted.restFirst) : ivDone.length ? Math.round(ivDone[0].restS) : null;
+    return { unit, work, rest };
+  };
+  const partOf = (v: Iv): IntervalPart => ({ workS: v.workS, workM: v.workM, restS: v.restS, restM: v.restM });
   const intervalNow = (): IntervalNow | undefined => {
     if (!ivOn) return undefined;
     const p = planned();
     const of = p && p.count > 0 ? p.count : null;
+    const plan = planOf();
     const v = cur ?? ivDone[ivDone.length - 1];
-    if (!v) return { index: 1, of, phase: "work", workS: 0, workM: 0 };
-    const now: IntervalNow = { index: v.n, of, phase: cur ? cur.phase : "work", workS: v.workS, workM: v.workM };
+    if (!v) return { index: 1, of, phase: "work", workS: 0, workM: 0, restS: 0, restM: 0, plan, past: [] };
+    if (ivOver && !cur) return { index: v.n, of, phase: "work", workS: v.workS, workM: v.workM, restS: v.restS, restM: v.restM, plan, past: ivDone.map(partOf), over: true };
+    const resting = !!cur && cur.phase === "rest";
+    const now: IntervalNow = { index: v.n, of, phase: resting ? "rest" : "work", workS: v.workS, workM: v.workM, restS: resting && cur ? restSoFar(cur) : v.restS, restM: v.restM, plan, past: (cur ? ivDone : ivDone.slice(0, -1)).map(partOf) };
     if (cur && cur.phase === "rest") {
       if (cur.restFirst !== null && cur.restLast !== null && cur.restLast < cur.restFirst) now.restLeft = cur.restLast;
       else if (p) now.restLeft = Math.max(0, p.rest - restSoFar(cur));
@@ -368,7 +395,8 @@ export function createLive(onNewPiece?: (was: Live, doc: TelemetryDoc | undefine
       interval(g);
       const w = workNow();
       live.elapsedS = w.s;
-      live.meters = w.m;
+      live.meters = w.m + w.restM;
+      live.workM = w.m;
       live.targetM = 0;
       live.targetS = 0;
       live.ended = isEnded(g.workoutState) && w.m > 0;
@@ -391,11 +419,19 @@ export function createLive(onNewPiece?: (was: Live, doc: TelemetryDoc | undefine
   };
   const a1 = (a: AdditionalStatus1) => {
     la1 = a;
-    /* The rest clock ticks on 0x32: the rest left is said as it goes. */
+    /* The rest clock ticks on 0x32: the rest left is said as it goes, and the meters pulled in the
+       rest beside it (0x32's rest distance; owner, 2026-12-16: "They might be rowing some meters
+       during the rest periods as well ... make sure we check it"). The spec has that count as this
+       rest's; should a monitor run it on across the rests instead, the first it says in a rest is the
+       rests before it (to the meter), and that is taken from what follows: never counted twice. */
     if (ivOn && cur && cur.phase === "rest") {
       if (cur.restFirst === null) cur.restFirst = a.restTimeS;
       cur.restLast = a.restTimeS;
-      cur.restM = Math.max(cur.restM, a.restDistanceM);
+      if (cur.restM0 === null) cur.restM0 = a.restDistanceM;
+      const runsOn = doneRestM >= 5 && cur.restM0 >= doneRestM - 1 && cur.restM0 <= doneRestM + 3;
+      cur.restM = Math.max(cur.restM, runsOn ? a.restDistanceM - cur.restM0 : a.restDistanceM);
+      const w = workNow();
+      live.meters = w.m + w.restM;
       live.interval = intervalNow();
     }
     live.spm = a.strokeRate;
@@ -482,7 +518,8 @@ export function createLive(onNewPiece?: (was: Live, doc: TelemetryDoc | undefine
       ivOver = true;
       const w = workNow();
       live.elapsedS = w.s;
-      live.meters = w.m;
+      live.meters = w.m + w.restM;
+      live.workM = w.m;
       live.avgPace = w.m > 0 && w.s > 0 ? (w.s / w.m) * 500 : 0;
       live.ended = w.m > 0;
       live.interval = intervalNow();
@@ -508,7 +545,7 @@ export function createLive(onNewPiece?: (was: Live, doc: TelemetryDoc | undefine
        * Row", and the number is its serial. */
       device: { name: deviceName, serial: deviceName.match(/(\d{6,12})/)?.[1] ?? "", simulated, model: null, firmware: null, hardware: null },
       /* An interval workout's clock and meters are its work so far, not the one interval's. */
-      general: gen && ivOn ? { ...gen, elapsedHundredths: Math.round(live.elapsedS * 100), distanceM: live.meters } : gen,
+      general: gen && ivOn ? { ...gen, elapsedHundredths: Math.round(live.elapsedS * 100), distanceM: live.workM ?? live.meters } : gen,
       a1: la1,
       a2: la2,
       summary: sum,

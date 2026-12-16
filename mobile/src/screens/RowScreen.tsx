@@ -10,6 +10,8 @@ import { WorkoutPicker } from "./WorkoutPicker";
 import { Connected } from "./Connected"; /* 12-15 lobby; live 12-16 */
 import { ConnectPage } from "./ConnectPage"; /* 12-16 */
 import { WorkoutState } from "../pm5/pm5";
+import { IntervalBar } from "./Intervals"; /* 12-16 endrow */
+import { EndPage, EndSheet, type EndAct, type EndStatus } from "./EndRow"; /* 12-16 endrow */
 import { RaceRoom } from "./RaceRoom";
 import { RacesPage, type RoomOpen } from "./Races"; /* 12-16 races */
 import { choose, keepLast, sendWorkout, type Workout } from "../erg/workout";
@@ -606,18 +608,16 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
         }}
         onLeave={leave}
         onDisconnect={disconnect}
-        lobby={
-          devFor(me)
-            ? () => {
-                /* BACK TO THE CONNECTED SCREEN, the monitor kept (owner, 2026-12-15: "Discard must NOT
-                   disconnect"): the piece dropped (a logged one stays logged), the picker again. A demo
-                   stops, as its Discard always did. */
-                if (erg.demo && !erg.dummy) return disconnect();
-                erg.drop();
-                setMode(null);
-              }
-            : undefined
-        }
+        lobby={() => {
+          /* BACK TO THE CONNECTED SCREEN, the monitor kept (owner, 2026-12-15: "Discard must NOT
+             disconnect"): the piece dropped (a logged one stays logged), the picker again. A demo
+             stops, as its Discard always did. LIVE FOR EVERYONE 12-16 (owner: "All this stuff can go
+             live"): the END page, ← BACK's sheet, no Resume later; the store app's picker is the
+             connected screen's place until that screen is live too. */
+          if (erg.demo && !erg.dummy) return disconnect();
+          erg.drop();
+          setMode(null);
+        }}
       />
       </View>
     );
@@ -1175,6 +1175,26 @@ function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [w, prodPage, raceFirst, showOn]);
 
+  /* THE END PAGE'S WAYS OUT, by where the row is: logged (Add photos, Done), on its way in, or not
+     yet (Log, and Discard asked twice; Back with nothing rowed). */
+  const endStatus: EndStatus | null =
+    auto?.state === "saved" ? { big: "Logged", color: C.good } : auto?.state === "saving" || asking ? { big: `Logging ${fmtInt(meters)} m`, color: C.ink } : auto?.state === "waiting" ? { big: "Not sent yet", small: "Kept on this phone. It sends itself.", color: C.accent } : auto?.state === "refused" ? { big: "Not logged", small: auto.error, color: C.accent } : null;
+  const endActs: EndAct[] =
+    auto?.state === "saved"
+      ? [
+          { label: "Add photos", onPress: onAdd, kind: "log" },
+          { label: "Done", onPress: onDone, kind: "quiet" },
+        ]
+      : auto?.state === "saving" || asking
+        ? []
+        : [
+            { label: auto ? "Try again" : canLog ? `Log ${fmtInt(meters)} m` : "Nothing to log", onPress: () => void log(), kind: "log", disabled: !canLog },
+            ...(error && !demo ? [{ label: "Reconnect", onPress: () => void erg.connect(), kind: "quiet" as const }] : []),
+            canLog
+              ? { label: sureDrop ? "Sure? Discard" : "Discard", onPress: () => (sureDrop ? (setSureDrop(false), toLobby ? toLobby() : onDisconnect()) : setSureDrop(true)), kind: "danger" as const, sure: sureDrop }
+              : { label: "Back", onPress: () => (toLobby ? toLobby() : onDisconnect()), kind: "quiet" as const },
+          ];
+  if (demo && endPage) endActs.push({ label: "Just its analytics", onPress: onRead, kind: "quiet", disabled: !canRead });
   const plain = Platform.OS === "web" ? ({ cursor: "auto" } as ViewStyle) : null;
   const leaf = (children: ReactNode, style?: ViewStyle) => (
     <Pressable accessible={false} onPress={next} style={[{ width: w, height: h }, plain, style]}>
@@ -1204,7 +1224,11 @@ function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone
      * back (App.tsx); DISCARD, asked twice, as it is a press from a row.
      * On its side the figures and the buttons sit side by side. Not a page
      * a tap turns: its presses are its buttons. */
-    pause: (
+    /* THE END PAGE (12-16, EndRow.tsx): the meters and the time, and the way out; its look picked in
+       ROW Dev, look 1 for everybody else. The race room keeps the pause page below. */
+    pause: endPage ? (
+      <EndPage dev={devFor(me)} meters={meters} seconds={live.elapsedS} demo={demo} status={endStatus} acts={endActs} w={w} h={h} wide={wide} k={k} padX={padX} />
+    ) : (
       <ScrollView style={{ width: w, height: h }} contentContainerStyle={{ flexGrow: 1, paddingHorizontal: padX, paddingVertical: 12, justifyContent: "center" }} showsVerticalScrollIndicator={false}>
         <View style={wide ? { flexDirection: "row", alignItems: "center", gap: 28 * k } : k > 1 ? { width: "100%", maxWidth: 520 * k, alignSelf: "center" } : undefined}>
           <View style={wide ? { flex: 1 } : { marginBottom: 18 }}>
@@ -1318,21 +1342,8 @@ function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone
         </>
       )}
       {error ? <Text style={[styles.body, { color: C.accent, paddingHorizontal: padX, marginBottom: 6 }]}>{error}</Text> : null}
-      {askBack ? (
-        <Modal visible transparent animationType="fade" supportedOrientations={["portrait", "landscape"]} onRequestClose={() => setAskBack(false)}>
-          <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "center", padding: 20 }}>
-            <View style={{ backgroundColor: C.paper, padding: 22, width: "100%", maxWidth: 520 * k, alignSelf: "center" }}>
-              <Text style={{ fontFamily: F.black, fontSize: 30 * k, lineHeight: 34 * k, color: C.ink, marginBottom: 6 }}>Log or discard?</Text>
-              <Text style={{ fontFamily: F.black, fontSize: 22 * k, color: C.soft, fontVariant: ["tabular-nums"], marginBottom: 18 }}>
-                {fmtInt(meters)} m · {fmtClock(live.elapsedS, false)}
-              </Text>
-              <Big label={`Log ${fmtInt(meters)} m`} onPress={() => (setAskBack(false), void log())} k={k} />
-              <Big label="Discard" quiet warn onPress={() => (setAskBack(false), toLobby?.())} k={k} />
-              <Big label="Keep rowing" quiet onPress={() => setAskBack(false)} k={k} />
-            </View>
-          </View>
-        </Modal>
-      ) : null}
+      {/* ← BACK WITH A ROW ON IT (12-16, EndRow.tsx EndSheet): slides up; Log, Discard, Keep rowing. */}
+      {askBack ? <EndSheet dev={devFor(me)} meters={meters} seconds={live.elapsedS} k={k} onLog={() => (setAskBack(false), void log())} onDiscard={() => (setAskBack(false), toLobby?.())} onKeep={() => setAskBack(false)} /> : null}
       {/* While the rower is rowing the screen is numbers and nothing else.
           The buttons come up by themselves once the piece is over or the
           handle has been down a few seconds. */}
@@ -1538,9 +1549,14 @@ function Main({ erg, wide, width, k = 1 }: { erg: Erg; wide: boolean; width: num
   const avgSize = Math.min((wide ? 150 : 132) * k, Math.floor(avgBox / 4.05));
   /* The small words over the figures, at an iPad's scale. */
   const eye = k > 1 ? { fontSize: 11 * k } : null;
+  /* AN INTERVAL WORKOUT (owner, 2026-12-16: "a horizontal timeline of the interval ... label it with
+     colours, work, rest ... show how close they are"): the timeline over the figures, which interval
+     and what is left of it big; the pace and the time are the work's and say so, the meters count
+     any pulled in a rest ("Total can count the rest meters as well"). */
+  const iv = live.interval;
   const avg = (
     <View style={{ flex: wide ? 1.35 : undefined, justifyContent: "center" }}>
-      <Eyebrow style={[{ color: C.ink }, eye]}>Average pace</Eyebrow>
+      <Eyebrow style={[{ color: C.ink }, eye]}>{iv ? "Work pace" : "Average pace"}</Eyebrow>
       <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ fontFamily: F.black, fontSize: avgSize, lineHeight: Math.round(avgSize * 1.08), color: C.accent, fontVariant: ["tabular-nums"], letterSpacing: -2 }}>
         {fmtPace(live.avgPace)}
       </Text>
@@ -1575,9 +1591,23 @@ function Main({ erg, wide, width, k = 1 }: { erg: Erg; wide: boolean; width: num
       {/* The split right now, to the second: its tenths only flicker. */}
       {cell("Current pace", live.pace > 0 && live.pace < 600 ? fmtClock(live.pace, false) : "-:--")}
       {cell("Meters", fmtInt(Math.floor(live.meters)))}
-      {cell("Time", fmtClock(live.elapsedS, false))}
+      {cell(iv ? "Work time" : "Time", fmtClock(live.elapsedS, false))}
     </View>
   );
+  const body = (
+    <View style={{ flex: wide ? 1 : undefined, flexDirection: wide ? "row" : "column", justifyContent: "center" }}>
+      {avg}
+      {three}
+    </View>
+  );
+  if (iv) {
+    return (
+      <View style={{ flex: 1, justifyContent: "center", paddingTop: wide ? 2 : 0 }}>
+        <IntervalBar iv={iv} paceS={live.avgPace} k={k} wide={wide} />
+        {body}
+      </View>
+    );
+  }
   return (
     <View style={{ flex: 1, flexDirection: wide ? "row" : "column", justifyContent: "center" }}>
       {avg}
