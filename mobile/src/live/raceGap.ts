@@ -21,6 +21,21 @@ const RECENT_MS = 10_000;
 
 export class GapBook {
   private trails = new Map<string, { ms: number; m: number }[]>();
+  private eased = new Map<string, { ms: number; v: number }>();
+
+  /* STEADY TO READ: a boat's meters come a read at a time and are carried on between reads, so the
+     raw gap can jump a second or two at a read. What is shown follows it over about two seconds. */
+  steady(k: string, raw: number | null, nowMs: number): number | null {
+    if (raw === null) {
+      this.eased.delete(k);
+      return null;
+    }
+    const was = this.eased.get(k);
+    const dt = was ? Math.max(0, nowMs - was.ms) : Infinity;
+    const v = was && Math.abs(raw - was.v) < 30 ? was.v + (raw - was.v) * (1 - Math.exp(-dt / 2000)) : raw;
+    this.eased.set(k, { ms: nowMs, v });
+    return v;
+  }
 
   /* Each boat's meters, as the screen draws them (a second apart at most is plenty). */
   note(boats: GapBoat[], nowMs: number): void {

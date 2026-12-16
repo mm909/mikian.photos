@@ -315,7 +315,7 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
      page's LOG and DISCARD do; home, ← BACK is the results. */
   if (showMonitor && erg) {
     const meB = meIdx >= 0 ? boats[meIdx] : null;
-    const field: Near[] = meB ? boats.map((b, j) => ({ id: b.k, name: b.k === snap?.me ? "You" : b.name, place: j + 1, done: !!b.ended, gap: b.k === meB.k ? 0 : gaps.current.gap(meB, b, meters, erg.live.avgPace) })) : [];
+    const field: Near[] = meB ? boats.map((b, j) => ({ id: b.k, name: b.k === snap?.me ? "You" : b.name, place: j + 1, done: !!b.ended, gap: b.k === meB.k ? 0 : gaps.current.steady(b.k, gaps.current.gap(meB, b, meters, erg.live.avgPace), Date.now()) })) : [];
     const back = () => (myDone ? setBoard(true) : setLeaving(true));
     return (
       <Modal visible animationType="none" presentationStyle="fullScreen" supportedOrientations={ORIENT} onRequestClose={back}>
