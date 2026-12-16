@@ -4,7 +4,7 @@ import { api } from "../api";
 import type { Erg } from "../erg/useErg";
 import { BackIcon } from "../icons";
 import { MAX_W } from "../layout";
-import { C, F, fmtInt } from "../theme";
+import { C, F, fmtInt, isDark } from "../theme";
 import { Btn } from "../ui";
 import { LOBBIES_PATH, OpenSheet, type LobbyList } from "./Lobbies";
 import { useLobbyLook } from "./lobbyLook";
@@ -109,7 +109,7 @@ export function Connected({ erg, tally, picker, onBack, onDisconnect, onRoom, ar
             <Text style={{ fontFamily: F.black, fontSize: 40, lineHeight: 44, color: C.ink, marginTop: 4, textTransform: "uppercase" }}>Row</Text>
             <View style={{ marginTop: 10 }}>{picker}</View>
             {arcade ? <Btn label="Play the arcade" quiet onPress={arcade} style={{ marginTop: 12 }} /> : null}
-            <View style={{ marginTop: 34, marginHorizontal: -20, paddingHorizontal: 20, paddingTop: 22, paddingBottom: 26, backgroundColor: K.bg }}>
+            <View style={{ marginTop: 34, marginHorizontal: -20, paddingHorizontal: 20, paddingTop: 22, paddingBottom: 26, backgroundColor: K.bg, borderTopWidth: isDark() ? 1 : 0, borderColor: "#3a3a3a" }}>
               <Text style={{ fontFamily: F.black, fontSize: 40, lineHeight: 44, color: K.ink, textTransform: "uppercase" }}>Race</Text>
               {raceRows}
             </View>
