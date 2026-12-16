@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react";
 import { Modal, Pressable, SafeAreaView, ScrollView, Switch, Text, TextInput, View } from "react-native";
 import { api, type Person } from "../api";
-import { F } from "../theme";
+import { C, F } from "../theme";
 import { useLoad } from "../ui";
+import { useSession } from "../session";
 import { LOBBIES_PATH, type LobbyList } from "./Lobbies";
-import { assign, endScan, pair, practice, setAllPiece, setRoomRace, setRoomWave, setSending, startScan, unpair, useRoom, type Slot } from "../erg/roomErgs";
+import { WorkoutPicker } from "./WorkoutPicker";
+import { workoutWords, type Workout } from "../erg/workout";
+import { assign, clearPractice, endScan, pair, practice, setAllPiece, setRoomRace, setRoomWave, setSending, startScan, unpair, useRoom, type Slot } from "../erg/roomErgs";
 
 /* THE ROOM'S ERGS, THE SCREEN (erg/roomErgs.ts has the why). White on black, race day's look: the
  * wave, ten lines ERG 1 to ERG 10, and SEND TO THE RACE. A line: the erg's number, its monitor (PAIR
@@ -35,8 +38,13 @@ export function RoomErgs({ onClose, wave: lock, title }: { onClose: () => void; 
   const board = useLoad(() => api<Board>("/api/row100k/raceday2/admin"), [], "/api/row100k/raceday2/admin");
   const [pairing, setPairing] = useState<number | null>(null);
   const [assigning, setAssigning] = useState<number | null>(null);
-  const [piece, setPiece] = useState(5000);
+  /* ANY WORKOUT TO EVERY ERG (owner, 2026-12-15, the gym test: "Send ANY workout to the ergs (same
+     picker as the connected screen: distance/time/intervals), not only the race distance"). */
+  const [picking, setPicking] = useState(false);
   const [setting, setSetting] = useState("");
+  /* ADMIN ONLY (owner, 2026-12-15: "The erg assignment list is admin-only; spectators never see who's
+     on which erg"): the screen is the director's; anyone else gets nothing. */
+  const admin = !!useSession().me.isAdmin;
   useEffect(() => () => endScan(), []);
   /* THE RACES THIS PHONE DIRECTS (owner, 2026-12-13): their rowers go on the ergs, as race day 2's
      entries do. A rower not in the race yet is added from the race's card first (ADD ROWERS). */
@@ -73,6 +81,16 @@ export function RoomErgs({ onClose, wave: lock, title }: { onClose: () => void; 
     );
   };
 
+  if (!admin) return null;
+  const onErgs = room.slots.filter((s) => s.state === "on" && !s.practice).length;
+  const live = room.slots.filter((s) => s.racer && s.state === "on").length;
+  const fakes = room.slots.some((s) => s.practice);
+  const send = (w: Workout) => {
+    setPicking(false);
+    setSetting("Sending…");
+    void setAllPiece(0, w).then((r) => setSetting(r.tried === 0 ? "No ergs paired yet" : `${workoutWords(w)} · on ${r.done} of ${r.tried} ergs${r.error ? ` · ${r.error}` : ""}`));
+  };
+
   return (
     <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
       <SafeAreaView style={{ flex: 1, backgroundColor: K.bg }}>
@@ -103,43 +121,45 @@ export function RoomErgs({ onClose, wave: lock, title }: { onClose: () => void; 
               })}
             </View>
           ) : null}
-          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 16, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: room.sending ? K.room : K.line, backgroundColor: K.card }}>
+          {/* SHOW ON THE RACE (owner, 2026-12-15, the gym test: '"2 ergs with racers, 38 s" copy is
+              unclear → say what it means'; he read "38 sent" as 38 cents): on, each erg with a racer
+              is on the race's board as that racer; the line says how many, nothing counted. */}
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 16, padding: 14, minHeight: 64, borderRadius: 14, borderWidth: 1, borderColor: room.sending ? K.room : K.line, backgroundColor: K.card }}>
             <View style={{ flex: 1 }}>
-              <Text style={{ fontFamily: F.black, fontSize: 16, color: K.ink, textTransform: "uppercase" }}>Send to the race</Text>
-              <Text style={kmono(9, room.error ? K.warn : K.gray)}>{room.error || `${room.slots.filter((s) => s.racer && s.state === "on").length} ergs with racers${room.sending ? ` · ${room.sent} sent` : ""}`}</Text>
+              <Text style={{ fontFamily: F.black, fontSize: 16, color: K.ink, textTransform: "uppercase" }}>Show on the race</Text>
+              <Text style={[kmono(10, room.error ? K.warn : room.sending ? K.ink : K.gray), { marginTop: 3 }]}>{room.error || (room.sending ? `${live} racer${live === 1 ? "" : "s"} live` : "Off")}</Text>
             </View>
             <Switch value={room.sending} onValueChange={setSending} />
           </View>
-          {/* SET EVERY ERG (pm5/csafe.ts): the piece goes to each paired monitor, which waits on its
-              ready screen; a piece already running on one is stopped. */}
-          <View style={{ marginTop: 12, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: K.line, backgroundColor: K.card }}>
-            <View style={{ flexDirection: "row", gap: 6 }}>
-              {[2000, 5000, 10000].map((m) => (
-                <Pressable key={m} onPress={() => setPiece(m)} style={{ flex: 1, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: piece === m ? K.ink : K.line, backgroundColor: piece === m ? K.ink : "transparent", alignItems: "center" }}>
-                  <Text style={kmono(10, piece === m ? K.bg : K.ink)}>{`${m / 1000}K`}</Text>
-                </Pressable>
-              ))}
-            </View>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                setSetting("Sending…");
-                void setAllPiece(piece).then((r) => setSetting(r.tried === 0 ? "No monitors paired yet." : `${r.done} of ${r.tried} set to ${piece.toLocaleString("en-US")} m${r.error ? ` · ${r.error}` : ""}`));
-              }}
-              style={({ pressed }) => ({ marginTop: 10, height: 44, borderRadius: 12, backgroundColor: K.ink, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}
-            >
-              <Text style={{ fontFamily: F.black, fontSize: 15, color: K.bg, textTransform: "uppercase" }}>{`Set every erg to ${piece.toLocaleString("en-US")} m`}</Text>
-            </Pressable>
-            <Text style={[kmono(9, setting.includes(":") ? K.warn : K.gray), { marginTop: 6 }]}>{setting || "Stops any piece running · each monitor waits on its ready screen"}</Text>
-          </View>
-          <Pressable onPress={practice} hitSlop={8} style={{ alignSelf: "flex-start", marginTop: 12 }}>
-            <Text style={[kmono(10, K.ink), { textDecorationLine: "underline" }]}>Practice monitors on the empty ergs</Text>
+          {/* A WORKOUT TO EVERY ERG (pm5/csafe.ts): the picker the connected screen has; the piece goes to
+              each paired monitor, which waits on its ready screen. */}
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setPicking(true)}
+            style={({ pressed }) => ({ marginTop: 12, height: 54, borderRadius: 14, backgroundColor: K.ink, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.75 : 1 })}
+          >
+            <Text style={{ fontFamily: F.black, fontSize: 17, color: K.bg, textTransform: "uppercase" }}>{onErgs ? `Send a workout · ${onErgs} erg${onErgs === 1 ? "" : "s"}` : "Send a workout"}</Text>
+          </Pressable>
+          {setting ? <Text style={[kmono(10, setting.includes(":") ? K.warn : K.ink), { marginTop: 8 }]}>{setting}</Text> : null}
+          {/* FAKE ROWERS (owner: '"Practice monitors on the empty ergs" ... say what it means'): a made-up
+              rower on each empty erg, to see the screen move with no PM5 in reach. */}
+          <Pressable onPress={fakes ? clearPractice : practice} hitSlop={10} style={{ alignSelf: "flex-start", marginTop: 14, paddingVertical: 6 }}>
+            <Text style={[kmono(10, K.ink), { textDecorationLine: "underline" }]}>{fakes ? "Remove fake rowers" : "Fake rowers on empty ergs"}</Text>
           </Pressable>
           <View style={{ marginTop: 10, borderTopWidth: 1, borderColor: K.line }}>{room.slots.map(line)}</View>
         </ScrollView>
       </SafeAreaView>
 
-      {/* PAIR: the monitors in reach, those already on an erg left out. */}
+      {picking ? (
+        <Modal visible transparent animationType="slide" onRequestClose={() => setPicking(false)}>
+          <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)" }} onPress={() => setPicking(false)} />
+          <View style={{ backgroundColor: C.paper, padding: 20, paddingBottom: 36, borderTopLeftRadius: 18, borderTopRightRadius: 18 }}>
+            <Text style={{ fontFamily: F.black, fontSize: 24, color: C.ink, marginBottom: 14 }}>Every erg</Text>
+            <WorkoutPicker cta={onErgs ? `Send to ${onErgs} erg${onErgs === 1 ? "" : "s"}` : "Send"} onGo={send} />
+          </View>
+        </Modal>
+      ) : null}
+      {/* PAIR: the monitors in reach (rowers only, erg/roomErgs.ts isRowErg), those already on an erg left out. */}
       {pairing !== null ? (
         <Sheet
           title={`Erg ${pairing}: pick its monitor`}

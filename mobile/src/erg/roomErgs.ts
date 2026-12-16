@@ -61,14 +61,20 @@ export function noteErg(name: string): void {
   void api("/api/row100k/app/ergs", { body: { device: name } }).catch(() => null);
 }
 
-/* Every PM5 in reach, for the PAIR sheet. */
+/* ROWERS ONLY (owner, 2026-12-15, the gym test: "Filter out SkiErgs from pairing"): a PM5 says what
+   it sits on in the name it calls itself ("PM5 530724321 Row", "... Ski", "... Bike"); a SkiErg or a
+   BikeErg is left out of every list a rower's monitor is picked from. A name with no word (an older
+   firmware) stays in. */
+export const isRowErg = (name: string | null | undefined): boolean => !/\b(ski|bike)/i.test(name ?? "");
+
+/* Every PM5 in reach, for the PAIR sheet; rowers only. */
 let stopScan: (() => void) | null = null;
 export async function startScan(): Promise<void> {
   if (stopScan) return;
   put({ scanning: true, found: [], error: "" });
   try {
     stopScan = await ble.scan((d) => {
-      if (!st.found.some((x) => x.id === d.id)) put({ found: [...st.found, d].sort((a, b) => a.name.localeCompare(b.name)) });
+      if (isRowErg(d.name) && !st.found.some((x) => x.id === d.id)) put({ found: [...st.found, d].sort((a, b) => a.name.localeCompare(b.name)) });
     });
   } catch (e) {
     put({ scanning: false, error: e instanceof Error ? e.message : "Bluetooth is off." });
@@ -149,6 +155,11 @@ export function practice(): void {
     );
     putSlot(s.n, { found: { id: `practice-${s.n}`, name: `Practice ${s.n}` }, link, state: "on", practice: true });
   }
+}
+
+/* The fake rowers off again, the real monitors left as they are. */
+export function clearPractice(): void {
+  for (const s of st.slots) if (s.practice) unpair(s.n);
 }
 
 export function unpair(n: number): void {
