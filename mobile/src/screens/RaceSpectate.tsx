@@ -164,14 +164,14 @@ export function LeaderHead({ boats, me, meters }: { boats: Boat[]; me?: string; 
   const aheadM = second ? Math.max(0, Math.round(lead.at - second.at)) : 0;
   const v2 = second && second.pace > 0 ? 500 / second.pace : 0;
   const aheadS = second ? (lead.ended && second.ended ? second.t - lead.t : v2 > 0 ? aheadM / v2 : 0) : 0;
-  const aheadText = !second ? "Alone" : aheadS > 0 ? `${aheadS < 60 ? aheadS.toFixed(1) : whole(aheadS)} s ahead` : aheadM > 0 ? `${aheadM.toLocaleString("en-US")} m ahead` : "Level";
+  const aheadText = !second ? "Alone" : aheadS > 0 ? (aheadS < 60 ? `${aheadS.toFixed(1)} s` : whole(aheadS)) : aheadM > 0 ? `${aheadM.toLocaleString("en-US")} m` : "Level";
   return (
     <View style={{ marginTop: 14 }}>
       <Text style={kmono(10)}>{lead.ended ? "Winner" : "Leader"}</Text>
       <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 40, lineHeight: 44, color: K.ink, textTransform: "uppercase" }}>{lead.k === me ? "You" : lead.name}</Text>
       <View style={{ flexDirection: "row", marginTop: 10, borderTopWidth: 1, borderColor: K.line }}>
         <View style={{ flex: 1, paddingTop: 10 }}>
-          <Text style={kmono(10)}>{second ? `Ahead of ${second.k === me ? "you" : second.name.split(" ")[0]}` : "Ahead"}</Text>
+          <Text style={kmono(10)}>{second ? `Ahead of ${second.k === me ? "you" : second.name}` : "Ahead"}</Text>
           <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: 28, lineHeight: 32, color: K.ink, fontVariant: ["tabular-nums"] }}>{aheadText}</Text>
           {second && aheadS > 0 && aheadM > 0 ? <Text style={[kmono(10, K.gray, 0.06), { fontVariant: ["tabular-nums"] }]}>{`${aheadM.toLocaleString("en-US")} m`}</Text> : null}
         </View>

@@ -378,8 +378,8 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
       </Pressable>
       <Text style={kmono(10, phase === "live" ? K.red : K.gray, 0.2)}>{phase === "live" ? "● Live" : phase === "done" ? "Finished" : inRace ? "You're in" : ""}</Text>
       <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
-        {/* SETTINGS, the director's (and an admin's on a made-up race): the race's own page. */}
-        {director || (admin && L?.mine === null && !!info?.screen) ? (
+        {/* SETTINGS, the director's alone: the race's own page (the TV and overlay links are in SHARE). */}
+        {director ? (
           <Pressable accessibilityRole="button" accessibilityLabel="Race settings" onPress={() => setSettings(true)} hitSlop={10} style={({ pressed }) => ({ height: 34, paddingHorizontal: 12, borderRadius: 17, borderWidth: 1, borderColor: K.line, justifyContent: "center", opacity: pressed ? 0.6 : 1 })}>
             <Text style={kmono(10, K.ink, 0.12)}>Settings</Text>
           </Pressable>

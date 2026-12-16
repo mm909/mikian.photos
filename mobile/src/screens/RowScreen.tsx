@@ -489,6 +489,7 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
         {roomEl}
         <RacesPage
           connected={erg.phase === "live"}
+          roomOpen={!!room}
           onClose={() => setRacesOpen(false)}
           onConnect={() => {
             setRacesOpen(false);
