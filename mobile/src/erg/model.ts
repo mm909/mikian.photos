@@ -10,11 +10,14 @@ import {
   parseAdditionalSplitData,
   parseAdditionalStatus1,
   parseAdditionalStatus2,
+  parseAdditionalStatus3,
   parseAdditionalStrokeData,
   parseAdditionalSummary1,
+  parseAdditionalSummary2,
   parseForceCurve,
   parseGeneralStatus,
   parseHeartRateBelt,
+  parseLoggedWorkout,
   parseMultiplexed,
   parseSplitData,
   parseStrokeData,
@@ -22,17 +25,24 @@ import {
   type AdditionalSplitData,
   type AdditionalStatus1,
   type AdditionalStatus2,
+  type AdditionalStatus3,
   type AdditionalStrokeData,
   type AdditionalSummary1,
   type AdditionalSummary2,
   type GeneralStatus,
   type HeartRateBelt,
+  type LoggedWorkout,
   type SplitData,
   type StrokeData,
   type WorkoutSummary,
 } from "../pm5/pm5";
 import { chosenWorkout, pieceFor } from "./workout";
-import { buildTelemetryDoc, fitTelemetryDoc, type TelemetryCurve, type TelemetryDoc, type TelemetryModel, type TelemetrySplit } from "../pm5/session";
+import { buildTelemetryDoc, fitTelemetryDoc, type TelemetryCurve, type TelemetryDoc, type TelemetryModel, type TelemetryProof, type TelemetrySplit } from "../pm5/session";
+
+/* WHO THE MONITOR IS, off its information service (owner, 2026-12-16: "As long as we have the PM5
+ * serial number"): 0x0012 the serial, 0x0014 the firmware, read once as it connects (erg/ble.ts,
+ * erg/ble.native.ts ErgLink.ident). null for what it would not say. */
+export type ErgIdent = { serial: string | null; firmware: string | null };
 
 /* WHAT THE MONITOR IS SAYING, AND EVERYTHING IT SAID. Every packet off a
  * PM5 (a real one over Bluetooth or the built-in simulator) goes through
@@ -162,6 +172,15 @@ export function createLive(onNewPiece?: (was: Live, doc: TelemetryDoc | undefine
   /* The paired strap (0x003B). Kept across pieces: the belt stays paired
    * when the monitor re-arms; reset() forgets it with the monitor. */
   let belt: HeartRateBelt | null = null;
+  /* THE PROOF (pm5/pm5.ts "THE PROOF", session.ts TelemetryProof). Who the monitor is: kept across
+   * pieces and across reset() (the monitor stays the same one), forgotten by sign(), as a monitor
+   * connects. `speaks`: this monitor has sent 0x003E or 0x003F, so it is new enough to send the
+   * logged workout's hash, and a row that has ended waits a moment for it (proofDue). */
+  let ident: ErgIdent = { serial: null, firmware: null };
+  let speaks = false;
+  /* The piece's own: the last 0x003E heard, and the 0x003F the monitor sent as it logged it. */
+  let st3: AdditionalStatus3 | null = null;
+  let logged: LoggedWorkout | null = null;
   let strokes: TelemetryModel["strokes"] = [];
   let samples: TelemetryModel["samples"] = [];
   let splits: TelemetrySplit[] = [];
@@ -206,6 +225,8 @@ export function createLive(onNewPiece?: (was: Live, doc: TelemetryDoc | undefine
     live = { ...EMPTY_LIVE };
     gen = la1 = la2 = null;
     sum = sum1 = sum2 = null;
+    st3 = null;
+    logged = null;
     strokes = [];
     samples = [];
     splits = [];
@@ -539,11 +560,20 @@ export function createLive(onNewPiece?: (was: Live, doc: TelemetryDoc | undefine
   let monitorAt = 0;
   /* The piece so far as a saved document, small enough to store. */
   const toDoc = (deviceName: string, simulated: boolean): TelemetryDoc => {
+    /* The serial the monitor said (0x0012); else, as before 12-16, the one in its name. */
+    const named = deviceName.match(/(\d{6,12})/)?.[1] ?? "";
+    const serial = ident.serial ?? named;
+    const proof: TelemetryProof = {
+      ...(serial ? { serialFrom: ident.serial ? ("monitor" as const) : ("name" as const) } : {}),
+      ...(logged ? { hash: logged.hash, logAddress: logged.logAddress, logSize: logged.logSize, ergModel: logged.ergModel } : {}),
+      ...(sum2 ? { verified: sum2.workoutVerified } : {}),
+      ...(st3 ? { verifyState: st3.verificationState } : {}),
+    };
     const model: TelemetryModel = {
       /* THE MONITOR'S SERIAL (owner, 2026-11-26: "Let's save the monitor's
        * serial number if we have it"): a PM5 calls itself "PM5 530724321
        * Row", and the number is its serial. */
-      device: { name: deviceName, serial: deviceName.match(/(\d{6,12})/)?.[1] ?? "", simulated, model: null, firmware: null, hardware: null },
+      device: { name: deviceName, serial, simulated, model: null, firmware: ident.firmware, hardware: null },
       /* An interval workout's clock and meters are its work so far, not the one interval's. */
       general: gen && ivOn ? { ...gen, elapsedHundredths: Math.round(live.elapsedS * 100), distanceM: live.workM ?? live.meters } : gen,
       a1: la1,
@@ -566,6 +596,7 @@ export function createLive(onNewPiece?: (was: Live, doc: TelemetryDoc | undefine
         ...(joined ? { pieceStartedAt: new Date(joined.at - Math.round(joined.s * 1000)).toISOString(), ...(ivOn ? {} : { headTrimmedFromS: joined.s }) } : {}),
       },
       ...(ivOn ? { intervals: intervalList() } : {}),
+      proof,
     };
     const doc = fitTelemetryDoc(buildTelemetryDoc(model));
     /* What was rowed (erg/workout.ts): the picker's piece when the monitor is on it, else the monitor's own. */
@@ -588,11 +619,21 @@ export function createLive(onNewPiece?: (was: Live, doc: TelemetryDoc | undefine
       prevState = null;
       curves.reset();
     },
-    /* Who the monitor is, for a document made without being asked. */
+    /* Who the monitor is, for a document made without being asked. A new monitor: what the last one
+       said of itself is forgotten. */
     sign(deviceName: string, simulated: boolean) {
       docName = deviceName || "PM5";
       docSim = simulated;
+      ident = { serial: null, firmware: null };
+      speaks = false;
     },
+    /* What the monitor said of itself as it connected (ErgIdent). */
+    identify(i: ErgIdent) {
+      ident = { serial: i.serial || null, firmware: i.firmware || null };
+    },
+    ident: (): ErgIdent => ({ ...ident, serial: ident.serial ?? (docName.match(/(\d{6,12})/)?.[1] || null) }),
+    /* A monitor that sends the proof has not yet sent this piece's hash (useErg.ts finished waits). */
+    proofDue: (): boolean => speaks && !logged,
     toDoc,
     feed({ uuid, dv }: Pm5Packet) {
       const u = uuid.toLowerCase();
@@ -627,6 +668,20 @@ export function createLive(onNewPiece?: (was: Live, doc: TelemetryDoc | undefine
         sum1 = parseAdditionalSummary1(dv) ?? sum1;
       } else if (u === PM5_UUID.heartRateBelt) {
         belt = parseHeartRateBelt(dv) ?? belt;
+      } else if (u === PM5_UUID.additionalWorkoutSummary2) {
+        sum2 = parseAdditionalSummary2(dv) ?? sum2;
+      } else if (u === PM5_UUID.additionalStatus3) {
+        const a = parseAdditionalStatus3(dv);
+        if (a) {
+          st3 = a;
+          speaks = true;
+        }
+      } else if (u === PM5_UUID.loggedWorkout) {
+        const w = parseLoggedWorkout(dv);
+        if (w) {
+          logged = w;
+          speaks = true;
+        }
       } else if (u === PM5_UUID.forceCurve) {
         const chunk = parseForceCurve(dv);
         const whole = chunk ? curves.push(chunk) : null;
@@ -649,6 +704,13 @@ export function createLive(onNewPiece?: (was: Live, doc: TelemetryDoc | undefine
         else if (m.kind === "additionalSummary1") sum1 = m.data;
         else if (m.kind === "additionalSummary2") sum2 = m.data;
         else if (m.kind === "heartRateBelt") belt = m.data;
+        else if (m.kind === "additionalStatus3") {
+          st3 = m.data;
+          speaks = true;
+        } else if (m.kind === "loggedWorkout") {
+          logged = m.data;
+          speaks = true;
+        }
       }
     },
   };

@@ -2,13 +2,15 @@ import type { Pm5Packet } from "../pm5/encode";
 import { PM5_UUID } from "../pm5/pm5";
 import { createPm5Sim } from "../pm5/simulate";
 import { createIntervalSim, type IntervalSimOpts } from "../pm5/simIntervals";
-import { createLive } from "./model";
+import { createLive, type ErgIdent } from "./model";
 
 /* What the two Bluetooth files (ble.ts on the web, ble.native.ts on a
  * phone) and the simulator all hand back. */
 export type Found = { id: string; name: string };
 /* `send`: CSAFE bytes to the monitor (pm5/csafe.ts), where the link can write; the simulator cannot. */
-export type ErgLink = { name: string; stop(): void; send?(bytes: number[]): Promise<void> };
+/* `ident`: what the monitor says of itself off its information service as it connects (model.ts
+   ErgIdent), where the link can read it; it never rejects. */
+export type ErgLink = { name: string; stop(): void; send?(bytes: number[]): Promise<void>; ident?: Promise<ErgIdent> };
 export type Handlers = { onPacket(p: Pm5Packet): void; onDrop(reason: string): void };
 
 /* The characteristics the app listens to, on the rowing service. */
@@ -31,6 +33,18 @@ export const LISTEN = [
    * will not send it costs nothing (ble.ts and ble.native.ts skip a
    * refusal). */
   PM5_UUID.heartRateBelt,
+  /* THE PROOF (owner, 2026-12-16: "Let's see if we can read the verification code over Bluetooth.
+   * If we can, let's grab that."; pm5/pm5.ts "THE PROOF"). The code itself is not sent; these are
+   * what is: the end-of-workout summary 2 with its "Workout Verified" nibble (0x003C, which the app
+   * had only ever read off the multiplexed 0x0080 it never listens to), additional status 3 with
+   * the verification state (0x003E), and the logged workout's hash (0x003F). The last two are PM5
+   * firmware v172 and later only, and 0x003C may be multiplexed-only on some: a monitor that has
+   * none of them refuses, and the links skip the refusal as they do the belt's. Last in the list on
+   * purpose: an older Android phone that runs out of notification slots (15 on some) loses these,
+   * not the rowing figures. */
+  PM5_UUID.additionalWorkoutSummary2,
+  PM5_UUID.additionalStatus3,
+  PM5_UUID.loggedWorkout,
 ];
 
 /* A DEMO ROW: the site's PM5 simulator, sped up. It sends the same bytes a

@@ -1,7 +1,7 @@
 import { PermissionsAndroid, Platform } from "react-native";
 import { BleManager, State, type Subscription } from "react-native-ble-plx";
 import { chunks, replyWaiter } from "../pm5/csafe";
-import { PM5_UUID, SAMPLE_RATE } from "../pm5/pm5";
+import { PM5_UUID, SAMPLE_RATE, parseInfoString } from "../pm5/pm5";
 import { LISTEN, type ErgLink, type Found, type Handlers } from "./link";
 
 /* BLUETOOTH ON A PHONE: react-native-ble-plx, which is CoreBluetooth on iOS
@@ -87,11 +87,19 @@ export async function connect(id: string | null, h: Handlers): Promise<ErgLink> 
   if (!id) throw new Error("Pick a monitor first.");
   await mgr().stopDeviceScan();
   const device = await (await mgr().connectToDevice(id, { timeout: 12000 })).discoverAllServicesAndCharacteristics();
-  const subs: Subscription[] = LISTEN.map((uuid) =>
-    device.monitorCharacteristicForService(PM5_UUID.rowingService, uuid, (err, ch) => {
-      if (!err && ch?.value) h.onPacket({ uuid, dv: fromBase64(ch.value) });
-    }),
-  );
+  /* One that throws (a characteristic this monitor does not have) is left out; the rest stream. */
+  const subs: Subscription[] = [];
+  for (const uuid of LISTEN) {
+    try {
+      subs.push(
+        device.monitorCharacteristicForService(PM5_UUID.rowingService, uuid, (err, ch) => {
+          if (!err && ch?.value) h.onPacket({ uuid, dv: fromBase64(ch.value) });
+        }),
+      );
+    } catch {
+      /* An older monitor: no proof characteristics (link.ts LISTEN). */
+    }
+  }
   /* Four status packets a second instead of two; a monitor that refuses keeps its default. */
   device.writeCharacteristicWithResponseForService(PM5_UUID.rowingService, PM5_UUID.sampleRate, toBase64([SAMPLE_RATE.ms250])).catch(() => null);
   /* THE MONITOR'S ANSWERS to what is written to it (CSAFE out, 0x0022): each frame is answered, and
@@ -108,12 +116,27 @@ export async function connect(id: string | null, h: Handlers): Promise<ErgLink> 
       await device.writeCharacteristicWithResponseForService(PM5_UUID.controlService, PM5_UUID.controlReceive, toBase64(c));
     }
   };
+  /* WHO IT IS (link.ts ErgLink.ident): the serial (0x0012) and the firmware (0x0014), read in the
+     background so the connection is not held up; a monitor that will not say leaves null. */
+  const read = async (uuid: string): Promise<string | null> => {
+    try {
+      const ch = await device.readCharacteristicForService(PM5_UUID.infoService, uuid);
+      return ch.value ? parseInfoString(fromBase64(ch.value)) : null;
+    } catch {
+      return null;
+    }
+  };
+  const ident = (async () => {
+    const serial = await read(PM5_UUID.serialNumber);
+    return { serial, firmware: await read(PM5_UUID.firmwareRevision) };
+  })();
   let stopped = false;
   const gone = device.onDisconnected(() => {
     if (!stopped) h.onDrop("The monitor disconnected.");
   });
   return {
     name: device.name ?? device.localName ?? "PM5",
+    ident,
     async send(bytes) {
       if (!tx) {
         try {
