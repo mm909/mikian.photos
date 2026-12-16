@@ -133,7 +133,7 @@ export async function setAllPiece(meters: number, workout?: Workout): Promise<{ 
   return { done, tried: on.length, error };
 }
 
-/* PRACTICE: a simulated 5K on every empty slot, each a little faster or slower. */
+/* FAKE ROWERS (was PRACTICE): a simulated 5K on every empty slot, each a little faster or slower. */
 export function practice(): void {
   for (const s of st.slots) {
     if (s.state !== "empty") continue;
@@ -153,7 +153,7 @@ export function practice(): void {
       },
       { distanceM: 5000, speed: 0.9 + ((s.n * 37) % 20) / 100 },
     );
-    putSlot(s.n, { found: { id: `practice-${s.n}`, name: `Practice ${s.n}` }, link, state: "on", practice: true });
+    putSlot(s.n, { found: { id: `practice-${s.n}`, name: `Fake ${s.n}` }, link, state: "on", practice: true });
   }
 }
 
