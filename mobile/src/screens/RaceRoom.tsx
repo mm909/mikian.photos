@@ -397,8 +397,8 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
       )}
       {s.error2 ? <Text style={kmono(10, K.warn, 0.06)}>{s.error2}</Text> : null}
       {/* THE DEMO ROWER (ROW Dev): the app's demo row, held at the line until the gun. */}
-      {admin && erg && (s.phase === "idle" || s.phase === "scanning") ? (
-        <Pressable accessibilityRole="button" onPress={() => (s.phase === "scanning" ? erg.discard() : null, erg.startDemo(meters, 1))} hitSlop={8} style={{ alignSelf: "center", paddingVertical: 4 }}>
+      {admin && erg && s.phase !== "live" ? (
+        <Pressable accessibilityRole="button" onPress={() => (s.phase !== "idle" ? erg.discard() : null, erg.startDemo(meters, 1))} hitSlop={8} style={{ alignSelf: "center", paddingVertical: 4 }}>
           <Text style={[kmono(10, K.gray, 0.12), { textDecorationLine: "underline" }]}>Demo rower</Text>
         </Pressable>
       ) : null}
@@ -530,9 +530,9 @@ function Placement({ boats, me, meters, wide, onPick }: { boats: Boat[]; me?: st
   const row = (b: Boat, p: number) => {
     const self = b === mine;
     return (
-      <Pressable key={b.k} accessibilityRole="button" onPress={() => onPick(b.k)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", minHeight: 52, paddingHorizontal: 12, borderTopWidth: 1, borderColor: C.line, backgroundColor: self ? C.ink : pressed ? C.pale : "transparent" })}>
-        <Text style={{ width: 40, fontFamily: F.black, fontSize: 18, color: self ? C.paper : C.ink, fontVariant: ["tabular-nums"] }}>{p}</Text>
-        <Text numberOfLines={1} style={{ flex: 1, fontFamily: self ? F.black : F.bold, fontSize: 18, color: self ? C.paper : C.ink, textTransform: self ? "uppercase" : "none" }}>{self ? "You" : b.name}</Text>
+      <Pressable key={b.k} accessibilityRole="button" onPress={() => onPick(b.k)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", minHeight: wide ? 38 : 52, paddingHorizontal: 12, borderTopWidth: 1, borderColor: C.line, backgroundColor: self ? C.ink : pressed ? C.pale : "transparent" })}>
+        <Text style={{ width: 40, fontFamily: F.black, fontSize: wide ? 16 : 18, color: self ? C.paper : C.ink, fontVariant: ["tabular-nums"] }}>{p}</Text>
+        <Text numberOfLines={1} style={{ flex: 1, fontFamily: self ? F.black : F.bold, fontSize: wide ? 16 : 18, color: self ? C.paper : C.ink, textTransform: self ? "uppercase" : "none" }}>{self ? "You" : b.name}</Text>
         <Text numberOfLines={1} style={{ fontFamily: F.monoBold, fontSize: 14, color: self ? C.paper : C.ink, fontVariant: ["tabular-nums"] }}>{gap(b)}</Text>
       </Pressable>
     );
@@ -540,7 +540,7 @@ function Placement({ boats, me, meters, wide, onPick }: { boats: Boat[]; me?: st
   const big = (
     <View style={wide ? { flex: 1, justifyContent: "center" } : { marginBottom: 14 }}>
       <Text style={{ fontFamily: F.monoBold, fontSize: 12, letterSpacing: 2.4, color: C.gray }}>{`PLACE · OF ${boats.length}`}</Text>
-      <Text style={{ fontFamily: F.black, fontSize: wide ? 110 : 120, lineHeight: wide ? 116 : 126, color: C.ink, letterSpacing: -3 }}>{ordinal(i + 1)}</Text>
+      <Text style={{ fontFamily: F.black, fontSize: wide ? 96 : 120, lineHeight: wide ? 100 : 126, color: C.ink, letterSpacing: -3 }}>{ordinal(i + 1)}</Text>
       <Text style={{ fontFamily: F.monoBold, fontSize: 13, letterSpacing: 2, color: C.ink }}>{mine.ended ? `HOME ${whole(mine.t)}` : `${Math.max(0, Math.round(meters - mine.at)).toLocaleString("en-US")} M TO GO`}</Text>
     </View>
   );
@@ -548,10 +548,10 @@ function Placement({ boats, me, meters, wide, onPick }: { boats: Boat[]; me?: st
     <View style={{ flex: 1, flexDirection: wide ? "row" : "column", justifyContent: "center", gap: wide ? 28 : 0 }}>
       {big}
       <View style={wide ? { flex: 1.3, justifyContent: "center" } : undefined}>
-        {from > 0 ? (
+        {from > 0 && !wide ? (
           <>
             {row(boats[0], 1)}
-            <Text style={{ textAlign: "center", color: C.gray, fontFamily: F.mono, fontSize: 12, paddingVertical: 2 }}>···</Text>
+            <Text style={{ textAlign: "center", color: C.gray, fontFamily: F.mono, fontSize: 12, lineHeight: wide ? 12 : 18 }}>···</Text>
           </>
         ) : null}
         {near.map((b, j) => row(b, from + j + 1))}

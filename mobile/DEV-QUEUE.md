@@ -29,6 +29,7 @@ Every feature built behind `devFor` (src/arcade/gate.ts) has a line here until i
 | Add me (races, director) | Settings | Step 2 |
 | Events tab second pass (M2D with the blue 2, yours / 100K and EVERYONE, race day 1 white on black in Past, race day 2 and races on top with LIVE / Live in N min) | Events.tsx | His look |
 
+| The race room: one screen a race (connect, opt in, closes 30 s out, the quiet 15 s, red 3-2-1-GO, the monitor with the race page, the field for watchers, share, results; a race ends on all home / connected home / limit) and a race in 2 minutes | RaceRoom.tsx, RaceSpectate.tsx, RowScreen.tsx RaceMonitor; lobbies.ts judge | A real PM5 and two phones (12-15, dec15-raceflow) |
 | Spectating one rower, five looks (ROW header, LAST 500 M · ALL, running average, force curve scrubbed); the store app keeps look 1 as it was | Settings › Developer › Spectate look; live/Looks.tsx | The owner picks a look |
 | Arcade | arcadeFor | January or later |
 

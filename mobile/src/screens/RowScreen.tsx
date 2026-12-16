@@ -1205,7 +1205,7 @@ function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone
   const padX = Math.round((wide ? 28 : 20) * k);
   const node: Record<PageKey, ReactNode> = {
     /* The race room's page (RaceRoom.tsx), a tap on it turning the page as on the others. */
-    room: inRace ? leaf(inRace.page) : null,
+    room: inRace ? leaf(inRace.page, { paddingHorizontal: padX }) : null,
     club: clubPage >= 0 ? leaf(<ClubField erg={erg} width={w} height={h} active={page === clubPage} />) : null,
     race,
     river: riverPage >= 0 ? leaf(<RiverRace erg={erg} race={shared} width={w} height={h} active={page === riverPage} k={k} />) : null,

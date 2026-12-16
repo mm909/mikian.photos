@@ -96,7 +96,6 @@ export function RaceSpectate({ boats, meters, me, width, lead, all, onAll, onPic
               {f.at}
             </Text>
           ) : null}
-          {f.at ? <Text style={kmono(8, K.dim, 0.08)}>Finish</Text> : null}
         </View>
         <Text numberOfLines={1} adjustsFontSizeToFit style={[num, { width: 62, color: b.ended ? K.ink : K.gray }]}>{gap(b)}</Text>
       </Pressable>
@@ -127,7 +126,7 @@ export function RaceSpectate({ boats, meters, me, width, lead, all, onAll, onPic
       {/* THE FIELD */}
       <View style={{ flexDirection: "row", alignItems: "center", marginTop: 16, paddingBottom: 6, borderBottomWidth: 1, borderColor: K.line }}>
         <Text style={[kmono(9), { width: 40 }]}>#</Text>
-        <Text style={[kmono(9), { flex: 1 }]}>{`${boats.length} ${boats.every((b) => b.ended) ? "home" : "racing"}`}</Text>
+        <Text style={[kmono(9), { flex: 1 }]}>Racer</Text>
         <Text style={[kmono(9), { width: 70, textAlign: "right" }]}>Finish</Text>
         <Text style={[kmono(9), { width: 62, textAlign: "right" }]}>Gap</Text>
       </View>
