@@ -1,3 +1,4 @@
+import { RaceModule, type RaceRacer } from "../live/RaceModule";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Animated, Linking, Modal, Pressable, SafeAreaView, ScrollView, StatusBar, Text, View, useWindowDimensions } from "react-native";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
@@ -508,55 +509,18 @@ function Big({ label, onPress }: { label: string; onPress: () => void }) {
   );
 }
 
-/* RACE MODULE — swap for live/RaceModule after merge.
-   WHERE THE RACER SITS, the monitor's race page (owner, 2026-12-15: "where I'm sitting at in the race
-   ... who's ahead of me and who's behind me"): the place big, then the two boats ahead and the two
-   behind as the TV wall's rows (place, name, meters, the gap in meters and seconds), the leader above
-   them when not among them. A line tapped is that rower (RacerSheet). In the monitor's own colours. */
+/* WHERE THE RACER SITS, the monitor's race page (owner, 2026-12-15: "where I'm sitting at in the race
+   ... who's ahead of me and who's behind me"): the race module (live/RaceModule.tsx), the same box a
+   spectator sees under the monitor: the place, two ahead and two behind, their boats on a 1,000 m
+   window. A line tapped is that rower (RacerSheet). */
 function Placement({ boats, me, meters, wide, onPick }: { boats: Boat[]; me?: string; meters: number; wide: boolean; onPick: (k: string) => void }) {
   const i = me ? boats.findIndex((b) => b.k === me) : -1;
   const mine = i >= 0 ? boats[i] : null;
-  if (!mine) return <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}><ActivityIndicator color={C.ink} /></View>;
-  const from = Math.max(0, i - 2);
-  const near = boats.slice(from, Math.min(boats.length, i + 3));
-  const speed = mine.pace > 0 ? 500 / mine.pace : 4;
-  const gap = (b: Boat) => {
-    if (b === mine) return mine.ended ? whole(mine.t) : `${Math.round(mine.at).toLocaleString("en-US")} m`;
-    if (b.ended && mine.ended) return `${b.t < mine.t ? "−" : "+"}${whole(Math.abs(b.t - mine.t))}`;
-    if (b.ended) return `Home ${whole(b.t)}`;
-    const d = b.at - mine.at;
-    return `${d >= 0 ? "+" : "−"}${Math.abs(Math.round(d))} m · ${(Math.abs(d) / speed).toFixed(1)} s`;
-  };
-  const row = (b: Boat, p: number) => {
-    const self = b === mine;
-    return (
-      <Pressable key={b.k} accessibilityRole="button" onPress={() => onPick(b.k)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", minHeight: wide ? 38 : 52, paddingHorizontal: 12, borderTopWidth: 1, borderColor: C.line, backgroundColor: self ? C.ink : pressed ? C.pale : "transparent" })}>
-        <Text style={{ width: 40, fontFamily: F.black, fontSize: wide ? 16 : 18, color: self ? C.paper : C.ink, fontVariant: ["tabular-nums"] }}>{p}</Text>
-        <Text numberOfLines={1} style={{ flex: 1, fontFamily: self ? F.black : F.bold, fontSize: wide ? 16 : 18, color: self ? C.paper : C.ink, textTransform: self ? "uppercase" : "none" }}>{self ? "You" : b.name}</Text>
-        <Text numberOfLines={1} style={{ fontFamily: F.monoBold, fontSize: 14, color: self ? C.paper : C.ink, fontVariant: ["tabular-nums"] }}>{gap(b)}</Text>
-      </Pressable>
-    );
-  };
-  const big = (
-    <View style={wide ? { flex: 1, justifyContent: "center" } : { marginBottom: 14 }}>
-      <Text style={{ fontFamily: F.monoBold, fontSize: 12, letterSpacing: 2.4, color: C.gray }}>{`PLACE · OF ${boats.length}`}</Text>
-      <Text style={{ fontFamily: F.black, fontSize: wide ? 96 : 120, lineHeight: wide ? 100 : 126, color: C.ink, letterSpacing: -3 }}>{ordinal(i + 1)}</Text>
-      <Text style={{ fontFamily: F.monoBold, fontSize: 13, letterSpacing: 2, color: C.ink }}>{mine.ended ? `HOME ${whole(mine.t)}` : `${Math.max(0, Math.round(meters - mine.at)).toLocaleString("en-US")} M TO GO`}</Text>
-    </View>
-  );
+  if (!mine || !me) return <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}><ActivityIndicator color={C.ink} /></View>;
+  const racers: RaceRacer[] = boats.map((b, j) => ({ id: b.k, name: b.name, meters: Math.round(b.at), place: j + 1, done: !!b.ended, time: b.ended ? b.t : undefined }));
   return (
-    <View style={{ flex: 1, flexDirection: wide ? "row" : "column", justifyContent: "center", gap: wide ? 28 : 0 }}>
-      {big}
-      <View style={wide ? { flex: 1.3, justifyContent: "center" } : undefined}>
-        {from > 0 && !wide ? (
-          <>
-            {row(boats[0], 1)}
-            <Text style={{ textAlign: "center", color: C.gray, fontFamily: F.mono, fontSize: 12, lineHeight: wide ? 12 : 18 }}>···</Text>
-          </>
-        ) : null}
-        {near.map((b, j) => row(b, from + j + 1))}
-        <View style={{ borderTopWidth: 1, borderColor: C.line }} />
-      </View>
+    <View style={{ flex: 1, justifyContent: "center" }}>
+      <RaceModule racers={racers} focus={me} you={me} onOpen={onPick} k={wide ? 0.8 : 1} note={mine.ended ? `HOME ${whole(mine.t)}` : `${Math.max(0, Math.round(meters - mine.at)).toLocaleString("en-US")} M TO GO`} />
     </View>
   );
 }
