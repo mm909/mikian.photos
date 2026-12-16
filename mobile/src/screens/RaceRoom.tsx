@@ -493,7 +493,7 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
 }
 
 /* 3, 2, 1, GO, in red, over everything (owner, 2026-12-15: "a clear like red 1, 2, 3 go"). */
-function Beat({ beat }: { beat: number }) {
+export function Beat({ beat }: { beat: number }) {
   return (
     <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, alignItems: "center", justifyContent: "center", backgroundColor: beat === 0 ? "rgba(0,0,0,0.35)" : "#000" }}>
       <Text style={{ fontFamily: F.black, fontSize: beat === 0 ? 150 : 220, lineHeight: beat === 0 ? 160 : 230, color: K.red, textShadowColor: "#000", textShadowRadius: 12 }}>{beat === 0 ? "GO" : beat}</Text>

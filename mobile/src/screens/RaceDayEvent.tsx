@@ -7,7 +7,7 @@ import { useSession } from "../session";
 import { devFor } from "../arcade/gate";
 import { Wordmark } from "../wordmark";
 import { Big, Ghost, Kinds, Mark, RaceBoard, RaceDaySignup, Waiver, useRaceDay, type Format } from "./RaceDay";
-import { RaceLive, RemoteSignup } from "./RaceLive";
+import { RaceLive, RemoteSignup, currentWave } from "./RaceLive";
 
 /* ONE RACE DAY PAGE (owner, 2026-12-15: "there's 2 different race days viewing screens ... one
  * that I can access when I click the events page and then the event. And there's another that I
@@ -43,7 +43,7 @@ const until = (ms: number) => {
   return `in ${Math.round(h / 24)} days`;
 };
 
-type Open = null | { signup: { start?: Format; edit?: Format; share?: Format } } | "remote" | "board" | { wave: number };
+type Open = null | { signup: { start?: Format; edit?: Format; share?: Format } } | "remote" | "board" | { wave: number; follow?: boolean };
 
 export function RaceDayEvent({ onScrollDir }: { onScrollDir?: (down: boolean) => void } = {}) {
   /* The bar grows and shrinks with the scroll, as on every page (owner, 2026-12-13). */
@@ -93,8 +93,10 @@ function RaceDayPage() {
   }, []);
   const now = Date.now();
   const list = remote.data?.waves ?? [];
-  /* A wave is live from ten minutes before its gun to forty minutes after; the next is the first still to come. */
-  const live = list.find((w) => now >= w.at - 10 * 60_000 && now <= w.at + 40 * 60_000) ?? null;
+  /* The wave on the water now (RaceLive.tsx currentWave): the one started, or the next from ten
+     minutes before its gun, moving on wave by wave (owner, 2026-12-15, the gym test: '"Watch the race"
+     on race day 2 should follow the current wave (wave 1, 2, 3...)'). */
+  const live = currentWave(list, now);
   const next = list.find((w) => w.at > now && w !== live) ?? null;
   const mine = s?.mine ?? [];
   const myWaves = new Set(mine.map((m) => m.wave).filter((n) => n > 0));
@@ -140,7 +142,7 @@ function RaceDayPage() {
         />
       ) : null}
       {open === "board" ? <RaceBoard onClose={() => setOpen(null)} /> : null}
-      {open && typeof open === "object" && "wave" in open ? <RaceLive wave={open.wave} onClose={() => setOpen(null)} /> : null}
+      {open && typeof open === "object" && "wave" in open ? <RaceLive wave={open.wave} follow={open.follow} onClose={() => setOpen(null)} /> : null}
 
       {/* THE HEAD, the iris on the right (owner, 2026-12-15: "We want to show the iris"). */}
       <Text style={kmono(11)}>{s ? s.race.when : "Race day 2"}</Text>
@@ -152,7 +154,7 @@ function RaceDayPage() {
 
       {/* LIVE NOW, at the top while a wave is on the water. */}
       {live ? (
-        <Pressable accessibilityRole="button" onPress={() => setOpen({ wave: live.n })} style={({ pressed }) => ({ marginTop: 20, padding: 16, borderRadius: 14, backgroundColor: K.ink, opacity: pressed ? 0.85 : 1 })}>
+        <Pressable accessibilityRole="button" onPress={() => setOpen({ wave: live.n, follow: true })} style={({ pressed }) => ({ marginTop: 20, padding: 16, borderRadius: 14, backgroundColor: K.ink, opacity: pressed ? 0.85 : 1 })}>
           <Text style={kmono(10, "#3a3a3a")}>{`${live.test ? "Test" : `Wave ${live.n}`} · ${now < live.at ? `gun ${until(live.at - now)}` : "live now"}`}</Text>
           <Text style={{ fontFamily: F.black, fontSize: 22, color: K.bg, textTransform: "uppercase", marginTop: 4 }}>Watch the race ›</Text>
         </Pressable>
@@ -233,7 +235,7 @@ function RaceDayPage() {
       {list.length ? <Text style={[kmono(11), { marginTop: 26, marginBottom: 2 }]}>The night</Text> : null}
       {list.map((w) => {
         const done = now > w.at + 40 * 60_000;
-        const isLive = now >= w.at - 10 * 60_000 && now <= w.at + 40 * 60_000;
+        const isLive = live?.n === w.n;
         const isNext = next?.n === w.n;
         const yours = myWaves.has(w.n) || remoteWaves.has(w.n);
         return (
