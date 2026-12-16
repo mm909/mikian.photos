@@ -891,9 +891,9 @@ export function RowMenu({ row, onClose, onRower, onRow, onShare, onShareLink, on
   if (step === "row")
     return (
       <ConfirmSheet
-        title="Remove this row"
-        body={`This takes the row off the feed, off ${row.name}'s page and out of their total. It cannot be undone from here.`}
-        yes="Remove the row"
+        title={row.mine ? "Delete this row" : "Remove this row"}
+        body={row.mine ? "It comes off the feed, your page and your total. It cannot be undone." : `This takes the row off the feed, off ${row.name}'s page and out of their total. It cannot be undone from here.`}
+        yes={row.mine ? "Delete the row" : "Remove the row"}
         onClose={onClose}
         onYes={async () => {
           await api(`/api/row100k/rows/${row.id}`, { method: "DELETE" });
@@ -953,6 +953,11 @@ export function RowMenu({ row, onClose, onRower, onRow, onShare, onShareLink, on
           }}
         />
       ) : null}
+      {/* DELETE YOUR OWN ROW (owner, 2026-12-15: "Just like if you're a user,
+          you should be able to delete your own row"): the site's DELETE
+          already lets a rower take down their own row; the menu only showed
+          it to the owner. */}
+      {row.mine && me.me && !me.isAdmin ? <Act label="Delete this row" danger onPress={() => setStep("row")} /> : null}
       {!me.me ? <Text style={{ fontFamily: F.sans, fontSize: 14, lineHeight: 20, color: C.gray, paddingVertical: 12 }}>Sign in to follow this rower or report this row.</Text> : null}
       {onRow ? (
         <Act

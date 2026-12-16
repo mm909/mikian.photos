@@ -385,6 +385,10 @@ export function RowPage({
             setWriting(false);
             reload();
           }}
+          onGone={() => {
+            setWriting(false);
+            onDone();
+          }}
         />
       ) : null}
       {talking ? <CommentsSheet entryId={r.id} onClose={() => setTalking(false)} onRower={onRower} onCount={setSaid} /> : null}
