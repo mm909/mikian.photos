@@ -131,6 +131,9 @@ export function useErg(): Erg {
   const [demo, setDemo] = useState(false);
   const [dummy, setDummy] = useState(false);
   const dummyOk = useRef(false);
+  /* Held as state too: the list draws the dummy whenever the phone is looking, whichever of the
+     look and ROW Dev's word came first (it was missing when the look started before the word). */
+  const [dummyOn, setDummyOn] = useState(false);
   const [error, setError] = useState("");
   const [auto, setAuto] = useState<AutoState | null>(null);
   /* The demo row's distance and speed, and how many times it was scrubbed. */
@@ -344,7 +347,7 @@ export function useErg(): Erg {
     if (!ble.available()) return setError("This browser has no Bluetooth. Use the phone app, or Chrome on a computer.");
     try {
       if (ble.hasScanList) {
-        setFound(dummyOk.current ? [DUMMY] : []);
+        setFound([]);
         setPhase("scanning");
         try {
           stopScan.current = await ble.scan((d) => setFound((prev) => (prev.some((x) => x.id === d.id) ? prev : [...prev, d])));
@@ -387,7 +390,7 @@ export function useErg(): Erg {
   return {
     send: (bytes: number[]) => (link.current?.send ? link.current.send(bytes) : Promise.reject(new Error("This monitor can't be set from the phone."))),
     phase,
-    found,
+    found: dummyOn && phase === "scanning" ? [DUMMY, ...found.filter((d) => d.id !== DUMMY.id)] : found,
     live,
     name,
     demo,
@@ -400,6 +403,7 @@ export function useErg(): Erg {
     dummy,
     allowDummy: (on) => {
       dummyOk.current = on;
+      setDummyOn(on);
     },
     rowDummy: (w) => {
       if (!dummy) return;

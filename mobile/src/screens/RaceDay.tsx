@@ -8,7 +8,7 @@ import { Eye, mono } from "../site";
 import { C, F } from "../theme";
 import { Waiting, useLoad } from "../ui";
 import { Wordmark } from "../wordmark";
-import { ShareIcon } from "../icons";
+import { CloseIcon, ShareIcon } from "../icons";
 import { Small } from "./Social";
 import { SignIn } from "./Account";
 import { useSession } from "../session";
@@ -440,7 +440,9 @@ export function RaceDayBanner() {
  * ... takes much less space, so the whole ad, Opt in included, fits well above the tab bar"):
  * RACE DAY 2 on one line, the gym's logo small beside its words, the picker and the button a size
  * down; about 370 points in all, under the stories. */
-export function RaceDayAd({ s, onClosed }: { s: State | null; onClosed: () => void }) {
+/* `onDismiss`: the ad at the head of the home feed can be closed (owner, 2026-12-16: "Allow users to
+   close out of the race day 2 ad on the home page ... it can still show up later on in the feed"). */
+export function RaceDayAd({ s, onClosed, onDismiss }: { s: State | null; onClosed: () => void; onDismiss?: () => void }) {
   const [open, setOpen] = useState(false);
   const [pick, setPick] = useState<Format | null>(null);
   /* ROW Dev: SEE YOUR ENTRY opens the one race day page, the events tab's (owner, 2026-12-15:
@@ -476,7 +478,12 @@ export function RaceDayAd({ s, onClosed }: { s: State | null; onClosed: () => vo
       ) : null}
       {/* No WHO'S RACING here: the list is for those who are in (owner, 2026-12-11: "the see who's
           racing should only happen after you have opted in ... let's not have it on the ad"). */}
-      <Text numberOfLines={1} style={kmono(11, K.gray, 0.12)}>{r.when}</Text>
+      {onDismiss ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onDismiss} hitSlop={12} style={({ pressed }) => ({ position: "absolute", top: 8, right: 8, width: 40, height: 40, alignItems: "center", justifyContent: "center", zIndex: 2, opacity: pressed ? 0.5 : 1 })}>
+          <CloseIcon color={K.gray} size={22} />
+        </Pressable>
+      ) : null}
+      <Text numberOfLines={1} style={[kmono(11, K.gray, 0.12), onDismiss ? { marginRight: 44 } : null]}>{r.when}</Text>
       <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 40, lineHeight: 46, color: K.ink, textTransform: "uppercase", letterSpacing: -0.5, marginTop: 4 }}>
         Race day 2
       </Text>

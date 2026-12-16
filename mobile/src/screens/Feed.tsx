@@ -1,3 +1,4 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, FlatList, Image, Pressable, RefreshControl, Text, View } from "react-native";
 import { api, edits, onRowsChanged, peek, type FeedItem, type FeedPage } from "../api";
@@ -279,6 +280,8 @@ export function FirstRow({ onLog, empty }: { onLog: () => void; empty?: boolean 
   );
 }
 
+const AD_SHUT_KEY = "feed/raceday2-ad-shut/1";
+
 export function FeedScreen({ onRower, onRow, onLog, stamp, again = 0, onScrollDir, onWatch, inView = true }: { onRower: (n: number) => void; onRow: (id: string) => void; onLog: () => void; stamp: number; /* Moves on a second press of the home tab: the feed reads again, as a pull down does (App.tsx; the list goes to its top by ui.tsx ScrollTop). */ again?: number; onScrollDir?: (down: boolean) => void; /* A rower rowing now, opened to watch live (screens/Watch.tsx). */ onWatch?: (num: number) => void; /* The feed is the screen in front: ROWING NOW is read while it is. */ inView?: boolean }) {
   const { me } = useSession();
   /* `stamp` moves when a row is logged, so the feed reads again. */
@@ -287,6 +290,18 @@ export function FeedScreen({ onRower, onRow, onLog, stamp, again = 0, onScrollDi
   const { card, overlays } = useCards(rows, onRower, onRow);
   const dir = useScrollDir(onScrollDir);
   const race = useRaceDay();
+  /* The race day ad at the head of the feed, closed by the rower: kept on the phone. Its repeats
+     down the feed still show (owner, 2026-12-16). */
+  const [adShut, setAdShut] = useState(true);
+  useEffect(() => {
+    AsyncStorage.getItem(AD_SHUT_KEY)
+      .then((v) => setAdShut(v === "1"))
+      .catch(() => setAdShut(false));
+  }, []);
+  const shutAd = () => {
+    setAdShut(true);
+    void AsyncStorage.setItem(AD_SHUT_KEY, "1").catch(() => null);
+  };
   /* Counts the pulls down, so the story recap over the cards reads again
    * with the feed (Recap.tsx; owner, 2026-11-23). */
   const [pulls, setPulls] = useState(0);
@@ -350,7 +365,7 @@ export function FeedScreen({ onRower, onRow, onLog, stamp, again = 0, onScrollDi
           <>
             <RecapStrip again={`${stamp}:${pulls}:${me.me?.rowerNumber ?? ""}:${edits.n}`} onRow={onRow} onRower={onRower} onWatch={onWatch} live={inView} onLog={onLog} />
             {callout ? <FirstRow onLog={onLog} /> : null}
-            <RaceDayAd s={race.s} onClosed={() => void race.reload()} />
+            {adShut ? null : <RaceDayAd s={race.s} onClosed={() => void race.reload()} onDismiss={shutAd} />}
           </>
         }
         renderItem={({ item, index }) => (
