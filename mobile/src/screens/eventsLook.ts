@@ -77,6 +77,11 @@ const card = kept<CardLook>("events/card/1", 1, (x): x is CardLook => x === 1 ||
 const monthLook = kept<MonthLook>("events/month/1", 1, (x): x is MonthLook => x === 0 || x === 1 || x === 2 || x === 3);
 /* Which side of the switch shows: not kept past the app's life; null until the rower picks one. */
 const side = kept<Side | null>(null, null, (x): x is Side | null => x === null || x === "events" || x === "races");
+/* NOW OR PAST, THE SAME PAGE (owner, 2026-12-16 evening: "past events and races in the SAME card format as
+   current. History button toggles the same page between now and past (not a separate page). Today it opens a
+   separate page and the history button turns into the bell — no way back"). The head's clock flips the tab
+   between the two; not kept past the app's life. */
+const past = kept<boolean>(null, false, (x): x is boolean => typeof x === "boolean");
 
 export const setSplit = split.set;
 export const useSplit = split.use;
@@ -86,6 +91,9 @@ export const setMonthLook = monthLook.set;
 export const useMonthLook = monthLook.use;
 export const setSide = side.set;
 export const useSide = side.use;
+export const setPast = past.set;
+export const usePast = past.use;
+export const pastNow = past.get;
 
 /* Development in a browser: the screenshots switch the looks from outside. */
 if (typeof __DEV__ !== "undefined" && __DEV__ && typeof window !== "undefined") {
@@ -94,4 +102,5 @@ if (typeof __DEV__ !== "undefined" && __DEV__ && typeof window !== "undefined") 
   w.__raceCard = (n: CardLook) => card.set(n);
   w.__eventsSide = (s: Side) => side.set(s);
   w.__monthLook = (n: MonthLook) => monthLook.set(n);
+  w.__eventsPast = (on: boolean) => past.set(on);
 }

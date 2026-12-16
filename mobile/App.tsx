@@ -15,7 +15,8 @@ import { RaceDaySignup } from "./src/screens/RaceDay";
 import { devFor, useArcadeOn } from "./src/arcade/gate";
 import { EventsScreen, PastEvents, monthName, type EventKey } from "./src/screens/Events";
 import { PastIcon, RaceHistory } from "./src/screens/RaceCards"; /* 12-15 events3: race history, Past in the bell's place */
-import { useMonthLook, useSide, useSplit } from "./src/screens/eventsLook";
+import { setPast, useMonthLook, usePast, useSide, useSplit } from "./src/screens/eventsLook";
+import { racesBack } from "./src/screens/Races"; /* 12-16b: the app's ← closes the races page first */
 import { EventRace } from "./src/screens/EventRace";
 import { RaceDay1Results } from "./src/screens/RaceDay1";
 import { useLiveBeat } from "./src/live/watch";
@@ -346,6 +347,8 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   const evSplitPicked = useSplit();
   const evSplit = devFor(me) ? evSplitPicked : 1;
   const evSide = useSide();
+  /* 12-16b: the events tab on what is over (eventsLook.ts usePast), toggled by the head's clock. */
+  const evPast = usePast();
   /* 12-16, ROW Dev's: the month's page three ways (MonthLooks.tsx); the store app's is 0, as published. */
   const monthLookPicked = useMonthLook();
   const monthLook = devFor(me) ? monthLookPicked : 0;
@@ -421,7 +424,11 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   const leave = useRef<(() => void) | null>(null);
   const back = () => {
     setMenu(false);
-    if (logOn) setLog("hidden");
+    /* ONE BACK ARROW ON THE RACES PAGE (owner's review, 2026-12-16 evening: "two back arrows (app top +
+       races) → one; back on Races goes to the log screen"): the races page goes first. */
+    if (logOn) {
+      if (!racesBack()) setLog("hidden");
+    }
     else if (stack.length && leave.current) leave.current();
     else drop();
   };
@@ -887,7 +894,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
     /* Every meter rowed is the stats tab's title again (owner, 2026-11-26:
      * "the title be the total meters rode. So let's revert that change"). */
     if (t === "stats" && total !== null) return { mark: `${fmtInt(total)}M`, kind: "meters" };
-    if (t === "board" && !evt) return { mark: "OPT IN", kind: "word" }; /* What you can opt into (owner, 2026-12-13: "the top of the events page should read opt-in"). */
+    if (t === "board" && !evt) return { mark: evPast ? "PAST" : "OPT IN", kind: "word" }; /* What you can opt into (owner, 2026-12-13: "the top of the events page should read opt-in"). */
     if (t === "board" && evt?.kind === "rd2") return { mark: "RACE DAY 2", kind: "word" };
     if (t === "board" && evt?.kind === "rd1") return { mark: "RACE DAY 1", kind: "word" };
     if (t === "board" && evt?.kind === "past") return { mark: "PAST", kind: "word" };
@@ -978,13 +985,23 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
       <Pressable accessibilityRole="button" accessibilityLabel="M2D FAQ" onPress={() => push({ kind: "m2dfaq" })} hitSlop={8} style={press}>
         <QuestionIcon />
       </Pressable>
-    ) : t === "board" && !evt && me.me && evSplit !== 2 ? (
+    ) : t === "board" && !evt && me.me ? (
       /* PAST IN THE BELL'S PLACE (owner, 2026-12-15: "this like kind of like rogue past events option ...
          doesn't have a home ... Maybe we can get rid of this notification bell and change and put
          something there"), live 12-16, looks 1 and 3: on the switch's Races side it opens the race
          history, else the past events. The bell stays on every other tab's head (the feed's first). */
-      <Pressable accessibilityRole="button" accessibilityLabel={evSplit === 1 && evSide === "races" ? "Race history" : "Past events"} onPress={() => setEvt(evSplit === 1 && evSide === "races" ? { kind: "history" } : { kind: "past" })} hitSlop={8} style={press}>
-        <PastIcon />
+      /* ONE PAGE, NOW OR PAST (owner's review, 2026-12-16 evening: "History button toggles the same page
+         between now and past (not a separate page). Today it opens a separate page and the history button
+         turns into the bell — no way back"): the clock turns the tab to what is over, filled while it is,
+         and the same clock turns it back. */
+      <Pressable accessibilityRole="button" accessibilityLabel={evPast ? "Back to now" : evSplit === 1 && evSide === "races" ? "Past races" : "Past events"} accessibilityState={{ selected: evPast }} onPress={() => setPast(!evPast)} hitSlop={8} style={press}>
+        {evPast ? (
+          <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: C.ink, alignItems: "center", justifyContent: "center" }}>
+            <PastIcon color={C.paper} size={24} />
+          </View>
+        ) : (
+          <PastIcon />
+        )}
       </Pressable>
     ) : me.me ? (
       <Pressable accessibilityRole="button" accessibilityLabel={waiting ? `Notifications, ${waiting} waiting` : "Notifications"} onPress={() => push({ kind: "news" })} hitSlop={8} style={press}>
