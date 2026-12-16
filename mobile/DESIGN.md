@@ -2101,3 +2101,22 @@ The gym, 8 × 30 s written from the picker: "On a rest, the phone showed Log/Dis
 
 Replay: Settings › Developer › Simulations › Intervals, 8 × 30 s / 30 s (a demo erg at six times a clock).
 
+## Round 12-15 · Race day wave, the gym test
+
+His test of Settings › Developer › Simulations › race day wave in 5 minutes (test singles), ROW Dev alone. Code: `screens/RoomErgs.tsx`, `erg/roomErgs.ts`, `screens/RaceLive.tsx` (RaceWave), `screens/RaceDayEvent.tsx`; `RaceRoom.tsx` only exports `Beat`.
+
+**Rowers only.** "Filter out SkiErgs from pairing." A PM5 says what it sits on in the name it advertises ("PM5 530724321 Row", "… Ski", "… Bike"); `isRowErg` leaves a Ski or Bike out of ADD ERG's pair list and the racer's own connect list in the wave. A name with no word in it (older firmware) stays in.
+
+**Say what it means.** '"2 ergs with racers, 38 s" copy is unclear' (he read 38 sent as 38 cents); "Practice monitors on the empty ergs" likewise. Now SHOW ON THE RACE with "2 racers live" (or OFF) under it, no counter; FAKE ROWERS ON EMPTY ERGS, and REMOVE FAKE ROWERS once they are on, their lines say Fake 1, Fake 2.
+
+**Any workout to every erg.** "Send ANY workout to the ergs (same picker as the connected screen: distance/time/intervals)." SEND A WORKOUT (with how many ergs) opens the connected screen's `WorkoutPicker`, every kind; SEND writes it to each paired PM5 (fake rowers left out) and says "5,000 m · on 3 of 3 ergs" or which erg refused.
+
+**The ergs are the director's.** "The erg assignment list is admin-only; spectators never see who's on which erg." The wave shows its ergs and + ADD ERG to an admin alone (as before) and `RoomErgs` itself draws nothing for anyone else; the site never sends ergs in a wave's snapshot.
+
+**The race room's start.** "Wave countdown differs from the race room's → use the race room's (quiet 15 s, red 3-2-1 GO)." Fifteen seconds out the wave fades to the seconds alone for whoever is in it; 3, 2, 1, GO in red for everyone (`RaceRoom.tsx Beat`); the ten big white seconds are gone.
+
+**Watch the race follows the wave.** '"Watch the race" on race day 2 should follow the current wave (wave 1, 2, 3...).' `currentWave`: a wave started less than 25 minutes ago, else the next from ten minutes before its gun, else the last started up to 40 minutes on (waves go 40 minutes apart). The card names it; the screen opened from it moves on to the next wave by itself. The night's list marks that one wave LIVE.
+
+**The same field and the same loop.** "Spectator leaderboard there needs work (same race module/field as the race room)." Before the gun the race room's list (a green dot when their PM5 is talking to the race, the name, best 5K); after it RaceSpectate as before. A racer: CONNECT YOUR ROWER at the foot, then OPT IN, which writes the wave's 5K to the PM5 (as the race room); once the gun goes, the monitor they row with and the race module as its page, ← RACE the field, YOUR MONITOR back.
+
+Checked on the web build against the sandbox: ADD ERG with the new words, fake rowers, a racer typed onto erg 1, the workout picker and its answer with no real PM5, the director's wave before and during the race, a spectator's (admin flag forced off for that one screenshot, not in the code), the quiet fifteen seconds, WATCH THE RACE on the test wave. Not checked: a real PM5 (pairing, the Ski/Bike filter, the workout write, the monitor during a wave; no Bluetooth on the web), the follow onto a second wave (only the test wave is near on the sandbox; the rule was checked with made-up times).

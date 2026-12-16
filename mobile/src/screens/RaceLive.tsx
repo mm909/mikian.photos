@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Modal, Pressable, SafeAreaView, ScrollView, StatusBar, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Animated, Modal, Pressable, SafeAreaView, ScrollView, StatusBar, Text, TextInput, View, useWindowDimensions } from "react-native";
 import * as Haptics from "expo-haptics";
 import Svg, { Circle, Line, Polyline, Text as SvgText } from "react-native-svg";
 import { api } from "../api";
@@ -17,11 +17,12 @@ import { LiveView } from "../live/Monitor"; /* 12-15 spectate v1: the one view, 
 import { RaceModule, type RaceRacer } from "../live/RaceModule";
 import { devFor } from "../arcade/gate";
 import { HeldScroll, TelemetryMark } from "../ui";
-import { carried, setLobby, setRacing, setSim, setWatching, setWave, useRaceLive, type LiveBoat } from "../erg/raceDayLive";
-import { useRoom } from "../erg/roomErgs";
+import { carried, setLobby, setRacing, setRoomMonitor, setSim, setWatching, setWave, useErgNow, useRaceLive, type LiveBoat } from "../erg/raceDayLive";
+import { isRowErg, useRoom } from "../erg/roomErgs";
+import { RaceMonitor } from "./RowScreen";
 import { RoomErgs } from "./RoomErgs";
 import { RaceSpectate } from "./RaceSpectate";
-import { RaceRoom } from "./RaceRoom";
+import { Beat as GunBeat, RaceRoom } from "./RaceRoom";
 
 /* RACE DAY 2, THE RACE SCREEN AND THE REMOTE SIGN-UP (owner, 2026-12-11: "a much better race
  * screen ... like those really big time trials ... the boats that just show the fastest person
@@ -93,11 +94,24 @@ const secondsOf = (v: string | null | undefined): number => {
 
 /* `lobby`: a race rowers start (Lobbies.tsx): THE RACE ROOM (RaceRoom.tsx, 12-15), the one screen a
    race has. Without it, race day's waves, as before. */
-export function RaceLive(props: { onClose: () => void; wave?: number; lobby?: { id: string; title: string; sim?: boolean } }) {
+/* THE WAVE ON THE WATER NOW (owner, 2026-12-15, the gym test: '"Watch the race" on race day 2 should
+   follow the current wave (wave 1, 2, 3...)'): a wave started less than 25 minutes ago (a 5K is in);
+   else the next, from ten minutes before its gun; else the last one started, up to 40 minutes on.
+   Waves go 40 minutes apart (row100k/raceday2.ts). */
+export function currentWave<W extends { n: number; at: number }>(waves: W[], now: number): W | null {
+  const win = waves.filter((w) => now >= w.at - 10 * 60_000 && now <= w.at + 40 * 60_000);
+  const started = win.filter((w) => w.at <= now).sort((a, b) => b.at - a.at)[0] ?? null;
+  const next = win.filter((w) => w.at > now).sort((a, b) => a.at - b.at)[0] ?? null;
+  if (started && now - started.at < 25 * 60_000) return started;
+  return next ?? started;
+}
+
+/* `follow`: race day's WATCH THE RACE: the wave on the water now, moving on to the next as it comes. */
+export function RaceLive(props: { onClose: () => void; wave?: number; follow?: boolean; lobby?: { id: string; title: string; sim?: boolean } }) {
   return props.lobby ? <RaceRoom lobby={props.lobby} onClose={props.onClose} /> : <RaceWave {...props} />;
 }
 
-function RaceWave({ onClose, wave: first, lobby }: { onClose: () => void; wave?: number; lobby?: { id: string; title: string; /* The simulator's: no PM5 to race it with. */ sim?: boolean } }) {
+function RaceWave({ onClose, wave: first, follow, lobby }: { onClose: () => void; wave?: number; follow?: boolean; lobby?: { id: string; title: string; /* The simulator's: no PM5 to race it with. */ sim?: boolean } }) {
   const s = useRaceLive();
   const admin = !!useSession().me.isAdmin;
   const remote = useLoad(() => api<RemoteState>(REMOTE), [], REMOTE);
@@ -126,6 +140,7 @@ function RaceWave({ onClose, wave: first, lobby }: { onClose: () => void; wave?:
     return () => {
       setWatching(false);
       setRacing(false);
+      setRoomMonitor(false);
       setSim(null);
       setLobby(null);
     };
@@ -146,21 +161,14 @@ function RaceWave({ onClose, wave: first, lobby }: { onClose: () => void; wave?:
   boats.sort((a, b) => (a.ended && b.ended ? a.t - b.t : a.ended ? -1 : b.ended ? 1 : b.at - a.at));
   const leader = boats[0];
   const meIdx = snap?.me ? boats.findIndex((b) => b.k === snap.me) : -1;
-  const shown = all ? boats : boats.slice(0, LEAD);
-  const pinned = !all && meIdx >= LEAD ? boats[meIdx] : null;
-  /* THE GUN (owner, 2026-12-12: "we're going to time it to start at exactly ... the start time"):
-     the last ten seconds big over the water, a tap at three, two, one and GO. */
-  /* Only off this wave's own clock: a wave just picked has no word yet, and that is not a gun
-     (owner, 2026-12-13: "every time I click on a new wave ... it says go"). */
-  const beat = !snap ? null : toGun > 0 && toGun <= 10 ? Math.ceil(toGun) : toGun <= 0 && toGun > -1.5 ? 0 : null;
-  const lastBeat = useRef<number | null>(null);
-  useEffect(() => {
-    if (beat === lastBeat.current) return;
-    lastBeat.current = beat;
-    if (beat !== null && beat <= 3) void Haptics.impactAsync(beat === 0 ? Haptics.ImpactFeedbackStyle.Heavy : Haptics.ImpactFeedbackStyle.Light).catch(() => null);
-  }, [beat]);
   const mine = remote.data?.mine ?? null;
+  /* FOLLOWING (WATCH THE RACE): onto the next wave as it comes on the water. */
+  const cur = follow ? currentWave(remote.data?.waves ?? [], Date.now()) : null;
+  useEffect(() => {
+    if (cur && cur.n !== s.wave) setWave(cur.n);
+  }, [cur?.n, s.wave]);
   const wv = remote.data?.waves.find((w) => w.n === s.wave) ?? null;
+  const want = snap?.meters ?? 5000;
   const inRoom = (rd.data?.mine ?? []).some((m) => m.wave === s.wave);
   const inRemote = !!mine?.waves.includes(s.wave);
   const inTest = !!wv?.test && !!remote.data?.testIn;
@@ -188,6 +196,8 @@ function RaceWave({ onClose, wave: first, lobby }: { onClose: () => void; wave?:
         return;
       }
       await remote.reload();
+      /* IN, THEN THE WAVE'S PIECE ON THE PM5, as the race room's OPT IN does (the write-back, 12-14). */
+      if (on && s.phase === "live" && !s.demo && s.targetM !== want && s.setPiece) await s.setPiece(want).catch(() => setJoinBad("Your PM5 didn't take it. Set it on the monitor."));
     } catch (e) {
       setJoinBad(e instanceof Error ? e.message : "That didn't work.");
     } finally {
@@ -198,7 +208,6 @@ function RaceWave({ onClose, wave: first, lobby }: { onClose: () => void; wave?:
   const ours = !room.race && room.wave === s.wave;
   const waveErgs = ours ? room.slots.filter((x) => x.racer) : [];
   const pm5s = ours ? room.slots.filter((x) => x.state === "on").length : 0;
-  const want = lobby ? snap?.meters ?? 5000 : 5000;
   /* RACING WITH NOTHING TO PRESS: in the race and the PM5 on is racing. */
   const autoRace = inWave && !s.sim && s.phase === "live";
   useEffect(() => {
@@ -206,6 +215,32 @@ function RaceWave({ onClose, wave: first, lobby }: { onClose: () => void; wave?:
   }, [autoRace, s.racing]);
   const phase: "none" | "pre" | "live" | "done" = !snap ? "none" : toGun > 0 ? "pre" : boats.length > 0 && boats.every((b) => b.ended) ? "done" : "live";
   const meB = meIdx >= 0 ? boats[meIdx] : null;
+  /* THE START, THE RACE ROOM'S (owner, 2026-12-15, the gym test: "Wave countdown differs from the race
+     room's → use the race room's (quiet 15 s, red 3-2-1 GO)"): fifteen seconds out the screen fades to
+     the seconds for whoever is in the wave; 3, 2, 1, GO in red for everyone (RaceRoom.tsx Beat). Only
+     off this wave's own clock: a wave just picked has no word yet, and that is not a gun (12-13). */
+  const quiet = inWave && !!snap && toGun > 0 && toGun <= 15;
+  const fade = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    Animated.timing(fade, { toValue: quiet ? 0 : 1, duration: quiet ? 900 : 200, useNativeDriver: false }).start();
+  }, [quiet, fade]);
+  const beat = !snap ? null : toGun > 0 && toGun <= 3 ? Math.ceil(toGun) : toGun <= 0 && toGun > -1.5 ? 0 : null;
+  const lastBeat = useRef<number | null>(null);
+  useEffect(() => {
+    if (beat === lastBeat.current) return;
+    lastBeat.current = beat;
+    if (beat !== null) void Haptics.impactAsync(beat === 0 ? Haptics.ImpactFeedbackStyle.Heavy : Haptics.ImpactFeedbackStyle.Light).catch(() => null);
+  }, [beat]);
+  /* THE RACER'S MONITOR, as in the race room (owner, 2026-12-15: "Same loop as the race room"): in the
+     wave with the PM5 on, once the gun has gone, the monitor they row with and the race module as its
+     page; ← RACE is the field, YOUR MONITOR back. */
+  const erg = useErgNow();
+  const [board, setBoard] = useState(false);
+  const myDone = !!erg && (erg.live.ended || erg.live.meters >= want);
+  const showMonitor = one && inWave && !s.sim && erg?.phase === "live" && (phase === "live" || phase === "done") && !board && !(phase === "done" && (myDone || erg.live.meters < 1));
+  useEffect(() => {
+    setRoomMonitor(showMonitor);
+  }, [showMonitor]);
   /* PASSING (owner, 2026-12-14: "the way that you root for them is seeing them go fast and seeing them
      pass other people"): a boat that moved up the order wears a mark for four seconds. */
   const places = useRef(new Map<string, number>());
@@ -221,72 +256,47 @@ function RaceWave({ onClose, wave: first, lobby }: { onClose: () => void; wave?:
   /* THE DIRECTOR'S SET ALL, from the workout picker (12-14). */
   const [setAllOpen, setSetAllOpen] = useState(false);
 
-  const gap = (b: LiveBoat & { at: number }): string => {
-    if (b.ended) return whole(b.t);
-    /* THE LOBBY: before the gun, each boat's best 5K on ROW (owner, 2026-12-12: "the people's ...
-       fastest 5Ks, like expected performance"). */
-    if (b.at <= 0 && toGun > 0) return b.best ? `5K ${b.best}` : "";
-    if (!leader || b === leader || b.at <= 0) return b.at > 0 ? "LEADS" : "";
-    if (leader.ended) return `+${Math.round((snap?.meters ?? 5000) - b.at)} M`;
-    /* At the leader's speed, so the gaps only grow down the list. */
-    const v = leader.pace > 0 ? 500 / leader.pace : 4;
-    return `+${Math.max(0, (leader.at - b.at) / v).toFixed(1)}`;
-  };
-
-  /* WHAT A COACH READS OFF A RACE (owner, 2026-12-13: "if we're timing a 5K, I want to know their
-     predicted times ... their current pace. Their average pace. I don't necessarily care about
-     strokes per minutes or watts on this one"): under each rower in a race, the pace now, the
-     average, and where they finish at it. Everyone sees the same screen; the director gets buttons. */
-  /* SPECTATING (owner, 2026-12-15: "when I click on a race to spectate, I should be able to see all
-     the people who are racing and their times and stuff like that"): the meters first, then the
-     pace, the average and the finish, in every race and wave. */
-  const coach = (b: LiveBoat & { at: number }): string => {
-    if (b.ended || b.at <= 0 || b.t <= 0) return "";
-    const m = snap?.meters ?? 5000;
-    const avg = (b.t / b.at) * 500;
-    const proj = b.t + ((m - b.at) / 500) * (b.pace > 0 ? b.pace : avg);
-    return `${Math.round(b.at).toLocaleString("en-US")} m · ${b.pace > 0 ? whole(b.pace) : "—"} · ${whole(avg)} avg · on ${whole(proj)}`;
-  };
-  const lane = (b: LiveBoat & { at: number }, i: number) => {
-    const me = b.k === snap?.me;
-    const trackW = width - 44 - 26 - 64 - 16;
-    const x = Math.max(0, Math.min(1, b.at / (snap?.meters ?? 5000))) * (trackW - 22);
-    const tint = b.room ? K.room : K.ink;
+  if (showMonitor && erg) {
+    const racers: RaceRacer[] = boats.map((b, j) => ({ id: b.k, name: b.name, meters: Math.round(b.at), place: j + 1, done: !!b.ended, time: b.ended ? b.t : undefined }));
     return (
-      <Pressable key={b.k} accessibilityRole="button" accessibilityLabel={`${b.name}, see their numbers`} onPress={() => setPick(b.k)} style={({ pressed }) => ({ minHeight: 46, paddingVertical: coach(b) ? 6 : 0, flexDirection: "row", alignItems: "center", borderBottomWidth: 1, borderColor: K.line, backgroundColor: pressed ? "#161616" : me ? "#111a22" : "transparent" })}>
-        <Text style={[kmono(11, me ? K.ink : K.gray, 0.04), { width: 26 }]}>{i + 1}</Text>
-        <View style={{ width: trackW }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <Text numberOfLines={1} style={{ fontFamily: me ? F.black : F.bold, fontSize: 13, color: K.ink, flexShrink: 1, textTransform: me ? "uppercase" : "none" }}>{me ? "You" : b.name}</Text>
-            {b.room ? <Text style={kmono(8.5, K.room, 0.14)}>Room</Text> : null}
-            {b.early ? <Text style={kmono(8.5, K.warn, 0.14)}>Early</Text> : null}
-            {justPassed(b.k) ? <Text style={kmono(9, K.ink, 0.1)}>▲ Up</Text> : null}
-          </View>
-          {coach(b) ? <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[kmono(9, K.gray, 0), { marginTop: 2, fontVariant: ["tabular-nums"] }]}>{coach(b)}</Text> : null}
-          <View style={{ height: 14, justifyContent: "center", marginTop: 3 }}>
-            <View style={{ position: "absolute", left: 0, right: 0, height: 1, backgroundColor: K.line }} />
-            <View style={{ position: "absolute", right: 0, width: 2, height: 14, backgroundColor: K.dim }} />
-            {/* The hull, its bow to the right; oars while it is rowing. */}
-            <View style={{ position: "absolute", left: x, width: 22, height: 6, borderTopRightRadius: 6, borderBottomRightRadius: 6, borderTopLeftRadius: 2, borderBottomLeftRadius: 2, backgroundColor: tint, opacity: b.ended ? 0.55 : 1 }} />
-            {!b.ended && b.at > 0 ? <View style={{ position: "absolute", left: x + 9, width: 2, height: 14, backgroundColor: tint, opacity: 0.7 }} /> : null}
-          </View>
-        </View>
-        <Text numberOfLines={1} adjustsFontSizeToFit style={[kmono(11, b.ended ? K.ink : K.gray, 0.02), { width: 64, textAlign: "right", fontVariant: ["tabular-nums"] }]}>{gap(b)}</Text>
-      </Pressable>
+      <Modal visible animationType="none" presentationStyle="fullScreen" onRequestClose={() => setBoard(true)}>
+        <SafeAreaView style={{ flex: 1, backgroundColor: C.paper }}>
+          <RaceMonitor
+            erg={erg}
+            badge={meIdx >= 0 ? `${ordinal(meIdx + 1)} / ${boats.length}` : ""}
+            onBack={() => setBoard(true)}
+            onDone={() => setBoard(true)}
+            page={
+              meB && snap?.me ? (
+                <View style={{ flex: 1, justifyContent: "center" }}>
+                  <RaceModule racers={racers} focus={snap.me} you={snap.me} onOpen={setPick} note={meB.ended ? `HOME ${whole(meB.t)}` : `${Math.max(0, Math.round(want - meB.at)).toLocaleString("en-US")} M TO GO`} />
+                </View>
+              ) : (
+                <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+                  <ActivityIndicator color={C.ink} />
+                </View>
+              )
+            }
+          />
+          {beat === 0 ? <GunBeat beat={0} /> : null}
+          {pick && snap ? <RacerSheet wave={snap.wave} boat={boats.find((b) => b.k === pick) ?? null} boats={boats} me={snap.me} meters={want} onClose={() => setPick(null)} onPick={setPick} /> : null}
+        </SafeAreaView>
+      </Modal>
     );
-  };
+  }
 
   return (
     <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose} statusBarTranslucent={false}>
       <StatusBar barStyle="light-content" />
       <SafeAreaView style={{ flex: 1, backgroundColor: K.bg }}>
-        <View style={{ height: 56, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 12 }}>
+        <Animated.View style={{ height: 56, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 12, opacity: fade }}>
           <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} hitSlop={10} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
             <Text style={{ fontSize: 22, color: K.ink }}>×</Text>
           </Pressable>
           <Wordmark cap={18} markColor="#2b9ad6" color={K.ink} />
           <View style={{ width: 44 }} />
-        </View>
+        </Animated.View>
+        <Animated.View style={{ flex: 1, opacity: fade }}>
         <ScrollView contentContainerStyle={{ paddingHorizontal: 22, paddingBottom: 40 }}>
           <Text style={kmono(11)}>{`${lobby ? "Race" : one ? `Race day 2 · ${(snap?.meters ?? 5000).toLocaleString("en-US")} m` : "Race day 2"}${phase === "live" ? " · live" : phase === "done" ? " · finished" : ""}`}</Text>
           {one && wv ? (
@@ -357,28 +367,9 @@ function RaceWave({ onClose, wave: first, lobby }: { onClose: () => void; wave?:
             </View>
           )}
 
-          {/* RACING: the PM5, and the word to the race. JOINING CONNECTS (owner, 2026-12-15: "you need
-              to be prompted if you don't have a rower connected already ... So if our rower is
-              connected, then rock on. We can indicate that"): the monitors found, tapped right here,
-              then the race's distance to it. */}
-          {one && wv && roomNoWave && !inWave ? <Text style={[kmono(11, K.ink, 0.12), { marginTop: 18 }]}>{`You're in ${wv.format === "double" ? "doubles" : "singles"}`}</Text> : null}
-          {one && wv && !inWave && !roomNoWave && (phase === "pre" || phase === "none") ? (
-            <View style={{ marginTop: 18 }}>
-              <Btn label={joinBusy ? "Opting in" : "Opt in"} onPress={() => void optIn(true)} />
-              {joinBad ? <Text style={[kmono(10, K.warn, 0.08), { marginTop: 8 }]}>{joinBad}</Text> : null}
-            </View>
-          ) : null}
-          {one && wv && inWave ? (
-            <View style={{ flexDirection: "row", alignItems: "center", marginTop: 18 }}>
-              <Text style={[kmono(11, K.ink, 0.12), { flex: 1 }]}>{`You're in · ${inRoom ? "in the room" : wv.test ? "test" : "remote"}`}</Text>
-              {!inRoom && phase === "pre" ? (
-                <Pressable accessibilityRole="button" onPress={() => void optIn(false)} hitSlop={8}>
-                  <Text style={[kmono(10, K.gray, 0.1), { textDecorationLine: "underline" }]}>{joinBusy ? "Opting out" : "Opt out"}</Text>
-                </Pressable>
-              ) : null}
-            </View>
-          ) : null}
-          {inWave && !s.sim && !lobby?.sim && !(lobby && (snap as RaceExtra | null)?.seated) /* 12-14 director: on an erg already */ ? (
+          {/* RACING: the PM5 while the race is on (the board, away from the monitor); before the gun it
+              sits at the foot with OPT IN, as in the race room. */}
+          {inWave && !s.sim && !lobby?.sim && !(lobby && (snap as RaceExtra | null)?.seated) /* 12-14 director: on an erg already */ && !(one && (phase === "pre" || phase === "none")) ? (
             <Pm5Box want={want} lobby={!!lobby} />
           ) : null}
           {/* ADD ERG (owner, 2026-12-15: "we're going to have one phone connecting all of the [ergs] ...
@@ -462,41 +453,78 @@ function RaceWave({ onClose, wave: first, lobby }: { onClose: () => void; wave?:
             </View>
           ) : null}
 
-          {/* THE WATER; before the gun, the lobby: who is waiting, with their best 5K. */}
-          {snap && toGun > 0 && boats.length ? <Text style={[kmono(10), { marginTop: 18 }]}>{`Waiting to start · ${boats.length}`}</Text> : null}
-          <View style={{ marginTop: snap && toGun > 0 && boats.length ? 8 : 18, borderTopWidth: 1, borderColor: K.line }}>
+          {/* THE WATER. Before the gun, the race room's list (owner, 2026-12-15, the gym test: "Spectator
+              leaderboard there needs work (same race module/field as the race room)"): who is in, a green
+              dot when their PM5 is talking to the race, their best 5K. After it, the field (RaceSpectate). */}
+          {snap && phase === "pre" ? <Text style={[kmono(10), { marginTop: 18, marginBottom: 6 }]}>{`Racers · best ${(want / 1000).toLocaleString("en-US")}K`}</Text> : null}
+          <View style={{ marginTop: snap && phase === "pre" ? 0 : 18, borderTopWidth: 1, borderColor: K.line }}>
             {!snap ? (
               <View style={{ paddingVertical: 40, alignItems: "center", gap: 10 }}>{s.error ? <Text style={kmono(11, K.warn, 0.08)}>{s.error}</Text> : <ActivityIndicator color={K.ink} />}</View>
             ) : (phase === "live" || phase === "done") && boats.length ? (
               /* THE SPECTATE SCREEN (RaceSpectate.tsx): the course and the field once the gun has gone. */
               <View style={{ marginTop: -18 }}>
-                <RaceSpectate boats={boats} meters={snap.meters ?? 5000} me={snap.me} width={Math.min(width, 740)} lead={LEAD} all={all} onAll={() => setAll(!all)} onPick={setPick} passed={justPassed} />
+                <RaceSpectate boats={boats} meters={want} me={snap.me} width={Math.min(width, 740)} lead={LEAD} all={all} onAll={() => setAll(!all)} onPick={setPick} passed={justPassed} />
               </View>
             ) : boats.length === 0 ? (
-              <Text style={{ fontFamily: F.sans, fontSize: 15, color: K.gray, paddingVertical: 24 }}>{toGun > 0 ? "The boats come onto the water as their rowers connect." : "No one on the water in this wave."}</Text>
+              <Text style={{ fontFamily: F.sans, fontSize: 15, color: K.gray, paddingVertical: 18 }}>{toGun > 0 ? "Nobody yet." : "No one on the water in this wave."}</Text>
             ) : (
-              <>
-                {shown.map((b, i) => lane(b, i))}
-                {pinned ? (
-                  <>
-                    <Text style={[kmono(10, K.dim), { paddingVertical: 6, textAlign: "center" }]}>···</Text>
-                    {lane(pinned, meIdx)}
-                  </>
-                ) : null}
-                {boats.length > LEAD ? (
-                  <Pressable onPress={() => setAll(!all)} hitSlop={8} style={{ alignItems: "center", paddingVertical: 14 }}>
-                    <Text style={[kmono(11, K.ink, 0.12), { textDecorationLine: "underline" }]}>{all ? "Leaders only" : `All ${boats.length} boats`}</Text>
+              boats.map((b) => {
+                const me = b.k === snap.me;
+                return (
+                  <Pressable key={b.k} accessibilityRole="button" onPress={() => setPick(b.k)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", minHeight: 50, borderBottomWidth: 1, borderColor: K.line, backgroundColor: pressed ? "#161616" : me ? "#111a22" : "transparent" })}>
+                    <View style={{ width: 8, height: 8, borderRadius: 4, marginRight: 12, backgroundColor: b.age < 15 ? "#7CE38B" : K.line }} />
+                    <Text numberOfLines={1} style={{ flex: 1, fontFamily: me ? F.black : F.bold, fontSize: 16, color: K.ink, textTransform: me ? "uppercase" : "none" }}>{me ? "You" : b.name}</Text>
+                    <Text style={[kmono(12, b.best ? K.ink : K.dim, 0.04), { fontVariant: ["tabular-nums"] }]}>{b.best ? `5K ${b.best}` : "—"}</Text>
                   </Pressable>
-                ) : null}
-              </>
+                );
+              })
             )}
           </View>
         </ScrollView>
-        {beat !== null ? (
-          <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "30%", alignItems: "center" }}>
-            <Text style={{ fontFamily: F.black, fontSize: beat === 0 ? 120 : 160, color: K.ink, textShadowColor: "#000", textShadowRadius: 18 }}>{beat === 0 ? "GO" : beat}</Text>
+        </Animated.View>
+        {/* THE FOOT, never over the list (the race room's): connect first, then OPT IN, which puts them in
+            and writes the wave's piece to the PM5 (owner, 2026-12-15: "Same loop as the race room"). */}
+        {one && wv && (phase === "pre" || phase === "none") ? (
+          <Animated.View style={{ opacity: fade, paddingHorizontal: 22, paddingTop: 14, paddingBottom: 20, borderTopWidth: 1, borderColor: K.line, backgroundColor: K.bg, gap: 12 }}>
+            {inWave ? (
+              <>
+                <View style={{ flexDirection: "row", alignItems: "center" }}>
+                  <Text style={[kmono(12, K.ink, 0.16), { flex: 1 }]}>{`You're in${inRoom ? " · in the room" : ""}`}</Text>
+                  {!inRoom && phase === "pre" ? (
+                    <Pressable accessibilityRole="button" onPress={() => void optIn(false)} hitSlop={10}>
+                      <Text style={[kmono(10, K.gray, 0.1), { textDecorationLine: "underline" }]}>{joinBusy ? "Opting out" : "Opt out"}</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+                {s.sim ? null : <Pm5Box want={want} lobby={false} bare />}
+              </>
+            ) : roomNoWave ? (
+              <Text style={kmono(12, K.ink, 0.12)}>{`You're in ${wv.format === "double" ? "doubles" : "singles"}`}</Text>
+            ) : s.phase === "live" ? (
+              <>
+                <Pm5Box want={want} lobby={false} bare noSet />
+                <Btn label={joinBusy ? "Opting in" : "Opt in"} onPress={() => void optIn(true)} />
+              </>
+            ) : (
+              <Pm5Box want={want} lobby={false} bare />
+            )}
+            {joinBad ? <Text style={kmono(10, K.warn, 0.08)}>{joinBad}</Text> : null}
+          </Animated.View>
+        ) : null}
+        {one && inWave && board && phase === "live" && erg?.phase === "live" ? (
+          <View style={{ padding: 16, borderTopWidth: 1, borderColor: K.line, backgroundColor: K.bg }}>
+            <Btn label="Your monitor" onPress={() => setBoard(false)} />
           </View>
         ) : null}
+        {/* THE LAST FIFTEEN SECONDS: the seconds alone, then the red 3, 2, 1, GO (RaceRoom.tsx). */}
+        {quiet && beat === null ? (
+          <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, alignItems: "center", justifyContent: "center" }}>
+            <Text style={kmono(12, K.gray, 0.3)}>{wv ? `${wv.test ? "Test" : `Wave ${wv.n}`} · ${(want / 1000).toLocaleString("en-US")}K` : ""}</Text>
+            <Text style={{ fontFamily: F.black, fontSize: 180, lineHeight: 190, color: K.ink, fontVariant: ["tabular-nums"] }}>{Math.ceil(toGun)}</Text>
+            <Text style={kmono(12, K.gray, 0.3)}>{s.phase === "live" ? (s.demo ? "Demo rower" : s.ergName || "PM5") : "Connect your rower"}</Text>
+          </View>
+        ) : null}
+        {beat !== null ? <GunBeat beat={beat} /> : null}
       </SafeAreaView>
       {ergsOpen && wv ? <RoomErgs wave={wv.n} title={`${wv.test ? "Test" : `Wave ${wv.n}`} · ${wv.format === "double" ? "Doubles" : "Singles"}`} onClose={() => setErgsOpen(false)} /> : null}
       {signup && wv ? (
@@ -517,12 +545,14 @@ function RaceWave({ onClose, wave: first, lobby }: { onClose: () => void; wave?:
    whether it is set to the race's distance, with SET IT when it is not (owner, 2026-12-15: "the
    write back and the assignment of what I'm doing, like a 5K or a 10K"). The web build has no
    Bluetooth: it shows CONNECT and the error it gets. */
-function Pm5Box({ want, lobby }: { want: number; lobby: boolean }) {
+function Pm5Box({ want, lobby, bare, noSet }: { want: number; lobby: boolean; /* At the foot: no box round it. */ bare?: boolean; /* Before OPT IN, which sets it. */ noSet?: boolean }) {
   const s = useRaceLive();
   const [said, setSaid] = useState("");
   const [busy, setBusy] = useState(false);
   const wantS = `${want.toLocaleString("en-US")} m`;
-  const box = { marginTop: 16, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: K.line, backgroundColor: K.card, gap: 10 } as const;
+  const box = bare ? ({ gap: 10 } as const) : ({ marginTop: 16, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: K.line, backgroundColor: K.card, gap: 10 } as const);
+  /* Rowers only (erg/roomErgs.ts isRowErg): a SkiErg or BikeErg in reach is not offered. */
+  const found = s.found.filter((d) => isRowErg(d.name));
   if (s.phase === "live") {
     const set = s.targetM === want;
     return (
@@ -532,7 +562,7 @@ function Pm5Box({ want, lobby }: { want: number; lobby: boolean }) {
           <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.bold, fontSize: 15, color: K.ink }}>{s.demo ? "Demo" : s.ergName || "PM5"}</Text>
           <Text style={kmono(10, set ? K.ink : K.warn, 0.1)}>{set ? wantS : s.targetM ? `${s.targetM.toLocaleString("en-US")} m` : "Not set"}</Text>
         </View>
-        {set ? null : (
+        {set || noSet ? null : (
           <Btn
             label={busy ? "Setting" : `Set it to ${wantS}`}
             onPress={() => {
@@ -563,19 +593,18 @@ function Pm5Box({ want, lobby }: { want: number; lobby: boolean }) {
       <View style={box}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
           <ActivityIndicator color={K.ink} />
-          <Text style={{ fontFamily: F.sans, fontSize: 15, color: K.ink }}>{s.found.length ? "Tap your PM5" : "Looking for your PM5"}</Text>
+          <Text style={{ fontFamily: F.sans, fontSize: 15, color: K.ink }}>{found.length ? "Tap your PM5" : "Press Connect on the PM5"}</Text>
         </View>
-        {s.found.map((d) => (
+        {found.map((d) => (
           <Pressable key={d.id} accessibilityRole="button" onPress={() => s.pick?.(d)} style={({ pressed }) => ({ paddingVertical: 12, borderTopWidth: 1, borderColor: K.line, opacity: pressed ? 0.6 : 1 })}>
             <Text style={{ fontFamily: F.bold, fontSize: 17, color: K.ink }}>{d.name}</Text>
           </Pressable>
         ))}
-        {s.found.length ? null : <Text style={{ fontFamily: F.sans, fontSize: 13, color: K.gray }}>Press Connect on the PM5.</Text>}
       </View>
     );
   return (
     <View style={box}>
-      <Btn label="Connect your PM5" onPress={() => s.connect?.()} />
+      <Btn label="Connect your rower" onPress={() => s.connect?.()} />
       {s.error2 ? <Text style={kmono(10, K.warn, 0.08)}>{s.error2}</Text> : null}
     </View>
   );
@@ -894,8 +923,8 @@ function Spark({ pts, pts2, w, h, tint, meters, invert, fmt, avg }: { pts: numbe
 
 function Btn({ label, onPress, ghost }: { label: string; onPress: () => void; ghost?: boolean }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ height: 48, borderRadius: 12, backgroundColor: ghost ? "transparent" : K.ink, borderWidth: 1, borderColor: K.ink, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.8 : 1 })}>
-      <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 16, color: ghost ? K.ink : K.bg, textTransform: "uppercase" }}>{label}</Text>
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ height: 54, borderRadius: 14, backgroundColor: ghost ? "transparent" : K.ink, borderWidth: 1, borderColor: K.ink, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.8 : 1 })}>
+      <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 18, color: ghost ? K.ink : K.bg, textTransform: "uppercase" }}>{label}</Text>
     </Pressable>
   );
 }
