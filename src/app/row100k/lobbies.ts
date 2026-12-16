@@ -356,10 +356,12 @@ export const openForMs = (meters: number): number => Math.max(OPEN_AFTER_MS, rac
    Judged on the site off the race's own lines whenever the race is read, then written once (a
    RowSetting, the race's results) and never again. */
 export type EndWhy = "all" | "connected" | "time" | "empty";
-export type ResultRow = { k: string; name: string; place: number | null; t: number | null; m: number; status: "finished" | "dnf" };
+/* `early`: seconds the rower's PM5 went before the gun (owner, 2026-12-15: "Early start: not a DQ;
+   note it on results ('started 2 s early')"). Their meters and time stand. */
+export type ResultRow = { k: string; name: string; place: number | null; t: number | null; m: number; status: "finished" | "dnf"; early?: number };
 export type RaceResult = { at: number; why: EndWhy; cap: number; board: ResultRow[] };
 
-type JudgeBoat = { k: string; name: string; m: number; t: number; ended: boolean; age: number };
+type JudgeBoat = { k: string; name: string; m: number; t: number; ended: boolean; age: number; earlyS?: number };
 /* `boats`: every boat heard from (allBoatsOf), the quiet ones too; `racers`: the keys of the rowers in
    the race (members, `l:<id>`, and a made-up race's own). */
 export function judge(gun: number, meters: number, boats: JudgeBoat[], racers: string[], now = Date.now()): EndWhy | null {
@@ -379,7 +381,8 @@ export function judge(gun: number, meters: number, boats: JudgeBoat[], racers: s
 export function boardOf(boats: JudgeBoat[]): ResultRow[] {
   const home = boats.filter((b) => b.ended).sort((a, b) => a.t - b.t);
   const out = boats.filter((b) => !b.ended && b.m > 0).sort((a, b) => b.m - a.m);
-  return [...home.map((b, i) => ({ k: b.k, name: b.name, place: i + 1, t: b.t, m: Math.round(b.m), status: "finished" as const })), ...out.map((b) => ({ k: b.k, name: b.name, place: null, t: null, m: Math.round(b.m), status: "dnf" as const }))];
+  const early = (b: JudgeBoat) => (b.earlyS && b.earlyS >= 1 ? { early: Math.round(b.earlyS) } : {});
+  return [...home.map((b, i) => ({ k: b.k, name: b.name, place: i + 1, t: b.t, m: Math.round(b.m), status: "finished" as const, ...early(b) })), ...out.map((b) => ({ k: b.k, name: b.name, place: null, t: null, m: Math.round(b.m), status: "dnf" as const, ...early(b) }))];
 }
 
 const resultKey = (lobbyId: string, heat = 1) => `result.${lobbyId}${heat > 1 ? `.${heat}` : ""}`;

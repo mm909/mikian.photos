@@ -193,7 +193,7 @@ export function WatchScreen({ num, onRower, onRow }: { num: number; onRower: (n:
           ink={paperInk()}
           k={k}
           width={width}
-          race={racers ? <RaceModule racers={racers} focus="me" of={r!.of} note={r!.pb === null ? undefined : `${r!.pb >= 0 ? "+" : "−"}${secs(Math.abs(r!.pb))} s vs best`} k={k} /> : null}
+          race={racers ? <RaceModule racers={racers} focus="me" of={r!.of} k={k} /> : null}
           extra={other}
         />
       </ScrollView>

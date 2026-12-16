@@ -2072,3 +2072,22 @@ ROW Dev's alone (`devFor`): the store app's events tab is as published. Two pick
 **Race history.** "there probably needs to be a screen where we can see the races that I've participated in, and also just all the races that have happened or are happening ... I would like to see races that I've competed in ... that's why I want to see my places in races." YOURS: every race the rower was in (90 days), the place big on the right ("3rd of 10") and their time; in and never rowed is a dash. ALL RACES: on now first (LIVE, who leads), then the last two weeks' (the winner and their time, "YOU 3RD" when the rower was in); a done race nobody rowed is left off. A tap opens the race. Places are not stored: they are read off each racer's kept result (RowLobbyMember meters/seconds, written by lobbies/live as they finish), finished first by time, then the rest by meters (the order lobbiesOut already uses); a race on the water reads the live store's order; the simulator's races their made-up field. "Of 10" counts everyone in the race. No schema change. ELO: not in scope, as he said.
 
 Open: which split and which card (built default: Switch and Ticket); whether the switch should open on Races when one is live (built: yes); heats: a race of several heats reads its results off the members, not per heat (the seats keep per-heat results; RACEFLOW is changing how results are kept).
+
+## Round 12-15 · The race room after the gym
+
+The owner raced "A race in 2 minutes" on a real PM5 in the gym.
+
+**Dead after the gun.** "IN THE RACE: the racer's monitor shows no race context except a tiny '13th of 13' top left; can't swipe to the race page; NO BUTTONS CLICKABLE (had to kill the app)." Every Modal in the app counts itself (ui.tsx useModalHold) and its first view stops the touch (holdTouches), so the app's own swipes behind it (the tabs, the edge a page is dragged back by, App.tsx) never see a finger on it. The race room did neither: a sideways drag on the monitor's pages was offered to those swipes too, one of which never lets a touch go. The room now holds its touches like every other Modal (the room, the share, the profile). It draws itself once a second after the gun, not five times. Not yet seen on a phone.
+
+**The race on the monitor.** "Needs place big + field (ahead/behind) visible on the monitor." The race module, compact, over the pace upright (the place, "6TH / 14", what is left, OPT OUT; the one ahead and the one behind: "if it fits") and beside it on its side (two either side). The page after the pace is the whole field, with the rower's own average and current pace over it ("carry some of my own numbers too ... so I don't have to flip"). A tap turns the page both ways. The old placement page is gone.
+
+**Opt out.** "An explicit Opt out → then 'log or discard?'. Log truncates at when they stopped rowing, not when they pressed." OPT OUT in the module's corner (and the pause page's LOG and DISCARD mid-race): LOG n M, DISCARD, KEEP RACING. LOG sends the recording cut where the meters stopped (RaceRoom.tsx cutAtStop), then the room is a watcher's.
+
+**Early start.** "Not a DQ; note it on results ('started 2 s early')." The phone reads its PM5's clock at the gun and says it with each line; the results carry STARTED 2 S EARLY under the name. The meters and time stand.
+
+**The lobby.** "Distance label too small; say '1,000 M' not '1K', larger." "Show a code only on a private lobby." "Tap people in the lobby → their profile." A made-up rower of a simulation has no profile and opens their racer view.
+
+**The race module.** "Not ±500 m; fit so the 2 ahead and 2 behind are on screen (auto zoom)." The strip is as long as the furthest of them and a tenth more, never under 50 m, easing to a new length.
+
+**Watching one rower.** "Drop the progress bar (elapsed + expected finish is enough)." "LAST 500 M / ALL selector: keep the ability, find a better UI than the selector." One word over the graph, LAST 500 M or ALL, and a tap on it or on the graph turns it.
+

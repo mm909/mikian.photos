@@ -18,9 +18,8 @@ import { finishOf, fmtSplit, type Beat, type Finish, type Ink, type Now, type Pi
  *   LIVE AND THE CLOCK  on the page, beside the rower's name: the dot pulsing, the time big ("time's
  *              going to be universal across all of these rowers ... not on the monitor").
  *   THE MONITOR  two headliners, METERS ROWED and EXPECTED FINISH ("the 2 major headliners for me are
- *              how far am I and what's my expected finish time"); the piece's bar ("meters currently
- *              rowed is the right stat to have, and then indicating how big of a piece this is");
- *              then the boxes. A box with a graph is pressed and the monitor grows to show its
+ *              how far am I and what's my expected finish time"); then the boxes
+ *              (the piece's bar went 12-15: "elapsed + expected finish is enough"). A box with a graph is pressed and the monitor grows to show its
  *              graph; pressed again, it folds ("if we click on one of these boxes, the monitor can
  *              expand and show us that graph ... if we deselect it, then it hides it"). Pace and the
  *              average open the same graph; PEAK FORCE opens the force curve, scrubbed stroke by stroke.
@@ -122,11 +121,16 @@ function useVw(beats: Beat[]): Vw {
 
 /* A finger on a graph: a mouse at once, a finger after a breath so a page scrolled past does not
    flash a hairline; once up, the page holds still (ui.tsx setSideDrag). */
-function useScrub(onX: (px: number) => void, onUp: () => void) {
+const TAP_MS = 350;
+function useScrub(onX: (px: number) => void, onUp: () => void, onTap?: () => void) {
   const fx = useRef(onX);
   fx.current = onX;
   const fu = useRef(onUp);
   fu.current = onUp;
+  /* A TAP, not a drag (a finger down and up within TAP_MS, unmoved): the graph's window turns. */
+  const ft = useRef(onTap);
+  ft.current = onTap;
+  const downAt = useRef(0);
   const wait = useRef<ReturnType<typeof setTimeout> | null>(null);
   const held = useRef({ on: false, x: 0 });
   const stop = () => {
@@ -145,6 +149,7 @@ function useScrub(onX: (px: number) => void, onUp: () => void) {
     live: () => true,
     down: (t) => {
       stop();
+      downAt.current = Date.now();
       held.current.x = t.x;
       if (t.mouse) return go(t.x);
       wait.current = setTimeout(() => go(held.current.x), 90);
@@ -154,9 +159,11 @@ function useScrub(onX: (px: number) => void, onUp: () => void) {
       if (t.taken || held.current.on) go(t.x);
     },
     hold: () => held.current.on,
-    up: () => {
+    up: (t) => {
+      const tap = !t.moved && Date.now() - downAt.current < TAP_MS;
       stop();
       fu.current();
+      if (tap) ft.current?.();
     },
     cancel: () => {
       stop();
@@ -203,19 +210,15 @@ function smooth(xy: number[][]): string {
   return `${d} L${e[0].toFixed(1)},${e[1].toFixed(1)}`;
 }
 
-/* LAST 500 M · ALL: two halves of one strip, each a full finger tall. */
-function WinSwitch({ v, ink, k }: { v: Vw; ink: Ink; k: number }) {
+/* LAST 500 M OR ALL, ONE WORD (owner, 2026-12-15: "keep the ability, find a better UI than the
+   selector"): the graph shows the last 500 m; a tap on the graph, or on this word over it, shows all
+   of it, and again back. The word says which it is. */
+const flip = (v: Vw) => v.setWin(v.win === "500" ? "all" : "500");
+function WinTag({ v, ink, k }: { v: Vw; ink: Ink; k: number }) {
   return (
-    <View style={{ flexDirection: "row", borderWidth: 1.5, borderColor: ink.ink, borderRadius: 8 * k, overflow: "hidden" }}>
-      {(["500", "all"] as const).map((x) => {
-        const on = v.win === x;
-        return (
-          <Pressable key={x} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => v.setWin(x)} hitSlop={6} style={{ minHeight: 34 * k, justifyContent: "center", paddingHorizontal: 12 * k, backgroundColor: on ? ink.ink : "transparent" }}>
-            <Text style={{ fontFamily: F.monoBold, fontSize: 11 * k, letterSpacing: 1.2, color: on ? ink.bg : ink.ink }}>{x === "500" ? "LAST 500 M" : "ALL"}</Text>
-          </Pressable>
-        );
-      })}
-    </View>
+    <Pressable accessibilityRole="button" accessibilityLabel={v.win === "500" ? "Showing the last 500 meters. Show all of it." : "Showing all of it. Show the last 500 meters."} onPress={() => flip(v)} hitSlop={10} style={({ pressed }) => ({ minHeight: 36 * k, justifyContent: "center", paddingHorizontal: 12 * k, borderRadius: 18 * k, backgroundColor: ink.ink, opacity: pressed ? 0.7 : 1 })}>
+      <Text style={{ fontFamily: F.monoBold, fontSize: 11 * k, letterSpacing: 1.2, color: ink.bg }}>{v.win === "500" ? "LAST 500 M ⇄" : "ALL ⇄"}</Text>
+    </Pressable>
   );
 }
 
@@ -232,6 +235,7 @@ function Chart({ beats, s, s2, v, w, h, k, ink }: { beats: Beat[]; s: StatKey; s
   const touch = useScrub(
     (px) => v.setAt(v.snap(v.x0 + ((Math.max(L, Math.min(L + pw, px)) - L) / pw) * (v.x1 - v.x0))),
     () => v.setAt(null),
+    () => flip(v),
   );
   let lo = Infinity;
   let hi = -Infinity;
@@ -311,6 +315,7 @@ function CurvePanel({ recs, v, w, h, k, ink, pick }: { recs: CurveRec[]; v: Vw; 
       pick.setLi(null);
       v.setAt(null);
     },
+    () => flip(v),
   );
   if (!list.length) return null;
   const sel = curveSel(list, pick.li, v.at);
@@ -388,52 +393,6 @@ export function LiveClock({ live, t, ink, k }: { live: boolean; t: number; ink: 
         <Text style={lab(k, live ? ink.ink : ink.gray, 11)}>{live ? "Live" : "Finished"}</Text>
       </View>
       <Text style={num(30 * k, ink.ink)}>{fmtClock(t, false)}</Text>
-    </View>
-  );
-}
-
-/* ---------------------------------------------------------------- the piece's bar */
-
-/* THE PIECE'S BAR (owner: "we don't need both meters to go and meters already rowed ... meters
-   currently rowed is the right stat to have, and then indicating how big of a piece this is"):
-   a distance fills by the meters, a time by the clock, the piece's size at the end. A row with no
-   end set (a free row, intervals) has no end to draw toward, so none is made up: a block a kilometer,
-   the one being rowed filling, a new one each kilometer (five past 10K), so the bar grows with them. */
-function PieceBar({ now, piece, ink, k, w }: { now: Now; piece: Piece | null; ink: Ink; k: number; w: number }) {
-  const through = piece && piece.meters > 0 ? now.m / piece.meters : piece && piece.seconds > 0 ? now.t / piece.seconds : null;
-  const tag = (piece?.words ?? "Free row").toUpperCase();
-  const h = 12 * k;
-  if (through !== null) {
-    return (
-      <View>
-        <View style={{ height: h, borderRadius: h / 2, borderWidth: 1.5, borderColor: ink.ink, overflow: "hidden" }}>
-          <View style={{ width: `${Math.round(Math.min(1, through) * 1000) / 10}%`, height: "100%", backgroundColor: ink.accent }} />
-        </View>
-        <View style={{ flexDirection: "row", marginTop: 4 * k }}>
-          <Text style={[lab(k, ink.gray, 10), { flex: 1 }]}>{piece && piece.seconds > 0 ? "0:00" : "0"}</Text>
-          <Text style={lab(k, ink.ink, 10)}>{tag}</Text>
-        </View>
-      </View>
-    );
-  }
-  const unit = now.m >= 10_000 ? 5000 : 1000;
-  const full = Math.floor(now.m / unit);
-  const n = full + 1;
-  const gap = 3 * k;
-  const bw = (w - gap * (n - 1)) / n;
-  return (
-    <View>
-      <View style={{ flexDirection: "row", gap }}>
-        {Array.from({ length: n }, (_, i) => (
-          <View key={i} style={{ width: bw, height: h, borderRadius: 3 * k, borderWidth: 1.5, borderColor: ink.ink, overflow: "hidden" }}>
-            <View style={{ width: i < full ? "100%" : `${Math.round(((now.m % unit) / unit) * 1000) / 10}%`, height: "100%", backgroundColor: ink.accent }} />
-          </View>
-        ))}
-      </View>
-      <View style={{ flexDirection: "row", marginTop: 4 * k }}>
-        <Text style={[lab(k, ink.gray, 10), { flex: 1 }]}>{n <= 12 ? `${unit / 1000}K a block` : ""}</Text>
-        <Text style={lab(k, ink.ink, 10)}>{tag}</Text>
-      </View>
     </View>
   );
 }
@@ -558,9 +517,7 @@ export function Monitor({ now, piece, finish, beats, recs, ink, k, width }: Moni
         {cellView({ key: "h1", name: "Meters rowed", value: fmtInt(Math.floor(now.m)) }, "50%", true, false, big)}
         {cellView(head2, "50%", false, false, big)}
       </View>
-      <View style={{ paddingHorizontal: pad, paddingTop: 10 * k, paddingBottom: 10 * k, borderBottomWidth: 2, borderColor: rule }}>
-        <PieceBar now={now} piece={piece} ink={ink} k={k} w={gw} />
-      </View>
+      {/* NO PIECE BAR (owner, 2026-12-15: "drop the progress bar (elapsed + expected finish is enough)"). */}
       {/* The boxes; a swipe turns the page. */}
       <View {...swipe.panHandlers}>
         {rows.map((r, i) => (
@@ -583,7 +540,7 @@ export function Monitor({ now, piece, finish, beats, recs, ink, k, width }: Moni
                 <Text style={lab(k, ink.ink, 11)}>{chartName}</Text>
               )}
             </View>
-            {beats.length ? <WinSwitch v={v} ink={ink} k={k} /> : null}
+            {beats.length ? <WinTag v={v} ink={ink} k={k} /> : null}
           </View>
           {openHere === "curve" ? (
             <CurvePanel recs={recs} v={v} w={gw} h={210 * k} k={k} ink={ink} pick={{ li, setLi }} />

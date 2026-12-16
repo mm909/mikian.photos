@@ -75,11 +75,17 @@ const get = () => st;
 export const useRaceLive = (): State => useSyncExternalStore(listen, get, get);
 
 export const setWave = (n: number) => put({ wave: n, lobby: null, snap: st.snap?.wave === n ? st.snap : null, error: "" });
-export const setLobby = (id: string | null) => put({ lobby: id, snap: null, error: "" });
+export const setLobby = (id: string | null) => ((earlyS = 0), put({ lobby: id, snap: null, error: "" }));
 export const setWatching = (v: boolean) => put({ watching: v });
 export const setRacing = (v: boolean) => put({ racing: v });
 export const setSim = (s: Sim | null) => put({ sim: s, snap: null });
 export const setRoomMonitor = (v: boolean) => st.roomMonitor !== v && put({ roomMonitor: v });
+/* HOW EARLY THIS PHONE'S PM5 WENT, in seconds, said with each of its lines (RaceRoom.tsx, owner
+   2026-12-15: an early start is not a DQ, it is noted on the results). 0 for on time. */
+let earlyS = 0;
+export const setEarly = (s: number) => {
+  earlyS = s;
+};
 
 /* THE PHONE'S ERG, for a screen away from the app's root (the race room draws the monitor itself):
    the one App.tsx holds, handed over on each of its renders (useRaceDayFeed). */
@@ -155,7 +161,7 @@ export function useRaceDayFeed(erg: Erg): void {
           if (v.ended) myStrokes.finish();
           const strokes = myStrokes.pending();
           lastSaid.current = Date.now();
-          r = await api<LiveSnap>(st.lobby ? "/api/row100k/app/lobbies/live" : "/api/row100k/raceday2/live", { body: { ...where, m: v.meters, t: v.elapsedS, spm: v.spm, pace: v.pace, ended: v.ended, watts: v.watts, hr: v.hr, curve: v.curve.slice(0, 64), pid: myStrokes.pid, strokes } });
+          r = await api<LiveSnap>(st.lobby ? "/api/row100k/app/lobbies/live" : "/api/row100k/raceday2/live", { body: { ...where, m: v.meters, t: v.elapsedS, spm: v.spm, pace: v.pace, ended: v.ended, watts: v.watts, hr: v.hr, curve: v.curve.slice(0, 64), pid: myStrokes.pid, strokes, ...(st.lobby && earlyS > 0 ? { early: earlyS } : {}) } });
           myStrokes.ack(strokes.length);
         } else r = await api<LiveSnap>(read);
         if (!alive) return;

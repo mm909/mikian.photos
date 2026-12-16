@@ -801,27 +801,30 @@ const BACK_MS = 4000;
  * behind me ... let's have it as a second screen ... that's the race version of it"). The race room
  * (RaceRoom.tsx) draws this monitor as it is, its pages and all, with the race as the page after the
  * pace, the place on the bar of every page, and ← RACE for ← APP. The row logs itself as any row. */
-export function RaceMonitor({ erg, page, badge, onBack, onDone }: { erg: Erg; /* The race page (RaceRoom's placement). */ page: ReactNode; /* "3rd / 12" on the bar. */ badge: string; onBack: () => void; /* DONE or ADD PHOTOS once the row is logged: back to the race's results. */ onDone: () => void }) {
+export function RaceMonitor({ erg, page, badge, strip, onBack, onDone, onLog, onDrop }: { erg: Erg; /* The race page (RaceRoom's placement). */ page: ReactNode; /* "3rd / 12" on the bar. */ badge: string; /* The race on every page (RaceRoom: the race module): over the pages upright, beside them on its side. */ strip?: ReactNode; onBack: () => void; /* DONE or ADD PHOTOS once the row is logged: back to the race's results. */ onDone: () => void; /* LOG and DISCARD mid-race are the race's opt out (RaceRoom). */ onLog?: () => void; onDrop?: () => void }) {
   return (
     <Monitor
       erg={erg}
       resumed={0}
       arcade={false}
       onPage={() => null}
-      onLog={async () => {
-        await erg.logNow();
-      }}
+      onLog={
+        onLog ??
+        (async () => {
+          await erg.logNow();
+        })
+      }
       onAdd={onDone}
       onDone={onDone}
       onRead={() => null}
       onLeave={onBack}
-      onDisconnect={() => erg.discard()}
-      race={{ page, badge }}
+      onDisconnect={onDrop ?? (() => erg.discard())}
+      race={{ page, badge, strip }}
     />
   );
 }
 
-function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone, onRead, onLeave, onDisconnect, race: inRace }: { /* In a race (RaceMonitor): its page after the pace, the place on the bar, ← RACE. */ race?: { page: ReactNode; badge: string }; erg: Erg; /* Counts each open of the log (RowScreen `opened`): a row held and come back to opens on the pause page. */ resumed: number; /* The arcade was picked over a free row (RowScreen, `mode`); the owner's alone for now. */ arcade: boolean; /* The page to open on, when the monitor is drawn again mid-row (a demo scrubbed). */ startPage?: number; onPage: (n: number) => void; /* LOG, on a piece that has not logged itself. */ onLog: () => void | Promise<void>; /* The row is logged: on to the form for its photos, or straight to its page. */ onAdd: () => void; onDone: () => void; onRead: () => void; onLeave: () => void; /* Let the monitor go, back to the connect page (RowScreen disconnect). */ onDisconnect: () => void }) {
+function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone, onRead, onLeave, onDisconnect, race: inRace }: { /* In a race (RaceMonitor): its page after the pace, the place on the bar, ← RACE. */ race?: { page: ReactNode; badge: string; strip?: ReactNode }; erg: Erg; /* Counts each open of the log (RowScreen `opened`): a row held and come back to opens on the pause page. */ resumed: number; /* The arcade was picked over a free row (RowScreen, `mode`); the owner's alone for now. */ arcade: boolean; /* The page to open on, when the monitor is drawn again mid-row (a demo scrubbed). */ startPage?: number; onPage: (n: number) => void; /* LOG, on a piece that has not logged itself. */ onLog: () => void | Promise<void>; /* The row is logged: on to the form for its photos, or straight to its page. */ onAdd: () => void; onDone: () => void; onRead: () => void; onLeave: () => void; /* Let the monitor go, back to the connect page (RowScreen disconnect). */ onDisconnect: () => void }) {
   const { live, name, error, demo, auto } = erg;
   /* The row's game (arcade/games.ts) is told the row's id once it has one. */
   const boundRow = useRef<string | null>(null);
@@ -1294,11 +1297,15 @@ function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone
           {(order[Math.min(page, last)] === "show" && !showOn ? "Show" : TITLE[order[Math.min(page, last)]]).toUpperCase()}
         </Text>
         <View style={{ flex: 1, alignItems: "flex-end" }}>
-          <Eyebrow style={[{ color: error ? C.accent : inRace ? C.ink : undefined }, k > 1 ? { fontSize: 11 * k } : null]}>{inRace && !error ? inRace.badge : who}</Eyebrow>
+          <Eyebrow style={[{ color: error ? C.accent : inRace?.badge ? C.ink : undefined }, k > 1 ? { fontSize: 11 * k } : null]}>{inRace?.badge && !error ? inRace.badge : who}</Eyebrow>
         </View>
       </View>
       )}
 
+      {/* THE RACE ON EVERY PAGE (RaceRoom.tsx, the race module): over the pages upright, beside them on
+          its side; the pages keep the rest. */}
+      <View style={{ flex: 1, flexDirection: wide ? "row" : "column" }}>
+      {inRace?.strip && !wide ? <View style={{ paddingHorizontal: padX, paddingTop: 6 }}>{inRace.strip}</View> : null}
       <View style={{ flex: 1 }} onLayout={onLayout}>
         {w ? (
           <ScrollView ref={pages} horizontal {...sideways} pagingEnabled showsHorizontalScrollIndicator={false} onScroll={Platform.OS === "web" ? onScroll : undefined} onScrollBeginDrag={swipeStart} onScrollEndDrag={() => (swiping.current = { on: false, at: Date.now() })} onMomentumScrollEnd={swipeRest} scrollEventThrottle={64}>
@@ -1307,6 +1314,8 @@ function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone
             ))}
           </ScrollView>
         ) : null}
+      </View>
+      {inRace?.strip && wide ? <View style={{ width: Math.round(win.width * 0.42), paddingRight: padX, justifyContent: "center" }}>{inRace.strip}</View> : null}
       </View>
 
       {/* On its side a demo's strip and the dots share one line, so the
