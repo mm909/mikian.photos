@@ -2291,3 +2291,30 @@ Also fixed: a kept ROW Dev look (`eventsLook.ts` kept) could miss its first read
 Checked on the web build against a read-only stand-in that answers with the live site's own public board and stats, the viewer marked as rower 001: the three cards and pages light and dark, December and September (Sue 2:57 and Mikian 1:59 under LIGHTS OUT, four under .25M), the whole page to its foot, a kept look after a reload. Not checked: a phone; a rower who is signed out or hidden (the head then leads with everyone's); a month with a rower past 1M (none yet).
 
 OPEN, his: which of the three (or which card with which head); from 250K, whether the board orders by split or keeps meters with the split as the tag (built: meters); a theme for each of next year's twelve months (the peaks are that already; the cards would be another).
+
+## Round 12-16b · PM5 proof
+
+He read the round's sheet and said, of the verification code a PM5 shows after a piece: "As long as we have the PM5 serial number. Let's see if we can read the verification code over Bluetooth. If we can, let's grab that."
+
+FOUND
+- **The 16-digit verification code is not sent.** Neither of Concept2's documents has it: not the PM Bluetooth Smart Interface Definition (rev 1.30), not the PM CSAFE Communication Definition (rev 0.25). Nothing the app does can read it off the monitor.
+- **What is sent, and the app did not keep until now:** the serial off the information service (0x0012, 9 ASCII digits; until now the serial came from the monitor's Bluetooth name, "PM5 430343693 Row"); the firmware (0x0014; saved as null until now); the **logged workout** (0x003F: an 8-byte hash of the piece as the monitor logged it, where it sits in the monitor's own log, its size, the erg model); the **"Workout Verified" flag** (0x003C byte 6, upper nibble; the parser was there, but the app only read 0x003C off the multiplexed 0x0080, which it never listens to); and the **verification state** (0x003E byte 1). 0x003E and 0x003F are in the CSAFE document's Bluetooth tables only, "Valid for PM5 V172 – V199.99 … V403 – V449.99": a monitor on older firmware has neither.
+
+BUILT (no screen changes; for everybody with the next publish, not behind devFor: it only saves what the monitor sends)
+- **On connect** the phone reads the serial and the firmware (`erg/ble.native.ts` in the background, `erg/ble.ts` before it returns) and the erg's reader keeps them (`erg/model.ts` ErgIdent: kept through a discard, forgotten when another monitor connects). The serial the monitor said beats the one in its name; a monitor that will not say falls back to the name, as before.
+- **Three more subscriptions**, 0x003C, 0x003E, 0x003F, last in `erg/link.ts` LISTEN; each one a monitor refuses changes nothing (the links skip a refusal, as they do the belt's), and the connection never fails for them.
+- **Parsers** beside the others, in both copies (`mobile/src/pm5/pm5.ts`, `src/lib/pm5/pm5.ts`), with the byte layouts and the document's pages in the comments: `parseAdditionalStatus3`, `parseLoggedWorkout` (the hash as 16 hex digits, most significant first: the order the CSAFE command 0x72 hands it back in), `parseInfoString`; and both on the multiplexed 0x0080 too.
+- **Saved with every row the phone logs**, inside the recording the app already sends (`/api/row100k/app/erg`, RowTelemetry.data): `device.serial`, `device.firmware`, and a new `proof` (`pm5/session.ts` TelemetryProof: serialFrom monitor|name, hash, logAddress, logSize, ergModel, verified, verifyState), checked field by field by both copies of the validator. **No schema change**: no column, no table.
+- **A row that ends waits for the hash.** From a monitor that has sent 0x003E or 0x003F, the row waits for this piece's 0x003F as it already waits for the summary, at most the same 8 seconds (`erg/useErg.ts` finished, `model.proofDue`). A monitor that never sends them is not waited for.
+- `mobile/scripts/proof-check.ts` (`npx tsx scripts/proof-check.ts` in mobile/): made-up bytes through each parser, a piece through the reader into the saved document, and both validators (39 checks).
+
+NOT VERIFIED: everything above needs a real PM5. THE GYM TEST
+1. Connect the phone (the build with this) to a PM5, set a short piece on the monitor (500 m), row it to the end and let it log itself. Note the monitor's firmware (Menu › More Options › Utilities › Product ID) and the verification code it shows for the piece.
+2. I read the row's recording (GET `/api/row100k/app/erg?id=<recording>`); nothing on screen shows it. It should have: `device.serial` the 9 digits on the monitor and in its name, `proof.serialFrom` "monitor"; `device.firmware` a version; `proof.hash` 16 hex digits; `proof.logAddress`, `proof.logSize`, `proof.ergModel`; `proof.verified` and `proof.verifyState` numbers.
+3. **The hash against the code on the screen.** If the 16-digit code is the hash written out (in either byte order), the code is ours after all. If not, the hash still ties the row to that monitor's own log, and the code stays out of reach.
+4. No hash: if the firmware is outside the ranges above, update the monitor (Concept2 Utility) and row again; if it is inside and still nothing, that firmware does not send 0x003F.
+5. The row logs within a few seconds of the end, as before (at most 8 seconds more, only while it waits for a hash).
+6. On an Android phone: the force curve and the heart rate still come through (some older phones have 15 notification slots; the new three are last so they are the ones lost, not the rowing figures).
+7. A second, older PM5 if one is there: connects, rows and logs as before, with no hash.
+
+OPEN, his: whether the hash or the verified flag should ever show anywhere (a mark on a row, the board); whether a row with no proof should count any differently (built: no difference).
