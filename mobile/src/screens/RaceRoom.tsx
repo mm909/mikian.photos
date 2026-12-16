@@ -1,4 +1,5 @@
-import { RaceModule, type RaceRacer } from "../live/RaceModule";
+import { RaceField, RacePace, type Near } from "../live/RacerPages";
+import { GapBook } from "../live/raceGap";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Animated, Linking, Modal, Pressable, SafeAreaView, ScrollView, StatusBar, Text, View, useWindowDimensions } from "react-native";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
@@ -34,8 +35,9 @@ import { ProfileScreen } from "./Profile";
  *                   info"): the follow link, the TV wall, the stream overlay.
  *   THE START       fifteen seconds out the room goes quiet, the seconds alone; then 3, 2, 1, GO in red.
  *   RACING          the monitor the rower rows with (RowScreen.tsx RaceMonitor, "I like what we
- *                   currently have"), the race the page after the pace, the place on every page's bar.
- *                   ← RACE is the field (RaceSpectate), and back.
+ *                   currently have"): PACE, the boats either side in seconds over their figures; RACE,
+ *                   the field (live/RacerPages.tsx, 12-16). ← BACK asks OPT OUT (Log or Discard);
+ *                   home, it is the field (RaceSpectate) and the results.
  *   WATCHING        not in it: the same room before the gun, then the field (RaceSpectate.tsx).
  *   THE END         the site calls it (lobbies.ts judge: all home, everyone connected home, or the time
  *                   limit) and keeps the board; RESULTS, places, DNF under them. */
@@ -60,7 +62,6 @@ const toGo = (s: number) => {
   if (h) return `${h}h ${m}m`;
   return `${m}:${String(v % 60).padStart(2, "0")}`;
 };
-const split = (s: number) => (s > 0 ? `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}` : "--");
 export const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
 /* THE DISTANCE IN METERS (owner, 2026-12-15, after the gym: "say 1,000 M not 1K, larger"). */
 const dist = (m: number) => `${m.toLocaleString("en-US")} m`;
@@ -175,6 +176,9 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
   }
   boats.sort((a, b) => (a.ended && b.ended ? a.t - b.t : a.ended ? -1 : b.ended ? 1 : b.at - a.at));
   const meIdx = snap?.me ? boats.findIndex((b) => b.k === snap.me) : -1;
+  /* EVERY BOAT'S METERS AS THEY ARE DRAWN, for the gaps in seconds (live/raceGap.ts). */
+  const gaps = useRef(new GapBook());
+  if (toGun <= 0 && boats.length) gaps.current.note(boats, Date.now());
 
   /* AN EARLY START IS NOT A DQ (owner, 2026-12-15: "note it on results ('started 2 s early')"): the
      PM5's clock at the gun is how early it went; it goes with this rower's lines (erg/raceDayLive.ts)
@@ -305,37 +309,30 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
   const title = L?.title ?? lobby.title;
 
   /* ---- the racer's monitor ---- */
-  /* THE RACE ON THE MONITOR (owner, 2026-12-15, in the gym: "no race context except a tiny '13th of 13'
-     ... needs place big + field (ahead/behind) visible on the monitor"): the race module, compact, over
-     the pace upright and beside it on its side, OPT OUT in its corner. The page after the pace is
-     the whole field. */
+  /* THE RACER'S PAGES (owner, 2026-12-16; live/RacerPages.tsx): PACE, the place said once on this
+     rower's own line with the boats either side in seconds, over their own figures; RACE, the field
+     with the gap in seconds. No OPT OUT on either: ← BACK asks it (Log or Discard), as the pause
+     page's LOG and DISCARD do; home, ← BACK is the results. */
   if (showMonitor && erg) {
-    const mine = meIdx >= 0 ? boats[meIdx] : null;
-    const racers: RaceRacer[] = boats.map((b, j) => ({ id: b.k, name: b.name, meters: Math.round(b.at), place: j + 1, done: !!b.ended, time: b.ended ? b.t : undefined }));
-    const optBtn = myDone ? null : (
-      <Pressable accessibilityRole="button" accessibilityLabel="Opt out of the race" onPress={() => setLeaving(true)} hitSlop={8} style={({ pressed }) => ({ minHeight: 48, paddingHorizontal: 14, borderRadius: 10, borderWidth: 2, borderColor: C.ink, justifyContent: "center", opacity: pressed ? 0.6 : 1 })}>
-        <Text style={{ fontFamily: F.monoBold, fontSize: 12, letterSpacing: 1.6, color: C.ink }}>OPT OUT</Text>
-      </Pressable>
-    );
-    const strip = mine && snap?.me ? (
-      <RaceModule compact span={1} racers={racers} focus={snap.me} you={snap.me} onOpen={setPick} k={wide ? 0.78 : 0.92} action={optBtn} note={mine.ended ? `Home ${whole(mine.t)}` : `${Math.max(0, Math.round(meters - mine.at)).toLocaleString("en-US")} m to go`} />
-    ) : null;
+    const meB = meIdx >= 0 ? boats[meIdx] : null;
+    const field: Near[] = meB ? boats.map((b, j) => ({ id: b.k, name: b.k === snap?.me ? "You" : b.name, place: j + 1, done: !!b.ended, gap: b.k === meB.k ? 0 : gaps.current.gap(meB, b, meters, erg.live.avgPace) })) : [];
+    const back = () => (myDone ? setBoard(true) : setLeaving(true));
     return (
-      <Modal visible animationType="none" presentationStyle="fullScreen" supportedOrientations={ORIENT} onRequestClose={() => setBoard(true)}>
+      <Modal visible animationType="none" presentationStyle="fullScreen" supportedOrientations={ORIENT} onRequestClose={back}>
         <SafeAreaView {...holdTouches} style={{ flex: 1, backgroundColor: C.paper }}>
           <RaceMonitor
             erg={erg}
             badge=""
-            strip={strip}
-            onBack={() => setBoard(true)}
+            pace={<RacePace live={erg.live} field={field} me={snap?.me} onOpen={setPick} />}
+            onBack={back}
             onDone={() => setBoard(true)}
             /* Mid-race the pause page's LOG and DISCARD are the opt out; home, the row logs as any row. */
             onLog={myDone ? undefined : () => setLeaving(true)}
             onDrop={myDone ? undefined : () => setLeaving(true)}
-            page={<FieldPage boats={boats} me={snap?.me} meters={meters} k={wide ? 0.85 : 1} onPick={setPick} avg={erg.live.avgPace} pace={erg.live.pace} />}
+            page={<RaceField field={field} me={snap?.me} title={title} meters={meters} avg={erg.live.avgPace} pace={erg.live.pace} onOpen={setPick} />}
           />
           {beat === 0 ? <Beat beat={0} /> : null}
-          {pick && snap ? <RacerSheet wave={snap.wave} lobbyId={lobby.id} boat={boats.find((b) => b.k === pick) ?? null} boats={boats} me={snap.me} meters={meters} onClose={() => setPick(null)} /> : null}
+          {pick && snap ? <RacerSheet wave={snap.wave} lobbyId={lobby.id} boat={boats.find((b) => b.k === pick) ?? null} boats={boats} me={snap.me} meters={meters} onClose={() => setPick(null)} onPick={setPick} /> : null}
           {leaving ? <OptOutSheet meters={Math.floor(erg.live.meters)} busy={busy} said={outSaid} wide={wide} onLog={() => void optOut(true)} onDiscard={() => void optOut(false)} onStay={() => (setLeaving(false), setOutSaid(""))} /> : null}
         </SafeAreaView>
       </Modal>
@@ -423,7 +420,7 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
           ) : null}
           {beat !== null ? <Beat beat={beat} /> : null}
         </SafeAreaView>
-        {pick && snap ? <RacerSheet wave={snap.wave} lobbyId={lobby.id} boat={boats.find((b) => b.k === pick) ?? null} boats={boats} me={snap.me} meters={meters} onClose={() => setPick(null)} /> : null}
+        {pick && snap ? <RacerSheet wave={snap.wave} lobbyId={lobby.id} boat={boats.find((b) => b.k === pick) ?? null} boats={boats} me={snap.me} meters={meters} onClose={() => setPick(null)} onPick={setPick} /> : null}
         {share ? <ShareSheet title={title} code={L?.private ? (snap?.code ?? L?.code) : undefined} follow={snap?.follow ?? info?.follow} screen={snap?.screen ?? info?.screen} onClose={() => setShare(false)} /> : null}
       </Modal>
     );
@@ -570,7 +567,7 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
         ) : null}
         {beat !== null ? <Beat beat={beat} /> : null}
       </SafeAreaView>
-      {pick && snap ? <RacerSheet wave={snap.wave} lobbyId={lobby.id} boat={boats.find((b) => b.k === pick) ?? null} boats={boats} me={snap.me} meters={meters} onClose={() => setPick(null)} /> : null}
+      {pick && snap ? <RacerSheet wave={snap.wave} lobbyId={lobby.id} boat={boats.find((b) => b.k === pick) ?? null} boats={boats} me={snap.me} meters={meters} onClose={() => setPick(null)} onPick={setPick} /> : null}
       {share ? <ShareSheet title={title} code={L?.private ? (snap?.code ?? L?.code) : undefined} follow={snap?.follow ?? info?.follow} screen={snap?.screen ?? info?.screen} onClose={() => setShare(false)} /> : null}
       {profile !== null ? (
         <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={() => setProfile(null)}>
@@ -602,40 +599,6 @@ function Big({ label, onPress }: { label: string; onPress: () => void }) {
     <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ height: 54, borderRadius: 14, backgroundColor: K.ink, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.8 : 1 })}>
       <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 18, color: K.bg, textTransform: "uppercase" }}>{label}</Text>
     </Pressable>
-  );
-}
-
-/* THE WHOLE FIELD, the monitor's page after the pace: the race module on the monitor has the two
-   ahead and two behind; this is everyone, the place, the name, the meters, the gap to this rower. A
-   line tapped is that rower (RacerSheet). */
-function FieldPage({ boats, me, meters, k, onPick, avg, pace }: { boats: Boat[]; me?: string; meters: number; k: number; onPick: (k: string) => void; /* This rower's own pace (owner, 2026-12-15: "carry some of my own numbers too ... so I don't have to flip"). */ avg: number; pace: number }) {
-  const mine = me ? boats.find((b) => b.k === me) : null;
-  if (!mine) return <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}><ActivityIndicator color={C.ink} /></View>;
-  return (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingVertical: 8 * k }} showsVerticalScrollIndicator={false}>
-      <View style={{ flexDirection: "row", marginBottom: 10 * k }}>
-        {([["Avg /500m", avg], ["Pace /500m", pace]] as const).map(([name, v], i) => (
-          <View key={name} style={{ flex: 1, alignItems: i ? "flex-end" : "flex-start" }}>
-            <Text style={{ fontFamily: F.monoBold, fontSize: 11 * k, letterSpacing: 1.6, color: C.gray, textTransform: "uppercase" }}>{name}</Text>
-            <Text style={{ fontFamily: F.black, fontSize: 44 * k, lineHeight: 50 * k, color: i ? C.ink : C.accent, fontVariant: ["tabular-nums"] }}>{split(v)}</Text>
-          </View>
-        ))}
-      </View>
-      <Text style={{ fontFamily: F.monoBold, fontSize: 11 * k, letterSpacing: 1.6, color: C.gray, marginBottom: 6 * k }}>{`FIELD · ${boats.length} · ${meters.toLocaleString("en-US")} M`}</Text>
-      {boats.map((b, i) => {
-        const self = b.k === me;
-        const d = Math.round(b.at - mine.at);
-        const gap = self ? "" : b.ended ? whole(b.t) : d === 0 ? "level" : `${d > 0 ? "+" : "−"}${Math.abs(d).toLocaleString("en-US")} m`;
-        return (
-          <Pressable key={b.k} accessibilityRole="button" disabled={self} onPress={() => onPick(b.k)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", minHeight: 46 * k, borderTopWidth: 1, borderColor: C.line, backgroundColor: self ? C.ink : pressed ? C.line : "transparent", paddingHorizontal: 8 * k })}>
-            <Text style={{ width: 40 * k, fontFamily: F.black, fontSize: 18 * k, color: self ? C.paper : C.ink, fontVariant: ["tabular-nums"] }}>{i + 1}</Text>
-            <Text numberOfLines={1} style={{ flex: 1, fontFamily: self ? F.black : F.bold, fontSize: 16 * k, color: self ? C.paper : C.ink, textTransform: self ? "uppercase" : "none" }}>{self ? "You" : b.name}</Text>
-            <Text style={{ width: 70 * k, textAlign: "right", fontFamily: F.bold, fontSize: 15 * k, color: self ? C.paper : C.ink, fontVariant: ["tabular-nums"] }}>{Math.floor(b.at).toLocaleString("en-US")}</Text>
-            <Text numberOfLines={1} style={{ width: 76 * k, textAlign: "right", fontFamily: F.monoBold, fontSize: 12 * k, color: self ? C.paper : C.gray, fontVariant: ["tabular-nums"] }}>{gap}</Text>
-          </Pressable>
-        );
-      })}
-    </ScrollView>
   );
 }
 

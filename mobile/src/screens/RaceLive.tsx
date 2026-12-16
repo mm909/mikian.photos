@@ -13,7 +13,8 @@ import { C } from "../theme";
 import { WorkoutPicker } from "./WorkoutPicker";
 import { RaceBar, type RaceExtra } from "./RaceDirector"; /* 12-14 director: share, ergs, settings, heats */
 import { OneRower, paperInk, pieceOf, useBeats, type Beat, type Ink } from "../live/OneRower";
-import { LiveView } from "../live/Monitor"; /* 12-15 spectate v1: the one view, ROW Dev */
+import { LiveView } from "../live/Monitor"; /* 12-15 spectate v1: the one view; live 12-16 */
+import { SwipeBack } from "../live/SwipeBack";
 import { RaceModule, type RaceRacer } from "../live/RaceModule";
 import { devFor } from "../arcade/gate";
 import { HeldScroll, TelemetryMark } from "../ui";
@@ -631,8 +632,10 @@ function Pm5Box({ want, lobby, bare, noSet }: { want: number; lobby: boolean; /*
    A made-up rower in the sim gets made-up strokes, so the charts can be tried before anyone rows. */
 type BoatLine = { watts?: number; hr?: number | null; curve?: number[]; trail?: number[][]; pid?: string; strokes?: number[][] };
 type Boat = LiveBoat & { at: number };
-export function RacerSheet({ wave, lobbyId, sim, boat, boats, meters, me, onClose, onPick }: { wave: number; lobbyId?: string; sim?: { start: number; speed: number } | null; boat: Boat | null; boats: Boat[]; meters: number; me?: string; onClose: () => void; /* ROW Dev: another racer pressed in the race module. */ onPick?: (k: string) => void }) {
-  const dev = devFor(useSession().me);
+export function RacerSheet({ wave, lobbyId, sim, boat, boats, meters, me, onClose, onPick }: { wave: number; lobbyId?: string; sim?: { start: number; speed: number } | null; boat: Boat | null; boats: Boat[]; meters: number; me?: string; onClose: () => void; /* Another racer pressed in the race module: they are opened in this one's place. */ onPick?: (k: string) => void }) {
+  /* SPECTATING VERSION 1 IS LIVE (owner, 2026-12-16: "All this stuff can go live so far. The telemetry
+     stuff, the race stuff"): the monitor view below for everybody; it was ROW Dev's (devFor). */
+  const dev = true;
   const [line, setLine] = useState<BoatLine | null>(null);
   /* Every stroke so far, and the piece they belong to. */
   const [strokes, setStrokes] = useState<number[][]>([]);
@@ -753,8 +756,11 @@ export function RacerSheet({ wave, lobbyId, sim, boat, boats, meters, me, onClos
     const deep: Beat[] = st.length > 1 ? st.filter((x) => x.m >= 50).map((x) => ({ t: x.t, m: x.m, pace: x.pace, spm: x.spm, watts: x.watts, hr: x.hr, len: x.lenCm / 100, drive: x.driveCs / 100, rec: x.recCs / 100 })) : beats;
     const recs = st.filter((x) => x.curve.length > 2).map((x) => ({ c: x.curve, t: x.t, m: x.m, n: x.n }));
     if (!recs.length && line?.curve && line.curve.length > 2) recs.push({ c: line.curve, t: NaN, m: NaN, n: 0 });
+    /* A SWIPE RIGHT IS BACK TO THE RACE (owner, 2026-12-16; live/SwipeBack.tsx): the sheet is laid over
+       the race, so the race shows under it as it goes. */
     return (
-      <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
+      <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+        <SwipeBack onGone={onClose} bg={C.paper}>
         <SafeAreaView style={{ flex: 1, backgroundColor: C.paper }}>
           <View style={{ height: 54, width: "100%", flexDirection: "row", alignItems: "center", paddingHorizontal: 16 }}>
             <Pressable accessibilityRole="button" accessibilityLabel="Back to the race" onPress={onClose} hitSlop={12} style={{ width: 72 }}>
@@ -791,6 +797,7 @@ export function RacerSheet({ wave, lobbyId, sim, boat, boats, meters, me, onClos
             </View>
           ) : null}
         </SafeAreaView>
+        </SwipeBack>
       </Modal>
     );
   }

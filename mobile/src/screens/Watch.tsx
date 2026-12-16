@@ -8,8 +8,6 @@ import { Avatar, Btn, TelemetryMark, scrub, useSideHeld } from "../ui";
 import { Figures, Graphs, paperInk, pieceOf, useBeats, useCurves, type Now } from "../live/OneRower";
 import { LiveView, useCurveLog } from "../live/Monitor";
 import { RaceModule, type RaceRacer } from "../live/RaceModule";
-import { devFor } from "../arcade/gate";
-import { useSession } from "../session";
 
 /* ONE ROWER, WATCHED LIVE (owner, 2026-11-29): "Tap them and see their
  * current live stats and where they are in the game", not their exact
@@ -109,8 +107,10 @@ export function WatchScreen({ num, onRower, onRow }: { num: number; onRower: (n:
   const ln = got?.line ?? null;
   const beats = useBeats(`watch:${num}`, ln && live ? { t: ln.t, m: ln.m, pace: ln.pace, spm: ln.spm, watts: ln.watts ?? 0, hr: ln.hr ?? 0 } : null);
   const curves = useCurves(`watch:${num}`, ln?.view.curve);
-  /* ROW Dev: the monitor (live/Monitor.tsx, version 1, 12-15), the curves kept with their moment for scrubbing. */
-  const dev = devFor(useSession().me);
+  /* The monitor (live/Monitor.tsx, version 1, 12-15), the curves kept with their moment for scrubbing.
+     LIVE FOR EVERYBODY 12-16 (owner: "All this stuff can go live so far. The telemetry stuff"); it was
+     ROW Dev's (devFor), and the store app kept the figures and graphs below. */
+  const dev = true;
   const curveLog = useCurveLog(`watch:${num}`, ln?.view.curve, ln?.t, ln?.m);
 
   if (gone) return <Note text={gone} />;
