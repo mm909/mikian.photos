@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { rateLimit } from "@/lib/rateLimit";
 import { blockedIds } from "@/lib/rowSocial";
 import { notifyLobbyInvite } from "@/lib/rowNotify";
-import { LOBBY_SEL, OPEN_AFTER_MS, OPT_CLOSE_MS, SERIES_MAX, SIM_HOST, byCode, codeOf, followOf, seriesNow, creditIn, ergSetOf, heatOf, heatsOut, putErgSet, inWithout, invitesOff, passOf, lobbiesClosedTo, lobbiesOut, markRaceDay, mayView, openForMs, raceCapMs, resultsOf, settle, newCode, setInvitesOff, type LobbyRow } from "@/app/row100k/lobbies";
+import { LOBBY_SEL, OPEN_AFTER_MS, OPT_CLOSE_MS, SERIES_MAX, SIM_HOST, byCode, codeOf, followOf, seriesNow, creditIn, ergSetOf, heatOf, heatsOut, putErgSet, inWithout, invitesOff, passOf, lobbiesClosedTo, lobbiesOut, mayView, openForMs, raceCapMs, resultsOf, settle, newCode, setInvitesOff, type LobbyRow } from "@/app/row100k/lobbies";
 import { raceScreenPath } from "@/app/row100k/raceScreen";
 import { asRower, no, yes } from "../social";
 
@@ -18,8 +18,9 @@ const RACES_A_DAY = 10;
  *                  heats and who is on which erg, the link to follow it, and (its director) the
  *                  TV board's and the stream overlay's
  * POST { action }
- *   open    { title, startsAt (ms), meters, private,     a new race; startsAt any minute (12-16)
- *             raceday? }                                 raceday: an admin's, race day as a race
+ *   open    { title, startsAt (ms), meters, private }    a new race; startsAt any minute (12-16);
+ *                                                        nothing of race day (12-16b: its waves are
+ *                                                        made ahead, scripts/raceday-waves.mjs);
  *                                                        its director in it, its code
  *                                                        four random digits; any distance 100 m
  *                                                        to 50 km (owner, 2026-12-14: "an autofill
@@ -156,8 +157,6 @@ export async function POST(req: Request) {
       await db.rowLobbyMember.create({ data: { lobbyId: l.id, participantId: me.id, joinedAt: new Date() } });
       await db.rowLobbyHeat.create({ data: { lobbyId: l.id, n: 1, meters, startsAt: at } });
       first ??= l;
-      /* Race day, as a race (lobbies.ts markRaceDay): an admin's word alone. */
-      if (body.raceday === true && viewer.isAdmin) await markRaceDay(l.id);
     }
     return yes({ ok: true, id: first!.id, code, follow: followOf(first!), times });
   }
