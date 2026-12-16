@@ -2120,3 +2120,22 @@ His test of Settings › Developer › Simulations › race day wave in 5 minute
 **The same field and the same loop.** "Spectator leaderboard there needs work (same race module/field as the race room)." Before the gun the race room's list (a green dot when their PM5 is talking to the race, the name, best 5K); after it RaceSpectate as before. A racer: CONNECT YOUR ROWER at the foot, then OPT IN, which writes the wave's 5K to the PM5 (as the race room); once the gun goes, the monitor they row with and the race module as its page, ← RACE the field, YOUR MONITOR back.
 
 Checked on the web build against the sandbox: ADD ERG with the new words, fake rowers, a racer typed onto erg 1, the workout picker and its answer with no real PM5, the director's wave before and during the race, a spectator's (admin flag forced off for that one screenshot, not in the code), the quiet fifteen seconds, WATCH THE RACE on the test wave. Not checked: a real PM5 (pairing, the Ski/Bike filter, the workout write, the monitor during a wave; no Bluetooth on the web), the follow onto a second wave (only the test wave is near on the sandbox; the rule was checked with made-up times).
+
+## Round 12-15 · The race room after the gym
+
+The owner raced "A race in 2 minutes" on a real PM5 in the gym.
+
+**Dead after the gun.** "IN THE RACE: the racer's monitor shows no race context except a tiny '13th of 13' top left; can't swipe to the race page; NO BUTTONS CLICKABLE (had to kill the app)." Every Modal in the app counts itself (ui.tsx useModalHold) and its first view stops the touch (holdTouches), so the app's own swipes behind it (the tabs, the edge a page is dragged back by, App.tsx) never see a finger on it. The race room did neither: a sideways drag on the monitor's pages was offered to those swipes too, one of which never lets a touch go. The room now holds its touches like every other Modal (the room, the share, the profile). It draws itself once a second after the gun, not five times. Not yet seen on a phone.
+
+**The race on the monitor.** "Needs place big + field (ahead/behind) visible on the monitor." The race module, compact, over the pace upright (the place, "6TH / 14", what is left, OPT OUT; the one ahead and the one behind: "if it fits") and beside it on its side. The page after the pace is the whole field, with the rower's own average and current pace over it ("carry some of my own numbers too ... so I don't have to flip"). A tap turns the page both ways. The old placement page is gone.
+
+**Opt out.** "An explicit Opt out → then 'log or discard?'. Log truncates at when they stopped rowing, not when they pressed." OPT OUT in the module's corner (and the pause page's LOG and DISCARD mid-race): LOG n M, DISCARD, KEEP RACING. LOG sends the recording cut where the meters stopped (RaceRoom.tsx cutAtStop), then the room is a watcher's.
+
+**Early start.** "Not a DQ; note it on results ('started 2 s early')." The phone reads its PM5's clock at the gun and says it with each line; the results carry STARTED 2 S EARLY under the name. The meters and time stand.
+
+**The lobby.** "Distance label too small; say '1,000 M' not '1K', larger." "Show a code only on a private lobby." "Tap people in the lobby → their profile." A made-up rower of a simulation has no profile and opens their racer view.
+
+**The race module.** "Not ±500 m; fit so the 2 ahead and 2 behind are on screen (auto zoom)." The strip is as long as the furthest of them and a tenth more, never under 50 m, easing to a new length.
+
+**Watching one rower.** "Drop the progress bar (elapsed + expected finish is enough)." "LAST 500 M / ALL selector: keep the ability, find a better UI than the selector." One word over the graph, LAST 500 M or ALL, and a tap on it or on the graph turns it.
+

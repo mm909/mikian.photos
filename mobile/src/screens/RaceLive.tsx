@@ -781,7 +781,7 @@ export function RacerSheet({ wave, lobbyId, sim, boat, boats, meters, me, onClos
               ink={ink}
               k={1}
               width={width}
-              race={<RaceModule racers={racers} focus={boat.k} you={me} onOpen={onPick} note={vsBest === null ? undefined : `${Math.round(Math.abs(vsBest)) === 0 ? "Even" : `${vsBest < 0 ? "−" : "+"}${whole(Math.abs(vsBest))}`} vs best ${boat.best}`} />}
+              race={<RaceModule racers={racers} focus={boat.k} you={me} onOpen={onPick} />}
             />
           </HeldScroll>
           {passed ? (

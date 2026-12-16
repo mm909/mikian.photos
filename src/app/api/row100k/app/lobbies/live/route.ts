@@ -167,6 +167,8 @@ export async function POST(req: Request) {
     hr: body.hr == null ? null : Math.round(num(body.hr, 0, 250)),
     curve: Array.isArray(body.curve) ? (body.curve as unknown[]).slice(0, 64).map((x) => Math.round(num(x, 0, 2000))) : [],
     trail: trailOf(body.trail),
+    /* An early start, as the phone saw it at the gun (RaceRoom.tsx): kept, said on the results. */
+    ...(typeof body.early === "number" && body.early >= 1 ? { earlyS: Math.round(num(body.early, 0, 600) * 10) / 10 } : {}),
   });
   await putStrokes(n, `l:${who.id}`, pidOf(body.pid), strokesOf(body.strokes));
   /* The result, kept for the rower's history once they are home. */

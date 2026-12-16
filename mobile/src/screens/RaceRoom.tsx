@@ -8,7 +8,9 @@ import { copyLink } from "../files";
 import { C, F } from "../theme";
 import { useSession } from "../session";
 import { turnFree } from "../orient";
-import { carried, setLobby, setRacing, setRoomMonitor, setWatching, useErgNow, useRaceLive, type LiveBoat, type LiveSnap } from "../erg/raceDayLive";
+import { carried, setEarly, setLobby, setRacing, setRoomMonitor, setWatching, useErgNow, useRaceLive, type LiveBoat, type LiveSnap } from "../erg/raceDayLive";
+import { holdTouches, useModalHold } from "../ui";
+import type { TelemetryDoc } from "../pm5/session";
 import { RaceMonitor } from "./RowScreen";
 import { RacerSheet } from "./RaceLive";
 import { RaceSpectate } from "./RaceSpectate";
@@ -58,12 +60,15 @@ const toGo = (s: number) => {
   if (h) return `${h}h ${m}m`;
   return `${m}:${String(v % 60).padStart(2, "0")}`;
 };
+const split = (s: number) => (s > 0 ? `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}` : "--");
 export const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
-const dist = (m: number) => (m % 1000 === 0 ? `${m / 1000}K` : `${m.toLocaleString("en-US")} m`);
+/* THE DISTANCE IN METERS (owner, 2026-12-15, after the gym: "say 1,000 M not 1K, larger"). */
+const dist = (m: number) => `${m.toLocaleString("en-US")} m`;
 const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
 type Joined = { name: string; numStr: string; me: boolean; num?: number; best?: string | null };
-type ResultRow = { k: string; name: string; place: number | null; t: number | null; m: number; status: "finished" | "dnf" };
+/* `early`: seconds this rower's PM5 was running before the gun (lobbies.ts boardOf). */
+type ResultRow = { k: string; name: string; place: number | null; t: number | null; m: number; status: "finished" | "dnf"; early?: number };
 type End = { at: number; why: "all" | "connected" | "time" | "empty"; cap: number; board?: ResultRow[] };
 type Info = { lobby: { id: string; title: string; startsAt: number; meters: number; mine: "host" | "joined" | "invited" | null; joined: Joined[]; state: string; private: boolean; code?: string; end?: End | null; board?: ResultRow[] }; follow: string; screen?: { tv: string; overlay: string } };
 type RoomSnap = LiveSnap & RaceExtra & { end?: End | null; optCloseAt?: number; capAt?: number };
@@ -88,7 +93,17 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
   const [board, setBoard] = useState(false);
   const [sureLeave, setSureLeave] = useState(false);
   const [sureOut, setSureOut] = useState(false);
+  /* OPT OUT mid-race (owner, 2026-12-15: "an explicit Opt out → then log or discard?"): the sheet,
+     and once out, the room is a watcher's. */
+  const [leaving, setLeaving] = useState(false);
+  const [out, setOut] = useState(false);
+  const [outSaid, setOutSaid] = useState("");
   const [, tick] = useState(0);
+  /* THE ROOM HOLDS ITS TOUCHES (the dead buttons in the gym, 2026-12-15): every Modal in the app counts
+     itself here and its first view stops the touch (ui.tsx holdTouches), so the app's own swipes
+     behind it (the tabs, the edge a page is dragged back by, App.tsx) never take a finger that is on
+     the race. The room did neither. */
+  useModalHold();
 
   const read = () =>
     api<Info>(`${PATH}?id=${encodeURIComponent(lobby.id)}`)
@@ -106,10 +121,13 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lobby.id]);
+  /* The clock a fifth of a second before the gun (the countdown), a second after: the monitor keeps
+     its own, and drawing the whole room five times a second under it was work for nothing. */
+  const [tickMs, setTickMs] = useState(200);
   useEffect(() => {
-    const t = setInterval(() => tick((n) => n + 1), 200);
+    const t = setInterval(() => tick((n) => n + 1), tickMs);
     return () => clearInterval(t);
-  }, []);
+  }, [tickMs]);
 
   const snap = s.snap && s.lobby === lobby.id ? (s.snap as RoomSnap) : null;
   const L = info?.lobby ?? null;
@@ -119,11 +137,14 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
   const toGun = gun ? (gun - siteNow) / 1000 : Infinity;
   const optCloseAt = snap?.optCloseAt ?? gun - 30_000;
   const closed = siteNow >= optCloseAt;
-  const inRace = L?.mine === "joined" || L?.mine === "host";
+  const inRace = !out && (L?.mine === "joined" || L?.mine === "host");
   const ergOn = erg?.phase === "live";
   const demo = !!erg?.demo;
   const end: End | null = snap?.end ?? L?.end ?? null;
   const phase: "pre" | "live" | "done" = !gun || toGun > 0 ? "pre" : end ? "done" : "live";
+  useEffect(() => {
+    setTickMs(phase === "pre" ? 200 : 1000);
+  }, [phase]);
 
   /* The list a second or so off the lists' read, five seconds before the gun, fifteen after. */
   useEffect(() => {
@@ -144,7 +165,8 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
      fresher than the race's word about them. */
   const since = (Date.now() - s.got) / 1000;
   const boats: Boat[] = (snap?.boats ?? []).map((b) => ({ ...b, at: carried(b, since, meters) }));
-  if (inRace && ergOn && erg && toGun <= 0 && snap?.me && erg.live.meters > 0) {
+  /* From the gun, at nothing rowed too: the place and OPT OUT are on the monitor before the first stroke. */
+  if (inRace && ergOn && erg && toGun <= 0 && snap?.me) {
     const v = erg.live;
     const mine: Boat = { k: snap.me, name: me.me?.displayName ?? "You", room: false, m: v.meters, t: v.elapsedS, spm: v.spm, pace: v.pace, ended: v.ended || v.meters >= meters, age: 0, at: Math.min(meters, v.meters) };
     const i = boats.findIndex((b) => b.k === snap.me);
@@ -153,6 +175,16 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
   }
   boats.sort((a, b) => (a.ended && b.ended ? a.t - b.t : a.ended ? -1 : b.ended ? 1 : b.at - a.at));
   const meIdx = snap?.me ? boats.findIndex((b) => b.k === snap.me) : -1;
+
+  /* AN EARLY START IS NOT A DQ (owner, 2026-12-15: "note it on results ('started 2 s early')"): the
+     PM5's clock at the gun is how early it went; it goes with this rower's lines (erg/raceDayLive.ts)
+     and the race keeps it on the results (lobbies.ts boardOf). The meters stand. */
+  const earlyAt = useRef<string | null>(null);
+  if (earlyAt.current !== lobby.id && inRace && ergOn && erg && !demo && gun && toGun <= 0 && toGun > -5) {
+    earlyAt.current = lobby.id;
+    const e = erg.live.meters > 0 ? erg.live.elapsedS + toGun : 0;
+    setEarly(e >= 1 ? Math.round(e * 10) / 10 : 0);
+  }
 
   /* THE MONITOR, for the racer once the gun has gone, until they ask for the field or the race is
      over and their piece with it. */
@@ -236,19 +268,75 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
     onClose();
   };
 
-  const pickRower = (j: Joined) => (j.num ? setProfile(j.num) : null);
+  /* A NAME TAPPED IS THEIR PROFILE (owner, 2026-12-15: "tap people in the lobby → their profile"); a
+     made-up rower of a simulation has none, and opens their racer view instead. */
+  const pickRower = (j: Joined) => {
+    if (j.num) return setProfile(j.num);
+    const b = boats.find((x) => x.name === j.name);
+    if (b) setPick(b.k);
+  };
+  /* OPT OUT, then LOG or DISCARD. LOG keeps the row as far as the last stroke, not to the press: the
+     PM5's clock runs on after a rower stops, and a row logged at the press would carry that wait. */
+  const optOut = async (keep: boolean) => {
+    if (!erg) return;
+    setBusy(true);
+    setOutSaid("");
+    try {
+      if (keep) {
+        if (erg.demo) await erg.logNow();
+        else {
+          const doc = erg.doc();
+          if (!doc) throw new Error("Too short to log.");
+          await api("/api/row100k/app/erg", { body: { doc: cutAtStop(doc), log: {} } });
+        }
+      }
+      erg.discard();
+      setLeaving(false);
+      setOut(true);
+      setRacing(false);
+      if (L?.mine === "joined") void api(PATH, { body: { id: lobby.id, action: "leave" } }).then(read, () => null);
+    } catch (e) {
+      setOutSaid(e instanceof Error ? e.message : "That didn't work.");
+    } finally {
+      setBusy(false);
+    }
+  };
   const director = !!snap?.director;
   const title = L?.title ?? lobby.title;
 
   /* ---- the racer's monitor ---- */
+  /* THE RACE ON THE MONITOR (owner, 2026-12-15, in the gym: "no race context except a tiny '13th of 13'
+     ... needs place big + field (ahead/behind) visible on the monitor"): the race module, compact, over
+     the pace upright and beside it on its side, OPT OUT in its corner. The page after the pace is
+     the whole field. */
   if (showMonitor && erg) {
-    const place = meIdx >= 0 ? `${ordinal(meIdx + 1)} / ${boats.length}` : "";
+    const mine = meIdx >= 0 ? boats[meIdx] : null;
+    const racers: RaceRacer[] = boats.map((b, j) => ({ id: b.k, name: b.name, meters: Math.round(b.at), place: j + 1, done: !!b.ended, time: b.ended ? b.t : undefined }));
+    const optBtn = myDone ? null : (
+      <Pressable accessibilityRole="button" accessibilityLabel="Opt out of the race" onPress={() => setLeaving(true)} hitSlop={8} style={({ pressed }) => ({ minHeight: 48, paddingHorizontal: 14, borderRadius: 10, borderWidth: 2, borderColor: C.ink, justifyContent: "center", opacity: pressed ? 0.6 : 1 })}>
+        <Text style={{ fontFamily: F.monoBold, fontSize: 12, letterSpacing: 1.6, color: C.ink }}>OPT OUT</Text>
+      </Pressable>
+    );
+    const strip = mine && snap?.me ? (
+      <RaceModule compact span={1} racers={racers} focus={snap.me} you={snap.me} onOpen={setPick} k={wide ? 0.78 : 0.92} action={optBtn} note={mine.ended ? `Home ${whole(mine.t)}` : `${Math.max(0, Math.round(meters - mine.at)).toLocaleString("en-US")} m to go`} />
+    ) : null;
     return (
       <Modal visible animationType="none" presentationStyle="fullScreen" supportedOrientations={ORIENT} onRequestClose={() => setBoard(true)}>
-        <SafeAreaView style={{ flex: 1, backgroundColor: C.paper }}>
-          <RaceMonitor erg={erg} badge={place} onBack={() => setBoard(true)} onDone={() => setBoard(true)} page={<Placement boats={boats} me={snap?.me} meters={meters} wide={wide} onPick={setPick} />} />
+        <SafeAreaView {...holdTouches} style={{ flex: 1, backgroundColor: C.paper }}>
+          <RaceMonitor
+            erg={erg}
+            badge=""
+            strip={strip}
+            onBack={() => setBoard(true)}
+            onDone={() => setBoard(true)}
+            /* Mid-race the pause page's LOG and DISCARD are the opt out; home, the row logs as any row. */
+            onLog={myDone ? undefined : () => setLeaving(true)}
+            onDrop={myDone ? undefined : () => setLeaving(true)}
+            page={<FieldPage boats={boats} me={snap?.me} meters={meters} k={wide ? 0.85 : 1} onPick={setPick} avg={erg.live.avgPace} pace={erg.live.pace} />}
+          />
           {beat === 0 ? <Beat beat={0} /> : null}
           {pick && snap ? <RacerSheet wave={snap.wave} lobbyId={lobby.id} boat={boats.find((b) => b.k === pick) ?? null} boats={boats} me={snap.me} meters={meters} onClose={() => setPick(null)} /> : null}
+          {leaving ? <OptOutSheet meters={Math.floor(erg.live.meters)} busy={busy} said={outSaid} wide={wide} onLog={() => void optOut(true)} onDiscard={() => void optOut(false)} onStay={() => (setLeaving(false), setOutSaid(""))} /> : null}
         </SafeAreaView>
       </Modal>
     );
@@ -277,8 +365,13 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
 
   const titleBlock = (
     <View>
-      <Text style={kmono(11)}>{`${dist(meters)}${L?.private ? " · private" : ""}${L?.code && L.mine ? ` · code ${L.code}` : ""}`}</Text>
-      <Text numberOfLines={2} style={{ fontFamily: F.black, fontSize: 34, lineHeight: 38, color: K.ink, textTransform: "uppercase", marginTop: 6 }}>{title}</Text>
+      {/* The distance, big; a code only on a private race (owner, 2026-12-15: "show a code only on a
+          private lobby"). */}
+      <View style={{ flexDirection: "row", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
+        <Text style={{ fontFamily: F.black, fontSize: 26, lineHeight: 30, color: K.ink, textTransform: "uppercase", fontVariant: ["tabular-nums"] }}>{dist(meters)}</Text>
+        {L?.private ? <Text style={kmono(11)}>{`Private${L.code && L.mine ? ` · code ${L.code}` : ""}`}</Text> : null}
+      </View>
+      <Text numberOfLines={2} style={{ fontFamily: F.black, fontSize: 34, lineHeight: 38, color: K.ink, textTransform: "uppercase", marginTop: 4 }}>{title}</Text>
       {director ? <RaceBar lobby={{ id: lobby.id, title }} snap={snap} /> : null}
     </View>
   );
@@ -291,7 +384,7 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
     return (
       <Modal visible animationType="slide" presentationStyle="fullScreen" supportedOrientations={ORIENT} onRequestClose={close}>
         <StatusBar barStyle="light-content" />
-        <SafeAreaView style={{ flex: 1, backgroundColor: K.bg }}>
+        <SafeAreaView {...holdTouches} style={{ flex: 1, backgroundColor: K.bg }}>
           {head}
           <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40, width: "100%", maxWidth: 760, alignSelf: "center" }}>
             {titleBlock}
@@ -325,13 +418,13 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
           </ScrollView>
           {inRace && ergOn && board && phase === "live" ? (
             <View style={{ padding: 16, borderTopWidth: 1, borderColor: K.line, backgroundColor: K.bg }}>
-              <Big label="Your monitor" onPress={() => setBoard(false)} />
+              <Big label="Monitor" onPress={() => setBoard(false)} />
             </View>
           ) : null}
           {beat !== null ? <Beat beat={beat} /> : null}
         </SafeAreaView>
         {pick && snap ? <RacerSheet wave={snap.wave} lobbyId={lobby.id} boat={boats.find((b) => b.k === pick) ?? null} boats={boats} me={snap.me} meters={meters} onClose={() => setPick(null)} /> : null}
-        {share ? <ShareSheet title={title} code={snap?.code ?? L?.code} follow={snap?.follow ?? info?.follow} screen={snap?.screen ?? info?.screen} onClose={() => setShare(false)} /> : null}
+        {share ? <ShareSheet title={title} code={L?.private ? (snap?.code ?? L?.code) : undefined} follow={snap?.follow ?? info?.follow} screen={snap?.screen ?? info?.screen} onClose={() => setShare(false)} /> : null}
       </Modal>
     );
   }
@@ -352,12 +445,14 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
       {!info && !bad ? <ActivityIndicator color={K.ink} style={{ marginTop: 24 }} /> : null}
       {joined.map((j, i) => {
         const on = onWater.has(j.name) || (j.me && connectedMe);
+        const can = !j.me && (!!j.num || boats.some((b) => b.name === j.name));
         return (
-          <Pressable key={`${j.name}-${i}`} accessibilityRole={j.num ? "button" : undefined} disabled={!j.num} onPress={() => pickRower(j)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", minHeight: 50, borderBottomWidth: 1, borderColor: K.line, backgroundColor: pressed ? "#161616" : j.me ? "#111a22" : "transparent" })}>
+          <Pressable key={`${j.name}-${i}`} accessibilityRole={can ? "button" : undefined} accessibilityLabel={can ? `${j.name}. Their profile.` : undefined} disabled={!can} onPress={() => pickRower(j)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", minHeight: 50, borderBottomWidth: 1, borderColor: K.line, backgroundColor: pressed ? "#161616" : j.me ? "#111a22" : "transparent" })}>
             {/* A dot: their PM5 is on and talking to the race. */}
             <View style={{ width: 8, height: 8, borderRadius: 4, marginRight: 12, backgroundColor: on ? K.green : K.line }} />
             <Text numberOfLines={1} style={{ flex: 1, fontFamily: j.me ? F.black : F.bold, fontSize: 16, color: K.ink, textTransform: j.me ? "uppercase" : "none" }}>{j.me ? "You" : j.name}</Text>
-            <Text style={[kmono(12, j.best ? K.ink : K.dim, 0.04), { fontVariant: ["tabular-nums"] }]}>{j.best ? `${dist(meters)} ${j.best}` : "—"}</Text>
+            <Text style={[kmono(12, j.best ? K.ink : K.dim, 0.04), { fontVariant: ["tabular-nums"] }]}>{j.best ?? "—"}</Text>
+            {can ? <Text style={[kmono(14, K.dim, 0), { marginLeft: 10 }]}>›</Text> : null}
           </Pressable>
         );
       })}
@@ -439,7 +534,7 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
   return (
     <Modal visible animationType="slide" presentationStyle="fullScreen" supportedOrientations={ORIENT} onRequestClose={close}>
       <StatusBar barStyle="light-content" />
-      <SafeAreaView style={{ flex: 1, backgroundColor: K.bg }}>
+      <SafeAreaView {...holdTouches} style={{ flex: 1, backgroundColor: K.bg }}>
         <Animated.View style={{ opacity: fade }}>{head}</Animated.View>
         {wide ? (
           <Animated.View style={{ flex: 1, flexDirection: "row", gap: 24, paddingHorizontal: 24, opacity: fade }}>
@@ -458,7 +553,7 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
               <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 20 }}>
                 {titleBlock}
                 {clockBlock}
-                <Text style={[kmono(10), { marginTop: 18, marginBottom: 6 }]}>{`Racers · best ${dist(meters)}`}</Text>
+                <Text style={[kmono(10), { marginTop: 18, marginBottom: 6 }]}>Racers · best</Text>
                 {list}
               </ScrollView>
             </Animated.View>
@@ -475,10 +570,11 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
         ) : null}
         {beat !== null ? <Beat beat={beat} /> : null}
       </SafeAreaView>
-      {share ? <ShareSheet title={title} code={snap?.code ?? L?.code} follow={snap?.follow ?? info?.follow} screen={snap?.screen ?? info?.screen} onClose={() => setShare(false)} /> : null}
+      {pick && snap ? <RacerSheet wave={snap.wave} lobbyId={lobby.id} boat={boats.find((b) => b.k === pick) ?? null} boats={boats} me={snap.me} meters={meters} onClose={() => setPick(null)} /> : null}
+      {share ? <ShareSheet title={title} code={L?.private ? (snap?.code ?? L?.code) : undefined} follow={snap?.follow ?? info?.follow} screen={snap?.screen ?? info?.screen} onClose={() => setShare(false)} /> : null}
       {profile !== null ? (
         <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={() => setProfile(null)}>
-          <SafeAreaView style={{ flex: 1, backgroundColor: C.paper }}>
+          <SafeAreaView {...holdTouches} style={{ flex: 1, backgroundColor: C.paper }}>
             <Pressable accessibilityRole="button" onPress={() => setProfile(null)} hitSlop={10} style={{ paddingHorizontal: 20, paddingVertical: 12 }}>
               <Text style={{ fontFamily: F.monoBold, fontSize: 12, letterSpacing: 2.2, color: C.ink }}>← RACE</Text>
             </Pressable>
@@ -509,20 +605,86 @@ function Big({ label, onPress }: { label: string; onPress: () => void }) {
   );
 }
 
-/* WHERE THE RACER SITS, the monitor's race page (owner, 2026-12-15: "where I'm sitting at in the race
-   ... who's ahead of me and who's behind me"): the race module (live/RaceModule.tsx), the same box a
-   spectator sees under the monitor: the place, two ahead and two behind, their boats on a 1,000 m
-   window. A line tapped is that rower (RacerSheet). */
-function Placement({ boats, me, meters, wide, onPick }: { boats: Boat[]; me?: string; meters: number; wide: boolean; onPick: (k: string) => void }) {
-  const i = me ? boats.findIndex((b) => b.k === me) : -1;
-  const mine = i >= 0 ? boats[i] : null;
-  if (!mine || !me) return <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}><ActivityIndicator color={C.ink} /></View>;
-  const racers: RaceRacer[] = boats.map((b, j) => ({ id: b.k, name: b.name, meters: Math.round(b.at), place: j + 1, done: !!b.ended, time: b.ended ? b.t : undefined }));
+/* THE WHOLE FIELD, the monitor's page after the pace: the race module on the monitor has the two
+   ahead and two behind; this is everyone, the place, the name, the meters, the gap to this rower. A
+   line tapped is that rower (RacerSheet). */
+function FieldPage({ boats, me, meters, k, onPick, avg, pace }: { boats: Boat[]; me?: string; meters: number; k: number; onPick: (k: string) => void; /* This rower's own pace (owner, 2026-12-15: "carry some of my own numbers too ... so I don't have to flip"). */ avg: number; pace: number }) {
+  const mine = me ? boats.find((b) => b.k === me) : null;
+  if (!mine) return <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}><ActivityIndicator color={C.ink} /></View>;
   return (
-    <View style={{ flex: 1, justifyContent: "center" }}>
-      <RaceModule racers={racers} focus={me} you={me} onOpen={onPick} k={wide ? 0.8 : 1} note={mine.ended ? `HOME ${whole(mine.t)}` : `${Math.max(0, Math.round(meters - mine.at)).toLocaleString("en-US")} M TO GO`} />
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingVertical: 8 * k }} showsVerticalScrollIndicator={false}>
+      <View style={{ flexDirection: "row", marginBottom: 10 * k }}>
+        {([["Avg /500m", avg], ["Pace /500m", pace]] as const).map(([name, v], i) => (
+          <View key={name} style={{ flex: 1, alignItems: i ? "flex-end" : "flex-start" }}>
+            <Text style={{ fontFamily: F.monoBold, fontSize: 11 * k, letterSpacing: 1.6, color: C.gray, textTransform: "uppercase" }}>{name}</Text>
+            <Text style={{ fontFamily: F.black, fontSize: 44 * k, lineHeight: 50 * k, color: i ? C.ink : C.accent, fontVariant: ["tabular-nums"] }}>{split(v)}</Text>
+          </View>
+        ))}
+      </View>
+      <Text style={{ fontFamily: F.monoBold, fontSize: 11 * k, letterSpacing: 1.6, color: C.gray, marginBottom: 6 * k }}>{`FIELD · ${boats.length} · ${meters.toLocaleString("en-US")} M`}</Text>
+      {boats.map((b, i) => {
+        const self = b.k === me;
+        const d = Math.round(b.at - mine.at);
+        const gap = self ? "" : b.ended ? whole(b.t) : d === 0 ? "level" : `${d > 0 ? "+" : "−"}${Math.abs(d).toLocaleString("en-US")} m`;
+        return (
+          <Pressable key={b.k} accessibilityRole="button" disabled={self} onPress={() => onPick(b.k)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", minHeight: 46 * k, borderTopWidth: 1, borderColor: C.line, backgroundColor: self ? C.ink : pressed ? C.line : "transparent", paddingHorizontal: 8 * k })}>
+            <Text style={{ width: 40 * k, fontFamily: F.black, fontSize: 18 * k, color: self ? C.paper : C.ink, fontVariant: ["tabular-nums"] }}>{i + 1}</Text>
+            <Text numberOfLines={1} style={{ flex: 1, fontFamily: self ? F.black : F.bold, fontSize: 16 * k, color: self ? C.paper : C.ink, textTransform: self ? "uppercase" : "none" }}>{self ? "You" : b.name}</Text>
+            <Text style={{ width: 70 * k, textAlign: "right", fontFamily: F.bold, fontSize: 15 * k, color: self ? C.paper : C.ink, fontVariant: ["tabular-nums"] }}>{Math.floor(b.at).toLocaleString("en-US")}</Text>
+            <Text numberOfLines={1} style={{ width: 76 * k, textAlign: "right", fontFamily: F.monoBold, fontSize: 12 * k, color: self ? C.paper : C.gray, fontVariant: ["tabular-nums"] }}>{gap}</Text>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+/* OPT OUT (owner, 2026-12-15: "an explicit Opt out → then log or discard?"): over the monitor, three
+   big buttons and no more words than that. */
+function OptOutSheet({ meters, busy, said, wide, onLog, onDiscard, onStay }: { meters: number; busy: boolean; said: string; wide: boolean; onLog: () => void; onDiscard: () => void; onStay: () => void }) {
+  const btn = (label: string, onPress: () => void, fill: boolean) => (
+    <Pressable accessibilityRole="button" disabled={busy} onPress={onPress} style={({ pressed }) => ({ minHeight: 60, borderRadius: 12, borderWidth: 2, borderColor: fill ? C.accent : C.ink, backgroundColor: fill ? C.accent : "transparent", alignItems: "center", justifyContent: "center", marginTop: 10, opacity: busy ? 0.5 : pressed ? 0.7 : 1 })}>
+      <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 21, color: fill ? C.onAccent : C.ink, textTransform: "uppercase" }}>{label}</Text>
+    </Pressable>
+  );
+  return (
+    <View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: wide ? "center" : "flex-end", alignItems: "center" }}>
+      <Pressable accessibilityLabel="Keep racing" onPress={onStay} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }} />
+      <View style={{ width: "100%", maxWidth: 520, backgroundColor: C.paper, borderTopLeftRadius: 20, borderTopRightRadius: 20, borderBottomLeftRadius: wide ? 20 : 0, borderBottomRightRadius: wide ? 20 : 0, padding: 22, paddingBottom: wide ? 22 : 36 }}>
+        <Text style={{ fontFamily: F.black, fontSize: 30, color: C.ink, textTransform: "uppercase" }}>Opt out</Text>
+        {btn(busy ? "Logging" : `Log ${meters.toLocaleString("en-US")} m`, onLog, true)}
+        {btn("Discard", onDiscard, false)}
+        {btn("Keep racing", onStay, false)}
+        {said ? <Text style={{ fontFamily: F.mono, fontSize: 12, color: C.accent, marginTop: 10 }}>{said}</Text> : null}
+      </View>
     </View>
   );
+}
+
+/* THE ROW TO THE LAST STROKE: what was recorded after the meters stopped (the PM5's clock running on
+   while the rower sat) is left off, and the time is the moment the meters stopped. */
+export function cutAtStop(doc: TelemetryDoc): TelemetryDoc {
+  const last = doc.strokes[doc.strokes.length - 1];
+  let far = last?.distanceTenths ?? 0;
+  for (const x of doc.samples) far = Math.max(far, x.distanceTenths);
+  /* The first moment at the last meters (half a meter for the flywheel's coast), or the last stroke. */
+  const still = doc.samples.find((x) => x.distanceTenths >= far - 5);
+  const stopH = Math.max(last?.elapsedHundredths ?? 0, still?.elapsedHundredths ?? 0);
+  if (!stopH) return doc;
+  const upTo = <T extends { elapsedHundredths: number }>(xs: T[]) => xs.filter((x) => x.elapsedHundredths <= stopH);
+  const strokes = upTo(doc.strokes);
+  const meters = Math.floor(far / 10);
+  const tenths = Math.round(stopH / 10);
+  const lastN = strokes[strokes.length - 1]?.n ?? Infinity;
+  return {
+    ...doc,
+    endedAt: new Date(Date.parse(doc.startedAt) + stopH * 10).toISOString(),
+    totals: { ...doc.totals, meters, tenths, strokes: strokes.length, avgPaceTenths: meters > 0 ? Math.round(tenths / (meters / 500)) : null },
+    strokes,
+    samples: upTo(doc.samples),
+    forceCurves: doc.forceCurves.filter((c) => c.n <= lastN),
+    summary: { s39: null, s3a: null, s3c: null },
+  };
 }
 
 /* THE RESULTS (owner, 2026-12-15: "when does a race end ... a screen where we can see"): places, the
@@ -540,7 +702,11 @@ function Results({ res, end, me, meters, onPick }: { res: ResultRow[]; end: End 
           return (
             <Pressable key={r.k} accessibilityRole="button" onPress={() => onPick(r.k)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", minHeight: 50, borderBottomWidth: 1, borderColor: K.line, backgroundColor: pressed ? "#161616" : self ? "#111a22" : "transparent" })}>
               <Text style={{ width: 40, fontFamily: F.black, fontSize: r.place && r.place <= 3 ? 20 : 16, color: r.place ? K.ink : K.dim, fontVariant: ["tabular-nums"] }}>{r.place ?? "—"}</Text>
-              <Text numberOfLines={1} style={{ flex: 1, fontFamily: self ? F.black : F.bold, fontSize: 16, color: K.ink, textTransform: self ? "uppercase" : "none" }}>{self ? "You" : r.name}</Text>
+              <View style={{ flex: 1 }}>
+                <Text numberOfLines={1} style={{ fontFamily: self ? F.black : F.bold, fontSize: 16, color: K.ink, textTransform: self ? "uppercase" : "none" }}>{self ? "You" : r.name}</Text>
+                {/* AN EARLY START, SAID, NOT A DQ (owner, 2026-12-15). */}
+                {r.early ? <Text style={[kmono(9.5, K.warn, 0.1), { marginTop: 2 }]}>{`Started ${Math.round(r.early)} s early`}</Text> : null}
+              </View>
               <Text style={[kmono(13, r.status === "dnf" ? K.gray : K.ink, 0.02), { fontVariant: ["tabular-nums"] }]}>{r.status === "dnf" ? `DNF · ${r.m.toLocaleString("en-US")} m` : whole(r.t ?? 0)}</Text>
             </Pressable>
           );
@@ -566,8 +732,10 @@ function ShareSheet({ title, code, follow, screen, onClose }: { title: string; c
         </View>
       </View>
     ) : null;
+  useModalHold();
   return (
     <Modal visible transparent animationType="slide" supportedOrientations={ORIENT} onRequestClose={onClose}>
+      <View {...holdTouches} style={{ flex: 1 }}>
       <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.55)" }} onPress={onClose} />
       <View style={{ backgroundColor: "#0b0b0b", borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, borderColor: K.line, padding: 22, paddingBottom: 40 }}>
         <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" }}>
@@ -577,6 +745,7 @@ function ShareSheet({ title, code, follow, screen, onClose }: { title: string; c
         {line("Follow on a phone", follow, true)}
         {line("TV wall", screen?.tv)}
         {line("Stream overlay", screen?.overlay)}
+      </View>
       </View>
     </Modal>
   );

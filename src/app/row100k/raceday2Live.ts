@@ -104,7 +104,7 @@ export async function tellOwnerRemote(what: "new" | "changed" | "withdrew", e: {
 
 /* One racer's word: m meters rowed, t seconds on the monitor, spm, pace a 500 m in seconds,
  * ended when their 5K is done; `at` when the site heard it (ms). */
-export type LiveLine = { k: string; name: string; room: boolean; m: number; t: number; spm: number; pace: number; ended: boolean; at: number; best?: string | null; watts?: number; hr?: number | null; curve?: number[]; /* The race so far, a point every 100 m (app builds before 12-14; mobile/src/erg/trail.ts): [m, s, pace, rate, watts, heart, peak force]. */ trail?: number[][]; /* The piece its strokes are kept under (putStrokes), new each time the monitor starts again. */ pid?: string };
+export type LiveLine = { k: string; name: string; room: boolean; m: number; t: number; spm: number; pace: number; ended: boolean; at: number; best?: string | null; watts?: number; hr?: number | null; curve?: number[]; /* The race so far, a point every 100 m (app builds before 12-14; mobile/src/erg/trail.ts): [m, s, pace, rate, watts, heart, peak force]. */ trail?: number[][]; /* The piece its strokes are kept under (putStrokes), new each time the monitor starts again. */ pid?: string; /* Seconds the rower's PM5 was going before the gun, as their phone saw it at the gun (a lobby race; 2026-12-15). */ earlyS?: number };
 /* A sent trail, kept to its shape: at most 100 points of 7 figures, each in range. */
 export function trailOf(x: unknown): number[][] {
   if (!Array.isArray(x)) return [];
@@ -341,7 +341,7 @@ async function readLinesNow(n: number, r: Race2): Promise<LiveLine[]> {
 /* `early`: the monitor's clock is more than five seconds ahead of the race's, so the rower started
    before the gun (owner, 2026-12-12: "it's just real wall clock time ... on our marks"). `best` is
    their best 5K on ROW, for the lobby. */
-export type LiveBoat = { k: string; name: string; room: boolean; m: number; t: number; spm: number; pace: number; ended: boolean; age: number; early: boolean; best: string | null };
+export type LiveBoat = { k: string; name: string; room: boolean; m: number; t: number; spm: number; pace: number; ended: boolean; age: number; early: boolean; best: string | null; /* How early, in seconds, when the phone said (LiveLine.early). */ earlyS?: number };
 export type LiveSnap = { wave: number; format: RaceFormat; title: string; startsAt: number; now: number; meters: number; boats: LiveBoat[]; room: number; remote: number; sim: boolean };
 
 /* The order: finished boats first by their time, then the rest by meters. */
@@ -365,7 +365,7 @@ export async function snapOf(n: number, meta: SnapMeta, r: Race2 = RACE2): Promi
   if (kept && now - kept.at < 1000) return { ...kept.snap, now };
   const lines = await readLines(n, r);
   const boats = lines
-    .map((l) => ({ k: l.k, name: l.name, room: l.room, m: Math.min(meta.meters, Math.max(0, l.m)), t: l.t, spm: l.spm, pace: l.pace, ended: l.ended, age: Math.max(0, (now - l.at) / 1000), early: l.m > 10 && l.t - (l.at - meta.startsAt) / 1000 > 5, best: l.best ?? null }))
+    .map((l) => ({ k: l.k, name: l.name, room: l.room, m: Math.min(meta.meters, Math.max(0, l.m)), t: l.t, spm: l.spm, pace: l.pace, ended: l.ended, age: Math.max(0, (now - l.at) / 1000), early: (l.earlyS ?? 0) >= 1 || (l.m > 10 && l.t - (l.at - meta.startsAt) / 1000 > 5), best: l.best ?? null, ...(l.earlyS ? { earlyS: l.earlyS } : {}) }))
     .filter((b) => b.ended || b.age < 60)
     .sort(order);
   const snap: LiveSnap = { wave: n, format: meta.format, title: meta.title, startsAt: meta.startsAt, now, meters: meta.meters, boats, room: boats.filter((b) => b.room).length, remote: boats.filter((b) => !b.room).length, sim: false };
@@ -378,7 +378,7 @@ export async function snapOf(n: number, meta: SnapMeta, r: Race2 = RACE2): Promi
 export async function allBoatsOf(n: number, meta: SnapMeta, r: Race2 = RACE2): Promise<LiveBoat[]> {
   const now = Date.now();
   const lines = await readLines(n, r);
-  return lines.map((l) => ({ k: l.k, name: l.name, room: l.room, m: Math.min(meta.meters, Math.max(0, l.m)), t: l.t, spm: l.spm, pace: l.pace, ended: l.ended, age: Math.max(0, (now - l.at) / 1000), early: false, best: l.best ?? null })).sort(order);
+  return lines.map((l) => ({ k: l.k, name: l.name, room: l.room, m: Math.min(meta.meters, Math.max(0, l.m)), t: l.t, spm: l.spm, pace: l.pace, ended: l.ended, age: Math.max(0, (now - l.at) / 1000), early: (l.earlyS ?? 0) >= 1, best: l.best ?? null, ...(l.earlyS ? { earlyS: l.earlyS } : {}) })).sort(order);
 }
 
 /* ---------------------------------------------------------------- sim */
@@ -415,7 +415,7 @@ function simOne(i: number, n: number, startMs: number, now: number, el: number, 
   const pace = ended ? (finish / meters) * 500 : Math.max(85, Math.min(200, 500 / Math.max(0.1, (at(el + 1) - at(Math.max(0, el - 1))) / 2)));
   const name = `${FIRST[Math.floor(rnd() * FIRST.length)]} ${String.fromCharCode(65 + Math.floor(rnd() * 26))}.`;
   const spm = Math.round(26 + rnd() * 8);
-  return { boat: { k: `sim:${i}`, name, room: i < 10, m: el <= 0 ? 0 : m, t: ended ? Math.round(finish * 10) / 10 : el, spm: el <= 0 ? 0 : spm, pace: el <= 0 ? 0 : ended ? pace : Math.round(pace * 10) / 10, ended, age: 0, early: i === 13, best: fmtRaceSeconds(Math.round(finish - 20 + rnd() * 40)) }, at, finish, spm };
+  return { boat: { k: `sim:${i}`, name, room: i < 10, m: el <= 0 ? 0 : m, t: ended ? Math.round(finish * 10) / 10 : el, spm: el <= 0 ? 0 : spm, pace: el <= 0 ? 0 : ended ? pace : Math.round(pace * 10) / 10, ended, age: 0, early: i === 13, ...(i === 5 || i === 13 ? { earlyS: 2 } : {}), best: fmtRaceSeconds(Math.round(finish - 20 + rnd() * 40)) }, at, finish, spm };
 }
 
 /* A MADE-UP ROWER IN FULL (owner, 2026-12-13: "Full live chart should come now"): the line the
