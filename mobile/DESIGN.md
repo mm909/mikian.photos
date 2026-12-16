@@ -2086,3 +2086,18 @@ All in ROW Dev (devFor) but the picker's fixes and Row Club's hiding.
 - **Arcade switch** ("hides EVERYTHING arcade ... Turn it off in dev"): Settings › Developer › Arcade, off; arcadeFor reads it.
 - **Row Club hidden** ("deprecated; races replace it. Hide it"): club.ts CLUB_HIDDEN, both apps; the code stays.
 - **Live race cards** ("say LIVE ... '10,000 M · Leader Mikian at 4,000 M' ... Never the start time once live"): every card look draws a live race that way; joinable races sort first on the Events tab.
+
+## Round 12-15 · Intervals
+
+The gym, 8 × 30 s written from the picker: "On a rest, the phone showed Log/Discard and 'not logged'; at each new interval the phone RESET meters and time (the PM5 did not)." "Fix: when we know it's intervals (we wrote it, or read it from the PM5), keep one workout, track work vs rest, never auto-discard on a new interval."
+
+**Why it happened.** On an interval workout the PM5's status (0x31) counts each interval from nothing — clock and meters start again with every work — and stands still through the rest. The phone read it as it reads a 5K: meters back to 0 each interval, and six seconds of meters not moving in a rest read as a row that had stopped (LOG / DISCARD). The saved row was worse: its ticks ran backwards at each interval, the document's ordering check took them for a stray head and dropped them, and the totals were the last interval's.
+
+**Built.** `erg/model.ts` keeps an interval workout as one piece: the work added up across intervals (what the monitor shows as METERS and TIME is the work so far, standing still through each rest), strokes numbered on, a re-arm in the middle of the workout not a new piece, the live monitor's stop check off in a rest. Each interval's work and rest are recorded; the saved row carries them (`TelemetryDoc.intervals`, JSON, no schema change; old rows unchanged). **Totals are the work only**, the way Concept2's logbook adds intervals up; the rest is beside each interval. The row's page lists each interval as a WORK row (meters, time, pace) and a REST row (time), with Work and Rest totals over the table; the monitor's splits of an interval workout are its intervals and are not printed twice. `Live.interval` = `{ index, of, phase: "work" | "rest", restLeft }` for the indicator.
+
+"An indicator on the live monitor for which interval and work/rest → DEV first, and a PDF of how it would look." Not drawn in the app yet: shots/1215e-intervals has the live monitor with "3 / 8 · WORK" and "REST 0:22 · NEXT 4 / 8" laid over it.
+
+"Write-back of interval meters and interval time each needed TWO tries before it took → fix." An interval workout is the stop and then several frames; they went a quarter second apart with nothing waited for, while the monitor was still closing the piece the stop ended. Now each frame waits for the monitor's answer (CSAFE out, 0x0022; a second at most), a chunk write the monitor refuses goes again once, the stop gets 0.7 s, and the workout type is read back off the status: a monitor on another kind of workout is sent the whole workout once more. Unproven on a real PM5 until the next gym session.
+
+Replay: Settings › Developer › Simulations › Intervals, 8 × 30 s / 30 s (a demo erg at six times a clock).
+

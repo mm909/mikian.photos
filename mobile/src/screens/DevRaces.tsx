@@ -5,6 +5,42 @@ import { C, F } from "../theme";
 import { useLoad } from "../ui";
 import { clock } from "./Lobbies";
 import { RaceLive } from "./RaceLive";
+import { useErgNow } from "../erg/raceDayLive";
+import { choose, type Workout } from "../erg/workout";
+
+/* 8 × 30 s ON, 30 s OFF ON THE PHONE (owner, 2026-12-15, after the gym: the phone reset at each
+   interval and took each rest for a stop). The demo erg rows the interval workout the picker writes
+   (pm5/simIntervals.ts), at six times a clock, so the live monitor through the rests and the
+   row's intervals after it can be seen again at will. It opens on the Row tab (the strip over the
+   tabs leads to it); "Just its analytics" at the end is the row's page. */
+const IV = { kind: "intervals", unit: "time", work: 30, rest: 30, count: 8 } satisfies Workout;
+function IntervalSim() {
+  const erg = useErgNow();
+  const [went, setWent] = useState(false);
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", paddingVertical: 14, borderBottomWidth: 1, borderColor: C.line }}>
+      <View style={{ flex: 1, paddingRight: 12 }}>
+        <Text style={{ fontFamily: F.bold, fontSize: 17, color: C.ink }}>Intervals, 8 × 30 s / 30 s</Text>
+        <Text style={[label(10), { marginTop: 4 }]}>{went ? "Rowing · Row tab" : "A demo erg, on this phone"}</Text>
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        disabled={!erg}
+        onPress={() => {
+          if (!erg) return;
+          if (erg.phase !== "idle") erg.discard();
+          choose(IV);
+          erg.startDemo(1200, 6, false, { work: IV.work, rest: IV.rest, count: IV.count });
+          setWent(true);
+        }}
+        hitSlop={8}
+        style={({ pressed }) => ({ height: 32, paddingHorizontal: 12, borderRadius: 8, borderWidth: 1, borderColor: C.ink, justifyContent: "center", opacity: pressed || !erg ? 0.6 : 1 })}
+      >
+        <Text style={label(10, C.ink)}>Row it</Text>
+      </Pressable>
+    </View>
+  );
+}
 
 /* THE DEV APP'S RACE TOOLS, on Settings › Developer in ROW Dev (owner, 2026-12-14). An admin's.
  *
@@ -85,6 +121,7 @@ export function SimsPage() {
             </View>
           ) : null}
           {row("raceday", "Race day 2, mid-race", "Opt in › Race day 2 › Live now", !!data.raceday)}
+          <IntervalSim />
         </View>
       ) : null}
       {bad ? <Text style={[label(10, C.accent), { marginTop: 10 }]}>{bad}</Text> : null}

@@ -74,13 +74,74 @@ export function workoutFrames(w: Workout): number[][] {
   return [stop, fixedIntervals(w.unit, w.work, w.rest)];
 }
 
-/* Write it to a monitor: each frame in turn, a breath between, so the monitor finishes one before
-   the next comes. */
-export async function sendWorkout(send: (bytes: number[]) => Promise<void>, w: Workout): Promise<void> {
-  const frames = workoutFrames(w);
+/* What the monitor last said it is set to (its general status, 0x31), and when: the read-back. */
+export type MonitorSaid = { type: number; duration: number; durationType: number; state: number; at: number };
+
+const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/* After the stop, the monitor closes the piece it was on (it may write it to its log) before it
+   will take a new one. */
+const AFTER_STOP_MS = 700;
+const BETWEEN_MS = 250;
+/* How long the monitor has to say it is on the new workout before it is sent again. */
+const VERIFY_MS = 3500;
+
+async function writeFrames(send: (bytes: number[]) => Promise<void>, frames: number[][]): Promise<void> {
   for (let i = 0; i < frames.length; i++) {
-    if (i) await new Promise((r) => setTimeout(r, 250));
+    if (i) await wait(i === 1 ? AFTER_STOP_MS : BETWEEN_MS);
     await send(frames[i]);
+  }
+}
+
+/* The kind of workout the monitor says it is set to is the kind sent (OBJ_WORKOUTTYPE_T, pm5.ts
+   WorkoutType): the type alone, so a target the monitor words its own way never reads as refused. */
+export function monitorTook(w: Workout, type: number): boolean {
+  if (w.kind === "free") return type === 0 || type === 1;
+  if (w.kind === "distance") return type === 2 || type === 3;
+  if (w.kind === "time") return type === 4 || type === 5;
+  if (w.count > 0) return type === 8;
+  return type === (w.unit === "time" ? 6 : 7);
+}
+
+/* Waits for the monitor's word, said after `since`, that it is on `w`: true when it says so, false
+   when it says something else to the end, null when it says nothing at all (nothing to go on). */
+async function onIt(read: () => MonitorSaid | null, w: Workout, since: number): Promise<boolean | null> {
+  const end = Date.now() + VERIFY_MS;
+  let heard = false;
+  for (;;) {
+    const m = read();
+    if (m && m.at > since) {
+      heard = true;
+      if (monitorTook(w, m.type)) return true;
+    }
+    if (Date.now() >= end) return heard ? false : null;
+    await wait(150);
+  }
+}
+
+/* WRITE IT TO A MONITOR, AND SEE THAT IT TOOK (owner, 2026-12-15: interval meters and interval time
+   "each needed TWO tries before the PM5 took it"; a distance or a time took the first time). Each
+   frame in turn, the link waiting for the monitor's answer to each (ble.native.ts, ble.ts), a
+   longer breath after the stop than between the rest: an interval workout is the stop and then
+   several frames, sent a quarter second apart with nothing waited for, and the monitor, still
+   closing the piece the stop ended, let the first of them go — so the workout it was left on was
+   the old one, or half of the new. With `read` (the monitor's own status, erg/useErg.ts said) the
+   workout is read back as well: a monitor that says it is on some other kind of workout is sent the
+   whole of it once more. A monitor that says nothing is taken at its word, and so is one still
+   saying something else after the second go (the rower sees his monitor; a false "it didn't take"
+   would stop a workout that did). A write that fails outright is tried once more, then throws. */
+export async function sendWorkout(send: (bytes: number[]) => Promise<void>, w: Workout, read?: () => MonitorSaid | null): Promise<void> {
+  const frames = workoutFrames(w);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      await writeFrames(send, frames);
+    } catch (e) {
+      if (attempt >= 1) throw e;
+      await wait(AFTER_STOP_MS);
+      continue;
+    }
+    if (!read) return;
+    /* Only what the monitor says once the whole of it is written. */
+    if ((await onIt(read, w, Date.now())) !== false) return;
   }
 }
 

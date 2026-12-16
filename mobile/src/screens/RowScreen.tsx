@@ -234,7 +234,7 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
     if (!erg.demo && !setSaid) {
       setSetting(true);
       try {
-        await sendWorkout(erg.send, w);
+        await sendWorkout(erg.send, w, erg.said);
       } catch {
         setSetting(false);
         setSetSaid("Your PM5 didn't take it. Set it on the monitor.");
@@ -1005,7 +1005,8 @@ function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone
   if (!live.ended) endedSince.current = 0;
   else if (!endedSince.current) endedSince.current = Date.now();
   const at = Date.now();
-  const still = at - moved.current.at > IDLE_MS;
+  /* Not through an interval workout's rest: the meters stand still there on purpose (erg/model.ts). */
+  const still = at - moved.current.at > IDLE_MS && live.interval?.phase !== "rest";
   const finished = live.ended && at - endedSince.current >= END_HOLD_MS;
   const over = meters >= 1 && (finished || !!error || still || !!auto);
   /* THE END IS A PAGE (owner, 2026-12-15: "Do NOT show Log/Discard on the monitor when the rower stops

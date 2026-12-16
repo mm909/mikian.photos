@@ -131,4 +131,40 @@ export function chunks(bytes: number[], size = 20): number[][] {
   return out;
 }
 
+/* WAITING FOR THE MONITOR'S ANSWER (owner, 2026-12-15: interval workouts needed two tries). The PM5
+ * answers every CSAFE frame on its transmit characteristic (0x0022), in 20-byte notifications, the
+ * answer's own frame ending F2. A link calls next() before it writes a frame and waits on what it
+ * hands back: it settles when an answer's F2 comes in, or after `ms` regardless — never rejects, so
+ * a monitor (or a browser) that does not answer is only a second slower. heard() is each
+ * notification. */
+export function replyWaiter(ms = 1000) {
+  let waiting: (() => void) | null = null;
+  return {
+    heard(dv: DataView) {
+      for (let i = 0; i < dv.byteLength; i++) {
+        if (dv.getUint8(i) === STOP && waiting) {
+          const w = waiting;
+          waiting = null;
+          w();
+          return;
+        }
+      }
+    },
+    next(): Promise<void> {
+      waiting?.();
+      return new Promise<void>((resolve) => {
+        const t = setTimeout(() => {
+          if (waiting === done) waiting = null;
+          resolve();
+        }, ms);
+        const done = () => {
+          clearTimeout(t);
+          resolve();
+        };
+        waiting = done;
+      });
+    },
+  };
+}
+
 export const hex = (bytes: number[]): string => bytes.map((b) => b.toString(16).toUpperCase().padStart(2, "0")).join(" ");

@@ -1,4 +1,4 @@
-import { chunks } from "../pm5/csafe";
+import { chunks, replyWaiter } from "../pm5/csafe";
 import { PM5_REQUEST, PM5_UUID } from "../pm5/pm5";
 import { LISTEN, type ErgLink, type Found, type Handlers } from "./link";
 
@@ -31,12 +31,35 @@ export async function connect(_id: string | null, h: Handlers): Promise<ErgLink>
   }
   device.addEventListener("gattserverdisconnected", () => h.onDrop("The monitor disconnected."));
   let control: any = null;
+  /* The monitor's answer to each frame (CSAFE out, 0x0022), waited for before the next is written
+     (ble.native.ts says why). */
+  const replies = replyWaiter();
+  const write = async (c: number[]) => {
+    try {
+      await control.writeValueWithResponse(new Uint8Array(c));
+    } catch {
+      await new Promise((r) => setTimeout(r, 300));
+      await control.writeValueWithResponse(new Uint8Array(c));
+    }
+  };
   return {
     name: device.name ?? "PM5",
     stop: () => device.gatt?.disconnect(),
     async send(bytes: number[]) {
-      control ??= await (await server.getPrimaryService(PM5_UUID.controlService)).getCharacteristic(PM5_UUID.controlReceive);
-      for (const c of chunks(bytes)) await control.writeValueWithResponse(new Uint8Array(c));
+      if (!control) {
+        const svc = await server.getPrimaryService(PM5_UUID.controlService);
+        control = await svc.getCharacteristic(PM5_UUID.controlReceive);
+        try {
+          const tx = await svc.getCharacteristic(PM5_UUID.controlTransmit);
+          tx.addEventListener("characteristicvaluechanged", (e: any) => replies.heard(e.target.value as DataView));
+          await tx.startNotifications();
+        } catch {
+          /* No answers to wait for: each frame then waits the second out. */
+        }
+      }
+      const answered = replies.next();
+      for (const c of chunks(bytes)) await write(c);
+      await answered;
     },
   };
 }
