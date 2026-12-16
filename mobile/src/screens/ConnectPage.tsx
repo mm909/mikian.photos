@@ -68,7 +68,8 @@ function StatCard({ onHelp, onRaces }: { onHelp: () => void; onRaces?: () => voi
   const K = { ink: "#F5F5F5", gray: "#8C8C8C", line: "#2a2a2a" };
   const lab = { fontFamily: F.mono, fontSize: 10.5, letterSpacing: 1.4, color: K.gray, textTransform: "uppercase" as const };
   const mins = next ? Math.max(1, Math.ceil((next.startsAt - Date.now()) / 60_000)) : 0;
-  const when = !next ? "" : mins <= 60 ? `in ${mins} min` : new Date(next.startsAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  /* "starts in 3 min · 9 rowers", not "in 3 min · 9 in" (owner, 2026-12-16b: "the countdown text reads badly"). */
+  const when = !next ? "" : mins <= 60 ? `starts in ${mins} min` : `starts at ${new Date(next.startsAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
   return (
     <View style={{ borderRadius: 14, backgroundColor: "#000000", padding: 16, borderWidth: isDark() ? 1 : 0, borderColor: "#3a3a3a" }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -91,7 +92,7 @@ function StatCard({ onHelp, onRaces }: { onHelp: () => void; onRaces?: () => voi
             <Text style={lab}>Next race</Text>
             <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: 22, lineHeight: 28, color: K.ink, fontVariant: ["tabular-nums"] }}>
               {`${fmtInt(next.meters)} m`}
-              <Text style={{ fontFamily: F.bold, fontSize: 16, color: K.gray }}>{`  ${when}${next.joined.length ? ` · ${next.joined.length} in` : ""}`}</Text>
+              <Text style={{ fontFamily: F.bold, fontSize: 16, color: K.gray }}>{`  ${when}${next.joined.length ? ` · ${next.joined.length} ${next.joined.length === 1 ? "rower" : "rowers"}` : ""}`}</Text>
             </Text>
           </View>
           <Text style={{ fontFamily: F.black, fontSize: 24, color: K.ink }}>›</Text>
