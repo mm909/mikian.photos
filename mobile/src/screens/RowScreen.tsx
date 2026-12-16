@@ -243,8 +243,12 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
       setSetting(false);
     }
     setSetSaid("");
+    /* The dummy rower starts rowing what was picked, as a PM5 does once the rower pulls (erg/useErg.ts DUMMY). */
+    if (erg.dummy) erg.rowDummy(w);
     setMode("free");
   };
+  /* The dummy rower in the list of monitors: ROW Dev only. */
+  useEffect(() => erg.allowDummy(devFor(me)), [me, erg]);
   const lobbySheet = lobbyOpen ? (
     <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setLobbyOpen(false)}>
       <LobbiesScreen
@@ -507,8 +511,8 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
     return (
       /* A phone's width of column on an iPad (src/layout.ts): the monitor takes the whole screen, its picker does not. */
       <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, padding: 20, justifyContent: "center", width: "100%", maxWidth: MAX_W, alignSelf: "center" }}>
-        <Eyebrow>{erg.demo ? "Demo" : `Connected · ${erg.name || "PM5"}`}</Eyebrow>
-        {!erg.demo && ergTally(erg.name) ? <Text style={{ fontFamily: F.sans, fontSize: 13, color: C.gray, marginTop: 4 }}>{ergTally(erg.name)}</Text> : null}
+        <Eyebrow>{erg.demo && !erg.dummy ? "Demo" : `Connected · ${erg.name || "PM5"}`}</Eyebrow>
+        {!(erg.demo && !erg.dummy) && ergTally(erg.name) ? <Text style={{ fontFamily: F.sans, fontSize: 13, color: C.gray, marginTop: 4 }}>{ergTally(erg.name)}</Text> : null}
         <Text style={{ fontFamily: F.black, fontSize: 34, lineHeight: 38, color: C.ink, marginTop: 6, marginBottom: 24 }}>
           What are you <Text style={{ color: C.accent }}>rowing</Text>?
         </Text>
@@ -525,7 +529,7 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
           />
         ) : null}
         {arcadeFor(me) ? <Btn label="Play the arcade" onPress={() => setMode("arcade")} style={{ marginTop: 12 }} /> : null}
-        <Btn label={erg.demo ? "Stop the demo" : "Disconnect"} quiet onPress={disconnect} style={{ marginTop: 12 }} />
+        <Btn label={erg.demo && !erg.dummy ? "Stop the demo" : "Disconnect"} quiet onPress={disconnect} style={{ marginTop: 12 }} />
         <Pressable accessibilityRole="button" accessibilityLabel="Back to the app. The row keeps recording." onPress={leave} hitSlop={10} style={{ marginTop: 24, alignSelf: "center", paddingVertical: 8 }}>
           <Text style={{ fontFamily: F.monoBold, fontSize: 12, letterSpacing: 2.2, color: C.ink }}>← APP</Text>
         </Pressable>
@@ -598,7 +602,7 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
                 /* BACK TO THE CONNECTED SCREEN, the monitor kept (owner, 2026-12-15: "Discard must NOT
                    disconnect"): the piece dropped (a logged one stays logged), the picker again. A demo
                    stops, as its Discard always did. */
-                if (erg.demo) return disconnect();
+                if (erg.demo && !erg.dummy) return disconnect();
                 erg.drop();
                 setMode(null);
               }

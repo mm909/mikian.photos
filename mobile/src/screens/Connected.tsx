@@ -150,8 +150,8 @@ function TopBar({ erg, onBack, onStatus }: { erg: Erg; onBack: () => void; onSta
         <BackIcon size={28} />
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={lost ? "Not connected" : `Connected to ${erg.name || "PM5"}`} onPress={onStatus} hitSlop={8} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 8, height: 52, paddingHorizontal: 14, borderRadius: 26, borderWidth: 1, borderColor: C.line, opacity: pressed ? 0.6 : 1 })}>
-        <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: lost ? C.accent : erg.demo ? C.gray : "#2fa35a" }} />
-        <Text style={{ fontFamily: F.monoBold, fontSize: 13, letterSpacing: 1.6, color: C.ink }}>{erg.demo ? "DEMO" : "PM5"}</Text>
+        <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: lost ? C.accent : (erg.demo && !erg.dummy) ? C.gray : "#2fa35a" }} />
+        <Text style={{ fontFamily: F.monoBold, fontSize: 13, letterSpacing: 1.6, color: C.ink }}>{(erg.demo && !erg.dummy) ? "DEMO" : "PM5"}</Text>
       </Pressable>
     </View>
   );
@@ -164,11 +164,11 @@ function StatusSheet({ erg, tally, onClose, onDisconnect }: { erg: Erg; tally: s
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.45)", justifyContent: "flex-end" }}>
         <Pressable onPress={() => null} style={{ backgroundColor: C.paper, padding: 20, paddingBottom: 40 }}>
-          <Text style={mono(12, lost ? C.accent : C.gray)}>{lost ? "Not connected" : erg.demo ? "Demo" : "Connected"}</Text>
-          <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: 28, color: C.ink, marginTop: 4 }}>{erg.demo ? "Demo row" : erg.name || "PM5"}</Text>
-          {tally && !erg.demo ? <Text style={{ fontFamily: F.sans, fontSize: 14, color: C.gray, marginTop: 4 }}>{tally}</Text> : null}
+          <Text style={mono(12, lost ? C.accent : C.gray)}>{lost ? "Not connected" : (erg.demo && !erg.dummy) ? "Demo" : "Connected"}</Text>
+          <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: 28, color: C.ink, marginTop: 4 }}>{(erg.demo && !erg.dummy) ? "Demo row" : erg.name || "PM5"}</Text>
+          {tally && !(erg.demo && !erg.dummy) ? <Text style={{ fontFamily: F.sans, fontSize: 14, color: C.gray, marginTop: 4 }}>{tally}</Text> : null}
           {lost ? <Btn label="Reconnect" onPress={() => (onClose(), erg.connect())} style={{ marginTop: 20 }} /> : null}
-          <Btn label={erg.demo ? "Stop the demo" : "Disconnect"} quiet={lost} onPress={onDisconnect} style={{ marginTop: lost ? 10 : 20 }} />
+          <Btn label={(erg.demo && !erg.dummy) ? "Stop the demo" : "Disconnect"} quiet={lost} onPress={onDisconnect} style={{ marginTop: lost ? 10 : 20 }} />
           <Btn label="Close" quiet onPress={onClose} style={{ marginTop: 10 }} />
         </Pressable>
       </Pressable>

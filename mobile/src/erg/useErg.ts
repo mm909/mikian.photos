@@ -12,7 +12,7 @@ import { noteErg } from "./roomErgs";
 import { terminate } from "../pm5/csafe";
 
 import type { IntervalSimOpts } from "../pm5/simIntervals";
-import type { MonitorSaid } from "./workout";
+import type { MonitorSaid, Workout } from "./workout";
 
 /* THE ROW IN PROGRESS, held above the screens (owner, 2026-11-20: "allow me
  * to go to another part of the app and have it not disrupt the logging of
@@ -52,6 +52,15 @@ const SUMMARY_WAIT_MS = 8000;
 /* How often what is kept is gone through for pieces that are over. */
 const SWEEP_EVERY_MS = 45_000;
 
+/* THE DUMMY ROWER (owner, 2026-12-16: "There should always just be a rower that I can ... connect to
+ * whenever we start looking for it, and that way I can go through these screens as if my row is
+ * connected"). ROW Dev only (RowScreen.tsx allowDummy, devFor): first in the list of monitors every
+ * time the phone looks, tapped like any PM5. Connected, it sits still the way a PM5 does until the
+ * rower presses Row, then rows the workout picked (distance, time or intervals) through the same
+ * simulator as the demo, in real time, with the demo's bar to speed it up. Its rows are never sent:
+ * logging it ends like a demo row. */
+export const DUMMY: Found = { id: "dummy-pm5", name: "PM5 DUMMY" };
+
 export type ErgPhase = "idle" | "scanning" | "connecting" | "live";
 /* Where the rower was at each 500 m line, for the splits so far. */
 export type Mark = { m: number; t: number };
@@ -69,6 +78,12 @@ export type Erg = {
   trail: Trail[];
   bluetooth: boolean;
   connect: () => void;
+  /* The dummy rower is connected (still a demo underneath: nothing it rows is sent). */
+  dummy: boolean;
+  /* ROW Dev turns the dummy rower on (RowScreen.tsx). */
+  allowDummy: (on: boolean) => void;
+  /* Row on the dummy: the workout the picker chose. */
+  rowDummy: (w: Workout) => void;
   /* CSAFE bytes to the connected monitor (pm5/csafe.ts): the race director's SET EVERY ERG,
      carried to this rower's PM5 (erg/raceDayLive.ts). Refused on the simulator. */
   send: (bytes: number[]) => Promise<void>;
@@ -114,6 +129,8 @@ export function useErg(): Erg {
   const [live, setLive] = useState<Live>(EMPTY_LIVE);
   const [name, setName] = useState("");
   const [demo, setDemo] = useState(false);
+  const [dummy, setDummy] = useState(false);
+  const dummyOk = useRef(false);
   const [error, setError] = useState("");
   const [auto, setAuto] = useState<AutoState | null>(null);
   /* The demo row's distance and speed, and how many times it was scrubbed. */
@@ -297,6 +314,7 @@ export function useErg(): Erg {
 
   const fresh = () => {
     setError("");
+    setDummy(false);
     setDemoOpt(null);
     setAuto(null);
     dropped.current = false;
@@ -326,9 +344,14 @@ export function useErg(): Erg {
     if (!ble.available()) return setError("This browser has no Bluetooth. Use the phone app, or Chrome on a computer.");
     try {
       if (ble.hasScanList) {
-        setFound([]);
+        setFound(dummyOk.current ? [DUMMY] : []);
         setPhase("scanning");
-        stopScan.current = await ble.scan((d) => setFound((prev) => (prev.some((x) => x.id === d.id) ? prev : [...prev, d])));
+        try {
+          stopScan.current = await ble.scan((d) => setFound((prev) => (prev.some((x) => x.id === d.id) ? prev : [...prev, d])));
+        } catch (err) {
+          /* Bluetooth off or refused: the dummy is still there to tap. */
+          if (!dummyOk.current) throw err;
+        }
       } else {
         setPhase("connecting");
         begin(await ble.connect(null, handlers), false);
@@ -339,9 +362,19 @@ export function useErg(): Erg {
     }
   };
 
+  /* The dummy, connected and still: a link that takes every write and sends nothing. */
+  const idleDummy = () => {
+    begin({ name: DUMMY.name, stop: () => null, send: async () => undefined }, true);
+    setDummy(true);
+  };
   const pick = async (d: Found) => {
     stopScan.current?.();
     stopScan.current = null;
+    if (d.id === DUMMY.id) {
+      fresh();
+      idleDummy();
+      return;
+    }
     setPhase("connecting");
     try {
       begin(await ble.connect(d.id, handlers), false);
@@ -364,6 +397,22 @@ export function useErg(): Erg {
     bluetooth: ble.available(),
     connect,
     pick,
+    dummy,
+    allowDummy: (on) => {
+      dummyOk.current = on;
+    },
+    rowDummy: (w) => {
+      if (!dummy) return;
+      link.current?.stop();
+      fresh();
+      /* A time piece rows as the distance it would come to at about 2:00 /500 m. */
+      const d = w.kind === "distance" ? w.meters : w.kind === "time" ? Math.max(100, Math.round(w.seconds * 4.17)) : 5000;
+      const iv = w.kind === "intervals" ? { work: w.unit === "time" ? w.work : Math.max(10, Math.round(w.work / 4.17)), rest: w.rest, count: w.count || 8 } : undefined;
+      const l = simulate(handlers, { distanceM: d, speed: 1, intervals: iv });
+      begin({ ...l, name: DUMMY.name }, true);
+      setDummy(true);
+      setDemoOpt({ distanceM: iv ? 1200 : d, speed: 1, run: 0, real: false, intervals: iv });
+    },
     startDemo: (distanceM, speed, real, intervals) => {
       fresh();
       const d = distanceM ?? 5000;
@@ -380,6 +429,13 @@ export function useErg(): Erg {
       setPhase("idle");
     },
     drop: () => {
+      if (dummy) {
+        link.current?.stop();
+        link.current = null;
+        fresh();
+        idleDummy();
+        return;
+      }
       if (isDemo.current) return;
       const p = piece.current;
       const l = model.get();
@@ -417,7 +473,9 @@ export function useErg(): Erg {
               link.current = null;
               fresh();
               const m = Math.max(0, Math.min(o.distanceM, to));
-              begin(simulate(handlers, { distanceM: o.distanceM, speed: o.speed, intervals: o.intervals, until: () => model.get().meters >= m }), true);
+              const sim = simulate(handlers, { distanceM: o.distanceM, speed: o.speed, intervals: o.intervals, until: () => model.get().meters >= m });
+              begin(dummy ? { ...sim, name: DUMMY.name } : sim, true);
+              if (dummy) setDummy(true);
               setDemoOpt({ ...o, run: o.run + 1 });
             },
           }
