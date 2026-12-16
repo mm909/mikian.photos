@@ -355,6 +355,8 @@ export function createLive(onNewPiece?: (was: Live, doc: TelemetryDoc | undefine
       live.targetM = 0;
       live.targetS = 0;
       live.ended = isEnded(g.workoutState) && w.m > 0;
+      /* The monitor's average is the interval's: the workout's is its work so far. */
+      live.avgPace = w.m > 0 && w.s > 0 ? (w.s / w.m) * 500 : 0;
       live.interval = intervalNow();
       if (cur && cur.phase === "work" && w.s > 0 && w.m > 0 && !isEnded(g.workoutState) && samples.length < MAX_SAMPLES) {
         samples.push({ t: w.s, dist: w.m, pace: la1?.currentPaceS ?? 0, avgPace: la1?.averagePaceS ?? 0, spm: la1?.strokeRate ?? 0, hr: la1?.heartRate ?? null, watts: live.watts > 0 ? live.watts : null, drag: g.dragFactor });
@@ -382,7 +384,7 @@ export function createLive(onNewPiece?: (was: Live, doc: TelemetryDoc | undefine
     live.spm = a.strokeRate;
     live.hr = a.heartRate ?? null;
     if (a.currentPaceS > 0) live.pace = a.currentPaceS;
-    if (a.averagePaceS > 0) live.avgPace = a.averagePaceS;
+    if (a.averagePaceS > 0 && !ivOn) live.avgPace = a.averagePaceS;
   };
   const a2 = (a: AdditionalStatus2) => {
     la2 = a;
@@ -464,6 +466,7 @@ export function createLive(onNewPiece?: (was: Live, doc: TelemetryDoc | undefine
       const w = workNow();
       live.elapsedS = w.s;
       live.meters = w.m;
+      live.avgPace = w.m > 0 && w.s > 0 ? (w.s / w.m) * 500 : 0;
       live.ended = w.m > 0;
       live.interval = intervalNow();
       return;
