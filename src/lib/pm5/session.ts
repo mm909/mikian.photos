@@ -48,6 +48,7 @@ export const CAPS = {
   splits: 500,
   curves: 2_000,
   curvePoints: 64,
+  intervals: 100,
   jsonBytes: 2_000_000,
   title: 80,
 } as const;
@@ -93,6 +94,30 @@ export type TelemetrySplit = { n: number; a: SplitData | null; b: AdditionalSpli
 
 export type TelemetryCurve = { n: number; points: number[] };
 
+/* ONE INTERVAL OF AN INTERVAL WORKOUT (owner, 2026-12-15, of 8 × 30 s at the gym: "keep one
+ * workout, track work vs rest, never auto-discard on a new interval"; "label each interval work vs
+ * rest, with rest times"). The work and the rest that follows it, in the document's integer units.
+ *
+ * TOTALS ARE WORK ONLY: an interval document's totals (meters, time, pace) are the sum of its
+ * intervals' WORK, the way Concept2's own logbook adds an interval workout up; the rest — its time,
+ * and any meters paddled in it — is kept here, beside each interval, and never in the totals.
+ *
+ * `startHundredths` is where the work began on the piece's whole clock (work and rest, from the
+ * first stroke), so the work runs to start + work and the rest to start + work + rest.
+ * `fromTenths` is the work meters rowed before it, the place the interval sits on the work-only
+ * distance the strokes and ticks are laid along. */
+export type TelemetryInterval = {
+  n: number;
+  startHundredths: number;
+  fromTenths: number;
+  workHundredths: number;
+  workTenths: number;
+  /* Tenths of a second per 500 m over the work; null with nothing rowed. */
+  paceTenths: number | null;
+  restHundredths: number;
+  restTenths: number;
+};
+
 export type TelemetryTotals = {
   meters: number;
   tenths: number;
@@ -135,6 +160,10 @@ export type TelemetryDoc = {
    * those off `workout`). */
   piece?: string;
   pieceFrom?: "app" | "monitor";
+  /* AN INTERVAL WORKOUT, interval by interval (TelemetryInterval; owner, 2026-12-15). Absent on
+   * every piece that is not intervals, and on everything saved before 2026-12-15. When present the
+   * totals are the work alone. */
+  intervals?: TelemetryInterval[];
 };
 
 /* The piece id off what the monitor said it was set to (OBJ_WORKOUTTYPE_T and the duration's unit,
@@ -216,6 +245,9 @@ export type TelemetryModel = {
    * the console saw one; the document starts there, not at the first
    * packet of the recording, so each piece is its own row. */
   rec: { startedAt: string | null; pieceStartedAt?: string | null; packets: ArrayLike<{ t: number }>; dropped: number; headTrimmedFromS?: number | null };
+  /* An interval workout's intervals, seconds and meters as floats (the app's erg/model.ts); absent
+   * or empty for any other piece. */
+  intervals?: { n: number; startS: number; fromM: number; workS: number; workM: number; restS: number; restM: number }[];
 };
 
 const r = (v: number | null | undefined, scale = 1): number => (v === null || v === undefined || !Number.isFinite(v) ? 0 : Math.round(v * scale));
@@ -337,13 +369,17 @@ export function buildTelemetryDoc(model: TelemetryModel, now = new Date()): Tele
   const g = model.general;
   const lastStroke = model.strokes.length ? model.strokes[model.strokes.length - 1] : null;
 
-  const meters = Math.floor(summary.s39?.distanceM ?? g?.distanceM ?? lastStroke?.distanceM ?? 0);
-  const tenths = Math.round((summary.s39?.elapsedHundredths ?? g?.elapsedHundredths ?? r(lastStroke?.elapsedS, 100)) / 10);
+  const intervals = intervalsOf(model.intervals);
+  /* An interval workout's totals are its work alone (TelemetryInterval): summed here, never read off
+   * the monitor's status, whose clock and meters start again with every interval. */
+  const work = intervals ? workOf(intervals) : null;
+  const meters = work ? work.meters : Math.floor(summary.s39?.distanceM ?? g?.distanceM ?? lastStroke?.distanceM ?? 0);
+  const tenths = work ? work.tenths : Math.round((summary.s39?.elapsedHundredths ?? g?.elapsedHundredths ?? r(lastStroke?.elapsedS, 100)) / 10);
   const totals: TelemetryTotals = {
     meters,
     tenths,
     strokes: lastStroke?.n ?? 0,
-    avgPaceTenths: summaryPaceTenths(summary) ?? (model.a1?.averagePaceS ? Math.round(model.a1.averagePaceS * 10) : null) ?? derivePaceTenths(meters, tenths),
+    avgPaceTenths: work ? derivePaceTenths(meters, tenths) : (summaryPaceTenths(summary) ?? (model.a1?.averagePaceS ? Math.round(model.a1.averagePaceS * 10) : null) ?? derivePaceTenths(meters, tenths)),
     avgWatts: orNull(summary.s3a?.watts) ?? orNull(model.a2?.averagePowerW) ?? orNull(model.a1?.averagePowerW) ?? mean(model.strokes.map((s) => s.watts)),
     avgSpm: orNull(summary.s39?.avgStrokeRate) ?? mean(model.strokes.map((s) => s.spm)),
     avgHr: orNull(summary.s39?.avgHeartRate) ?? mean(model.strokes.map((s) => s.hr)),
@@ -374,7 +410,38 @@ export function buildTelemetryDoc(model: TelemetryModel, now = new Date()): Tele
     summary,
     ...(model.belt ? { belt: { manufacturerId: model.belt.manufacturerId, deviceType: model.belt.deviceType, beltId: model.belt.beltId } } : {}),
     notes,
+    ...(intervals ? { intervals } : {}),
   };
+}
+
+/* The model's intervals in the document's units; null when there are none. */
+function intervalsOf(list: TelemetryModel["intervals"]): TelemetryInterval[] | null {
+  if (!list || !list.length) return null;
+  return list.slice(0, CAPS.intervals).map((v) => {
+    const workTenths = Math.max(0, r(v.workM, 10));
+    const workHundredths = Math.max(0, r(v.workS, 100));
+    return {
+      n: v.n,
+      startHundredths: Math.max(0, r(v.startS, 100)),
+      fromTenths: Math.max(0, r(v.fromM, 10)),
+      workHundredths,
+      workTenths,
+      paceTenths: derivePaceTenths(workTenths / 10, Math.round(workHundredths / 10)),
+      restHundredths: Math.max(0, r(v.restS, 100)),
+      restTenths: Math.max(0, r(v.restM, 10)),
+    };
+  });
+}
+
+/* The work of an interval workout, whole meters and tenths of a second: the totals' convention. */
+export function workOf(intervals: TelemetryInterval[]): { meters: number; tenths: number } {
+  let m = 0;
+  let h = 0;
+  for (const v of intervals) {
+    m += v.workTenths;
+    h += v.workHundredths;
+  }
+  return { meters: Math.floor(m / 10), tenths: Math.round(h / 10) };
 }
 
 /* ---- under the byte cap ---------------------------------------------- */
@@ -627,7 +694,26 @@ export function validateTelemetryDoc(input: unknown): TelemetryDoc | string {
 
     const piece = typeof d.piece === "string" && PIECE_RE.test(d.piece) ? d.piece : undefined;
     const pieceFrom = d.pieceFrom === "app" || d.pieceFrom === "monitor" ? d.pieceFrom : undefined;
-    const doc: TelemetryDoc = { schema: TELEMETRY_SCHEMA, device, startedAt, endedAt, workout, totals, strokes, samples, splits, forceCurves, summary, ...(belt ? { belt } : {}), notes, ...(piece ? { piece, ...(pieceFrom ? { pieceFrom } : {}) } : {}) };
+    /* The intervals, field by field; absent on everything that is not an interval workout. */
+    const intervals =
+      d.intervals === undefined || d.intervals === null
+        ? undefined
+        : list(d.intervals, "intervals", CAPS.intervals).map((v, i) => {
+            const o = obj(v, `intervals[${i}]`);
+            const iv: TelemetryInterval = {
+              n: int(o.n, "interval.n"),
+              startHundredths: int(o.startHundredths, "interval.startHundredths"),
+              fromTenths: int(o.fromTenths, "interval.fromTenths"),
+              workHundredths: int(o.workHundredths, "interval.workHundredths"),
+              workTenths: int(o.workTenths, "interval.workTenths"),
+              paceTenths: intN(o.paceTenths, "interval.paceTenths"),
+              restHundredths: int(o.restHundredths, "interval.restHundredths"),
+              restTenths: int(o.restTenths, "interval.restTenths"),
+            };
+            if (iv.startHundredths < 0 || iv.fromTenths < 0 || iv.workHundredths < 0 || iv.workTenths < 0 || iv.restHundredths < 0 || iv.restTenths < 0) bad("intervals cannot be negative");
+            return iv;
+          });
+    const doc: TelemetryDoc = { schema: TELEMETRY_SCHEMA, device, startedAt, endedAt, workout, totals, strokes, samples, splits, forceCurves, summary, ...(belt ? { belt } : {}), notes, ...(piece ? { piece, ...(pieceFrom ? { pieceFrom } : {}) } : {}), ...(intervals && intervals.length ? { intervals } : {}) };
     const bytes = JSON.stringify(doc).length;
     if (bytes > CAPS.jsonBytes) bad(`the session is ${(bytes / 1_000_000).toFixed(1)} MB — the cap is ${CAPS.jsonBytes / 1_000_000} MB`);
     return doc;
@@ -664,6 +750,8 @@ export type TelemetryColumns = {
 export function columnsFrom(doc: TelemetryDoc): TelemetryColumns {
   const { summary, totals, strokes } = doc;
   const s39 = summary.s39;
+  /* An interval workout's pace is its work's (TelemetryInterval): the totals', not the monitor's. */
+  const ivPace = doc.intervals?.length ? (totals.avgPaceTenths ?? derivePaceTenths(totals.meters, totals.tenths)) : null;
   return {
     device: doc.device.name,
     simulated: doc.device.simulated,
@@ -672,7 +760,7 @@ export function columnsFrom(doc: TelemetryDoc): TelemetryColumns {
     meters: totals.meters,
     tenths: totals.tenths,
     strokes: totals.strokes,
-    avgPaceTenths: summaryPaceTenths(summary) ?? totals.avgPaceTenths ?? derivePaceTenths(totals.meters, totals.tenths),
+    avgPaceTenths: ivPace ?? summaryPaceTenths(summary) ?? totals.avgPaceTenths ?? derivePaceTenths(totals.meters, totals.tenths),
     avgWatts: orNull(summary.s3a?.watts) ?? totals.avgWatts ?? mean(strokes.map((s) => s.watts)),
     avgSpm: orNull(s39?.avgStrokeRate) ?? totals.avgSpm ?? mean(strokes.map((s) => s.spm)),
     avgHr: orNull(s39?.avgHeartRate) ?? totals.avgHr ?? mean(strokes.map((s) => s.hr)),

@@ -6,7 +6,7 @@ import { api } from "../api";
 import { analyseSession, comparableRows, fmtGap, fmtSplit, fmtWhen, type AnalysisForce, type AnalysisSplit, type AnalysisTrend, type ErgAnalysis } from "../pm5/analysis";
 import { craftOf, meanOf, measureOf, sdOf, smooth, trimEnds, windowOf, type Craft, type RowMeasure } from "../pm5/craft";
 import { fmtClock, fmtMeters, fmtPace, lbfToNewtons } from "../pm5/pm5";
-import { fmtTenthsClock, type TelemetryDoc } from "../pm5/session";
+import { fmtTenthsClock, workOf, type TelemetryDoc, type TelemetryInterval } from "../pm5/session";
 import { Chip, Ctl, Dash, Eye, mono } from "../site";
 import { asSaved, loadDoc, type Row } from "../store";
 import { C, F, fmtClock as clockOf, fmtInt } from "../theme";
@@ -657,7 +657,13 @@ export function Review({
           stream and said so when the monitor sent none. A press on one
           draws the pictures above from that split alone; a second press,
           or the blue bar over the pictures, brings the whole piece back. */}
-      {w && a.splits.length ? (
+      {/* AN INTERVAL WORKOUT, interval by interval (owner, 2026-12-15: "label each interval work vs
+          rest, with rest times"): each WORK with its meters, time and pace, and the REST after it
+          with its time. The row's totals are the work alone; the rest is added up beside them. The
+          monitor's splits of an interval workout are its intervals, so they are not printed twice. */}
+      {w && doc.intervals?.length ? <IntervalsTable intervals={doc.intervals} w={w} /> : null}
+
+      {w && a.splits.length && !doc.intervals?.length ? (
         <>
           {/* JUST THE SPLITS (owner, 2026-11-26: "our app can make our own
               split ... We don't have to derive the 500 meter splits. We can
@@ -923,6 +929,25 @@ function SplitsTable({ splits, fastest, w, on, onPick }: { splits: AnalysisSplit
       cols={[{ label: "Split", width: 104 }, { label: "Meters", width: 50 }, { label: "Time", width: 60 }, { label: "Per 500 m", width: 60, black: true }, ...extra]}
       rows={splits.map((s) => [`${s.n} · to ${fmtInt(s.endMeters)} m`, fmtInt(s.meters), fmtTenthsClock(Math.round(s.seconds * 10)), split(s.paceTenths), ...extra.map((c) => (num(c.pick(s)) ? fmtInt(c.pick(s) as number) : "--"))])}
     />
+  );
+}
+
+/* THE INTERVALS: a WORK row and a REST row for each. Totals are the work (the convention in
+ * pm5/session.ts TelemetryInterval); the rest, added up, is said over the table beside them. */
+function IntervalsTable({ intervals, w }: { intervals: TelemetryInterval[]; w: number }) {
+  const work = workOf(intervals);
+  const restH = intervals.reduce((t, v) => t + v.restHundredths, 0);
+  const clock = (h: number) => fmtTenthsClock(Math.round(h / 10));
+  const rows: string[][] = [];
+  for (const v of intervals) {
+    rows.push([`${v.n} · WORK`, fmtInt(Math.floor(v.workTenths / 10)), clock(v.workHundredths), split(v.paceTenths)]);
+    if (v.restHundredths > 0) rows.push(["REST", v.restTenths >= 10 ? fmtInt(Math.floor(v.restTenths / 10)) : "--", clock(v.restHundredths), ""]);
+  }
+  return (
+    <>
+      <Eye left={`Intervals · ${intervals.length}`} right={`Work ${fmtInt(work.meters)} m · ${fmtTenthsClock(work.tenths)}${restH > 0 ? ` · Rest ${clock(restH)}` : ""}`} />
+      <Table w={w} cols={[{ label: "Interval", width: 84 }, { label: "Meters", width: 52 }, { label: "Time", width: 60 }, { label: "Per 500 m", width: 64, black: true }]} rows={rows} />
+    </>
   );
 }
 

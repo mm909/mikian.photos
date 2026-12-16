@@ -9,6 +9,8 @@ import { PENDING_MIN_M, dropPending, putPending } from "../store";
 import { sendHeld } from "../upload";
 import { armAuto, autoOf, logsItself, onAuto, sendPiece, sweep, type AutoState } from "../autolog";
 import { noteErg } from "./roomErgs";
+import type { IntervalSimOpts } from "../pm5/simIntervals";
+import type { MonitorSaid } from "./workout";
 
 /* THE ROW IN PROGRESS, held above the screens (owner, 2026-11-20: "allow me
  * to go to another part of the app and have it not disrupt the logging of
@@ -73,7 +75,10 @@ export type Erg = {
    * `real`, in development only: the simulator's row is treated as a row
    * off a monitor, kept and logged, so the whole of a row logging itself
    * can be driven on a laptop against the sandbox (RowScreen.tsx). */
-  startDemo: (distanceM?: number, speed?: number, real?: boolean) => void;
+  startDemo: (distanceM?: number, speed?: number, real?: boolean, intervals?: IntervalSimOpts) => void;
+  /* What the monitor last said it is set to, for a workout written to it to be read back
+     (erg/workout.ts sendWorkout). */
+  said: () => MonitorSaid | null;
   /* Drop the connection and whatever was recorded, the copy kept on the
    * phone included: the rower logged it, or said to throw it away. */
   discard: () => void;
@@ -106,7 +111,7 @@ export function useErg(): Erg {
   const [error, setError] = useState("");
   const [auto, setAuto] = useState<AutoState | null>(null);
   /* The demo row's distance and speed, and how many times it was scrubbed. */
-  const [demoOpt, setDemoOpt] = useState<{ distanceM: number; speed: number; run: number; real: boolean } | null>(null);
+  const [demoOpt, setDemoOpt] = useState<{ distanceM: number; speed: number; run: number; real: boolean; intervals?: IntervalSimOpts } | null>(null);
   /* The connection to the monitor has gone: its piece is no longer one the
    * monitor is "still on", and is sent once it has stood long enough. */
   const dropped = useRef(false);
@@ -119,7 +124,8 @@ export function useErg(): Erg {
   const isDemo = useRef(false);
   const who = useRef("PM5");
   /* A set piece rowed to its end: all of its meters, or all of its time. */
-  const isFull = (l: Live) => l.ended && ((l.targetM > 0 && l.meters >= l.targetM - 1) || (l.targetS > 0 && l.elapsedS >= l.targetS - 1));
+  /* An interval workout is all of its intervals (erg/model.ts IntervalNow), when the app knows how many. */
+  const isFull = (l: Live) => l.ended && (l.interval ? l.interval.of !== null && l.interval.index >= l.interval.of : (l.targetM > 0 && l.meters >= l.targetM - 1) || (l.targetS > 0 && l.elapsedS >= l.targetS - 1));
   const keepAs = (l: Live, doc: TelemetryDoc | undefined, over = false) => {
     const p = piece.current;
     if (!p || isDemo.current || l.meters < PENDING_MIN_M) return;
@@ -340,13 +346,14 @@ export function useErg(): Erg {
     bluetooth: ble.available(),
     connect,
     pick,
-    startDemo: (distanceM, speed, real) => {
+    startDemo: (distanceM, speed, real, intervals) => {
       fresh();
       const d = distanceM ?? 5000;
       const sp = speed ?? 12;
-      begin(simulate(handlers, { distanceM: d, speed: sp }), !(real && __DEV__));
-      setDemoOpt({ distanceM: d, speed: sp, run: 0, real: !!real });
+      begin(simulate(handlers, { distanceM: d, speed: sp, intervals }), !(real && __DEV__));
+      setDemoOpt({ distanceM: d, speed: sp, run: 0, real: !!real, intervals });
     },
+    said: () => model.said(),
     discard: () => {
       const p = piece.current;
       leave();
@@ -380,7 +387,7 @@ export function useErg(): Erg {
               link.current = null;
               fresh();
               const m = Math.max(0, Math.min(o.distanceM, to));
-              begin(simulate(handlers, { distanceM: o.distanceM, speed: o.speed, until: () => model.get().meters >= m }), true);
+              begin(simulate(handlers, { distanceM: o.distanceM, speed: o.speed, intervals: o.intervals, until: () => model.get().meters >= m }), true);
               setDemoOpt({ ...o, run: o.run + 1 });
             },
           }

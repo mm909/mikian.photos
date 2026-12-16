@@ -1,6 +1,6 @@
 import { PermissionsAndroid, Platform } from "react-native";
 import { BleManager, State, type Subscription } from "react-native-ble-plx";
-import { chunks } from "../pm5/csafe";
+import { chunks, replyWaiter } from "../pm5/csafe";
 import { PM5_UUID, SAMPLE_RATE } from "../pm5/pm5";
 import { LISTEN, type ErgLink, type Found, type Handlers } from "./link";
 
@@ -94,6 +94,20 @@ export async function connect(id: string | null, h: Handlers): Promise<ErgLink> 
   );
   /* Four status packets a second instead of two; a monitor that refuses keeps its default. */
   device.writeCharacteristicWithResponseForService(PM5_UUID.rowingService, PM5_UUID.sampleRate, toBase64([SAMPLE_RATE.ms250])).catch(() => null);
+  /* THE MONITOR'S ANSWERS to what is written to it (CSAFE out, 0x0022): each frame is answered, and
+     the next is not written until it has been, or a second has gone by (pm5/csafe.ts replyWaiter;
+     owner, 2026-12-15: interval workouts needed two tries). Listened to from the first write. */
+  const replies = replyWaiter();
+  let tx: Subscription | null = null;
+  const write = async (c: number[]) => {
+    try {
+      await device.writeCharacteristicWithResponseForService(PM5_UUID.controlService, PM5_UUID.controlReceive, toBase64(c));
+    } catch {
+      /* A write the monitor was too busy to take goes again, once. */
+      await new Promise((r) => setTimeout(r, 300));
+      await device.writeCharacteristicWithResponseForService(PM5_UUID.controlService, PM5_UUID.controlReceive, toBase64(c));
+    }
+  };
   let stopped = false;
   const gone = device.onDisconnected(() => {
     if (!stopped) h.onDrop("The monitor disconnected.");
@@ -101,10 +115,22 @@ export async function connect(id: string | null, h: Handlers): Promise<ErgLink> 
   return {
     name: device.name ?? device.localName ?? "PM5",
     async send(bytes) {
-      for (const c of chunks(bytes)) await device.writeCharacteristicWithResponseForService(PM5_UUID.controlService, PM5_UUID.controlReceive, toBase64(c));
+      if (!tx) {
+        try {
+          tx = device.monitorCharacteristicForService(PM5_UUID.controlService, PM5_UUID.controlTransmit, (err, ch) => {
+            if (!err && ch?.value) replies.heard(fromBase64(ch.value));
+          });
+        } catch {
+          tx = null;
+        }
+      }
+      const answered = replies.next();
+      for (const c of chunks(bytes)) await write(c);
+      await answered;
     },
     stop() {
       stopped = true;
+      tx?.remove();
       subs.forEach((s) => s.remove());
       gone.remove();
       device.cancelConnection().catch(() => null);
