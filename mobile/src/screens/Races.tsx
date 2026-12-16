@@ -1,14 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, PanResponder, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { api } from "../api";
-import { devFor } from "../arcade/gate";
 import { BackIcon } from "../icons";
 import { MAX_W } from "../layout";
-import { useSession } from "../session";
 import { C, F } from "../theme";
-import { TelemetryMark } from "../ui";
 import { LOBBIES_PATH, OpenSheet, type LobbyList } from "./Lobbies";
-import { ActionBtn, RaceCardTicking, raceLive, rankJoinable, skin, useRaceExtras, type CardAction, type Race } from "./RaceCards";
+import { RaceCardTicking, raceLive, rankJoinable, useRaceExtras, type CardAction, type Race } from "./RaceCards";
 
 /* THE RACES PAGE (owner, 2026-12-16: "I need a place where I can browse races that are going to happen,
  * and find and start and have an option to start a race. We're already making sure this is going to be a
@@ -27,9 +24,25 @@ import { ActionBtn, RaceCardTicking, raceLive, rankJoinable, skin, useRaceExtras
  *                race room, where the PM5 is connected); OPT IN once one is (the room opens and opts in,
  *                the race's distance written to the PM5). No past races ("I probably don't care about my
  *                past races ... on this section").
- *   EMPTY        "when there's no races ... a prompt to create a race. And then actually it should
- *                probably be connect to your rower ... some sort of telemetry branded connect to your
- *                rower button". */
+ *   EMPTY        "when there's no races ... a prompt to create a race".
+ *
+ * 12-16b (the owner's review of the PDF, 2026-12-16 evening):
+ *   ONE ←        "two back arrows (app top + races) → one; back on Races goes to the log screen". With no
+ *                PM5 on, the app's own head (← LOG) is over the page: its ← closes this page (racesBack,
+ *                App.tsx back), and the page draws none. With one on, the app's head is down (the monitor's
+ *                screen) and the page's own ← is the one.
+ *   NO CONNECT   "NEVER more than one 'connect your rower' call; the race browser has none." A card's button
+ *                is OPT IN once a PM5 is on; before, none (the card opens the room, where the PM5 is).
+ *   FILTERS      "length; starts within 5 / 30 min": chips over the list, one length and one window at a
+ *                time; a length is offered only when a race of it is listed. */
+
+/* THE APP'S ← WHILE THIS PAGE IS UP: App.tsx's back() asks here first (true: the page closed). */
+let closeRaces: (() => void) | null = null;
+export const racesBack = (): boolean => {
+  if (!closeRaces) return false;
+  closeRaces();
+  return true;
+};
 
 export type RoomOpen = { id: string; title: string; meters?: number; startsAt?: number; /* Opt in as the room opens (OPT IN on a card, a PM5 on). */ optIn?: boolean };
 const mono = (size: number, color: string) => ({ fontFamily: F.mono, fontSize: size, letterSpacing: size * 0.12, color, textTransform: "uppercase" as const });
@@ -52,9 +65,18 @@ function useRaceList(): { list: LobbyList | null; reload: () => void } {
   return { list, reload: () => setN((x) => x + 1) };
 }
 
-export function RacesPage({ connected, onConnect, onRoom, onClose, roomOpen }: { /* A PM5 is on: OPT IN; else CONNECT YOUR ROWER. */ connected: boolean; /* A race room is over the page: read the list again as it closes (in, out, started). */ roomOpen?: boolean; /* The empty page's CONNECT YOUR ROWER: back to the connect page, looking. */ onConnect: () => void; onRoom: (r: RoomOpen) => void; onClose: () => void }) {
-  const { me } = useSession();
+export function RacesPage({ connected, onRoom, onClose, roomOpen }: { /* A PM5 is on: OPT IN on a card, and the page's own ← (the app's head is down). */ connected: boolean; /* A race room is over the page: read the list again as it closes (in, out, started). */ roomOpen?: boolean; /* Kept for the caller; the page asks for no PM5 any more (12-16b). */ onConnect?: () => void; onRoom: (r: RoomOpen) => void; onClose: () => void }) {
   const { list, reload } = useRaceList();
+  /* The app's ← closes this page while it is up (and not under a race room). */
+  useEffect(() => {
+    if (roomOpen) return;
+    closeRaces = onClose;
+    return () => {
+      if (closeRaces === onClose) closeRaces = null;
+    };
+  }, [onClose, roomOpen]);
+  const [len, setLen] = useState<number | null>(null);
+  const [within, setWithin] = useState<5 | 30 | null>(null);
   const wasOpen = useRef(false);
   useEffect(() => {
     if (wasOpen.current && !roomOpen) reload();
@@ -80,7 +102,11 @@ export function RacesPage({ connected, onConnect, onRoom, onClose, roomOpen }: {
   ).current;
 
   const seen = new Set<string>();
-  const all: Race[] = list ? [...list.invites, ...list.mine, ...list.open].filter((l) => l.state !== "done" && !(l.locked && l.mine === null) && !seen.has(l.id) && (seen.add(l.id), true)) : [];
+  const every: Race[] = list ? [...list.invites, ...list.mine, ...list.open].filter((l) => l.state !== "done" && !(l.locked && l.mine === null) && !seen.has(l.id) && (seen.add(l.id), true)) : [];
+  /* The lengths listed, for the chips; a picked one no longer listed lets go. */
+  const lengths = [...new Set(every.map((r) => r.meters))].sort((a, b) => a - b);
+  const lenOn = len !== null && lengths.includes(len) ? len : null;
+  const all = every.filter((r) => (lenOn === null || r.meters === lenOn) && (within === null || (!raceLive(r) && r.startsAt - Date.now() <= within * 60_000)));
   const joinable = rankJoinable(all);
   /* Opting in closed, the gun not gone yet (the last thirty seconds): listed, nothing to press. */
   const closing = all.filter((r) => !joinable.includes(r) && !raceLive(r)).sort((a, b) => a.startsAt - b.startsAt);
@@ -90,16 +116,18 @@ export function RacesPage({ connected, onConnect, onRoom, onClose, roomOpen }: {
   const open = (r: Race, optIn = false) => onRoom({ id: r.id, title: r.title, meters: r.meters, startsAt: r.startsAt, optIn });
   const actionOf = (r: Race): CardAction | undefined => {
     if (!joinable.includes(r) || r.mine === "joined" || r.mine === "host") return undefined;
-    return connected ? { label: "Opt in", kind: "optin", onPress: () => open(r, true) } : { label: "Connect your rower", kind: "connect", onPress: () => open(r) };
+    return connected ? { label: "Opt in", kind: "optin", onPress: () => open(r, true) } : undefined;
   };
 
   return (
     <View style={{ flex: 1, backgroundColor: C.paper }} {...swipe.panHandlers}>
-      {/* ONE LINE: back, the page's name, START (the app's own head is over it on the plus). */}
-      <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: 6, paddingRight: 20, paddingTop: 4, minHeight: 60, width: "100%", maxWidth: MAX_W + 40, alignSelf: "center" }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onClose} hitSlop={8} style={({ pressed }) => ({ width: 46, height: 52, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 })}>
-          <BackIcon size={26} />
-        </Pressable>
+      {/* ONE LINE: the page's name and START; the ← only where the app's own head is down (a PM5 on). */}
+      <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: connected ? 6 : 20, paddingRight: 20, paddingTop: 4, minHeight: 60, width: "100%", maxWidth: MAX_W + 40, alignSelf: "center" }}>
+        {connected ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onClose} hitSlop={8} style={({ pressed }) => ({ width: 46, height: 52, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 })}>
+            <BackIcon size={26} />
+          </Pressable>
+        ) : null}
         <Text style={{ flex: 1, fontFamily: F.black, fontSize: 34, lineHeight: 38, color: C.ink, textTransform: "uppercase" }}>Races</Text>
         <Pressable accessibilityRole="button" accessibilityLabel="Start a race" onPress={() => setMaking(true)} hitSlop={8} style={({ pressed }) => ({ height: 44, paddingHorizontal: 16, borderRadius: 10, backgroundColor: C.accent, flexDirection: "row", alignItems: "center", gap: 6, opacity: pressed ? 0.8 : 1 })}>
           <Text style={{ fontFamily: F.black, fontSize: 20, lineHeight: 22, color: C.onAccent }}>+</Text>
@@ -108,9 +136,12 @@ export function RacesPage({ connected, onConnect, onRoom, onClose, roomOpen }: {
       </View>
       <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 120, width: "100%", maxWidth: MAX_W, alignSelf: "center" }}>
         <CodeJoin onOpen={(r) => onRoom(r)} />
+        {every.length ? <Filters lengths={lengths} len={lenOn} onLen={setLen} within={within} onWithin={setWithin} /> : null}
         {!list ? <ActivityIndicator color={C.ink} style={{ marginTop: 30 }} /> : null}
-        {list && !shown.length ? (
-          <Empty connected={connected} onStart={() => setMaking(true)} onConnect={onConnect} />
+        {list && !every.length ? (
+          <Empty onStart={() => setMaking(true)} />
+        ) : list && !shown.length ? (
+          <Text style={[mono(10, C.gray), { marginTop: 24 }]}>None of those</Text>
         ) : (
           <View style={{ marginTop: 18 }}>
             {[...joinable, ...closing].map((r) => (
@@ -125,7 +156,6 @@ export function RacesPage({ connected, onConnect, onRoom, onClose, roomOpen }: {
       </ScrollView>
       {making ? (
         <OpenSheet
-          raceday={devFor(me)}
           onClose={() => {
             setMaking(false);
             reload();
@@ -177,17 +207,32 @@ function CodeJoin({ onOpen }: { onOpen: (r: RoomOpen) => void }) {
   );
 }
 
-/* NO RACES: start one; and with no PM5 on, connect it, in the telemetry mark. */
-function Empty({ connected, onStart, onConnect }: { connected: boolean; onStart: () => void; onConnect: () => void }) {
-  const k = skin(false);
+/* NO RACES: start one (12-16b: no connect call on this page). */
+function Empty({ onStart }: { onStart: () => void }) {
   return (
     <View style={{ marginTop: 36, alignItems: "stretch" }}>
-      <TelemetryMark />
-      <Text style={{ fontFamily: F.black, fontSize: 28, lineHeight: 32, color: C.ink, marginTop: 12 }}>No races right now.</Text>
+      <Text style={{ fontFamily: F.black, fontSize: 28, lineHeight: 32, color: C.ink }}>No races right now.</Text>
       <Pressable accessibilityRole="button" onPress={onStart} style={({ pressed }) => ({ marginTop: 18, height: 56, borderRadius: 12, backgroundColor: C.accent, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.8 : 1 })}>
         <Text style={{ fontFamily: F.black, fontSize: 18, color: C.onAccent, textTransform: "uppercase" }}>Start a race</Text>
       </Pressable>
-      {connected ? null : <ActionBtn a={{ label: "Connect your rower", kind: "connect", onPress: onConnect }} k={k} />}
     </View>
+  );
+}
+
+/* THE FILTERS (owner's review, 2026-12-16 evening: "Browser filters later: length; starts within 5 / 30
+   min"): one row of chips, sideways; a chip pressed again lets go. The window first, then the lengths. */
+function Filters({ lengths, len, onLen, within, onWithin }: { lengths: number[]; len: number | null; onLen: (m: number | null) => void; within: 5 | 30 | null; onWithin: (w: 5 | 30 | null) => void }) {
+  const chip = (key: string, label: string, on: boolean, onPress: () => void) => (
+    <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} style={({ pressed }) => ({ height: 36, paddingHorizontal: 14, borderRadius: 18, borderWidth: 1, borderColor: on ? C.ink : C.line, backgroundColor: on ? C.ink : "transparent", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
+      <Text style={{ fontFamily: F.bold, fontSize: 14, color: on ? C.paper : C.ink }}>{label}</Text>
+    </Pressable>
+  );
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 14, marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 8, alignItems: "center" }}>
+      {chip("w5", "In 5 min", within === 5, () => onWithin(within === 5 ? null : 5))}
+      {chip("w30", "In 30 min", within === 30, () => onWithin(within === 30 ? null : 30))}
+      {lengths.length > 1 ? <View style={{ width: 1, height: 22, backgroundColor: C.line, marginHorizontal: 4 }} /> : null}
+      {lengths.length > 1 ? lengths.map((m) => chip(`m${m}`, m % 1000 === 0 ? `${m / 1000}K` : `${m} m`, len === m, () => onLen(len === m ? null : m))) : null}
+    </ScrollView>
   );
 }
