@@ -96,6 +96,11 @@ export type Live = {
    * workout `elapsedS` and `meters` are the WORK so far, all the intervals added up; they stand
    * still through each rest and go on from there. */
   interval?: IntervalNow;
+  /* JOINED MID-PIECE (owner, 2026-12-16: "if I join halfway through a 5K, even though we'll only
+   * have half of the data, that's okay. We can still trust it"): where the monitor's own clock and
+   * meters stood when the phone first heard it, when a piece was already under way. Absent when the
+   * phone was there from the start. */
+  joined?: { s: number; m: number };
 };
 
 export const EMPTY_LIVE: Live = {
@@ -156,6 +161,11 @@ export function createLive(onNewPiece?: (was: Live, doc: TelemetryDoc | undefine
   let startedAt: string | null = null;
   let packets = 0;
   let lastAt = 0;
+  /* JOINED MID-PIECE (Live.joined): the monitor's clock and meters at the first status the phone
+   * heard, and the phone's clock then, when the piece was already under way. The meters and the time
+   * are the monitor's own count from its start; the strokes, ticks and force curves are only from
+   * here on. */
+  let joined: { s: number; m: number; at: number } | null = null;
 
   /* ---- AN INTERVAL WORKOUT, kept as ONE piece (owner, 2026-12-15) ----
    * On an interval workout the PM5's status (0x31) counts each interval from nothing: its clock and
@@ -193,6 +203,7 @@ export function createLive(onNewPiece?: (was: Live, doc: TelemetryDoc | undefine
     forces = [];
     startedAt = null;
     packets = 0;
+    joined = null;
     ivOn = false;
     ivType = -1;
     ivDone = [];
@@ -333,6 +344,12 @@ export function createLive(onNewPiece?: (was: Live, doc: TelemetryDoc | undefine
         onNewPiece({ ...live }, doc);
       }
       wipe();
+    }
+    /* The first word from a monitor already in a piece (not waiting, not finished, three seconds or
+       ten meters in): it is that piece, picked up where it is, nothing written to the monitor. */
+    if (prevState === null && !joined && !isEnded(g.workoutState) && g.workoutState !== WorkoutState.WAITTOBEGIN && g.workoutState !== WorkoutState.REARM && (g.elapsedS >= 3 || g.distanceM >= 10)) {
+      joined = { s: g.elapsedS, m: g.distanceM, at: Date.now() };
+      live.joined = { s: g.elapsedS, m: g.distanceM };
     }
     prevState = g.workoutState;
     gen = g;
@@ -502,7 +519,15 @@ export function createLive(onNewPiece?: (was: Live, doc: TelemetryDoc | undefine
       samples,
       splits,
       forces,
-      rec: { startedAt, packets: { length: packets, [Math.max(0, packets - 1)]: { t: lastAt } }, dropped: 0 },
+      /* Joined mid-piece: the row began when the monitor's clock says it did, and the ticks and strokes
+         start where the phone came in (the same note a console that dropped the head of a long piece
+         leaves). An interval workout's intervals are counted from the one under way. */
+      rec: {
+        startedAt,
+        packets: { length: packets, [Math.max(0, packets - 1)]: { t: lastAt } },
+        dropped: 0,
+        ...(joined ? { pieceStartedAt: new Date(joined.at - Math.round(joined.s * 1000)).toISOString(), ...(ivOn ? {} : { headTrimmedFromS: joined.s }) } : {}),
+      },
       ...(ivOn ? { intervals: intervalList() } : {}),
     };
     const doc = fitTelemetryDoc(buildTelemetryDoc(model));
@@ -516,6 +541,8 @@ export function createLive(onNewPiece?: (was: Live, doc: TelemetryDoc | undefine
     get: (): Live => live,
     /* The monitor's own end-of-workout summary has come in. */
     hasSummary: (): boolean => sum !== null,
+    /* Where the piece stood when the phone came in on it (Live.joined), or null. */
+    joined: (): { s: number; m: number } | null => (joined ? { s: joined.s, m: joined.m } : null),
     /* What the monitor last said it is set to, and when (Date.now()); null before it has said. */
     said: (): { type: number; duration: number; durationType: number; state: number; at: number } | null => (gen ? { type: gen.workoutType, duration: gen.workoutDuration, durationType: gen.workoutDurationType, state: gen.workoutState, at: monitorAt } : null),
     reset() {

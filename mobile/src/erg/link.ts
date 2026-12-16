@@ -2,6 +2,7 @@ import type { Pm5Packet } from "../pm5/encode";
 import { PM5_UUID } from "../pm5/pm5";
 import { createPm5Sim } from "../pm5/simulate";
 import { createIntervalSim, type IntervalSimOpts } from "../pm5/simIntervals";
+import { createLive } from "./model";
 
 /* What the two Bluetooth files (ble.ts on the web, ble.native.ts on a
  * phone) and the simulator all hand back. */
@@ -45,10 +46,14 @@ export const LISTEN = [
  * back starts the piece again and rows it ahead to the place. */
 export type DemoLink = ErgLink & { setSpeed(n: number): void };
 /* `intervals`: an interval workout instead of a distance (pm5/simIntervals.ts; owner, 2026-12-15). */
-export function simulate(h: Handlers, opts: { distanceM?: number; speed?: number; until?: () => boolean; intervals?: IntervalSimOpts } = {}): DemoLink {
+export function simulate(h: Handlers, opts: { distanceM?: number; speed?: number; until?: () => boolean; intervals?: IntervalSimOpts; /* A monitor already this far into the piece when the phone comes in (12-16): rowed ahead, heard by nobody. */ skipM?: number } = {}): DemoLink {
   const sim = opts.intervals ? createIntervalSim(opts.intervals) : createPm5Sim({ distanceM: opts.distanceM ?? 2000 });
   let speed = opts.speed ?? 12;
   const STEP_MS = 100;
+  if (opts.skipM) {
+    const probe = createLive();
+    for (let n = 0; n < 20_000 && !sim.done && probe.get().meters < opts.skipM; n++) for (const p of sim.step(1000)) probe.feed(p);
+  }
   if (opts.until) {
     for (let n = 0; n < 20_000 && !sim.done && !opts.until(); n++) for (const p of sim.step(1000)) h.onPacket(p);
   }

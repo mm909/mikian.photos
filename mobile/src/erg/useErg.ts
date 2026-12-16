@@ -60,6 +60,12 @@ const SWEEP_EVERY_MS = 45_000;
  * simulator as the demo, in real time, with the demo's bar to speed it up. Its rows are never sent:
  * logging it ends like a demo row. */
 export const DUMMY: Found = { id: "dummy-pm5", name: "PM5 DUMMY" };
+/* A SECOND DUMMY, ALREADY ROWING (owner, 2026-12-16: "Connecting to a rower with the app should not
+ * reset anything that's happening currently ... if I join halfway through a 5K ... We can still trust
+ * it"): a PM5 2,400 m into a 5K when the phone comes in, so joining mid-piece can be walked through
+ * at will. ROW Dev only, under the first in the list. */
+export const DUMMY_MID: Found = { id: "dummy-pm5-mid", name: "PM5 DUMMY · 5K UNDER WAY" };
+const MID_AT = 2400;
 
 export type ErgPhase = "idle" | "scanning" | "connecting" | "live";
 /* Where the rower was at each 500 m line, for the splits so far. */
@@ -370,12 +376,31 @@ export function useErg(): Erg {
     begin({ name: DUMMY.name, stop: () => null, send: async () => undefined }, true);
     setDummy(true);
   };
+  /* DEVELOPMENT IN A BROWSER (no list of monitors there): the screenshots put the page in the
+     phone's looking state, the dummies in it (12-16). */
+  useEffect(() => {
+    if (typeof __DEV__ === "undefined" || !__DEV__ || typeof window === "undefined" || ble.hasScanList) return;
+    (window as unknown as Record<string, unknown>).__ergLook = () => {
+      fresh();
+      setFound([]);
+      setPhase("scanning");
+    };
+    // Refs and setters only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const pick = async (d: Found) => {
     stopScan.current?.();
     stopScan.current = null;
     if (d.id === DUMMY.id) {
       fresh();
       idleDummy();
+      return;
+    }
+    if (d.id === DUMMY_MID.id) {
+      fresh();
+      begin({ ...simulate(handlers, { distanceM: 5000, speed: 1, skipM: MID_AT }), name: DUMMY.name }, true);
+      setDummy(true);
+      setDemoOpt({ distanceM: 5000, speed: 1, run: 0, real: false });
       return;
     }
     setPhase("connecting");
@@ -390,7 +415,7 @@ export function useErg(): Erg {
   return {
     send: (bytes: number[]) => (link.current?.send ? link.current.send(bytes) : Promise.reject(new Error("This monitor can't be set from the phone."))),
     phase,
-    found: dummyOn && phase === "scanning" ? [DUMMY, ...found.filter((d) => d.id !== DUMMY.id)] : found,
+    found: dummyOn && phase === "scanning" ? [DUMMY, DUMMY_MID, ...found.filter((d) => d.id !== DUMMY.id && d.id !== DUMMY_MID.id)] : found,
     live,
     name,
     demo,
