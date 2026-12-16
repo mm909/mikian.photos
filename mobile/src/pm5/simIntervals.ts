@@ -18,7 +18,12 @@ import type { Pm5Sim, SimPacket } from "./simulate";
  *   - the rest counts DOWN on additional status 1 (0x32, rest time); the interval count rides on
  *     additional status 2 (0x33);
  *   - each interval's split (0x35/0x36) goes out as its rest ends, its work time and meters with
- *     the rest time beside them; the summaries (0x39/0x3A/0x3C) at the end, work only.
+ *     the rest time and the rest's meters beside them; the summaries (0x39/0x3A/0x3C) at the end:
+ *     0x39 the work only, 0x3A the rests' meters added up;
+ *   - METERS IN A REST (owner, 2026-12-16: "They might be rowing some meters during the rest periods
+ *     as well ... make sure we check it"): in the rests of intervals 2, 5 and 7 the rower paddles a
+ *     few easy strokes, five to twelve seconds into the rest, ten meters or so. The rest's meters go
+ *     out on 0x32 (rest distance) as they are pulled; 0x31's clock and meters stand still, the work's.
  * The workout type is VARIABLE_INTERVAL (8), the interval's work in its duration (0.01 s, TIME).
  *
  * Seeded, driven by virtual time like simulate.ts: step(dtMs) hands back every packet due. */
@@ -84,6 +89,10 @@ export function createIntervalSim(opts: IntervalSimOpts = {}): Pm5Sim {
   let spmSum = 0;
   let strokesAll = 0;
   let lastSplit = { timeS: 0, distM: 0 };
+  /* This rest's meters, and every rest's. */
+  let restM = 0;
+  let totalRestM = 0;
+  const PADDLED = new Set([2, 5, 7]);
 
   const hr = () => Math.round(118 + 50 * Math.min(1, (n - 1 + (phase === "work" ? ivT / workS : 1)) / count));
   const working = () => phase === "work" && !ended;
@@ -122,7 +131,7 @@ export function createIntervalSim(opts: IntervalSimOpts = {}): Pm5Sim {
         .u8(phase === "wait" ? 255 : hr())
         .u16(working() && speed > 0 ? (500 / speed) * 100 : 0)
         .u16(ivM > 0 ? (ivT / ivM) * 500 * 100 : 0)
-        .u16(0)
+        .u16(Math.floor(restM))
         .u24(restLeft() * 100)
         .u8(0),
     );
@@ -185,7 +194,7 @@ export function createIntervalSim(opts: IntervalSimOpts = {}): Pm5Sim {
   };
 
   const splitPackets = (): SimPacket[] => [
-    pkt(PM5_UUID.splitData, new Packet(18).u24(ivT * 100).u24(ivM * 10).u24(lastSplit.timeS * 10).u24(lastSplit.distM).u16(restS).u16(0).u8(0).u8(n)),
+    pkt(PM5_UUID.splitData, new Packet(18).u24(ivT * 100).u24(ivM * 10).u24(lastSplit.timeS * 10).u24(lastSplit.distM).u16(restS).u16(Math.floor(restM)).u8(0).u8(n)),
     pkt(
       PM5_UUID.additionalSplitData,
       new Packet(19)
@@ -224,7 +233,7 @@ export function createIntervalSim(opts: IntervalSimOpts = {}): Pm5Sim {
           .u8(WorkoutType.VARIABLE_INTERVAL)
           .u16(pace * 10),
       ),
-      pkt(PM5_UUID.additionalWorkoutSummary1, new Packet(19).u16(LOG_DATE).u16(LOG_TIME).u8(0).u16(workS).u8(count).u16(calories).u16(wattN ? wattSum / wattN : 0).u24(0).u16(restS * count).u16(300)),
+      pkt(PM5_UUID.additionalWorkoutSummary1, new Packet(19).u16(LOG_DATE).u16(LOG_TIME).u8(0).u16(workS).u8(count).u16(calories).u16(wattN ? wattSum / wattN : 0).u24(totalRestM).u16(restS * count).u16(300)),
     ];
   };
 
@@ -246,6 +255,11 @@ export function createIntervalSim(opts: IntervalSimOpts = {}): Pm5Sim {
       ivT += dt;
       if (speed > 0) ivM += speed * dt;
       calories += ((4 * watts + 300) * dt) / 3600;
+    } else if (dt > 0 && phase === "rest" && !ended && PADDLED.has(n)) {
+      /* A paddle between five and twelve seconds into the rest, about 1.4 m a second. */
+      const a = Math.max(now, phaseAt + 5000);
+      const b = Math.min(toMs, phaseAt + 12000);
+      if (b > a) restM += 1.4 * ((b - a) / 1000);
     }
     now = toMs;
   };
@@ -273,6 +287,8 @@ export function createIntervalSim(opts: IntervalSimOpts = {}): Pm5Sim {
       out.push(...statusPackets());
     } else if (phase === "rest" && now - phaseAt >= restS * 1000) {
       out.push(...splitPackets());
+      totalRestM += Math.floor(restM);
+      restM = 0;
       if (n >= count) {
         ended = true;
         endedAt = now;
