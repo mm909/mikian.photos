@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The month, three looks · built in ROW Dev · Dec 16, 2026</title>
+<link rel="stylesheet" href="base.css">
+<style>
+/* Round 2 (2026-12-16): the three looks as built. Every screen is a screenshot of the app's web build,
+   fed the live site's own public board and stats with the viewer marked as rower 001. */
+.shot { width: 310px; flex: none; }
+.shot .f { width: 310px; height: 657px; border-radius: 34px; border: 7px solid #15171a; overflow: hidden; background: #fff; position: relative; }
+.shot .f img { width: 296px; display: block; }
+.shot .f.dark { border-color: #15171a; background: #000; }
+.fig { font-family: "SB"; font-size: 14px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink); margin-top: 9px; text-align: center; white-space: nowrap; }
+.fig b { font-family: "SB"; font-weight: normal; background: var(--ink); color: #fff; padding: 2px 7px; border-radius: 4px; margin-right: 8px; }
+.cols { gap: 36px; }
+.notes { width: 380px; }
+.notes p { font-size: 20px; line-height: 27px; }
+.notes ul { margin: 0 0 0 20px; font-size: 20px; line-height: 28px; }
+.two { display: flex; gap: 56px; margin-top: 22px; }
+.two > div { flex: 1; }
+.two h3, .q .k { font-family: "SB"; font-size: 14px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gray); margin-bottom: 8px; }
+.two ul { margin-left: 22px; font-size: 22px; line-height: 32px; }
+.two ul b, .q p b, .lede b { font-family: "A7"; font-weight: normal; }
+.cards { display: flex; gap: 28px; margin-top: 26px; align-items: flex-start; }
+.crop { width: 440px; overflow: hidden; border-radius: 18px; position: relative; }
+.crop img { width: 487px; display: block; margin-left: -24px; }
+.track { display: flex; gap: 0; margin-top: 30px; }
+.step { flex: 1; padding: 20px 22px 22px; border: 2px solid var(--ink); border-right-width: 0; background: #fff; min-height: 300px; }
+.step:last-child { border-right-width: 2px; }
+.step.done { background: #E7E6E2; color: var(--soft); }
+.step.now { background: var(--accent); color: #fff; border-color: var(--accent); }
+.step .k { font-family: "SB"; font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.85; }
+.step h2 { font-family: "AB"; font-size: 28px; line-height: 31px; text-transform: uppercase; margin: 8px 0 10px; }
+.step p { font-size: 19px; line-height: 26px; }
+.lede { font-size: 23px; line-height: 32px; color: var(--ink); margin-top: 26px; max-width: 1440px; }
+.q { margin-top: 22px; max-width: 1400px; }
+.q p { font-size: 27px; line-height: 36px; }
+.q small { display: block; font-size: 19px; line-height: 26px; color: var(--soft); margin-top: 4px; }
+</style>
+</head>
+<body>
+<div id="sheet"></div>
+<script>
+let pageNo = 0;
+const page = ({ n = "", name, idea = "", raw }) => {
+  pageNo++;
+  return `<section class="page"><div class="ph">${n ? `<span class="n">${n}</span>` : ""}<h1>${name}</h1></div>${idea ? `<p class="idea">${idea}</p>` : ""}${raw}
+  <div class="foot"><span>The month · three looks, built in ROW Dev · Dec 16, 2026 · screenshots of the app · December's real numbers</span><span>${pageNo}</span></div></section>`;
+};
+const shot = (fig, cap, src, { dark = false, top = 0 } = {}) => `<div class="shot"><div class="f${dark ? " dark" : ""}"><img src="round2/${src}" style="margin-top:${-top}px"></div><div class="fig"><b>Fig. ${fig}</b>${cap}</div></div>`;
+const note = (h, p) => `<h3>${h}</h3><p>${p}</p>`;
+const crop = (fig, cap, src, y, h) => `<div><div class="crop" style="height:${h}px"><img src="round2/${src}" style="margin-top:${-y}px"></div><div class="fig" style="text-align:left"><b>Fig. ${fig}</b>${cap}</div></div>`;
+const OUT = [];
+
+OUT.push(page({
+  name: "The month, three looks",
+  idea: "Round 2. Your comments on the ten drawings, built: three looks you can open in ROW Dev today. Every screen in here has a figure number. Say the number.",
+  raw: `<div class="cards">
+      ${crop("1.1", "Blue", "ev1.png", 322, 152)}
+      ${crop("2.1", "Peak", "ev2.png", 322, 196)}
+      ${crop("3.1", "Card", "ev3.png", 322, 172)}
+    </div>
+    <div class="two">
+      <div><h3>Kept, from what you said</h3><ul>
+        <li><b>1226</b> is the name. No "December" on the card.</li>
+        <li><b>Yours out of 100K</b>, then everyone's, then days left in words.</li>
+        <li>The <b>blue</b>, the <b>peak in blue</b>, and the trophy as a <b>playing card</b>.</li>
+        <li>On the page: <b>you first</b>, then the board, then the month's stats.</li>
+      </ul></div>
+      <div><h3>Gone</h3><ul>
+        <li>The bar, and any mark for where you "should" be.</li>
+        <li>Meters to go, a day gets there, on pace for.</li>
+        <li>The calendar at the top, the You | Everyone switch.</li>
+        <li>The pace line, the course, the ladder bar, the pulse, the box score.</li>
+      </ul></div>
+      <div><h3>To see them on your phone</h3><ul>
+        <li>ROW Dev, events tab: the month's card is look 1.</li>
+        <li>Open it and scroll to the foot: <b>1 · 2 · 3</b> switches the look.</li>
+        <li>Or Settings › Developer › Events tab › The month.</li>
+        <li>The store app is untouched.</li>
+      </ul></div>
+    </div>`,
+}));
+
+OUT.push(page({
+  n: "Look 1", name: "Blue",
+  idea: "Race day owns black. The month owns the blue. Flat, nothing drawn.",
+  raw: `<div class="cols"><div class="notes">
+      ${note("The card · Fig. 1.1", "1226, days left at the right, yours out of 100K, everyone's. Four things and no bar.")}
+      ${note("The page · Fig. 1.2", "Opens on your meters, big. Under a rule: everyone's meters, rowers, rows. Then straight into the board.")}
+      ${note("Dark look · Fig. 1.3", "The dark look has no blue, so the block turns white with black type.")}
+      ${note("Why this one", "It was your first pick for the page. It is the least to build and the least to go wrong.")}
+    </div>
+    ${shot("1.1", "Events tab", "ev1.png")}${shot("1.2", "The month's page", "mo1.png")}${shot("1.3", "Dark look", "dmo1.png", { dark: true })}</div>`,
+}));
+
+OUT.push(page({
+  n: "Look 2", name: "Peak",
+  idea: "The same four things on the month's own mountain, drawn in the one blue. December is Shasta. Nobody is climbing it.",
+  raw: `<div class="cols"><div class="notes">
+      ${note("The card · Fig. 2.1", "The ridge and a moon behind the numbers. Every month gets its own skyline, the one its 100K badge already has.")}
+      ${note("The page · Fig. 2.2", "Your meters over the sky, the three figures on the water.")}
+      ${note("Dark look · Fig. 2.3", "Black sky, white snow line.")}
+      ${note("The question it raises", "It ties the month to something outside rowing. But a mountain is not who ROW is yet, which was your worry.")}
+    </div>
+    ${shot("2.1", "Events tab", "ev2.png")}${shot("2.2", "The month's page", "mo2.png")}${shot("2.3", "Dark look", "dmo2.png", { dark: true })}</div>`,
+}));
+
+OUT.push(page({
+  n: "Look 3", name: "Card",
+  idea: "The month as a playing card, like race day's trophies. January is the ace, December the queen. The king is left for the whole year.",
+  raw: `<div class="cols"><div class="notes">
+      ${note("The card · Fig. 3.1", "The plain white card, with the month's playing card at the right: white on blue, the ROW mark as the pip.")}
+      ${note("The page · Fig. 3.2", "The card big at the left, your meters in the blue beside it, the three figures under.")}
+      ${note("Dark look · Fig. 3.3", "The card turns white with black ink.")}
+      ${note("The question it raises", "Race day: black card, silver ink. Race day 2: red and black. The months: blue, twelve of them. Is the card the month's face all month, or only what you win at 100K?")}
+    </div>
+    ${shot("3.1", "Events tab", "ev3.png")}${shot("3.2", "The month's page", "mo3.png")}${shot("3.3", "Dark look", "dmo3.png", { dark: true })}</div>`,
+}));
+
+OUT.push(page({
+  n: "All three looks", name: "The board's cuts are back",
+  idea: "Under any head, the same board. September shown, because nobody is past 250K in December yet.",
+  raw: `<div class="cols"><div class="notes" style="width:520px">
+      ${note("Three cuts over the 100K club", "<b>.25M</b> at 250K, <b>Lights out</b> at 500K, <b>1M</b> at a million. A cut prints only once somebody is in it.")}
+      ${note("The colours, back", "Each head wears its tier's ink, as the old board did: 10K ink, 50K green, 100K the blue, .25M gold.")}
+      ${note("From 250K you are your split", "The tag before the name is the average split over all of that month's meters: gold on black at .25M, white on black at Lights out. Sue 2:57, you 1:59.")}
+      ${note("Still ordered by meters", "The split is the tag, not the ranking. Question 2 asks if you want it the other way.")}
+      ${note("Nothing repeated", "No \"20K to go\" anywhere. A row is a place, a name, the meters.")}
+    </div>
+    ${shot("4.1", "September, the cuts", "sep.png")}${shot("4.2", "The same, dark", "dsep.png", { dark: true })}</div>`,
+}));
+
+OUT.push(page({
+  n: "All three looks", name: "Under the board, the month",
+  idea: "The head, then the board, then the month's stats. These are the stats tab's own pieces, reused.",
+  raw: `<div class="cols"><div class="notes" style="width:520px">
+      ${note("The month's bests", "Fastest 5K, fastest 10K, longest row, biggest day. One line each, a name opens the rower.")}
+      ${note("The days", "Everyone's meters, a box a day. This is where a calendar lives now: low on the page, not at the top.")}
+      ${note("The hours", "When we row, day by hour.")}
+      ${note("At the very foot", "In ROW Dev only: the 1 · 2 · 3 switch between these looks.")}
+      ${note("Could also go here", "Rows by rower, a week against the last, perfect attendance. Say which and it gets added in the final.")}
+    </div>
+    ${shot("5.1", "Below the board", "tall.png", { top: 505 })}${shot("5.2", "Further down", "tall.png", { top: 655 })}</div>`,
+}));
+
+OUT.push(page({
+  name: "Where this stands",
+  idea: "Four rounds from a first idea to the store app. This is the second.",
+  raw: `<div class="track">
+      <div class="step done"><div class="k">Round 1 · done</div><h2>Ten drawn</h2><p>Ten looks on paper. You said what you liked and what you didn't.</p></div>
+      <div class="step now"><div class="k">Round 2 · you are here</div><h2>Three built</h2><p>Blue, Peak, Card, in ROW Dev with December's real numbers. You say which one, by figure number, and what to change.</p></div>
+      <div class="step"><div class="k">Round 3 · next</div><h2>One final</h2><p>Your pick with your comments in it, built once, in ROW Dev. No more options.</p></div>
+      <div class="step"><div class="k">Round 4 · then live</div><h2>Fixes, then the store app</h2><p>You list what's off, I fix it, and it goes to every rower with Saturday's update.</p></div>
+    </div>
+    <p class="lede"><b>My recommendation:</b> go with look 1, the Blue, for both the card (Fig. 1.1) and the page (Fig. 1.2). Keep the playing card for what a rower wins at 100K, so it means something when it shows up. Whatever you pick, <b>the next thing I build is the final</b>, and after one pass of your fixes it goes live. If you answer by Thursday it can ride this Saturday's update, Dec 19.</p>
+    <p class="lede" style="margin-top:14px"><b>One thing could go sooner:</b> the cuts and colours on the board (Fig. 4.1) don't depend on which look wins. Say "ship the cuts" and they go live with the next update on their own.</p>`,
+}));
+
+OUT.push(page({
+  name: "Three questions",
+  raw: `<div>
+      <div class="q"><div class="k">1 · The look</div><p>Which one goes final: <b>1 Blue</b>, <b>2 Peak</b> or <b>3 Card</b>? You can mix by figure, like "the card from 3.1 with the page from 1.2".</p><small>My pick is 1.1 with 1.2.</small></div>
+      <div class="q"><div class="k">2 · From 250K</div><p>Should the rowers past 250K be <b>ordered by split</b>, fastest first, or stay ordered by meters with the split as their tag?</p><small>Built: by meters (Fig. 4.1). By split, you at 1:59 would sit above Sue at 2:57 in Lights out.</small></div>
+      <div class="q"><div class="k">3 · The names of the cuts</div><p>The heads read <b>.25M</b>, <b>Lights out</b> and <b>1M</b>, the names the old board used. Keep them?</p><small>They could also just be 250K, 500K, 1M.</small></div>
+      <p class="lede" style="font-size:21px;line-height:30px"><b>Still open, no answer needed yet:</b> a theme for each of next year's twelve months (the peaks already are one; the playing cards would be another). What the stats tab keeps once the month's page carries the month's stats. Whether a finished month's page should say "500,000 / 100K" or just the meters (Fig. 4.1).</p>
+    </div>`,
+}));
+
+document.getElementById("sheet").innerHTML = OUT.join("");
+</script>
+</body>
+</html>
