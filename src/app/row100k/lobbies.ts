@@ -2,7 +2,8 @@ import { createHash, randomInt } from "node:crypto";
 import { db } from "@/lib/db";
 import { blockedIds } from "@/lib/rowSocial";
 import { followKey, raceCode, raceFollowPath } from "./raceScreen";
-import { simSnapshot } from "./raceday2Live";
+import { allBoatsOf, bestAt, simSnapshot } from "./raceday2Live";
+import { fmtRaceSeconds } from "./raceday2";
 import { simFieldOf } from "./devSims";
 
 /* LOBBIES (owner, 2026-12-12: "if I was to create a lobby and say, I'm going to row at 6 o'clock on
@@ -179,7 +180,10 @@ export type LobbyOut = {
   /* Put in this race by someone else (owner, 2026-12-13: "similar to tagging someone on
      Instagram"): who, so the rower can say it was not them. */
   addedBy: string | null;
-  joined: { name: string; numStr: string; me: boolean }[];
+  /* With the one race read (?id=): each one's number, for their profile, and their best at the
+     race's distance on ROW (owner, 2026-12-15: "I get to see people who are in here ... and also their
+     times for their 5Ks. If I click on them ... take me to like their profile"). */
+  joined: { name: string; numStr: string; me: boolean; num?: number; best?: string | null }[];
   invited: number;
   state: "waiting" | "live" | "done";
   /* The heat on the water now, and how many the director has made. */
@@ -192,6 +196,11 @@ export type LobbyOut = {
   /* One of a repeating race (seriesOf): which of how many, every how many minutes. */
   series?: { n: number; of: number; everyMin: number } | null;
   results?: { name: string; numStr: string; meters: number | null; seconds: number | null; me: boolean }[];
+  /* THE END (closeIfOver): when and why, the time limit, and the rower's own place; the whole board
+     with the one race read. Null while it runs. */
+  end?: { at: number; why: EndWhy; cap: number } | null;
+  result?: ReturnType<typeof mineIn>;
+  board?: ResultRow[];
 };
 
 const num3 = (n: number) => String(n).padStart(3, "0");
@@ -206,14 +215,25 @@ export async function lobbiesOut(rows: LobbyRow[], meId: string, withResults = f
   const ids = new Set<string>([...rows.map((r) => r.hostId), ...members.map((m) => m.participantId), ...members.map((m) => m.invitedBy ?? "").filter(Boolean)]);
   const people = await db.rowParticipant.findMany({ where: { id: { in: [...ids] } }, select: { id: true, displayName: true, rowerNumber: true } });
   const who = new Map(people.map((p) => [p.id, { name: p.displayName, numStr: num3(p.rowerNumber) }]));
+  const numOf = new Map(people.map((p) => [p.id, p.rowerNumber]));
+  const ends = await resultsOf(rows.map((r) => r.id));
+  /* Each racer's best at the distance, for the one race read (memoized in bestAt). */
+  const bests = new Map<string, string | null>();
+  if (withResults)
+    for (const m of members.filter((x) => x.joinedAt)) {
+      const r = rows.find((x) => x.id === m.lobbyId);
+      const s = r ? await bestAt(m.participantId, r.meters).catch(() => null) : null;
+      bests.set(`${m.lobbyId}|${m.participantId}`, s ? fmtRaceSeconds(s) : null);
+    }
   const now = Date.now();
   const fields = new Map(await Promise.all(rows.filter((r) => r.hostId === SIM_HOST).map(async (r) => [r.id, await simFieldOf(r.id)] as const)));
   const series = await seriesOf(rows);
   return rows.map((r) => {
     const ms = members.filter((m) => m.lobbyId === r.id);
     const mineM = ms.find((m) => m.participantId === meId);
-    const joined = ms.filter((m) => m.joinedAt).map((m) => ({ ...(who.get(m.participantId) ?? { name: "A rower", numStr: "" }), me: m.participantId === meId }));
+    const joined = ms.filter((m) => m.joinedAt).map((m) => ({ ...(who.get(m.participantId) ?? { name: "A rower", numStr: "" }), me: m.participantId === meId, ...(withResults ? { num: numOf.get(m.participantId), best: bests.get(`${r.id}|${m.participantId}`) ?? null } : {}) }));
     const at = r.startsAt.getTime();
+    const end = heatOf(r) === 1 ? (ends.get(r.id) ?? null) : null;
     const out: LobbyOut = {
       id: r.id,
       title: r.title,
@@ -228,7 +248,10 @@ export async function lobbiesOut(rows: LobbyRow[], meId: string, withResults = f
       addedBy: mineM?.joinedAt && mineM.invitedBy && mineM.invitedBy !== meId && r.hostId !== meId ? (who.get(mineM.invitedBy)?.name ?? "A rower") : null,
       joined,
       invited: ms.filter((m) => m.invitedAt && !m.joinedAt && !m.declinedAt).length,
-      state: now < at ? "waiting" : now < at + OPEN_AFTER_MS ? "live" : "done",
+      state: now < at ? "waiting" : !end && now < at + openForMs(r.meters) ? "live" : "done",
+      end: end ? { at: end.at, why: end.why, cap: end.cap } : null,
+      result: mineIn(end, meId),
+      ...(withResults && end ? { board: end.board } : {}),
       heat: heatOf(r),
       heats: Math.max(heatOf(r), ...heatRows.filter((h) => h.lobbyId === r.id).map((h) => h.n)),
       seat: (() => {
@@ -239,7 +262,8 @@ export async function lobbiesOut(rows: LobbyRow[], meId: string, withResults = f
       series: series.get(r.id) ?? null,
     };
     /* The simulator's race: who has come onto the water so far, off its made-up field. */
-    if (r.hostId === SIM_HOST) out.joined = (simSnapshot(heatKey(r.num, heatOf(r)), fields.get(r.id) ?? SIM_FIELD, at, 1, undefined, { title: r.title, meters: r.meters })?.boats ?? []).map((b) => ({ name: b.name, numStr: "", me: false }));
+    /* The race about to start (the 12, not the 300) takes real rowers too: theirs first. */
+    if (r.hostId === SIM_HOST) out.joined = [...((fields.get(r.id) ?? SIM_FIELD) === SIM_FIELD ? joined : []), ...(simSnapshot(heatKey(r.num, heatOf(r)), fields.get(r.id) ?? SIM_FIELD, at, 1, undefined, { title: r.title, meters: r.meters })?.boats ?? []).map((b) => ({ name: b.name, numStr: "", me: false, best: b.best }))];
     if (withResults)
       out.results = ms
         .filter((m) => m.joinedAt)
@@ -304,4 +328,126 @@ export async function heatsOut(l: { id: string; meters: number; startsAt: Date; 
         .map((s) => ({ erg: s.erg, rowerNumber: who.get(s.participantId)?.rowerNumber ?? 0, name: who.get(s.participantId)?.displayName ?? "A rower", me: s.participantId === meId, meters: s.meters, seconds: s.seconds })),
     };
   });
+}
+
+/* ---- when a race ends, and its results (owner, 2026-12-15) ------------------------------------ */
+
+/* OPTING IN CLOSES BEFORE THE GUN (owner, 2026-12-15: "you can't join a race after it starts ... you
+   have to be opted in with your rower connected by the time the race starts"): thirty seconds before
+   it, so the racer has the countdown with the PM5 set, and nobody is still being added at the gun. */
+export const OPT_CLOSE_MS = 30_000;
+
+/* THE TIME LIMIT (owner, 2026-12-15: "There's probably some cutoff times. I don't know what the cutoff
+   time needs to be"): a 3:00/500 m pace over the distance, never under ten minutes. A 2K closes at
+   12:00, a 5K at 30:00, a 10K at 1:00:00: half again a 2:00 rower's time, a pace any racer still
+   rowing holds. One rule, said on the results ("Time limit 30:00"). */
+export const raceCapMs = (meters: number): number => Math.max(10 * 60_000, Math.round((meters / 500) * 180) * 1000);
+/* How long a race stays on the water: its limit and five minutes, and never less than the hour
+   races had before (OPEN_AFTER_MS). */
+export const openForMs = (meters: number): number => Math.max(OPEN_AFTER_MS, raceCapMs(meters) + 5 * 60_000);
+
+/* A RACE ENDS (owner, 2026-12-15: "It's either we go until every single person is completed, or we hit
+   a time limit, or everyone is completed except for people who have disconnected"):
+     all        every racer who opted in is home
+     connected  everyone still connected is home; a boat silent a minute is off the water (snapOf) and
+                DNF with the meters it had
+     time       the limit (raceCapMs) came first: everyone not home is DNF
+     empty      nobody rowed: ten minutes after the gun with no boat on the water
+   Judged on the site off the race's own lines whenever the race is read, then written once (a
+   RowSetting, the race's results) and never again. */
+export type EndWhy = "all" | "connected" | "time" | "empty";
+export type ResultRow = { k: string; name: string; place: number | null; t: number | null; m: number; status: "finished" | "dnf" };
+export type RaceResult = { at: number; why: EndWhy; cap: number; board: ResultRow[] };
+
+type JudgeBoat = { k: string; name: string; m: number; t: number; ended: boolean; age: number };
+/* `boats`: every boat heard from (allBoatsOf), the quiet ones too; `racers`: the keys of the rowers in
+   the race (members, `l:<id>`, and a made-up race's own). */
+export function judge(gun: number, meters: number, boats: JudgeBoat[], racers: string[], now = Date.now()): EndWhy | null {
+  if (now < gun + 20_000) return null;
+  if (now >= gun + raceCapMs(meters)) return "time";
+  const on = boats.filter((b) => b.ended || b.age < 60);
+  const home = on.filter((b) => b.ended);
+  const rowing = on.filter((b) => !b.ended);
+  if (!boats.length) return now >= gun + 10 * 60_000 ? "empty" : null;
+  if (!home.length || rowing.length) return null;
+  const homeKeys = new Set(home.map((b) => b.k));
+  return racers.every((k) => homeKeys.has(k)) ? "all" : "connected";
+}
+
+/* The board at the end: home by their time, then the rest by their meters, DNF. Racers in the race who
+   never came onto the water are left off (they did not start). */
+export function boardOf(boats: JudgeBoat[]): ResultRow[] {
+  const home = boats.filter((b) => b.ended).sort((a, b) => a.t - b.t);
+  const out = boats.filter((b) => !b.ended && b.m > 0).sort((a, b) => b.m - a.m);
+  return [...home.map((b, i) => ({ k: b.k, name: b.name, place: i + 1, t: b.t, m: Math.round(b.m), status: "finished" as const })), ...out.map((b) => ({ k: b.k, name: b.name, place: null, t: null, m: Math.round(b.m), status: "dnf" as const }))];
+}
+
+const resultKey = (lobbyId: string, heat = 1) => `result.${lobbyId}${heat > 1 ? `.${heat}` : ""}`;
+const resultMemo = new Map<string, { at: number; r: RaceResult | null }>();
+export async function resultOf(lobbyId: string, heat = 1): Promise<RaceResult | null> {
+  const key = resultKey(lobbyId, heat);
+  const m = resultMemo.get(key);
+  if (m && (m.r || Date.now() - m.at < 3000)) return m.r;
+  const row = await db.rowSetting.findUnique({ where: { challenge_key: { challenge: OFF_SPACE, key } }, select: { value: true } });
+  let r: RaceResult | null = null;
+  try {
+    r = row ? (JSON.parse(row.value) as RaceResult) : null;
+  } catch {
+    r = null;
+  }
+  resultMemo.set(key, { at: Date.now(), r });
+  return r;
+}
+/* Every race's result (heat 1, the race as listed) for a list of races, one read. */
+export async function resultsOf(lobbyIds: string[]): Promise<Map<string, RaceResult>> {
+  const out = new Map<string, RaceResult>();
+  if (!lobbyIds.length) return out;
+  const rows = await db.rowSetting.findMany({ where: { challenge: OFF_SPACE, key: { in: lobbyIds.map((id) => resultKey(id)) } }, select: { key: true, value: true } });
+  for (const r of rows) {
+    try {
+      out.set(r.key.slice("result.".length), JSON.parse(r.value) as RaceResult);
+    } catch {
+      /* a bad row is skipped */
+    }
+  }
+  return out;
+}
+
+/* Judge the race and, ended, write its results once: the board, and each member's place on their
+   membership's result (meters, seconds) where they were home. Answers the result, or null while it
+   runs. */
+export async function closeIfOver(l: { id: string; startsAt: Date; meters: number; heat?: number | null }, boats: JudgeBoat[], racers: string[]): Promise<RaceResult | null> {
+  const heat = heatOf(l);
+  const had = await resultOf(l.id, heat);
+  if (had) return had;
+  const gun = l.startsAt.getTime();
+  const why = judge(gun, l.meters, boats, racers);
+  if (!why) return null;
+  const r: RaceResult = { at: Date.now(), why, cap: raceCapMs(l.meters), board: boardOf(boats) };
+  try {
+    await db.rowSetting.create({ data: { challenge: OFF_SPACE, key: resultKey(l.id, heat), value: JSON.stringify(r) } });
+  } catch {
+    /* Another read closed it first: theirs stands. */
+    resultMemo.delete(resultKey(l.id, heat));
+    return resultOf(l.id, heat);
+  }
+  resultMemo.set(resultKey(l.id, heat), { at: Date.now(), r });
+  return r;
+}
+
+/* The rower's own line of a result: their place of how many were home, or DNF. */
+export function mineIn(r: RaceResult | null | undefined, meId: string): { place: number | null; of: number; status: "finished" | "dnf"; t: number | null; m: number } | null {
+  if (!r) return null;
+  const row = r.board.find((x) => x.k === `l:${meId}`);
+  if (!row) return null;
+  return { place: row.place, of: r.board.length, status: row.status, t: row.t, m: row.m };
+}
+
+/* A real race read off its lines and judged (closeIfOver): for the lists, which do not read the race
+   live, so one past its time limit with nobody watching still gets its results. */
+export async function settle(l: LobbyRow): Promise<RaceResult | null> {
+  if (l.hostId === SIM_HOST || Date.now() < l.startsAt.getTime() + 20_000) return null;
+  const boats = await allBoatsOf(heatKey(l.num, heatOf(l)), { format: "single", title: l.title, startsAt: l.startsAt.getTime(), meters: l.meters });
+  const racers = (await db.rowLobbyMember.findMany({ where: { lobbyId: l.id, joinedAt: { not: null } }, select: { participantId: true } })).map((m) => `l:${m.participantId}`);
+  return closeIfOver(l, boats, racers);
 }

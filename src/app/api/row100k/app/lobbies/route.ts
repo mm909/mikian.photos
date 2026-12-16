@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { rateLimit } from "@/lib/rateLimit";
 import { blockedIds } from "@/lib/rowSocial";
 import { notifyLobbyInvite } from "@/lib/rowNotify";
-import { LOBBY_SEL, OPEN_AFTER_MS, SERIES_MAX, SIM_HOST, byCode, codeOf, followOf, seriesNow, creditIn, ergSetOf, heatOf, heatsOut, putErgSet, inWithout, invitesOff, passOf, lobbiesClosedTo, lobbiesOut, mayView, newCode, setInvitesOff, type LobbyRow } from "@/app/row100k/lobbies";
+import { LOBBY_SEL, OPEN_AFTER_MS, OPT_CLOSE_MS, SERIES_MAX, SIM_HOST, byCode, codeOf, followOf, seriesNow, creditIn, ergSetOf, heatOf, heatsOut, putErgSet, inWithout, invitesOff, passOf, lobbiesClosedTo, lobbiesOut, mayView, openForMs, raceCapMs, resultsOf, settle, newCode, setInvitesOff, type LobbyRow } from "@/app/row100k/lobbies";
 import { raceScreenPath } from "@/app/row100k/raceScreen";
 import { asRower, no, yes } from "../social";
 
@@ -63,8 +63,10 @@ export async function GET(req: Request) {
     const l = await db.rowLobby.findUnique({ where: { id }, select: SEL });
     if (!l || l.cancelledAt || (l.hostId === SIM_HOST && !viewer.isAdmin) || !(await mayView(l, me.id))) return no("That lobby is gone.", 404);
     const [out] = await lobbiesOut([l], me.id, true);
-    const host = l.hostId === me.id;
-    return yes({ lobby: out, set: await ergSetOf(l.id), heats: await heatsOut(l, me.id), follow: followOf(l), ...(host || viewer.isAdmin ? { screen: { tv: raceScreenPath(l.id, false), overlay: raceScreenPath(l.id, true) } } : {}) });
+    /* THE SHARE, for anyone who may see the race (owner, 2026-12-15: "once I've opted in, or even before
+       I've opted in, I need to be able to share this race ... the links for spectating on different
+       devices"): the follow link, the TV board's and the stream overlay's. */
+    return yes({ lobby: out, set: await ergSetOf(l.id), heats: await heatsOut(l, me.id), follow: followOf(l), screen: { tv: raceScreenPath(l.id, false), overlay: raceScreenPath(l.id, true) } });
   }
   const since = new Date(Date.now() - OPEN_AFTER_MS);
   const blocked = await blockedIds(me.id).catch(() => [] as string[]);
@@ -77,8 +79,12 @@ export async function GET(req: Request) {
   const hosted = await db.rowLobby.findMany({ where: { hostId: me.id, cancelledAt: null }, select: SEL, orderBy: { startsAt: "desc" }, take: 60 });
   const memberOf = await db.rowLobby.findMany({ where: { id: { in: myRows.map((m) => m.lobbyId) }, cancelledAt: null }, select: SEL, orderBy: { startsAt: "desc" }, take: 60 });
   const all = new Map<string, LobbyRow>([...hosted, ...memberOf, ...open].map((l) => [l.id, l]));
+  /* A race past its time limit that nobody has read since: judged now, so its results are there. */
+  const unsettled = (await resultsOf([...all.keys()]).catch(() => new Map())) as Map<string, unknown>;
+  await Promise.all([...all.values()].filter((l) => !l.cancelledAt && !unsettled.has(l.id) && Date.now() >= l.startsAt.getTime() + raceCapMs(l.meters) && Date.now() < l.startsAt.getTime() + 2 * openForMs(l.meters)).slice(0, 5).map((l) => settle(l).catch(() => null)));
   const outs0 = await lobbiesOut([...all.values()], me.id, false);
-  const done = (o: { startsAt: number }) => Date.now() >= o.startsAt + OPEN_AFTER_MS;
+  /* Done once its results are written (lobbies.ts closeIfOver), or its time on the water is up. */
+  const done = (o: { state: string }) => o.state === "done";
   /* A REPEATING RACE IS ONE ITEM (lobbies.ts seriesNow): the hour on now or next; an hour the rower
      is in stays too, and the done ones are history. */
   const nowOf = new Map<string, string>();
@@ -157,6 +163,8 @@ export async function POST(req: Request) {
     if (!l || l.cancelledAt || Date.now() >= l.startsAt.getTime() + OPEN_AFTER_MS || (l.hostId === SIM_HOST && !viewer.isAdmin)) return no("No race has that code.", 404);
     const blocked = await blockedIds(me.id).catch(() => [] as string[]);
     if (blocked.includes(l.hostId)) return no("No race has that code.", 404);
+    /* Past the close (OPT_CLOSE_MS) the code opens the race to watch: they are not put in it. */
+    if (Date.now() >= l.startsAt.getTime() - OPT_CLOSE_MS) return yes({ ok: true, id: l.id, code: codeOf(l), watching: true });
     await db.rowLobbyMember.upsert({ where: { lobbyId_participantId: { lobbyId: l.id, participantId: me.id } }, create: { lobbyId: l.id, participantId: me.id, joinedAt: new Date() }, update: { joinedAt: new Date(), declinedAt: null } });
     return yes({ ok: true, id: l.id, code: codeOf(l) });
   }
@@ -198,6 +206,8 @@ export async function POST(req: Request) {
         if (!l.passHash || passOf(l.id, pw) !== l.passHash) return no("That's not the password.", 403);
       }
       if (Date.now() >= l.startsAt.getTime() + OPEN_AFTER_MS) return no("That one is over.", 409);
+      /* NO JOINING AFTER THE START (owner, 2026-12-15): opting in closes thirty seconds before the gun. */
+      if (!host && Date.now() >= l.startsAt.getTime() - OPT_CLOSE_MS) return no("Opting in has closed.", 409);
       await db.rowLobbyMember.upsert({ where: key, create: { lobbyId: l.id, participantId: me.id, joinedAt: new Date() }, update: { joinedAt: new Date(), declinedAt: null } });
       return yes({ ok: true });
     }

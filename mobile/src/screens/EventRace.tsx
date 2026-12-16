@@ -23,7 +23,33 @@ const whole = (s: number) => {
   return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, "0")}`;
 };
 
-export function EventRace({ id, onScrollDir }: { id: string; onScrollDir?: (down: boolean) => void }) {
+/* ONE SCREEN FOR A RACE (owner, 2026-12-15: "I don't want to have to click ... this race button. I just
+   kind of want to opt in and have this screen be the only screen that we care about"): with `onClose`
+   (App.tsx), a race tapped on the events tab opens the race room (RaceRoom.tsx) at once, full screen,
+   and closing it closes the race. Without it, the page below, as on 12-14. */
+export function EventRace({ id, onScrollDir, onClose }: { id: string; onScrollDir?: (down: boolean) => void; onClose?: () => void }) {
+  if (onClose) return <EventRoom id={id} onClose={onClose} />;
+  return <EventRacePage id={id} onScrollDir={onScrollDir} />;
+}
+
+function EventRoom({ id, onClose }: { id: string; onClose: () => void }) {
+  const path = `${LOBBIES_PATH}?id=${encodeURIComponent(id)}`;
+  const { data, error } = useLoad(() => api<{ lobby: Race }>(path), [id], path);
+  const r = data?.lobby ?? null;
+  if (!r)
+    return (
+      <View style={{ flex: 1, backgroundColor: K.bg, padding: 22 }}>
+        {error ? <Text style={{ fontFamily: F.sans, fontSize: 15, color: K.gray }}>{error}</Text> : <ActivityIndicator color={K.ink} style={{ marginTop: 40 }} />}
+      </View>
+    );
+  return (
+    <View style={{ flex: 1, backgroundColor: K.bg }}>
+      <RaceLive lobby={{ id: r.id, title: r.title }} onClose={onClose} />
+    </View>
+  );
+}
+
+function EventRacePage({ id, onScrollDir }: { id: string; onScrollDir?: (down: boolean) => void }) {
   const path = `${LOBBIES_PATH}?id=${encodeURIComponent(id)}`;
   const { data, reload, error } = useLoad(() => api<{ lobby: Race }>(path), [id], path);
   const r = data?.lobby ?? null;

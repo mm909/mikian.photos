@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { CHALLENGE } from "@/lib/row100k";
 import { rateLimit } from "@/lib/rateLimit";
-import { LOBBY_BASE, LOBBY_SEL, OPEN_AFTER_MS, SIM_HOST, codeOf, followOf, ergSetOf, heatKey, heatOf, lobbiesClosedTo, mayView } from "@/app/row100k/lobbies";
-import { simLine, trailOf, boatFull, boatLine, bestAt, pidOf, putLine, putStrokes, simSnapshot, snapOf, strokesOf } from "@/app/row100k/raceday2Live";
+import { LOBBY_SEL, OPT_CLOSE_MS, SIM_FIELD, SIM_HOST, closeIfOver, codeOf, followOf, ergSetOf, heatKey, heatOf, lobbiesClosedTo, mayView, openForMs, raceCapMs, resultOf, type RaceResult } from "@/app/row100k/lobbies";
+import { allBoatsOf, simLine, trailOf, boatFull, bestAt, pidOf, putLine, putStrokes, simSnapshot, snapOf, strokesOf, type LiveSnap } from "@/app/row100k/raceday2Live";
 import { raceScreenPath } from "@/app/row100k/raceScreen";
 import { fmtRaceSeconds } from "@/app/row100k/raceday2";
 import { asDev, asRace, lineAsDev, simFieldOf, simK } from "@/app/row100k/devSims";
@@ -34,6 +34,39 @@ const num = (v: unknown, lo: number, hi: number) => {
 };
 const SEL = LOBBY_SEL;
 
+/* Who is in a race, held five seconds (every watcher reads every two). */
+const racersMemo = new Map<string, { at: number; keys: string[] }>();
+async function racersOf(lobbyId: string): Promise<string[]> {
+  const m = racersMemo.get(lobbyId);
+  if (m && Date.now() - m.at < 5000) return m.keys;
+  const keys = (await db.rowLobbyMember.findMany({ where: { lobbyId, joinedAt: { not: null } }, select: { participantId: true } })).map((x) => `l:${x.participantId}`);
+  racersMemo.set(lobbyId, { at: Date.now(), keys });
+  return keys;
+}
+/* The end as the race's read carries it (lobbies.ts closeIfOver): when, why, the limit, the board. */
+const endOut = (r: RaceResult | null) => (r ? { at: r.at, why: r.why, cap: r.cap, board: r.board } : null);
+
+/* THE SIMULATOR'S RACE, as everyone reads it: its made-up field off its gun. THE RACE ABOUT TO START
+   TAKES REAL ROWERS (owner, 2026-12-15: "let's simulate a race about to start"): the made-up twelve and
+   whoever opted in, their PM5s' lines beside them. The 300 stays made up. */
+type LobbyLite = { id: string; title: string; startsAt: Date; meters: number; heat?: number | null };
+async function simBoard(l: LobbyLite, n: number, gun: number, meters: number, judgeIt: boolean): Promise<{ snap: LiveSnap | null; end: RaceResult | null }> {
+  const field = await simFieldOf(l.id);
+  const made = simSnapshot(n, field, gun, 1, undefined, { title: l.title, meters });
+  let snap: LiveSnap | null = made ? asRace(asDev(made)) : null;
+  let racers = (snap?.boats ?? []).map((b) => b.k);
+  let heard = (snap?.boats ?? []).map((b) => ({ ...b, age: 0 }));
+  if (snap && field === SIM_FIELD) {
+    const meta = { format: "single" as const, title: l.title, startsAt: gun, meters };
+    const real = await snapOf(n, meta);
+    const boats = [...real.boats, ...snap.boats].sort((a, b) => (a.ended && b.ended ? a.t - b.t : a.ended ? -1 : b.ended ? 1 : b.m - a.m));
+    snap = { ...snap, boats, remote: boats.length };
+    racers = [...racers, ...(await racersOf(l.id))];
+    heard = [...heard, ...(await allBoatsOf(n, meta))];
+  }
+  return { snap, end: judgeIt ? await closeIfOver(l, heard, racers) : null };
+}
+
 export async function GET(req: Request) {
   const got = await asRower();
   if ("denied" in got) return got.denied;
@@ -51,7 +84,10 @@ export async function GET(req: Request) {
   const n = heatKey(l.num, heat);
   const heats = Math.max(cur, (await db.rowLobbyHeat.aggregate({ where: { lobbyId: l.id }, _max: { n: true } }))._max.n ?? 1);
   const seat = await db.rowLobbySeat.findFirst({ where: { lobbyId: l.id, heat: cur, participantId: me.id }, select: { erg: true } });
-  const extra = { code: codeOf(l), heat, heats, seated: seat ? { erg: seat.erg } : null, follow: followOf(l), director: l.hostId === me.id, set: await ergSetOf(l.id), ...(l.hostId === me.id || viewer.isAdmin ? { screen: { tv: raceScreenPath(l.id, false), overlay: raceScreenPath(l.id, true) } } : {}) };
+  /* THE CLOCK'S TWO OTHER MARKS (owner, 2026-12-15): opting in closes at `optCloseAt`; the race is
+     called at `capAt` whoever is still rowing (lobbies.ts raceCapMs). */
+  const times = { optCloseAt: gun - OPT_CLOSE_MS, capAt: gun + raceCapMs(meters) };
+  const extra = { ...times, code: codeOf(l), heat, heats, seated: seat ? { erg: seat.erg } : null, follow: followOf(l), director: l.hostId === me.id, set: await ergSetOf(l.id), screen: { tv: raceScreenPath(l.id, false), overlay: raceScreenPath(l.id, true) } };
   /* THE SIMULATOR'S RACE: its field made up off its own gun, for everyone who may see it. */
   if (l.hostId === SIM_HOST && !q.get("sim")) {
     const k = q.get("k");
@@ -60,8 +96,8 @@ export async function GET(req: Request) {
       const line = sl ? { ...sl, room: false } : null;
       return line ? NextResponse.json({ ok: true, line, now: Date.now() }, { headers: NO_STORE }) : no("Not on the water.", 404);
     }
-    const snap = simSnapshot(n, await simFieldOf(l.id), gun, 1, undefined, { title: l.title, meters });
-    return NextResponse.json({ ok: true, ...(snap ? asRace(asDev(snap)) : {}), sim: false, me: `l:${me.id}`, ...extra }, { headers: NO_STORE });
+    const { snap, end } = await simBoard(l, n, gun, meters, heat === cur);
+    return NextResponse.json({ ok: true, ...(snap ?? {}), sim: false, me: `l:${me.id}`, end: endOut(end), ...extra }, { headers: NO_STORE });
   }
   if (q.get("sim") && viewer.isAdmin && q.get("k")) {
     const line = simLine(n, q.get("k") ?? "", Number(q.get("start")) || Date.now(), num(q.get("speed") ?? 1, 1, 60), meters, num(q.get("from") ?? 0, 0, 20_000));
@@ -76,8 +112,12 @@ export async function GET(req: Request) {
     const line = await boatFull(n, k, num(q.get("from") ?? 0, 0, 20_000), undefined, q.get("strokes") !== "0");
     return line ? NextResponse.json({ ok: true, line, now: Date.now() }, { headers: NO_STORE }) : no("Not on the water.", 404);
   }
-  const snap = await snapOf(n, { format: "single", title: l.title, startsAt: gun, meters });
-  return NextResponse.json({ ok: true, ...snap, me: `l:${me.id}`, ...extra }, { headers: NO_STORE });
+  const meta = { format: "single" as const, title: l.title, startsAt: gun, meters };
+  const snap = await snapOf(n, meta);
+  /* THE END, judged on every read of the heat on the water (lobbies.ts closeIfOver); an earlier heat
+     reads its own result. */
+  const end = heat === cur ? (Date.now() >= gun + 20_000 ? await closeIfOver(l, await allBoatsOf(n, meta), await racersOf(l.id)) : null) : await resultOf(l.id, heat);
+  return NextResponse.json({ ok: true, ...snap, me: `l:${me.id}`, end: endOut(end), ...extra }, { headers: NO_STORE });
 }
 
 export async function POST(req: Request) {
@@ -89,10 +129,11 @@ export async function POST(req: Request) {
   if (!body) return no("Send JSON.", 400);
   const l = await db.rowLobby.findUnique({ where: { id: String(body.id ?? "") }, select: SEL });
   if (!l || l.cancelledAt) return no("That lobby is gone.", 404);
-  if (l.hostId === SIM_HOST) return no("That race is the simulator's.", 409);
+  /* The race about to start (the twelve) takes real rowers; the 300 does not. */
+  if (l.hostId === SIM_HOST && (await simFieldOf(l.id)) !== SIM_FIELD) return no("That race is the simulator's.", 409);
   const at = l.startsAt.getTime();
   const heat = heatOf(l);
-  if (Date.now() < at - 20 * 60_000 || Date.now() > at + OPEN_AFTER_MS) return no("That lobby is not on the water.", 409);
+  if (Date.now() < at - 20 * 60_000 || Date.now() > at + openForMs(l.meters)) return no("That lobby is not on the water.", 409);
   /* The director, for a rower on a monitor on the director's phone. */
   const asNum = l.hostId === me.id && Number.isInteger(Number(body.asNum)) && body.asNum !== undefined ? Number(body.asNum) : null;
   const other = asNum !== null ? await db.rowParticipant.findFirst({ where: { rowerNumber: asNum, challenge: CHALLENGE }, select: { id: true, displayName: true } }) : null;
@@ -132,6 +173,6 @@ export async function POST(req: Request) {
   if (ended && m.seconds === null) await db.rowLobbyMember.update({ where: { lobbyId_participantId: { lobbyId: l.id, participantId: who.id } }, data: { meters: Math.round(meters), seconds: t, finishedAt: new Date() } });
   /* And on their erg in this heat, for the heat's results. */
   if (ended) await db.rowLobbySeat.updateMany({ where: { lobbyId: l.id, heat, participantId: who.id, seconds: null }, data: { meters: Math.round(meters), seconds: t } });
-  const snap = await snapOf(n, { format: "single", title: l.title, startsAt: at, meters: l.meters });
+  const snap = l.hostId === SIM_HOST ? ((await simBoard(l, n, at, l.meters, false)).snap ?? {}) : await snapOf(n, { format: "single", title: l.title, startsAt: at, meters: l.meters });
   return NextResponse.json({ ok: true, me: `l:${me.id}`, kept: true, ...snap, code: codeOf(l), heat, director: l.hostId === me.id, set: await ergSetOf(l.id) }, { headers: NO_STORE });
 }

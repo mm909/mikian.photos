@@ -766,7 +766,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
           {evt ? (
             <EventPop key={`${JSON.stringify(evt)}-${stamp}`} dark={evt.kind === "rd2" || evt.kind === "rd1" || evt.kind === "race"} onGone={() => setEvt(null)}>
               {evt.kind === "race" ? (
-                <EventRace id={evt.id} onScrollDir={setAway} />
+                <EventRace id={evt.id} onScrollDir={setAway} onClose={() => setEvt(null)} /* 12-15 raceflow: the race room at once */ />
               ) : evt.kind === "rd2" ? (
                 /* The one race day page is ROW Dev's until race day's next round (owner, 2026-12-15: "I
                    think race day needs another iteration, so let's not move anything live"); the store

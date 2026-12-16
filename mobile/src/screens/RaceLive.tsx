@@ -21,6 +21,7 @@ import { carried, setLobby, setRacing, setSim, setWatching, setWave, useRaceLive
 import { useRoom } from "../erg/roomErgs";
 import { RoomErgs } from "./RoomErgs";
 import { RaceSpectate } from "./RaceSpectate";
+import { RaceRoom } from "./RaceRoom";
 
 /* RACE DAY 2, THE RACE SCREEN AND THE REMOTE SIGN-UP (owner, 2026-12-11: "a much better race
  * screen ... like those really big time trials ... the boats that just show the fastest person
@@ -90,9 +91,13 @@ const secondsOf = (v: string | null | undefined): number => {
   return p.some((x) => !Number.isFinite(x)) ? 0 : p.reduce((a, x) => a * 60 + x, 0);
 };
 
-/* `lobby`: a lobby's race (Lobbies.tsx) instead of race day's waves: no wave picker, and the rower,
-   being in it, may race it. */
-export function RaceLive({ onClose, wave: first, lobby }: { onClose: () => void; wave?: number; lobby?: { id: string; title: string; /* The simulator's: no PM5 to race it with. */ sim?: boolean } }) {
+/* `lobby`: a race rowers start (Lobbies.tsx): THE RACE ROOM (RaceRoom.tsx, 12-15), the one screen a
+   race has. Without it, race day's waves, as before. */
+export function RaceLive(props: { onClose: () => void; wave?: number; lobby?: { id: string; title: string; sim?: boolean } }) {
+  return props.lobby ? <RaceRoom lobby={props.lobby} onClose={props.onClose} /> : <RaceWave {...props} />;
+}
+
+function RaceWave({ onClose, wave: first, lobby }: { onClose: () => void; wave?: number; lobby?: { id: string; title: string; /* The simulator's: no PM5 to race it with. */ sim?: boolean } }) {
   const s = useRaceLive();
   const admin = !!useSession().me.isAdmin;
   const remote = useLoad(() => api<RemoteState>(REMOTE), [], REMOTE);
@@ -597,7 +602,7 @@ function Pm5Box({ want, lobby }: { want: number; lobby: boolean }) {
    A made-up rower in the sim gets made-up strokes, so the charts can be tried before anyone rows. */
 type BoatLine = { watts?: number; hr?: number | null; curve?: number[]; trail?: number[][]; pid?: string; strokes?: number[][] };
 type Boat = LiveBoat & { at: number };
-function RacerSheet({ wave, lobbyId, sim, boat, boats, meters, me, onClose, onPick }: { wave: number; lobbyId?: string; sim?: { start: number; speed: number } | null; boat: Boat | null; boats: Boat[]; meters: number; me?: string; onClose: () => void; /* ROW Dev: another racer pressed in the race module. */ onPick?: (k: string) => void }) {
+export function RacerSheet({ wave, lobbyId, sim, boat, boats, meters, me, onClose, onPick }: { wave: number; lobbyId?: string; sim?: { start: number; speed: number } | null; boat: Boat | null; boats: Boat[]; meters: number; me?: string; onClose: () => void; /* ROW Dev: another racer pressed in the race module. */ onPick?: (k: string) => void }) {
   const dev = devFor(useSession().me);
   const [line, setLine] = useState<BoatLine | null>(null);
   /* Every stroke so far, and the piece they belong to. */

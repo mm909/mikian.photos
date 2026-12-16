@@ -9,8 +9,11 @@ import { asRower, no, yes } from "../../social";
  * POST { kind: "solo" | "lobby" | "raceday" | "race", on, title? }
  *   solo     a made-up rower fifteen minutes into a 5K, four from its finish (so the end of a
  *            row is seen soon after it is switched on, 12-15), rowing on a loop
- *   lobby    a public race by "Sim director", its gun four minutes off (title from the phone,
- *            "5K at 6:05 PM", the phone knowing the hour); off cancels it
+ *   lobby    a public race by "Sim director", its gun two minutes off on the minute (owner,
+ *            2026-12-15: "let's simulate a race about to start"), `meters` 1K, 2K or 5K (5K unless
+ *            said), title from the phone ("5K at 6:05 PM"); twelve made-up rowers join it over its
+ *            last minutes AND the caller may opt in and race it with a PM5 (lobbies/live takes their
+ *            lines beside the made-up ones; the race ends and is placed as a real one). Off cancels it
  *   raceday  race day 2's wave 2, eight minutes in
  *   race     a public 10K by "Sim director", 300 on the water, eight minutes in (owner, 2026-12-15:
  *            "simulate a race that has 300 racers in it in the middle of it"); off cancels it
@@ -28,7 +31,7 @@ async function view(userId = "") {
   const lobbyOn = !!l && !l.cancelledAt && Date.now() < l.startsAt.getTime() + 60 * 60_000;
   const r = s.race ? await db.rowLobby.findUnique({ where: { id: s.race }, select: LOBBY_SEL }) : null;
   const raceOn = !!r && !r.cancelledAt && Date.now() < r.startsAt.getTime() + 60 * 60_000;
-  return { race: raceOn ? { id: r!.id, title: r!.title, startsAt: r!.startsAt.getTime(), field: SIM_RACE_FIELD } : null, solo: !!s.solo, lobby: lobbyOn ? { id: l!.id, title: l!.title, startsAt: l!.startsAt.getTime() } : null, raceday: s.wave ? { wave: s.wave.n, start: s.wave.start } : null, testwave: t ? { wave: TEST_WAVE, start: t.start, format: t.format, in: t.in.length, mine: !!userId && t.in.includes(userId) } : null };
+  return { race: raceOn ? { id: r!.id, title: r!.title, startsAt: r!.startsAt.getTime(), field: SIM_RACE_FIELD } : null, solo: !!s.solo, lobby: lobbyOn ? { id: l!.id, title: l!.title, startsAt: l!.startsAt.getTime(), meters: l!.meters } : null, raceday: s.wave ? { wave: s.wave.n, start: s.wave.start } : null, testwave: t ? { wave: TEST_WAVE, start: t.start, format: t.format, in: t.in.length, mine: !!userId && t.in.includes(userId) } : null };
 }
 
 export async function GET() {
@@ -59,10 +62,11 @@ export async function POST(req: Request) {
     if (s.lobby) await db.rowLobby.updateMany({ where: { id: s.lobby, hostId: SIM_HOST }, data: { cancelledAt: new Date() } });
     s.lobby = undefined;
     if (on) {
-      const startsAt = new Date(Math.ceil((Date.now() + 4 * 60_000) / 60_000) * 60_000);
-      const title = typeof body.title === "string" && body.title.trim() ? body.title.trim().slice(0, 40) : "5K";
-      const l = await db.rowLobby.create({ data: { hostId: SIM_HOST, title, startsAt, meters: 5000, private: false, code: await newCode() } });
-      await db.rowLobbyHeat.create({ data: { lobbyId: l.id, n: 1, meters: 5000, startsAt } });
+      const startsAt = new Date(Math.ceil((Date.now() + 2 * 60_000) / 60_000) * 60_000);
+      const meters = [1000, 2000, 5000].includes(Number(body.meters)) ? Number(body.meters) : 5000;
+      const title = typeof body.title === "string" && body.title.trim() ? body.title.trim().slice(0, 40) : `${meters / 1000}K`;
+      const l = await db.rowLobby.create({ data: { hostId: SIM_HOST, title, startsAt, meters, private: false, code: await newCode() } });
+      await db.rowLobbyHeat.create({ data: { lobbyId: l.id, n: 1, meters, startsAt } });
       s.lobby = l.id;
     }
   } else if (body.kind === "race") {
