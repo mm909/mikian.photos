@@ -2462,7 +2462,8 @@ Owner, 12-16 night, of the ten drawn looks (Fig. 145–157): "I like figure 156 
 - **The head** (`screens/M2D.tsx` M2dHead, App.tsx `topBg` → `m2dTop`): M2D's pine green to the top of the app, snow falling, the three presents of its events card piled on a drift (M2dScene; the same presents as EventArt.tsx). Nov 26 – Dec 24 and the days left over a square a day; the rower's meters big, dollars and time beside each other. Signed out: everyone's meters, dollars and rowers.
 - **Time** is new on the site's M2D view (`row100k/m2d.ts` `me.seconds`, `me.rows`, the rower's own rows in the window). An older site sends none: the cell says "–".
 - **Then on white**, as before: the total, the receipt, the board, joining. Under the board, **where it goes**: the three, each its own logo (`assets/charities/`, taken from each charity's site with his yes), name and line, a tap opening its site; "Yours: …" opens the rower's profile, where the split is changed. No dollars by charity (11-27).
-- **Not drawn** (his "later on"): five styles of M2D's art to pick from.
+- **His read of it, 12-17** (Fig. 300–302: keep it, "any changes should be super minor"; built as Fig. 304–306, ROW Dev first): "There's like some gaps between the presents and the snow": each pile's foot now goes under the lowest snow along its own width, at any phone's width (M2dScene `pile`). "Let's take the M2D FAQ button out just because there's the M2D FAQ up at the top": the chip under the charities is gone; the ? opens the FAQ.
+- **Not drawn**: five more styles of M2D's art; he did not ask for them again on 12-17.
 
 ## Round 12-16c · The log screen, one card (LOG)
 

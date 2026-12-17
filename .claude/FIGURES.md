@@ -384,4 +384,11 @@ ROW review sheet, 12-16 night (real screenshots of the ROW Dev build, main c6804
 | 302 | M2D now | LIVE | Where it goes: the three charities |
 | 303 | Store 1.5 | — | The other photo for Fig 299: his Dec 15 row's own photo, a raw app capture |
 
-Next free number: **304**.
+## Fig. 304 to 306 · M2D, his two fixes (built, ROW Dev) · 2026-12-17 (screens in the side-session notes, m2d/)
+| Fig | Section | Tag | What |
+|---|---|---|---|
+| 304 | M2D now | DEV | The M2D tab, the presents sat in the snow (was 300) |
+| 305 | M2D now | DEV | Where it goes, no M2D FAQ chip under it (was 302); the ? at the top opens the FAQ |
+| 306 | M2D now | DEV | Fig 304 in the dark look |
+
+Next free number: **307**.

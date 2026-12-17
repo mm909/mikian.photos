@@ -13,6 +13,7 @@ Every feature built behind `devFor` (src/arcade/gate.ts) has a line here until i
 ## Still in dev
 | What | Where | Waiting on |
 |---|---|---|
+| M2D's two small fixes (the presents sat in the snow; no M2D FAQ chip under the charities), ungated: live at the next production publish | M2D.tsx | His yes on Fig. 304–306, then the next production publish (12-17) |
 | Drag factor chart on a row's analytics, only when the drag moved (range 3+); profile tab pressed on Stats goes to the gallery | Review.tsx DragAlong, erg/dragAlong.ts; Profile.tsx | His look (12-15, dec15-drag) |
 | Workout picker and write-back: ungated in code 12-15 (dec15-writeback), reaches the store app at the next production publish | WorkoutPicker.tsx, RowScreen.tsx, erg/workout.ts | His gym re-test 12-15, then publish |
 | Intervals as one workout (no reset at a new interval, no LOG/DISCARD in a rest), write-back waits for the PM5's answer and reads the type back; Settings › Developer › Simulations › Intervals 8 × 30 s / 30 s | erg/model.ts, erg/workout.ts, erg/ble*.ts, pm5/simIntervals.ts | His gym re-test on a real PM5 (12-16: the timeline, rest meters and the row's page went live with the end of a row, below) |

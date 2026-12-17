@@ -633,7 +633,23 @@ function M2dScene({ w, h, clear }: { w: number; h: number; clear: number }) {
     return <Circle key={i} cx={r1(x)} cy={r1(y)} r={r1(r)} fill="#FFFFFF" opacity={y < clear ? o * 0.45 : o} />;
   });
   const s = Math.min(2.1, w / 200);
-  const drift = `M0 ${ground + 6} C ${r1(w * 0.2)} ${ground - 6}, ${r1(w * 0.42)} ${ground + 10}, ${r1(w * 0.62)} ${ground - 2} S ${r1(w * 0.9)} ${ground - 8}, ${w} ${ground} L ${w} ${h} L 0 ${h} Z`;
+  /* The drift's top edge: two curves, as [x, y] points, so a pile can be sat on it wherever it lands. */
+  const curves: [number, number][][] = [
+    [[0, ground + 6], [w * 0.2, ground - 6], [w * 0.42, ground + 10], [w * 0.62, ground - 2]],
+    [[w * 0.62, ground - 2], [w * 0.82, ground - 14], [w * 0.9, ground - 8], [w, ground]],
+  ];
+  const drift = `M0 ${ground + 6} ${curves.map((c) => `C ${c.slice(1).map(([x, y]) => `${r1(x)} ${r1(y)}`).join(", ")}`).join(" ")} L ${w} ${h} L 0 ${h} Z`;
+  /* SAT IN THE SNOW (owner, 2026-12-17: "There's like some gaps between the presents and the snow"): a
+   * pile's foot (56 down the drawing) goes under the lowest snow along its width, so no box floats. */
+  const pile = (x: number, k: number) => {
+    let low = 0;
+    for (const [a, b, c, d] of curves)
+      for (let t = 0; t <= 1; t += 0.02) {
+        const u = 1 - t, at = (i: 0 | 1) => u * u * u * a[i] + 3 * u * u * t * b[i] + 3 * u * t * t * c[i] + t * t * t * d[i];
+        if (at(0) >= x && at(0) <= x + 96 * k) low = Math.max(low, at(1));
+      }
+    return <Gifts x={x} y={low + 3 - 56 * k} s={k} />;
+  };
   return (
     <Svg width={w} height={h} style={{ position: "absolute", left: 0, top: 0 }}>
       <Defs>
@@ -645,8 +661,8 @@ function M2dScene({ w, h, clear }: { w: number; h: number; clear: number }) {
       <Rect x={0} y={0} width={w} height={h} fill="url(#m2dsky)" />
       {flakes}
       {/* A small pile at the left, the big one at the right. */}
-      <Gifts x={14} y={ground - 60 * s * 0.55 + 4} s={s * 0.55} />
-      <Gifts x={w - 96 * s - 10} y={ground - 60 * s + 6} s={s} />
+      {pile(14, s * 0.55)}
+      {pile(w - 96 * s - 10, s)}
       {/* The drift is the page itself, white or black, so the head runs into it. */}
       <Path d={drift} fill={C.paper} />
     </Svg>
@@ -795,7 +811,7 @@ export function M2dScreen({ onRower, onScrollDir, onShareables, onFaqPage, onCon
         <Raised v={v} onFaq={setFaq} />
         {/* WHAT A KILOMETER IS WORTH LIVES IN THE FAQ (owner, 2026-11-26:
             "What a kilo is worth might be better on the faqs"), reached by
-            the one M2D FAQ link under the board. */}
+            the ? at the top. */}
       </View>
 
       <View style={{ marginHorizontal: 20, marginTop: 36, paddingBottom: 9, borderBottomWidth: 1, borderColor: C.ink, flexDirection: "row", alignItems: "center" }}>
@@ -842,13 +858,8 @@ export function M2dScreen({ onRower, onScrollDir, onShareables, onFaqPage, onCon
         {me.isAdmin && v.me ? <Concept2Card onOpen={onConcept2} /> : null}
       </View>
       <WhereItGoes v={v} onYours={v.me ? () => onRower(v.me!.rowerNumber) : undefined} />
-      {/* THE REELS AND STICKERS ON A PAGE OF THEIR OWN (owner, 2026-11-26:
-          "when I scroll left and right, it actually just moves the tab ...
-          we should also have this on a shareables page maybe, instead of
-          just right here ... We should probably have a shareables link"). */}
-      <View style={{ flexDirection: "row", columnGap: 18, marginHorizontal: 20, marginTop: 14 }}>
-        <LinkChip label="M2D FAQ" onPress={() => setFaq("all")} />
-      </View>
+      {/* No M2D FAQ chip here (owner, 2026-12-17: "Let's take the M2D FAQ button out just because there's
+          the M2D FAQ up at the top"): the ? in the app's head opens it. */}
     </ScrollView>
   );
 }
