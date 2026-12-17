@@ -134,6 +134,29 @@ export type TelemetryTotals = {
   calories: number | null;
 };
 
+/* THE PROOF A PIECE WAS ROWED ON THIS MONITOR (owner, 2026-12-16: "As long as we have the PM5
+ * serial number. Let's see if we can read the verification code over Bluetooth. If we can, let's
+ * grab that."). The 16-digit verification code never comes over Bluetooth (pm5/pm5.ts "THE PROOF");
+ * this is what does, each field absent when the monitor did not say it:
+ *   serialFrom   where device.serial came from: "monitor" (read off 0x0012), "name" (off its
+ *                Bluetooth name, as every row before 2026-12-16)
+ *   hash         0x003F: the logged workout's hash, 16 hex digits, most significant first
+ *   logAddress   0x003F: where the piece sits in the monitor's own log
+ *   logSize      0x003F: its size there
+ *   ergModel     0x003F: the erg model type
+ *   verified     0x003C byte 6, upper nibble: the monitor's "Workout Verified" flag
+ *   verifyState  0x003E byte 1: "Workout Verification State", the last one heard in the piece
+ * Kept in RowTelemetry.data, no column of its own; absent on everything saved before 2026-12-16. */
+export type TelemetryProof = {
+  serialFrom?: "monitor" | "name";
+  hash?: string;
+  logAddress?: number;
+  logSize?: number;
+  ergModel?: number;
+  verified?: number;
+  verifyState?: number;
+};
+
 export type TelemetryDoc = {
   schema: typeof TELEMETRY_SCHEMA;
   device: TelemetryDevice;
@@ -168,6 +191,8 @@ export type TelemetryDoc = {
    * every piece that is not intervals, and on everything saved before 2026-12-15. When present the
    * totals are the work alone. */
   intervals?: TelemetryInterval[];
+  /* What the monitor says of the piece beyond its figures (TelemetryProof). */
+  proof?: TelemetryProof;
 };
 
 /* The piece id off what the monitor said it was set to (OBJ_WORKOUTTYPE_T and the duration's unit,
@@ -252,6 +277,8 @@ export type TelemetryModel = {
   /* An interval workout's intervals, seconds and meters as floats (the app's erg/model.ts); absent
    * or empty for any other piece. */
   intervals?: { n: number; startS: number; fromM: number; workS: number; workM: number; restS: number; restM: number }[];
+  /* The proof the monitor gave (TelemetryProof); absent or null when it gave none. */
+  proof?: TelemetryProof | null;
 };
 
 const r = (v: number | null | undefined, scale = 1): number => (v === null || v === undefined || !Number.isFinite(v) ? 0 : Math.round(v * scale));
@@ -415,6 +442,7 @@ export function buildTelemetryDoc(model: TelemetryModel, now = new Date()): Tele
     ...(model.belt ? { belt: { manufacturerId: model.belt.manufacturerId, deviceType: model.belt.deviceType, beltId: model.belt.beltId } } : {}),
     notes,
     ...(intervals ? { intervals } : {}),
+    ...(model.proof && Object.keys(model.proof).length ? { proof: { ...model.proof } } : {}),
   };
 }
 
@@ -590,6 +618,20 @@ const S39: (keyof WorkoutSummary & string)[] = ["logDate", "logTime", "elapsedHu
 const S3A: (keyof AdditionalSummary1 & string)[] = ["logDate", "logTime", "splitType", "splitSize", "splitCount", "totalCalories", "watts", "totalRestDistanceM", "intervalRestTimeS", "avgCalories"];
 const S3C: (keyof AdditionalSummary2 & string)[] = ["logDate", "logTime", "avgPaceS", "gameId", "workoutVerified", "gameScore", "ergMachineType"];
 
+/* The proof, field by field (TelemetryProof); undefined when nothing in it is the right shape. */
+const PROOF_INTS = ["logAddress", "logSize", "ergModel", "verified", "verifyState"] as const;
+function proofOf(v: unknown): TelemetryProof | undefined {
+  if (!isObj(v)) return undefined;
+  const p: TelemetryProof = {};
+  if (v.serialFrom === "monitor" || v.serialFrom === "name") p.serialFrom = v.serialFrom;
+  if (typeof v.hash === "string" && /^[0-9a-f]{16}$/.test(v.hash)) p.hash = v.hash;
+  for (const k of PROOF_INTS) {
+    const n = v[k];
+    if (isInt(n) && n >= 0 && n <= 0xffffffff) p[k] = n;
+  }
+  return Object.keys(p).length ? p : undefined;
+}
+
 export function validateTelemetryDoc(input: unknown): TelemetryDoc | string {
   try {
     const d = obj(input, "doc");
@@ -728,7 +770,8 @@ export function validateTelemetryDoc(input: unknown): TelemetryDoc | string {
             if (iv.startHundredths < 0 || iv.fromTenths < 0 || iv.workHundredths < 0 || iv.workTenths < 0 || iv.restHundredths < 0 || iv.restTenths < 0) bad("intervals cannot be negative");
             return iv;
           });
-    const doc: TelemetryDoc = { schema: TELEMETRY_SCHEMA, device, startedAt, endedAt, workout, totals, strokes, samples, splits, forceCurves, summary, ...(belt ? { belt } : {}), notes, ...(piece ? { piece, ...(pieceFrom ? { pieceFrom } : {}) } : {}), ...(intervals && intervals.length ? { intervals } : {}) };
+    const proof = proofOf(d.proof);
+    const doc: TelemetryDoc = { schema: TELEMETRY_SCHEMA, device, startedAt, endedAt, workout, totals, strokes, samples, splits, forceCurves, summary, ...(belt ? { belt } : {}), notes, ...(piece ? { piece, ...(pieceFrom ? { pieceFrom } : {}) } : {}), ...(intervals && intervals.length ? { intervals } : {}), ...(proof ? { proof } : {}) };
     const bytes = JSON.stringify(doc).length;
     if (bytes > CAPS.jsonBytes) bad(`the session is ${(bytes / 1_000_000).toFixed(1)} MB — the cap is ${CAPS.jsonBytes / 1_000_000} MB`);
     return doc;

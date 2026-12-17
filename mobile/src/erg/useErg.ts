@@ -211,7 +211,9 @@ export function useErg(): Erg {
       return;
     }
     if (!id || piece.current?.id !== id) return;
-    if (!model.hasSummary() && Date.now() - endedAt.current < SUMMARY_WAIT_MS) {
+    /* And for the logged workout's hash, from a monitor that sends one (model.ts proofDue; owner,
+       2026-12-16: "Let's see if we can read the verification code over Bluetooth"). */
+    if ((!model.hasSummary() || model.proofDue()) && Date.now() - endedAt.current < SUMMARY_WAIT_MS) {
       if (endTimer.current) clearTimeout(endTimer.current);
       endTimer.current = setTimeout(() => finished(id), 500);
       return;
@@ -341,6 +343,12 @@ export function useErg(): Erg {
     isDemo.current = demoRow;
     who.current = l.name || "PM5";
     model.sign(who.current, demoRow);
+    /* The serial and firmware the monitor reads out (link.ts ErgLink.ident), kept for its rows. */
+    l.ident
+      ?.then((i) => {
+        if (link.current === l) model.identify(i);
+      })
+      .catch(() => null);
     /* Every PM5 we connect to, kept (erg/roomErgs.ts noteErg; owner, 2026-12-14). */
     if (!demoRow) noteErg(who.current);
     setName(l.name);

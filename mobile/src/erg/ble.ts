@@ -1,5 +1,5 @@
 import { chunks, replyWaiter } from "../pm5/csafe";
-import { PM5_REQUEST, PM5_UUID } from "../pm5/pm5";
+import { PM5_REQUEST, PM5_UUID, parseInfoString } from "../pm5/pm5";
 import { LISTEN, type ErgLink, type Found, type Handlers } from "./link";
 
 /* BLUETOOTH IN A BROWSER (Chrome, Edge, Android Chrome): Web Bluetooth. The
@@ -30,6 +30,26 @@ export async function connect(_id: string | null, h: Handlers): Promise<ErgLink>
     }
   }
   device.addEventListener("gattserverdisconnected", () => h.onDrop("The monitor disconnected."));
+  /* WHO IT IS (link.ts ErgLink.ident): the serial (0x0012) and the firmware (0x0014), read one after
+     the other once the subscriptions are in (Web Bluetooth takes one operation at a time). A monitor
+     that will not say leaves null. */
+  const ident = (async () => {
+    const read = async (info: any, uuid: string): Promise<string | null> => {
+      try {
+        return parseInfoString((await (await info.getCharacteristic(uuid)).readValue()) as DataView);
+      } catch {
+        return null;
+      }
+    };
+    try {
+      const info = await server.getPrimaryService(PM5_UUID.infoService);
+      const serial = await read(info, PM5_UUID.serialNumber);
+      return { serial, firmware: await read(info, PM5_UUID.firmwareRevision) };
+    } catch {
+      return { serial: null, firmware: null };
+    }
+  })();
+  await ident;
   let control: any = null;
   /* The monitor's answer to each frame (CSAFE out, 0x0022), waited for before the next is written
      (ble.native.ts says why). */
@@ -44,6 +64,7 @@ export async function connect(_id: string | null, h: Handlers): Promise<ErgLink>
   };
   return {
     name: device.name ?? "PM5",
+    ident,
     stop: () => device.gatt?.disconnect(),
     async send(bytes: number[]) {
       if (!control) {
