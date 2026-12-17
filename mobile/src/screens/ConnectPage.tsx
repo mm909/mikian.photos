@@ -334,10 +334,11 @@ export function ErgSetup({ erg, onRow }: { erg: Erg; /* The monitor, the workout
   const good = isDark() ? "#FFFFFF" : C.good;
   const tone = status.tone === "good" ? good : status.tone === "bad" ? (isDark() ? "#FF6B6B" : "#C62828") : C.gray;
 
-  /* What came back, over the button, once a send is done. */
-  const note = mine ? (
-    <Text style={{ fontFamily: F.bold, fontSize: 15, lineHeight: 20, color: mine.ok === false ? tone : C.ink, textAlign: "center" }}>
-      {mine.ok === true ? "✓ Set on your PM5" : mine.ok === false ? (mine.words ? `Your PM5 says ${mine.words}. Set it on the monitor.` : "Your PM5 didn't take it. Set it on the monitor.") : "Sent. Your PM5 didn't answer."}
+  /* What came back, over the button, only when the PM5 did not take it (12-16c: "'Set on your PM5'
+     appears twice ... One place": Set and No answer are the strip's word alone). */
+  const note = mine?.ok === false ? (
+    <Text style={{ fontFamily: F.bold, fontSize: 15, lineHeight: 20, color: tone, textAlign: "center" }}>
+      {mine.words ? `Your PM5 says ${mine.words}. Set it on the monitor.` : "Your PM5 didn't take it. Set it on the monitor."}
     </Text>
   ) : null;
 
