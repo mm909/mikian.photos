@@ -1,6 +1,7 @@
 import * as WebBrowser from "expo-web-browser";
 import { Component, useEffect, useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, Animated, Easing, Image, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, SafeAreaView, ScrollView, type ScrollViewInstance, StatusBar, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Animated, Easing, Image, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, type ScrollViewInstance, StatusBar, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { SafeAreaView } from "../safe";
 import { API, SITE, api } from "../api";
 import { copyImage, copyText, fetchFile, shareFile, shareLink, type Fetched } from "../files";
 import { BirthdaySheet, showBirthday } from "../pickers";

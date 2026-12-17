@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
-import { ActivityIndicator, Image, Modal, Platform, Pressable, SafeAreaView, ScrollView, StatusBar, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Image, Modal, Platform, Pressable, ScrollView, StatusBar, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { SafeAreaView } from "../safe";
 import { copyLink } from "../files";
 import { CloseIcon, LinkIcon } from "../icons";
 import { localToday } from "../pacific";
@@ -185,7 +186,7 @@ export function ShareModal(props: ShareMenuProps & { onClose: () => void }) {
           status bar's height, which SafeAreaView does not give), then 16 of
           air. */}
       <SafeAreaView {...holdTouches} style={{ flex: 1, backgroundColor: C.paper }}>
-        <View style={{ flex: 1, paddingTop: (Platform.OS === "android" ? (StatusBar.currentHeight ?? 24) : 0) + 16, alignItems: "center" }}>
+        <View style={{ flex: 1, paddingTop: 16, alignItems: "center" }}>
           {/* The app's column on an iPad (src/layout.ts), as its pages are. */}
           <View style={{ flex: 1, width: "100%", maxWidth: MAX_W }}>
             <ShareMenu {...props} />

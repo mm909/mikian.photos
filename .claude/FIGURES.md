@@ -391,4 +391,25 @@ ROW review sheet, 12-16 night (real screenshots of the ROW Dev build, main c6804
 | 305 | M2D now | DEV | Where it goes, no M2D FAQ chip under it (was 302); the ? at the top opens the FAQ |
 | 306 | M2D now | DEV | Fig 304 in the dark look |
 
-Next free number: **307**.
+## Fig. 307 to 323 · Backyard row, one +, races in search, watching a racer · 2026-12-17 (.claude/round-2026-12-17b.pdf)
+| Fig | Section | Tag | What |
+|---|---|---|---|
+| 307 | Backyard row | DEV | Hosting one: start, yards, rules, name |
+| 308 | Backyard row | DEV | The rest before the gun |
+| 309 | Backyard row | DEV | Rowing a yard, the monitor |
+| 310 | Backyard row | DEV | Three hours in: your yards, rowed together, everyone |
+| 311 | Backyard row | DEV | The host's menu: code, streams, more yards |
+| 312 | Stream | DEV | Full screen |
+| 313 | Stream | DEV | Over video |
+| 314 | One + | DEV | The + menu |
+| 315 | One + | DEV | The log screen, View races |
+| 316 | One + | DEV | The events tab's Races side, Start a race as a card |
+| 317 | Races | DEV | Live in the stories |
+| 318 | Races | DEV | Races in search, the big tile |
+| 319 | Races | DEV | Races in search, further down |
+| 320 | Next publish | NEXT | Events: M2D with its presents, the 100K card without / 100K |
+| 321 | Next publish | NEXT | Find a racer |
+| 322 | Next publish | NEXT | One racer, Share top right, the head clear of the camera |
+| 323 | Next publish | LIVE | What the share opens on the web |
+
+Next free number: **324**.

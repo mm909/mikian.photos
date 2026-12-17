@@ -3,18 +3,20 @@ import { Pressable, RefreshControl, ScrollView, Text, View, type TextStyle } fro
 import { pulled } from "../buzz";
 import { api, peek, type BoardData } from "../api";
 import { devFor } from "../arcade/gate";
+import { useBackyard } from "../live/backyard";
+import { BackyardCard } from "./Backyard";
 import { useSession } from "../session";
 import { C, F, fmtInt, isDark } from "../theme";
 import { useLoad, useScrollDir } from "../ui";
 import { monthMark, useBoardMonth } from "./Board";
-import { M2D_PATH, type M2dView } from "./M2D";
+import { M2D_PATH, M2dCard, type M2dView } from "./M2D";
 import { Mark, useRaceDay, type RaceState } from "./RaceDay";
 import { RD1_PATH, type Rd1Board } from "./RaceDay1";
 import { cardBox, raceLive, raceSoon, RaceCard, RaceCardSkels, RaceCardTicking, Settle, skin, Unread, useLobbyList, usePastRaces, useRaceExtras, useWhole, type Race } from "./RaceCards";
 import { RaceList } from "./LiveRaces";
 import { Empty, useRaceDoor } from "./Races";
 import { setSide, useMonthLook, usePast, useSide, type Side } from "./eventsLook";
-import { CheckeredFlag, Presents } from "./EventArt";
+import { CheckeredFlag } from "./EventArt";
 import { MonthCard, leftWords, type MonthFigs } from "./MonthLooks";
 
 /* THE EVENTS TAB, OPT IN (owner, 2026-12-12: "cards for each of these events that have like a
@@ -143,10 +145,9 @@ function useEvents() {
       when: months.find((m) => m.key === k)?.name ?? "",
       live: isLive,
       title: monthName(k),
-      /* YOURS OUT OF 100K, EVERYONE'S NAMED (owner, 2026-12-15: "we don't need to say U 80K ...
-         there's nowhere where it says out of 100K"): in ROW Dev the rower's line is their meters
-         over the month's 100K, and the total under it says whose it is. */
-      mine: b?.me ? (dev ? `${fmtInt(meters)} / 100K` : `You: ${fmtInt(meters)} m`) : "",
+      /* THE METERS ALONE, NOT OUT OF 100K (owner, 2026-12-17: "on my October, I only rode for 15,000
+         meters, but it says 15,000 out of 100K. Let's just put it at 15,000 meters"). */
+      mine: b?.me ? `${fmtInt(meters)} m` : "",
       bar: b?.me ? Math.min(1, meters / 100_000) : undefined,
       all: b ? (dev ? (b.meters ? `Everyone · ${fmtInt(b.meters)} m` : `${b.rows.length} rowers`) : `${b.meters ? `${fmtInt(b.meters)} m · ` : ""}${b.rows.length} rowers`) : "",
       /* Every month, the ones over too (owner, 2026-12-16 night: "the other like 11/26, 10/26, and 09/26 —
@@ -220,6 +221,8 @@ export function EventsScreen({ onOpen, onScrollDir }: { onOpen: (e: EventKey) =>
   const { style: underStyle, ...dir } = useScrollDir(onScrollDir);
   const e = useEvents();
   const devApp = devFor(useSession().me);
+  /* The backyard rows on or to come: an empty list outside ROW Dev (live/backyard.ts). */
+  const yards = useBackyard().list.filter((y) => y.state !== "over");
   /* The month's card on its peak (MonthLooks.tsx), everyone's since 12-17; ROW Dev can still look at the old one. */
   const monthLookPicked = useMonthLook();
   const monthLook = devApp ? monthLookPicked : 1;
@@ -252,7 +255,7 @@ export function EventsScreen({ onOpen, onScrollDir }: { onOpen: (e: EventKey) =>
   if (past && pastRaces.races === null) pastWaited.current = true;
   const whole = useWhole(e.racesHad ? e.races.map((r) => r.id) : null);
   const events = [e.race, e.now, e.m2d].filter((c): c is Card => !!c);
-  const eventCards = events.map((c) => (c.figs && monthLook ? <MonthCard key={JSON.stringify(c.key)} f={c.figs} onPress={() => onOpen(c.key)} /> : <EventCard key={JSON.stringify(c.key)} c={c} dev art={devApp} onPress={() => onOpen(c.key)} />));
+  const eventCards = events.map((c) => (c.figs && monthLook ? <MonthCard key={JSON.stringify(c.key)} f={c.figs} onPress={() => onOpen(c.key)} /> : c.key.kind === "m2d" ? <M2dCard key="m2d" when={c.when} live={!!c.live} mine={c.mine} all={c.all} onPress={() => onOpen(c.key)} /> : <EventCard key={JSON.stringify(c.key)} c={c} dev onPress={() => onOpen(c.key)} />));
   const openRace = (id: string) => onOpen({ kind: "race", id });
   const door = useRaceDoor({ onRoom: (r) => openRace(r.id), reload: () => void e.reload() });
   /* THE SAME LIST AS THE RACES PAGE (owner, 2026-12-16 night: "The races page and the events tab's races side
@@ -269,9 +272,30 @@ export function EventsScreen({ onOpen, onScrollDir }: { onOpen: (e: EventKey) =>
   ) : (
     <Settle waited={waited}>
       {noRaces ? (
-        <Empty onStart={door.open} />
+        <>
+          {yards.map((y) => (
+            <BackyardCard key={y.id} y={y} />
+          ))}
+          <Empty onStart={door.open} />
+        </>
       ) : (
+        <>
+        {/* A CALLOUT, NOT A LITTLE PLUS, ROW DEV'S (owner, 2026-12-17: "I don't think I like that little plus";
+            "I'll like a little call out for starting a race"). */}
+        {devApp ? (
+          <Pressable accessibilityRole="button" onPress={door.open} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 10, borderRadius: 16, backgroundColor: C.accent, paddingHorizontal: 16, height: 62, marginBottom: 16, opacity: pressed ? 0.8 : 1 })}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontFamily: F.black, fontSize: 18, lineHeight: 22, color: C.onAccent }}>Start a race</Text>
+              <Text style={{ fontFamily: F.bold, fontSize: 13, color: C.onAccent, opacity: 0.85 }}>Pick a piece and a time</Text>
+            </View>
+            <Text style={{ fontFamily: F.black, fontSize: 24, color: C.onAccent }}>›</Text>
+          </Pressable>
+        ) : null}
+        {yards.map((y) => (
+          <BackyardCard key={y.id} y={y} />
+        ))}
         <RaceList upcoming={e.races.filter((r) => !raceLive(r))} live={e.races.filter((r) => raceLive(r))} card={(r, width) => <RaceCardTicking key={r.id} r={r} x={extras[r.id]} width={width} onPress={() => openRace(r.id)} />} />
+        </>
       )}
     </Settle>
   );
@@ -284,12 +308,12 @@ export function EventsScreen({ onOpen, onScrollDir }: { onOpen: (e: EventKey) =>
     ) : (
       <Settle waited={pastWaited.current}>{pastRaces.races.length ? pastRaces.races.map(({ r, result }) => <RaceCard key={r.id} r={r} x={extras[r.id]} result={result} onPress={() => openRace(r.id)} />) : <Text style={[mono(10), { paddingVertical: 14, paddingHorizontal: 4 }]}>No races yet</Text>}</Settle>
     );
-  const pastEventCards = e.past.map((c) => (c.figs && monthLook ? <MonthCard key={JSON.stringify(c.key)} f={c.figs} onPress={() => onOpen(c.key)} /> : <EventCard key={JSON.stringify(c.key)} c={c} dev art={devApp} onPress={() => onOpen(c.key)} />));
+  const pastEventCards = e.past.map((c) => (c.figs && monthLook ? <MonthCard key={JSON.stringify(c.key)} f={c.figs} onPress={() => onOpen(c.key)} /> : c.key.kind === "m2d" ? <M2dCard key="m2d" when={c.when} live={!!c.live} mine={c.mine} all={c.all} onPress={() => onOpen(c.key)} /> : <EventCard key={JSON.stringify(c.key)} c={c} dev onPress={() => onOpen(c.key)} />));
   /* EVENTS | RACES, one side at a time (owner, 2026-12-15: "Maybe there's an events and then a races tab or
      something"); the head's clock turns either to what is over. */
   return (
     <ScrollView {...dir} refreshControl={pull} style={[{ flex: 1, backgroundColor: C.paper }, underStyle]} contentContainerStyle={{ padding: 20, paddingBottom: 140 }}>
-      <Segments side={side} hot={!past && hot} onPick={setSide} plus={!past && side === "races" ? door.open : undefined} />
+      <Segments side={side} hot={!past && hot} onPick={setSide} plus={!past && side === "races" && !devApp ? door.open : undefined} />
       {past ? (side === "events" ? pastEventCards : pastRaceCards) : side === "events" ? eventCards : raceSide}
       {door.el}
     </ScrollView>
@@ -355,12 +379,12 @@ function Title({ c, dev, style }: { c: Card; dev?: boolean; style: TextStyle }) 
   return <Text style={style}>{c.title}</Text>;
 }
 
-function EventCard({ c, onPress, dev, art }: { c: Card; onPress: () => void; dev?: boolean; /* ROW Dev's: M2D's presents at its foot (EventArt.tsx). */ art?: boolean }) {
+function EventCard({ c, onPress, dev }: { c: Card; onPress: () => void; dev?: boolean }) {
   const special = c.key.kind === "rd2" || c.key.kind === "rd1";
   /* The edge kept in the dark look, ROW Dev's (RaceCards.tsx skin); the store app's as published. */
   const k = skin(special, !!dev);
   /* A race day's flag is everyone's since 12-17. */
-  const drawn = special ? <CheckeredFlag ink={k.ink} ground={k.bg} /> : art && c.key.kind === "m2d" ? <Presents /> : null;
+  const drawn = special ? <CheckeredFlag ink={k.ink} ground={k.bg} /> : null;
   /* The words keep clear of the art. */
   const room = drawn ? { marginRight: 96 } : null;
   if (c.iris)

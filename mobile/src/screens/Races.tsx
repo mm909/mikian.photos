@@ -5,6 +5,9 @@ import { pulled } from "../buzz";
 import { BackIcon } from "../icons";
 import { MAX_W } from "../layout";
 import { C, F } from "../theme";
+import { devFor } from "../arcade/gate";
+import { useSession } from "../session";
+import { BACKYARD_PATH, openBackyard } from "../live/backyard";
 import { LOBBIES_PATH, OpenSheet } from "./Lobbies";
 import { RaceList } from "./LiveRaces";
 import { RaceCardSkels, RaceCardTicking, Settle, Unread, raceLive, useLobbyList, useRaceExtras, useWhole, type Race } from "./RaceCards";
@@ -180,14 +183,15 @@ export function StartButton({ onPress }: { onPress: () => void }) {
 /* START AND A CODE AS ONE (owner, 2026-12-16 night: "Start / join / code: combine into one UI ('what if I
  * never have a code? It's UI I don't need')"; 2026-12-17: the code stays in there). The races page's START and
  * the events tab's + open the one sheet (Lobbies.tsx OpenSheet), a code one tap in. A code opens the race. */
-export function useRaceDoor({ onRoom, reload }: { onRoom: (r: RoomOpen) => void; reload: () => void }): { open: () => void; el: ReactNode } {
-  const [up, setUp] = useState(false);
+export function useRaceDoor({ onRoom, reload }: { onRoom: (r: RoomOpen) => void; reload: () => void }): { open: () => void; /* Straight on its code side. */ code: () => void; el: ReactNode } {
+  const [up, setUp] = useState<"start" | "code" | null>(null);
   /* The sheet gone first: one Modal going while another comes is a race iOS can lose. */
   const later = (r: RoomOpen) => setTimeout(() => onRoom(r), 500);
   const el = up ? (
     <OpenSheet
+      first={up}
       onClose={() => {
-        setUp(false);
+        setUp(null);
         reload();
       }}
       onOpen={(b) => api<Record<string, unknown>>(LOBBIES_PATH, { body: { action: "open", ...b } })}
@@ -195,18 +199,23 @@ export function useRaceDoor({ onRoom, reload }: { onRoom: (r: RoomOpen) => void;
       code={
         <CodeJoin
           onOpen={(r) => {
-            setUp(false);
+            setUp(null);
             later(r);
+          }}
+          onBackyard={(id) => {
+            setUp(null);
+            setTimeout(() => openBackyard(id), 500);
           }}
         />
       }
     />
   ) : null;
-  return { open: () => setUp(true), el };
+  return { open: () => setUp("start"), code: () => setUp("code"), el };
 }
 
 /* A CODE: digits, as every race's code is; the race opens, the rower asked to it. */
-function CodeJoin({ onOpen }: { onOpen: (r: RoomOpen) => void }) {
+function CodeJoin({ onOpen, onBackyard }: { onOpen: (r: RoomOpen) => void; /* ROW Dev: the code of a backyard row (live/backyard.ts). */ onBackyard: (id: string) => void }) {
+  const dev = devFor(useSession().me);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [bad, setBad] = useState("");
@@ -219,6 +228,8 @@ function CodeJoin({ onOpen }: { onOpen: (r: RoomOpen) => void }) {
       setCode("");
       onOpen({ id: r.id, title: r.title ?? "", meters: r.meters, startsAt: r.startsAt });
     } catch (e) {
+      const b = dev ? await api<{ id: string }>(`${BACKYARD_PATH}?code=${code}`).catch(() => null) : null;
+      if (b) return onBackyard(b.id);
       setBad(e instanceof Error ? e.message : "No race has that code.");
     } finally {
       setBusy(false);

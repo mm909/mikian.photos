@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Linking, Modal, Pressable, SafeAreaView, ScrollView, StatusBar, Text, View } from "react-native";
+import { Linking, Modal, Pressable, ScrollView, StatusBar, Text, View } from "react-native";
+import { SafeAreaView } from "../safe";
 import { api } from "../api";
 import { F } from "../theme";
 import { useLoad, useScrollDir } from "../ui";

@@ -49,6 +49,9 @@ const put = (r: Race[], o: Open) => {
   tell();
 };
 let kicker: (() => void) | null = null;
+/* A RACE OPENED FROM ANYWHERE (12-17: the + menu, the search grid, the stories): its room comes up over
+   whatever is there, and closing it is back to that. */
+export const openRaceRoom = (r: { id: string; title: string; meters?: number; startsAt?: number }) => put(races, { id: r.id, title: r.title, meters: r.meters, startsAt: r.startsAt });
 /* Read the list again now (a room lowered, opted in or out). */
 export const raceBarKick = () => kicker?.();
 /* The races this rower is in, soonest first, that start within five minutes or are on the water. */

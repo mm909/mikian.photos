@@ -75,7 +75,7 @@ function useBox(): [{ w: number; h: number }, (e: LayoutChangeEvent) => void] {
 const everyone = (f: MonthFigs) => (f.all !== null ? `Everyone · ${fmtInt(f.all)} m` : `${f.rowers} rowers`);
 
 /* THE MONTH'S CARD ON THE EVENTS TAB: 1226 and the days left over the month's mountain, the rower's meters
-   out of 100K and everyone's on the water.
+   and everyone's on the water (never "/ 100K": owner, 2026-12-17).
 
    EVERY MONTH ITS OWN MOUNTAIN (owner, 2026-12-16 night, testing ROW Dev: "the events are now for the
    like 12/26, they're now mountains. Also, I want the other events, the other like 11/26, 10/26, and
@@ -84,12 +84,11 @@ const everyone = (f: MonthFigs) => (f.all !== null ? `Everyone · ${fmtInt(f.all
    "Final" where the days left were, over its own peak: the one its 100K badge is drawn from (badges.tsx
    PEAKS, chosen 2026-11-29 and fixed for good): 0926 Denali, 1026 Rainier, 1126 Whitney, 1226 Shasta,
    then Grand Teton, Half Dome, Hood, Longs Peak, Mount Washington, Pikes Peak, Mount Mitchell and Mauna
-   Kea through 2027. One blue for all of them; the ridge is what tells them apart. Past 100K the rower's
-   line is their meters alone, as the page's head has it. */
+   Kea through 2027. One blue for all of them; the ridge is what tells them apart. */
 export function MonthCard({ f, onPress }: { f: MonthFigs; onPress: () => void }) {
   const [box, onLayout] = useBox();
   const k = monthPal(f.key);
-  const label = `${f.title}. ${f.mine !== null ? (f.mine < 100_000 ? `${fmtInt(f.mine)} of 100,000 meters. ` : `${fmtInt(f.mine)} meters. `) : ""}${f.all !== null ? `Everyone, ${fmtInt(f.all)} meters. ` : ""}${f.left}.`;
+  const label = `${f.title}. ${f.mine !== null ? `${fmtInt(f.mine)} meters. ` : ""}${f.all !== null ? `Everyone, ${fmtInt(f.all)} meters. ` : ""}${f.left}.`;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} onLayout={onLayout} style={({ pressed }) => ({ marginBottom: 10, borderRadius: 16, overflow: "hidden", opacity: pressed ? 0.85 : 1, backgroundColor: k.water, borderWidth: isDark() ? 1.5 : 0, borderColor: "#F5F5F5" })}>
       <MonthScene month={f.key} w={box.w} h={box.h} shore={Math.max(0, box.h - 70)} rise={58} orb={[box.w - 30, 52]} keep={[[0, 0, box.w * 0.4, 56], [box.w - 110, 0, box.w, 40]]} uid={`c${f.key}`} />
@@ -99,7 +98,7 @@ export function MonthCard({ f, onPress }: { f: MonthFigs; onPress: () => void })
           <Text style={[mono(10, k.ink, true), { marginTop: 4 }]}>{f.left}</Text>
         </View>
         <View style={{ height: 50 }} />
-        {f.mine !== null ? <Text style={{ fontFamily: F.bold, fontSize: 17, color: k.ink, fontVariant: ["tabular-nums"] }}>{f.mine < 100_000 ? `${fmtInt(f.mine)} / 100K` : `${fmtInt(f.mine)} m`}</Text> : null}
+        {f.mine !== null ? <Text style={{ fontFamily: F.bold, fontSize: 17, color: k.ink, fontVariant: ["tabular-nums"] }}>{`${fmtInt(f.mine)} m`}</Text> : null}
         <Text numberOfLines={1} adjustsFontSizeToFit style={[mono(10, k.soft), { marginTop: 8 }]}>{everyone(f)}</Text>
       </View>
     </Pressable>
@@ -138,7 +137,7 @@ export function MonthHead({ f }: { f: MonthFigs }) {
           {big !== null ? (
             <View accessible accessibilityLabel={f.mine !== null ? `${fmtInt(big)} of 100,000 meters` : `${fmtInt(big)} meters, everyone`} style={{ marginTop: 14 }}>
               <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 64, lineHeight: 68, color: k.ink, fontVariant: ["tabular-nums"] }}>{fmtInt(big)}</Text>
-              <Text style={mono(11, k.soft)}>{f.mine === null ? "meters, everyone" : f.mine < 100_000 ? "of 100,000 meters" : "meters"}</Text>
+              <Text style={mono(11, k.soft)}>{f.mine === null ? "meters, everyone" : f.mine < 100_000 && f.left !== "Final" ? "of 100,000 meters" : "meters"}</Text>
             </View>
           ) : null}
           <View style={{ height: 112 }} />

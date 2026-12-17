@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
-import { Animated, Easing, Image, Modal, PanResponder, Platform, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, View, useWindowDimensions, type TextStyle } from "react-native";
+import { Animated, Easing, Image, Modal, PanResponder, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, View, useWindowDimensions, type TextStyle } from "react-native";
+import { SafeAreaView } from "../safe";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { api, peek } from "../api";
 import { CloseIcon } from "../icons";
@@ -8,7 +9,11 @@ import { useLayout } from "../layout";
 import { useLiveNow } from "../live/watch";
 import { useSession } from "../session";
 import { mono } from "../site";
-import { C, F, fmtInt, wholeSplit } from "../theme";
+import { C, F, fmtInt, isDark, wholeSplit } from "../theme";
+import { raceShort } from "../erg/raceWorkout";
+import { openBackyard } from "../live/backyard";
+import { openRaceRoom } from "../live/RaceBar";
+import { useHappening } from "./RaceTiles";
 import { Avatar, sideways, useModalHold, holdTouches } from "../ui";
 import { LiveTag } from "./Watch";
 
@@ -117,6 +122,9 @@ export function RecapStrip({ again, onRow, onRower, onWatch, live: watchLive = t
   const [seen, setSeen] = useState<Set<string>>(() => new Set(seenCache ?? []));
   const [open, setOpen] = useState<number | null>(null);
   const onAir = useLiveNow(!!onWatch && watchLive && !!me.me);
+  /* A RACE ON THE WATER STANDS FIRST, ROW DEV'S (owner, 2026-12-17: "if a race is happening, I want there to be
+     an indicator in the story area"; RaceTiles.tsx). Pressed, its room. */
+  const races = useHappening().filter((h) => h.live);
   const { wide } = useLayout();
   const strip = useRef<ComponentRef<typeof ScrollView>>(null);
   const skipped = useRef(false);
@@ -157,8 +165,8 @@ export function RecapStrip({ again, onRow, onRower, onWatch, live: watchLive = t
    * ... the first person" is somebody else): the strip opens scrolled past
    * the viewer's own circle once there is nothing new in it. */
   const mineAt = stories.findIndex((r) => isMine(r));
-  const skipMine = !onAir.length && mineAt === 0 && stories.length > 1 && stories[0].rows.every((x) => seen.has(x.id));
-  if (!onAir.length && !stories.length) return null;
+  const skipMine = !onAir.length && !races.length && mineAt === 0 && stories.length > 1 && stories[0].rows.every((x) => seen.has(x.id));
+  if (!onAir.length && !stories.length && !races.length) return null;
   const done = (r: RecapRower) => r.rows.every((x) => seen.has(x.id));
   /* A LITTLE BIGGER, AS INSTAGRAM'S ARE (owner, 2026-11-29: "We can make
    * the user's ... stories a little bit bigger. Like Instagram just has them
@@ -190,6 +198,20 @@ export function RecapStrip({ again, onRow, onRower, onWatch, live: watchLive = t
           }
         }}
         horizontal showsHorizontalScrollIndicator={false} {...sideways} contentContainerStyle={{ paddingHorizontal: 10, paddingTop: 12, paddingBottom: 10, gap: 6 }}>
+        {races.map((h) => (
+          <Pressable key={h.key} accessibilityRole="button" accessibilityLabel={`${h.yard?.title ?? h.race?.title}, live now. Watch.`} onPress={() => (h.yard ? openBackyard(h.yard.id) : h.race ? openRaceRoom(h.race) : null)} style={({ pressed }) => ({ ...cell, opacity: pressed ? 0.6 : 1 })}>
+            <View style={[ring(true), { borderColor: "#ff3b30" }]}>
+              <View style={{ width: FACE, height: FACE, borderRadius: FACE / 2, backgroundColor: "#000", borderWidth: isDark() ? 1 : 0, borderColor: "#5c5c5c", alignItems: "center", justifyContent: "center", paddingHorizontal: 8 }}>
+                <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: raceShort(h.race ?? h.yard!).length > 4 ? 15 : 24, color: "#FFFFFF" }}>{h.race ? raceShort(h.race) : h.yard ? raceShort(h.yard) : ""}</Text>
+                <Text style={{ fontFamily: F.monoBold, fontSize: 9, letterSpacing: 0.8, color: "#FFFFFF" }}>{h.race ? "RACE" : "YARD"}</Text>
+              </View>
+            </View>
+            <View style={{ marginTop: -9 }}>
+              <LiveTag small />
+            </View>
+            {name(h.yard?.title ?? h.race?.title ?? "", true)}
+          </Pressable>
+        ))}
         {onAir.map((r) => (
           <Pressable key={`live-${r.rowerNumber}`} accessibilityRole="button" accessibilityLabel={`${isMine(r) ? "You" : r.name}, rowing now, ${fmtInt(r.m)} meters. Watch live.`} onPress={() => onWatch?.(r.rowerNumber)} style={({ pressed }) => ({ ...cell, opacity: pressed ? 0.6 : 1 })}>
             <View style={ring(true)}>

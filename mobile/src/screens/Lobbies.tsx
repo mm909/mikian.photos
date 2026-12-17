@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { ActivityIndicator, Modal, Pressable, SafeAreaView, ScrollView, Switch, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Modal, Pressable, ScrollView, Switch, Text, TextInput, View } from "react-native";
+import { SafeAreaView } from "../safe";
 import { api, type Person } from "../api";
 import { C, F } from "../theme";
 import { useLoad } from "../ui";
@@ -457,7 +458,7 @@ const startsIn = (at: number) => {
    opens, you pick a time, and then it closes"): one line, the day and time, with how far off it is; pressed,
    the wheels open under it, and Done (or the line again) closes them. */
 const whenLine = (at: number) => `${dayWord(at)}, ${clock(at)}`;
-function When({ at, onAt }: { at: number; onAt: (ms: number) => void }) {
+export function When({ at, onAt }: { at: number; onAt: (ms: number) => void }) {
   const D = lightD();
   const [open, setOpen] = useState(false);
   const past = at < Date.now() - 60_000;
@@ -480,9 +481,9 @@ function When({ at, onAt }: { at: number; onAt: (ms: number) => void }) {
   );
 }
 export type OpenBody = { title: string; startsAt: number; meters: number; private: boolean; /* A race more than a distance (12-16c). */ workout?: RaceWorkout };
-export function OpenSheet({ move, onOpen, onClose, onMade, code }: { /* Moving this one: its time and name only. */ move?: LobbyOut; onOpen: (b: OpenBody) => Promise<Record<string, unknown> | null>; onClose: () => void; /* The race made: its room opens (the sheet has closed). */ onMade?: (r: { id: string; title: string; meters: number; startsAt: number; workout?: RaceWorkout }) => void; /* ONE SHEET, START OR A CODE (12-16c, Races.tsx RaceDoor look 1): the code's side, drawn when picked. */ code?: ReactNode }) {
+export function OpenSheet({ first: opens = "start", move, onOpen, onClose, onMade, code }: { /* Opened on its code side (the + menu). */ first?: "start" | "code"; /* Moving this one: its time and name only. */ move?: LobbyOut; onOpen: (b: OpenBody) => Promise<Record<string, unknown> | null>; onClose: () => void; /* The race made: its room opens (the sheet has closed). */ onMade?: (r: { id: string; title: string; meters: number; startsAt: number; workout?: RaceWorkout }) => void; /* ONE SHEET, START OR A CODE (12-16c, Races.tsx RaceDoor look 1): the code's side, drawn when picked. */ code?: ReactNode }) {
   const D = lightD();
-  const [side, setSide] = useState<"start" | "code">("start");
+  const [side, setSide] = useState<"start" | "code">(opens);
   const first = move ? move.startsAt : Math.ceil((Date.now() + 5 * 60_000) / 300_000) * 300_000;
   /* THE START, ON WHEELS (owner, 2026-12-14: "we need a better date/time picker when we are setting
      what time the race starts"): day · hour · minute · AM/PM. */
@@ -598,7 +599,7 @@ export function OpenSheet({ move, onOpen, onClose, onMade, code }: { /* Moving t
 }
 
 /* One row of choices, one picked. */
-function Seg<T extends string | number | boolean>({ options, value, onPick }: { options: { v: T; label: string }[]; value: T; onPick: (v: T) => void }) {
+export function Seg<T extends string | number | boolean>({ options, value, onPick }: { options: { v: T; label: string }[]; value: T; onPick: (v: T) => void }) {
   const D = lightD();
   return (
     <View style={{ flexDirection: "row", borderRadius: 12, borderWidth: 1, borderColor: D.ink, overflow: "hidden" }}>

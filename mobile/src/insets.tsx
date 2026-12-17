@@ -9,7 +9,7 @@
  * the world (1.2.0, 1.3.0) were made before this module was in the app, so
  * an update over the air must never reach for it on an iPhone. */
 import type { ReactNode } from "react";
-import { View } from "react-native";
+import { View, type ViewProps } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 
 function Pad({ color, children }: { color: string; children: ReactNode }) {
@@ -22,5 +22,15 @@ export default function Insets({ color, children }: { color: string; children: R
     <SafeAreaProvider>
       <Pad color={color}>{children}</Pad>
     </SafeAreaProvider>
+  );
+}
+
+/* A sheet's own padding (safe.tsx): over whatever padding it asked for itself. */
+export function SheetSafe({ style, children, ...rest }: ViewProps) {
+  const i = useSafeAreaInsets();
+  return (
+    <View {...rest} style={[style, { paddingTop: i.top, paddingBottom: i.bottom, paddingLeft: i.left, paddingRight: i.right }]}>
+      {children}
+    </View>
   );
 }

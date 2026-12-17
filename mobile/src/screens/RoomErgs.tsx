@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Modal, Pressable, SafeAreaView, ScrollView, Switch, Text, TextInput, View } from "react-native";
+import { Modal, Pressable, ScrollView, Switch, Text, TextInput, View } from "react-native";
+import { SafeAreaView } from "../safe";
 import { SITE, api, type Person } from "../api";
 import { copyLink } from "../files";
 import { useRaceLive } from "../erg/raceDayLive";

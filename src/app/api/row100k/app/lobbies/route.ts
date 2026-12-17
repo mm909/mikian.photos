@@ -112,7 +112,8 @@ export async function GET(req: Request) {
   const [open, far, memberOf] = await Promise.all([
     db.rowLobby.findMany({ where: { cancelledAt: null, OR: [{ private: false }, { passHash: { not: null } }], startsAt: { gt: since }, hostId: { notIn: hidden } }, select: SEL, orderBy: { startsAt: "asc" }, take: 50 }),
     db.rowLobby.findMany({ where: { cancelledAt: null, OR: [{ private: false }, { passHash: { not: null } }], startsAt: { gt: dayOut }, hostId: { notIn: [...hidden, SIM_HOST] } }, select: SEL, orderBy: { startsAt: "asc" }, take: 30 }),
-    db.rowLobby.findMany({ where: { id: { in: myRows.map((m) => m.lobbyId) }, cancelledAt: null }, select: SEL, orderBy: { startsAt: "desc" }, take: 60 }),
+    /* The simulator's are an admin's alone, the ones he opted into too (owner, 2026-12-17: a made-up race was in his past races in the store app). */
+    db.rowLobby.findMany({ where: { id: { in: myRows.map((m) => m.lobbyId) }, ...(viewer.isAdmin ? {} : { hostId: { not: SIM_HOST } }), cancelledAt: null }, select: SEL, orderBy: { startsAt: "desc" }, take: 60 }),
   ]);
   const all = new Map<string, LobbyRow>([...hosted, ...memberOf, ...open, ...far].map((l) => [l.id, l]));
   await healLeftIn([...all.values()]).catch(() => null);

@@ -112,6 +112,9 @@ export type Erg = {
    * back to this screen"): the piece and its kept copy are dropped, the PM5 stays connected, and is told
    * to stop the piece. What it says of that piece after is not taken up again; the next piece is. */
   drop: () => void;
+  /* ON TO THE NEXT PIECE (the backyard row, 12-17): as drop, but nothing is thrown away: a row not yet in is
+   * sent, or kept on the phone to send itself. The monitor stays connected, told to stop. */
+  next: () => Promise<void>;
   /* The whole piece as a saved document, or undefined when it is too short
    * to analyse. Does not end the row. */
   doc: () => TelemetryDoc | undefined;
@@ -531,6 +534,28 @@ export function useErg(): Erg {
       fresh();
       dropped2.current = gone;
       if (lk?.send) void lk.send(terminate()).catch(() => null);
+    },
+    next: async () => {
+      if (dummy) {
+        link.current?.stop();
+        link.current = null;
+        fresh();
+        idleDummy();
+        return;
+      }
+      if (isDemo.current) return;
+      const l = model.get();
+      const gone = l.meters >= 1 ? { m: l.meters, s: l.elapsedS } : null;
+      const p = piece.current;
+      if (p && l.meters >= PENDING_MIN_M && l.strokes >= 8) {
+        keep();
+        const st = autoOf(p.id)?.state;
+        if (st !== "saved" && st !== "saving") void sendPiece(p.id).catch(() => null);
+      }
+      const lk = link.current;
+      fresh();
+      dropped2.current = gone;
+      if (lk?.send) await lk.send(terminate()).catch(() => null);
     },
     doc: () => {
       try {

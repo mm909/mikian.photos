@@ -55,7 +55,7 @@ export function RoomSheet({ onClose, children }: { onClose: () => void; children
   );
 }
 
-function Line({ label, onPress, color = K.ink, right }: { label: string; onPress?: () => void; color?: string; right?: ReactNode }) {
+export function Line({ label, onPress, color = K.ink, right }: { label: string; onPress?: () => void; color?: string; right?: ReactNode }) {
   return (
     <Pressable accessibilityRole={onPress ? "button" : undefined} disabled={!onPress} onPress={onPress} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 50, borderBottomWidth: 1, borderColor: K.line, opacity: pressed ? 0.6 : 1 })}>
       <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.bold, fontSize: 16, color }}>{label}</Text>
@@ -63,7 +63,7 @@ function Line({ label, onPress, color = K.ink, right }: { label: string; onPress
     </Pressable>
   );
 }
-function Chip({ label, onPress, fill }: { label: string; onPress: () => void; fill?: boolean }) {
+export function Chip({ label, onPress, fill }: { label: string; onPress: () => void; fill?: boolean }) {
   return (
     <Pressable accessibilityRole="button" onPress={onPress} hitSlop={6} style={({ pressed }) => ({ height: 32, minWidth: 62, alignItems: "center", paddingHorizontal: 11, borderRadius: 8, borderWidth: 1, borderColor: fill ? K.ink : "#5c5c5c", backgroundColor: fill ? K.ink : "transparent", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
       <Text style={kmono(10, fill ? K.bg : K.ink, 0.1)}>{label}</Text>

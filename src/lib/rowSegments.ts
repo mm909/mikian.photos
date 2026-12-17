@@ -13,6 +13,8 @@ export const ROW_SEGMENTS: ReadonlySet<string> = new Set([
   "app-privacy",
   "app-sign-in",
   "app-terms",
+  /* The backyard row's stream board (2026-12-17), in development: backyard/[id]/page.tsx. */
+  "backyard",
   "blackout",
   "board",
   "dev",

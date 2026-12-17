@@ -16,6 +16,7 @@ import { shareRowLink } from "../files";
 import { gridCols } from "../layout";
 import { pacificToday } from "../pacific";
 import { useLiveNow } from "../live/watch";
+import { RaceTile, linesOf, useHappening, useHappeningExtras, type GridLine } from "./RaceTiles";
 import { RaceBoard, RaceDaySignup, STRIP_LOGO, STRIP_RATIO, useRaceDay } from "./RaceDay";
 
 type Race = ReturnType<typeof useRaceDay>;
@@ -480,6 +481,10 @@ export function ExploreView({ onRower, onRow, onScrollDir, onM2d }: { onRower: (
   const { data, error, loading, reload } = useLoad(() => api<ExploreData & { ok: true }>(EXPLORE), [me.me?.rowerNumber], EXPLORE);
   /* RACE DAY 2 is a page of the highlights (CommunityCard), not a callout over them. */
   const race = useRaceDay();
+  /* RACES AMONG THE PICTURES, ROW DEV'S (12-17, RaceTiles.tsx): none for anyone else, and the grid below is
+     then as it was. */
+  const blocks = useHappening();
+  const extras = useHappeningExtras(blocks);
   const [width, setWidth] = useState(0);
   const told = useRef<string>("");
   /* MORE UNDER THE GRID (owner, 2026-11-30: "Let the search page free
@@ -542,11 +547,52 @@ export function ExploreView({ onRower, onRow, onScrollDir, onM2d }: { onRower: (
     else onRower(t.rowerNumber);
   };
 
+  const tile = (item: Tile, index: number) => (
+    <Pressable accessibilityRole="button" accessibilityLabel={item.kind === "row" ? `A row by ${item.name}` : item.name} key={item.key} onPress={() => press(item, index)} delayLongPress={HOLD_MS} onLongPress={item.kind === "row" && item.entryId ? () => lift(item) : undefined} style={{ width: side, height: tall, backgroundColor: C.pale }}>
+      <View
+        ref={(v) => {
+          squares.current.set(item.key, v);
+        }}
+        collapsable={false}
+      >
+        <TilePic photo={item.photo} w={side} h={tall} />
+      </View>
+    </Pressable>
+  );
+  const all = extra.length ? [...data.tiles, ...extra] : data.tiles;
+  /* One line of the grid with races in it: a row of pictures, or a block and the pictures beside it. */
+  const line = ({ item: l }: { item: GridLine<Tile> }) => {
+    const pics = l.tiles.map(({ t, i }) => tile(t, i));
+    if (!l.block) return <View style={{ flexDirection: "row", gap: GAP, marginBottom: GAP }}>{pics}</View>;
+    const two = l.block.slots === 4 || l.block.slots === 6;
+    const n = l.block.slots === 3 || l.block.slots === 6 ? cols : Math.min(cols, l.block.slots === 1 ? 1 : 2);
+    const block = <RaceTile key={l.key} h={l.block} x={l.block.race ? extras[l.block.race.id] : undefined} w={side * n + GAP * (n - 1)} height={two ? tall * 2 + GAP : l.block.slots === 3 ? Math.round(tall * 0.92) : tall} />;
+    const beside = n < cols ? <View key="pics" style={{ width: side * (cols - n) + GAP * (cols - n - 1), flexDirection: "row", flexWrap: "wrap", gap: GAP }}>{pics}</View> : null;
+    return <View style={{ flexDirection: "row", gap: GAP, marginBottom: GAP }}>{l.left ? [block, beside] : [beside, block]}</View>;
+  };
+  const head = <Hero data={data} width={width} race={race} onRow={onRow} onRower={onRower} onM2d={onM2d} />;
   return (
     <View style={{ flex: 1 }} onLayout={(e) => setWidth(Math.floor(e.nativeEvent.layout.width))}>
-      {width > 0 ? (
+      {width > 0 && blocks.length ? (
         <FlatList
-          data={extra.length ? [...data.tiles, ...extra] : data.tiles}
+          data={linesOf(all, blocks, cols)}
+          renderItem={line}
+          keyExtractor={(l) => l.key}
+          onEndReached={() => loadMore()}
+          onEndReachedThreshold={1.5}
+          key="races"
+          {...dir}
+          keyboardDismissMode="on-drag"
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ paddingBottom: 124 }}
+          initialNumToRender={4}
+          windowSize={7}
+          refreshControl={<RefreshControl refreshing={loading} onRefresh={pulled(reload)} tintColor={C.ink} />}
+          ListHeaderComponent={head}
+        />
+      ) : width > 0 ? (
+        <FlatList
+          data={all}
           onEndReached={() => loadMore()}
           onEndReachedThreshold={1.5}
           keyExtractor={(t) => t.key}
@@ -566,21 +612,8 @@ export function ExploreView({ onRower, onRow, onScrollDir, onM2d }: { onRower: (
              highlights even if we don't intend on clicking on it ... only do that if we are hard
              pressing/opening"): a tile does not fade under a finger; the hold lifts its card, a
              tap opens it. */
-          ListHeaderComponent={
-<Hero data={data} width={width} race={race} onRow={onRow} onRower={onRower} onM2d={onM2d} />
-          }
-          renderItem={({ item, index }) => (
-            <Pressable accessibilityRole="button" accessibilityLabel={item.kind === "row" ? `A row by ${item.name}` : item.name} onPress={() => press(item, index)} delayLongPress={HOLD_MS} onLongPress={item.kind === "row" && item.entryId ? () => lift(item) : undefined} style={{ width: side, height: tall, backgroundColor: C.pale }}>
-              <View
-                ref={(v) => {
-                  squares.current.set(item.key, v);
-                }}
-                collapsable={false}
-              >
-                <TilePic photo={item.photo} w={side} h={tall} />
-              </View>
-            </Pressable>
-          )}
+          ListHeaderComponent={head}
+          renderItem={({ item, index }) => tile(item, index)}
         />
       ) : null}
       {held && held.tile.entryId ? (

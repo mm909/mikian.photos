@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text, TextInput, View } from "react-native";
 import { F } from "../theme";
+import { CloseIcon, SearchIcon } from "../icons";
 import type { LiveBoat } from "../erg/raceDayLive";
 
 /* WATCHING A RACE ON A PHONE (owner, 2026-12-15: "the other spectator screen that we need to build
@@ -50,8 +51,14 @@ export function RaceSpectate({ boats, meters, me, width, lead, all, onAll, onPic
   useEffect(() => {
     if (!all) setUpTo(PAGE);
   }, [all]);
-  const shown = all ? boats.slice(0, Math.max(lead, upTo)) : boats.slice(0, lead);
-  const pinned = meIdx >= shown.length ? boats[meIdx] : null;
+  /* FIND A RACER (owner, 2026-12-17: "we probably need a search for racers if it's more than 10"): by name,
+     over the whole field, each with the place they are in. */
+  const [find, setFind] = useState("");
+  const searchable = boats.length > 10;
+  const want = searchable ? find.trim().toLowerCase() : "";
+  const hits = want ? boats.filter((b) => b.name.toLowerCase().includes(want)).slice(0, PAGE) : null;
+  const shown = hits ?? (all ? boats.slice(0, Math.max(lead, upTo)) : boats.slice(0, lead));
+  const pinned = !hits && meIdx >= shown.length ? boats[meIdx] : null;
 
   /* WHO MOVED: each boat's last place, and the move with when it came. */
   const was = useRef(new Map<string, number>());
@@ -126,6 +133,18 @@ export function RaceSpectate({ boats, meters, me, width, lead, all, onAll, onPic
           number racing. No footnote metadata ... give each a place"). */}
       {head && leader ? <Highlight leader={leader} mine={leader.k === me} meters={meters} clock={clock} width={width} /> : null}
 
+      {searchable ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10, height: 46, marginTop: head ? 14 : 0, marginBottom: 4, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1, borderColor: K.line, backgroundColor: K.card }}>
+          <SearchIcon color={K.gray} size={18} />
+          <TextInput accessibilityLabel="Find a racer" value={find} onChangeText={setFind} placeholder="Find a racer" placeholderTextColor={K.gray} autoCorrect={false} autoCapitalize="words" returnKeyType="search" style={{ flex: 1, height: 44, padding: 0, fontFamily: F.bold, fontSize: 16, color: K.ink }} />
+          {find ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="Clear" onPress={() => setFind("")} hitSlop={12}>
+              <CloseIcon color={K.gray} size={16} />
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+
       {/* THE FIELD */}
       <View style={{ flexDirection: "row", alignItems: "center", marginTop: head ? 14 : 0, paddingBottom: 6, borderBottomWidth: 1, borderColor: K.line }}>
         <Text style={[kmono(9), { width: 40 }]}>#</Text>
@@ -133,14 +152,15 @@ export function RaceSpectate({ boats, meters, me, width, lead, all, onAll, onPic
         <Text style={[kmono(9), { width: 70, textAlign: "right" }]}>Finish</Text>
         <Text style={[kmono(9), { width: 62, textAlign: "right" }]}>Gap</Text>
       </View>
-      {shown.map((b, i) => line(b, i))}
+      {hits ? hits.map((b) => line(b, boats.indexOf(b))) : shown.map((b, i) => line(b, i))}
+      {hits && !hits.length ? <Text style={[kmono(11), { paddingVertical: 18, textAlign: "center" }]}>No racer by that name</Text> : null}
       {pinned ? (
         <>
           <Text style={[kmono(10, K.dim), { paddingVertical: 6, textAlign: "center" }]}>···</Text>
           {line(pinned, meIdx)}
         </>
       ) : null}
-      {boats.length > lead ? (
+      {boats.length > lead && !hits ? (
         <View style={{ flexDirection: "row", justifyContent: "center", gap: 28 }}>
           {more ? (
             <Pressable accessibilityRole="button" onPress={() => setUpTo(shown.length + PAGE)} hitSlop={8} style={{ alignItems: "center", paddingVertical: 14 }}>

@@ -23,7 +23,7 @@ export const viewport: Viewport = { themeColor: "#000000" };
  * found"): a phone's browser is not signed in, so the owner's own link was not found. While races
  * are in development the link carries ?key= (raceScreen.ts followKey), and the key opens it as the
  * TV board's does; without it, the owner alone. A repeating race's code opens the hour on now. */
-export default async function RacePage({ params, searchParams }: { params: { code: string }; searchParams: { key?: string } }) {
+export default async function RacePage({ params, searchParams }: { params: { code: string }; searchParams: { key?: string; racer?: string } }) {
   const viewer = await resolveViewer();
   const code = decodeURIComponent(params.code).replace(/\D/g, "");
   const keyed = !!searchParams.key && code.length >= 4 && searchParams.key === followKey(code);
@@ -33,7 +33,7 @@ export default async function RacePage({ params, searchParams }: { params: { cod
   if (!l || l.cancelledAt || (l.hostId === SIM_HOST && !viewer.isAdmin && !keyed)) notFound();
   return (
     <div className={`${archivo.variable} ${archivoBlack.variable} ${spaceMono.variable}`}>
-      <Follow race={{ id: l.id, key: raceScreenKey(l.id), code: raceCode(l) }} title={l.title} open={`rowtember://race/${raceCode(l)}`} store={APP_STORE_URL} />
+      <Follow race={{ id: l.id, key: raceScreenKey(l.id), code: raceCode(l) }} title={l.title} open={`rowtember://race/${raceCode(l)}`} store={APP_STORE_URL} racer={/^[a-z0-9:]{1,40}$/i.test(searchParams.racer ?? "") ? searchParams.racer : undefined} />
     </div>
   );
 }

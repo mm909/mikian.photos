@@ -70,6 +70,8 @@ import { Playtest } from "./src/crawler/Playtest";
 import { loadTuning } from "./src/crawler/tuning";
 import { onToLog } from "./src/toLog";
 import { BarRoom, RaceBar } from "./src/live/RaceBar"; /* 12-16b room */
+import { BackyardBar, BackyardRoot } from "./src/screens/Backyard"; /* 12-17, ROW Dev's */
+import { PlusMenu } from "./src/screens/PlusMenu"; /* 12-17, ROW Dev's */
 
 /* Android pads the app clear of its own bars (src/insets.tsx); required here
    and only on Android, so an iPhone build without the module never loads it. */
@@ -477,7 +479,11 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   /* What the plus at the top left does, for the feed's LOG A ROW too
    * (owner, 2026-11-28: "It does the same thing that clicking the top left
    * button does"). */
-  const tapPlus = !rowing && clubOpen ? () => push({ kind: "club" }) : () => openLog();
+  /* ONE + WITH A MENU, ROW DEV'S (owner, 2026-12-17; screens/PlusMenu.tsx). With a row in progress, or the
+   * log up, it is still the way back to that. */
+  const [plusUp, setPlusUp] = useState(false);
+  const plusMenu = devFor(me) && !!me.me && !needsSetup && !rowing && log !== "shown";
+  const tapPlus = !rowing && clubOpen ? () => push({ kind: "club" }) : plusMenu ? () => setPlusUp(true) : () => openLog();
   const openRower = (num: number) => push({ kind: "rower", num });
   const openWatch = (num: number) => push({ kind: "watch", num });
   const openRow = (id: string, talk?: boolean) => push({ kind: "row", id, talk });
@@ -1411,6 +1417,8 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
         {shareables ? <ShareModal {...shareables} onClose={() => setShareables(null)} /> : null}
         {/* The race bar's room (live/RaceBar.tsx), held here so it stays up through the gun. */}
         <BarRoom />
+        {/* The backyard row, ROW Dev's: draws and asks nothing for anyone else (screens/Backyard.tsx). */}
+        <BackyardRoot />
         {monitor ? null : (
           <TabBar
             small={tuck}
@@ -1431,7 +1439,10 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
                 </Pressable>
               ) : (
                 /* THE RACE BAR (live/RaceBar.tsx, 12-16b): a race this rower is in, soon or on the water. */
-                <RaceBar />
+                <>
+                  <BackyardBar />
+                  <RaceBar />
+                </>
               )
             }
             tab={tab}
@@ -1468,6 +1479,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
             }}
           />
         )}
+        {plusUp && plusMenu ? <PlusMenu top={50} onClose={() => setPlusUp(false)} onWorkout={() => openLog()} onByHand={() => openLog(true)} /> : null}
       </View>
       </Padded>
       </View>

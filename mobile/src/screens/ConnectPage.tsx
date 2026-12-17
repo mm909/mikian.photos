@@ -1,3 +1,5 @@
+import { devFor } from "../arcade/gate";
+import { useSession } from "../session";
 import { useEffect, useState, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import { raceWords } from "../erg/raceWorkout";
@@ -25,7 +27,7 @@ import { WorkoutPicker, saidTime } from "./WorkoutPicker";
  *
  *   RACE              the black card: the next race, big, its room a press away; All races, the races
  *                     page; Start a race.
- *   OR YOUR OWN ROW   Connect your rower, and Log by hand; once a PM5 is on, what it says it is set to
+ *   YOUR OWN ROW      Connect your rower, and Log by hand; once a PM5 is on, what it says it is set to
  *                     and the workout (the picker, SEND TO ROWER / ROW). Its number and light are at the
  *                     head's right (App.tsx), where Disconnect is a press away.
  *
@@ -84,9 +86,11 @@ function whenWords(at: number, now = Date.now()): string {
   return new Date(at).toDateString() === new Date(now).toDateString() ? t : `${dayWord(at, now)} ${t}`;
 }
 
-/* THE NEXT RACE, or the one on the water when none is to come. No counts on it (12-17). The label under it
-   names the rest of the page. Not drawn when the site will not say (races not open to this rower). */
+/* THE NEXT RACE, or the one on the water when none is to come. No counts on it (12-17). Not drawn when the site will not say (races not open to this rower). */
 function NextRace({ onRaces, onRoom }: { onRaces?: () => void; onRoom?: (r: RoomOpen) => void }) {
+  /* TWO THINGS TO PRESS, NOT THREE, ROW DEV'S (owner, 2026-12-17: "there's like 3 call to actions here";
+     "maybe it's view races"): the race, and the races. Starting one is the + menu's (PlusMenu.tsx). */
+  const two = devFor(useSession().me);
   const { races, live, off, reload } = useRaces();
   const [, tick] = useState(0);
   useEffect(() => {
@@ -97,14 +101,14 @@ function NextRace({ onRaces, onRoom }: { onRaces?: () => void; onRoom?: (r: Room
   const door = useRaceDoor({ onRoom: go, reload });
   const next = races?.[0] ?? live[0];
   const now = !!next && !races?.length;
-  if (off || !onRaces) return <Own first />;
+  if (off || !onRaces) return null;
   return (
     <>
       <View style={{ borderRadius: 12, backgroundColor: "#000000", padding: 16, borderWidth: isDark() ? 1 : 0, borderColor: "#3a3a3a" }}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
           <Text style={lab}>{now ? "Live now" : next || !races ? "Next race" : "Races"}</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="All races" onPress={onRaces} hitSlop={14} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
-            <Text style={[lab, { color: K.ink }]}>All races ›</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={two ? "View races" : "All races"} onPress={onRaces} hitSlop={14} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+            <Text style={[lab, { color: K.ink }]}>{two ? "View races ›" : "All races ›"}</Text>
           </Pressable>
         </View>
         {/* Not in yet: the race's own room, empty, so nothing moves when it comes (no circle). */}
@@ -122,19 +126,17 @@ function NextRace({ onRaces, onRoom }: { onRaces?: () => void; onRoom?: (r: Room
         ) : (
           <View style={{ height: 116 }} />
         )}
-        <Pressable accessibilityRole="button" onPress={door.open} style={({ pressed }) => ({ marginTop: 14, height: 46, borderRadius: 12, borderWidth: 1, borderColor: K.ink, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
-          <Text style={{ fontFamily: F.black, fontSize: 14, color: K.ink, textTransform: "uppercase" }}>Start a race</Text>
-        </Pressable>
+        {two ? null : (
+          <Pressable accessibilityRole="button" onPress={door.open} style={({ pressed }) => ({ marginTop: 14, height: 46, borderRadius: 12, borderWidth: 1, borderColor: K.ink, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
+            <Text style={{ fontFamily: F.black, fontSize: 14, color: K.ink, textTransform: "uppercase" }}>Start a race</Text>
+          </Pressable>
+        )}
       </View>
       {door.el}
-      <Own />
+      {/* No words over the rest of the page (owner, 2026-12-17: "We don't need the text row on your own"). */}
+      <View style={{ height: 16 }} />
     </>
   );
-}
-
-/* What the rest of the page is. */
-function Own({ first }: { first?: boolean }) {
-  return <Text style={[lab, { color: C.gray, marginTop: first ? 4 : 22, marginBottom: 10 }]}>{first ? "Your own row" : "Or your own row"}</Text>;
 }
 
 /* ---------------------------------------------------------------- your PM5 */

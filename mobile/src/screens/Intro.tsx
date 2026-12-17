@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Alert, Animated, Easing, Image, Platform, Pressable, SafeAreaView, ScrollView, Text, TextInput, View, useWindowDimensions, type GestureResponderEvent, type ImageSourcePropType } from "react-native";
+import { Alert, Animated, Easing, Image, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions, type GestureResponderEvent, type ImageSourcePropType } from "react-native";
+import { SafeAreaView } from "../safe";
 import { api } from "../api";
 import { ErgStepArt } from "../ergSteps";
 import { PlusIcon } from "../icons";

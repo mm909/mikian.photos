@@ -2617,3 +2617,22 @@ The owner's review of 12-17, the race room's notes (O), watching (W), heart rate
 - **Watching (W1).** The first look: the leader, their meters, their expected finish, the race clock. The other two looks and their picker are deleted, with the racing and home counts and the course line. The average and the expected finish read seconds fast (meters run on between beats, the clock not); both are off the same moment now.
 - **Results (R10)** are laid out as race day 1's: the day, the name large, the podium, then everyone with the time and the pace.
 - **Heart rate (H1).** Shown wherever the live numbers are, when there is one, and nothing at all when there is none (255, or a 0): the pace page and the race page upright and on their side, the race's two pages, watching one rower, and a line along a recorded row (`erg/heartAlong.ts`). `mobile/scripts/heart-check.ts` checks the bytes against Concept2's layout and rows a whole simulated piece with a strap and without.
+
+## Round 12-17b · Backyard row, one +, races in search (ROW Dev)
+
+Owner, 2026-12-17: "rowing 10,000 meters on the hour every hour for as long as you can"; "I need the case where people can hop in and hop out whenever"; "track like how many meters people have rowed like during this session". And: "this backyard row is like its own feature ... Not release anything in production that relates to the backyard row."
+
+- **The words.** A yard is one 10K. A good yard is one home inside its hour. "Come and go" (the default): start in any hour, leave, come back; every yard stands alone, so 3, 4 and 5 PM is three good yards. "Last standing": everybody from yard 1, out on a late start (a minute's grace) or a yard not home by the next gun.
+- **The page** is the race's black, light look or dark: the time left biggest, then your yards as squares (green good, red missed, white edge the one on, filling), ROWED TOGETHER, everybody with their own little squares.
+- **Nobody presses anything at the gun.** The PM5 gets the piece in the rest, the monitor opens at the gun, the row logs itself, the page is back for the rest. Joining mid-yard starts at once.
+- **Streams**: two pages opened by their link, no sign-in (a key in the address): full screen, 1920 × 1080, twelve rowers; over video, a bar at the foot and six rowers top right on nothing, for OBS's browser source. No address on them.
+- **Meters are checked**: a beat past 8 m a second since the gun is another row's and is refused.
+- **The +** is one menu: Workout and Race as two tiles (one lane, three lanes), the rest lines. The tile's ink is `onAccent`: the accent is white in the dark look.
+- **Races in search**: near and big takes more room (on now, 6 slots; inside the hour 4 or 3; later 2 or 1), never two blocks without a row of photos or two between them. No races, the grid is as it was.
+- **On now in the stories**: a black circle, the piece, RACE or YARD, a red ring, LIVE.
+
+## Round 12-17b · Watching a racer (everyone)
+
+- Full-screen pages are a Modal of their own on Android, so the safe area read there is nought and heads sat under the camera hole: `safe.tsx` gives them the app's own insets. A new full-screen page takes its SafeAreaView from there.
+- FIND A RACER over the list past ten boats; a racer keeps their place in the race while the list is cut down.
+- Share on a racer's telemetry sends `/race/CODE?racer=…`, the race's page opened on them: their figures, the last stroke's curve, the boats either side. No heart rate on a page anyone with the link can open.

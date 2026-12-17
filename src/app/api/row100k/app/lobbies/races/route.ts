@@ -81,7 +81,8 @@ export async function GET(req: Request) {
     const [blocked, myRows] = await Promise.all([blockedIds(me.id).catch(() => [] as string[]), db.rowLobbyMember.findMany({ where: { participantId: me.id, joinedAt: { not: null } }, select: { lobbyId: true } })]);
     const hidden = viewer.isAdmin ? blocked : [...blocked, SIM_HOST];
     const [mineL, allL] = await Promise.all([
-      db.rowLobby.findMany({ where: { id: { in: myRows.map((m) => m.lobbyId) }, cancelledAt: null, startsAt: { lte: new Date(now), gt: new Date(now - 90 * 86_400_000) } }, select: LOBBY_SEL, orderBy: { startsAt: "desc" }, take: 60 }),
+      /* A made-up race he opted into in ROW Dev is not one of his races in the store app (owner, 2026-12-17: "Like in prod, there's a past race that shows up ... None of this data is real"). */
+      db.rowLobby.findMany({ where: { id: { in: myRows.map((m) => m.lobbyId) }, ...(viewer.isAdmin ? {} : { hostId: { not: SIM_HOST } }), cancelledAt: null, startsAt: { lte: new Date(now), gt: new Date(now - 90 * 86_400_000) } }, select: LOBBY_SEL, orderBy: { startsAt: "desc" }, take: 60 }),
       db.rowLobby.findMany({ where: { cancelledAt: null, OR: [{ private: false }, { passHash: { not: null } }], hostId: { notIn: hidden }, startsAt: { lte: new Date(now), gt: new Date(now - 14 * 86_400_000) } }, select: LOBBY_SEL, orderBy: { startsAt: "desc" }, take: 60 }),
     ]);
     const lobbies = new Map<string, LobbyRow>([...mineL, ...allL].map((l) => [l.id, l]));

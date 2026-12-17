@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Animated, Modal, Pressable, SafeAreaView, ScrollView, StatusBar, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Animated, Modal, Pressable, ScrollView, StatusBar, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { SafeAreaView } from "../safe";
+import { shareLink } from "../files";
+import { ShareIcon } from "../icons";
 import * as Haptics from "expo-haptics";
 import Svg, { Circle, Line, Polyline, Text as SvgText } from "react-native-svg";
-import { api } from "../api";
+import { SITE, api } from "../api";
 import { F } from "../theme";
 import { useLoad } from "../ui";
 import { Wordmark } from "../wordmark";
@@ -520,7 +523,7 @@ function RaceWave({ onClose, wave: first, follow, lobby }: { onClose: () => void
           }}
         />
       ) : null}
-      {pick && snap ? <RacerSheet wave={snap.wave} lobbyId={lobby?.id} sim={s.sim ? { start: s.sim.start, speed: s.sim.speed } : null} boat={boats.find((b) => b.k === pick) ?? null} boats={boats} me={snap.me} meters={snap.meters} onClose={() => setPick(null)} onPick={setPick} /> : null}
+      {pick && snap ? <RacerSheet wave={snap.wave} follow={lobby ? (snap as { follow?: string }).follow : undefined} lobbyId={lobby?.id} sim={s.sim ? { start: s.sim.start, speed: s.sim.speed } : null} boat={boats.find((b) => b.k === pick) ?? null} boats={boats} me={snap.me} meters={snap.meters} onClose={() => setPick(null)} onPick={setPick} /> : null}
     </Modal>
   );
 }
@@ -615,7 +618,7 @@ function Pm5Box({ want, lobby, bare, noSet }: { want: number; lobby: boolean; /*
    A made-up rower in the sim gets made-up strokes, so the charts can be tried before anyone rows. */
 type BoatLine = { watts?: number; hr?: number | null; curve?: number[]; trail?: number[][]; pid?: string; strokes?: number[][] };
 type Boat = LiveBoat & { at: number };
-export function RacerSheet({ wave, lobbyId, sim, boat, boats, meters, me, onClose, onPick }: { wave: number; lobbyId?: string; sim?: { start: number; speed: number } | null; boat: Boat | null; boats: Boat[]; meters: number; me?: string; onClose: () => void; /* Another racer pressed in the race module: they are opened in this one's place. */ onPick?: (k: string) => void }) {
+export function RacerSheet({ wave, follow, lobbyId, sim, boat, boats, meters, me, onClose, onPick }: { wave: number; /* The race's follow link (its path): this racer's own is shared off it. */ follow?: string; lobbyId?: string; sim?: { start: number; speed: number } | null; boat: Boat | null; boats: Boat[]; meters: number; me?: string; onClose: () => void; /* Another racer pressed in the race module: they are opened in this one's place. */ onPick?: (k: string) => void }) {
   /* SPECTATING VERSION 1 IS LIVE (owner, 2026-12-16: "All this stuff can go live so far. The telemetry
      stuff, the race stuff"): the monitor view below for everybody; it was ROW Dev's (devFor). */
   const dev = true;
@@ -754,6 +757,15 @@ export function RacerSheet({ wave, lobbyId, sim, boat, boats, meters, me, onClos
             <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, alignItems: "center" }}>
               <TelemetryMark k={1.3} style={{ alignSelf: "center" }} />
             </View>
+            {/* THIS RACER, SHARED (owner, 2026-12-17: "up on the top right, we should probably have a share
+                button, and that shares this specific screen where we're looking at their telemetry"): the
+                race's follow page opened on them (row100k/race/[code]?racer=). */}
+            <View style={{ flex: 1 }} />
+            {follow ? (
+              <Pressable accessibilityRole="button" accessibilityLabel={`Share ${boat.name}'s telemetry`} onPress={() => void shareLink("", `${SITE}${follow}${follow.includes("?") ? "&" : "?"}racer=${encodeURIComponent(boat.k.replace(/^l:/, ""))}`).catch(() => null)} hitSlop={12} style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}>
+                <ShareIcon color={C.ink} size={22} />
+              </Pressable>
+            ) : null}
           </View>
           <HeldScroll contentContainerStyle={{ paddingBottom: 60 }}>
             <LiveView

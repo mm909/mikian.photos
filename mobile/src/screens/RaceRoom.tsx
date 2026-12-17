@@ -1,7 +1,8 @@
 import { RaceField, RacePace, type Near } from "../live/RacerPages";
 import { GapBook } from "../live/raceGap";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Animated, Modal, Pressable, SafeAreaView, ScrollView, StatusBar, Text, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Animated, Modal, Pressable, ScrollView, StatusBar, Text, View, useWindowDimensions } from "react-native";
+import { SafeAreaView } from "../safe";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import * as Haptics from "expo-haptics";
 import { ApiError, api } from "../api";
@@ -501,7 +502,7 @@ function Room({ lobby, onClose, onGo, pushed }: { lobby: RoomOpen; onClose: () =
             page={<RaceField field={field} me={snap?.me} title={title} meters={meters} avg={erg.live.avgPace} pace={erg.live.pace} hr={erg.live.hr} onOpen={setPick} />}
           />
           {beat === 0 ? <Beat beat={0} /> : null}
-          {pick && snap ? <RacerSheet wave={snap.wave} lobbyId={lobby.id} boat={boats.find((b) => b.k === pick) ?? null} boats={boats} me={snap.me} meters={meters} onClose={() => setPick(null)} onPick={setPick} /> : null}
+          {pick && snap ? <RacerSheet wave={snap.wave} follow={snap.follow ?? info?.follow} lobbyId={lobby.id} boat={boats.find((b) => b.k === pick) ?? null} boats={boats} me={snap.me} meters={meters} onClose={() => setPick(null)} onPick={setPick} /> : null}
           {/* OPT OUT (12-16b): the END sheet, sliding up; a tap off it is back to racing (no Keep racing). */}
           {leaving ? <EndSheet eyebrow="Opt out" meters={Math.floor(erg.live.meters)} seconds={erg.live.elapsedS} busy={busy} said={outSaid} onLog={() => void optOut(true)} onDiscard={() => void optOut(false)} onKeep={() => (setLeaving(false), setOutSaid(""))} /> : null}
         </SafeAreaView>
@@ -624,7 +625,7 @@ function Room({ lobby, onClose, onGo, pushed }: { lobby: RoomOpen; onClose: () =
         <SwipeBack enter={enter} goRef={slideOut} onGone={gone} bg={K.bg}>
         <SafeAreaView {...holdTouches} style={{ flex: 1, backgroundColor: K.bg }}>
           {head}
-          <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40, width: "100%", maxWidth: 760, alignSelf: "center" }}>
+          <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40, width: "100%", maxWidth: 760, alignSelf: "center" }}>
             {out && lockedOut && phase === "live" ? <Text style={[kmono(10, K.warn, 0.1), { marginTop: 6 }]}>Not connected in time · watching</Text> : null}
             {/* While it is on: no title, distance or start line (12-16b: "cut"); the course says the distance. */}
             {phase !== "done" && seat ? <Text style={[kmono(10, "#2b9ad6", 0.12), { marginTop: 6 }]}>{`You're on erg ${seat.erg}`}</Text> : null}
@@ -654,7 +655,7 @@ function Room({ lobby, onClose, onGo, pushed }: { lobby: RoomOpen; onClose: () =
         </SafeAreaView>
         {over}
         </SwipeBack>
-        {pick && snap ? <RacerSheet wave={snap.wave} lobbyId={lobby.id} boat={boats.find((b) => b.k === pick) ?? null} boats={boats} me={snap.me} meters={meters} onClose={() => setPick(null)} onPick={setPick} /> : null}
+        {pick && snap ? <RacerSheet wave={snap.wave} follow={snap.follow ?? info?.follow} lobbyId={lobby.id} boat={boats.find((b) => b.k === pick) ?? null} boats={boats} me={snap.me} meters={meters} onClose={() => setPick(null)} onPick={setPick} /> : null}
       {pages}
       </Modal>
     );
@@ -860,7 +861,7 @@ function Room({ lobby, onClose, onGo, pushed }: { lobby: RoomOpen; onClose: () =
       </SafeAreaView>
       {quiet ? null : over}
       </SwipeBack>
-      {pick && snap ? <RacerSheet wave={snap.wave} lobbyId={lobby.id} boat={boats.find((b) => b.k === pick) ?? null} boats={boats} me={snap.me} meters={meters} onClose={() => setPick(null)} onPick={setPick} /> : null}
+      {pick && snap ? <RacerSheet wave={snap.wave} follow={snap.follow ?? info?.follow} lobbyId={lobby.id} boat={boats.find((b) => b.k === pick) ?? null} boats={boats} me={snap.me} meters={meters} onClose={() => setPick(null)} onPick={setPick} /> : null}
       {pages}
       {profile !== null ? (
         <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={() => setProfile(null)}>

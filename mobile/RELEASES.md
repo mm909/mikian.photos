@@ -12,6 +12,8 @@ How the app changes (owner, 2026-12-13; CLAUDE.md "Fixes now, features on Saturd
 
 | Feature | Gate | Since | Status |
 |---|---|---|---|
+| Backyard row: 10,000 m every hour on the hour, hosted like a race; released as one feature, on his word only | `devFor`; site `BACKYARD_LIVE` | 12-17 | Built; no real PM5 yet |
+| One + with a menu; races in search and in the stories | `devFor` | 12-17 | Built |
 | OPT IN, the middle tab (events as cards, pop open, swipe back) | `devFor` in App.tsx | 12-12 | Layout redo agreed (D's big card, larger cards with a top 3, Past events page); not built |
 | Race day 2 page in the app (singles/doubles pick, view your entry) | `devFor` in RaceDayEvent.tsx | 12-13 | Built |
 | Race day 1 results in the app | via OPT IN | 12-12 | Built |

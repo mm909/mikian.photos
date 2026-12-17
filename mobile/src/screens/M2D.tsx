@@ -623,16 +623,16 @@ function Gifts({ x, y, s }: { x: number; y: number; s: number }) {
 
 /* The scene behind the head: the sky, snow falling, a drift, the presents on it at the right. The top
  * `clear` pixels keep their snow light so the words over them read. */
-function M2dScene({ w, h, clear }: { w: number; h: number; clear: number }) {
+function M2dScene({ w, h, clear, grow, snow = C.paper, uid = "" }: { w: number; h: number; clear: number; /* The card's: one pile, this size, on its own snow. */ grow?: number; snow?: string; uid?: string }) {
   if (!w || !h) return null;
   const sky = skyOf();
   const rnd = scatter(1224);
-  const ground = h - 30;
+  const ground = h - (grow ? 20 : 30);
   const flakes = Array.from({ length: Math.round((w * h) / 2400) }, (_, i) => {
     const x = rnd() * w, y = rnd() * (ground - 8), r = 0.9 + rnd() * 1.9, o = 0.3 + rnd() * 0.55;
     return <Circle key={i} cx={r1(x)} cy={r1(y)} r={r1(r)} fill="#FFFFFF" opacity={y < clear ? o * 0.45 : o} />;
   });
-  const s = Math.min(2.1, w / 200);
+  const s = grow ?? Math.min(2.1, w / 200);
   /* The drift's top edge: two curves, as [x, y] points, so a pile can be sat on it wherever it lands. */
   const curves: [number, number][][] = [
     [[0, ground + 6], [w * 0.2, ground - 6], [w * 0.42, ground + 10], [w * 0.62, ground - 2]],
@@ -653,18 +653,18 @@ function M2dScene({ w, h, clear }: { w: number; h: number; clear: number }) {
   return (
     <Svg width={w} height={h} style={{ position: "absolute", left: 0, top: 0 }}>
       <Defs>
-        <LinearGradient id="m2dsky" x1="0" y1="0" x2="0" y2="1">
+        <LinearGradient id={`m2dsky${uid}`} x1="0" y1="0" x2="0" y2="1">
           <Stop offset="0" stopColor={sky[0]} />
           <Stop offset="1" stopColor={sky[1]} />
         </LinearGradient>
       </Defs>
-      <Rect x={0} y={0} width={w} height={h} fill="url(#m2dsky)" />
+      <Rect x={0} y={0} width={w} height={h} fill={`url(#m2dsky${uid})`} />
       {flakes}
       {/* A small pile at the left, the big one at the right. */}
-      {pile(14, s * 0.55)}
+      {grow ? null : pile(14, s * 0.55)}
       {pile(w - 96 * s - 10, s)}
       {/* The drift is the page itself, white or black, so the head runs into it. */}
-      <Path d={drift} fill={C.paper} />
+      <Path d={drift} fill={snow} />
     </Svg>
   );
 }
@@ -741,6 +741,30 @@ function M2dHead({ v }: { v: M2dView }) {
         </View>
       </View>
     </View>
+  );
+}
+
+/* M2D'S CARD ON THE EVENTS TAB, IN THE PAGE'S OWN ART (owner, 2026-12-17: "we don't have the art on top of
+ * the M2D on the events page. We have it once we click into it, but we don't have it on the main page"): the
+ * same green sky, snow and presents as the head of its page, with the card's own lines over them. */
+export function M2dCard({ when, live, mine, all, onPress }: { when: string; live: boolean; mine: string; all: string; onPress: () => void }) {
+  const [box, onLayout] = useBox();
+  const ink = "#FFFFFF", soft = "rgba(255,255,255,0.82)";
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={["M2D", when, live ? "Live" : "", mine, all].filter(Boolean).join(". ")} onPress={onPress} onLayout={onLayout} style={({ pressed }) => ({ marginBottom: 12, borderRadius: 16, overflow: "hidden", opacity: pressed ? 0.85 : 1, backgroundColor: skyOf()[1], borderWidth: 1, borderColor: isDark() ? "#3a3a3a" : skyOf()[1] })}>
+      <M2dScene w={box.w} h={box.h} clear={box.h} grow={1.2} snow={isDark() ? "#1c1c1c" : "#FFFFFF"} uid="card" />
+      <View style={{ padding: 16, paddingBottom: 34 }}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+          <Text style={mono(10, false, soft, 0.12)}>{when}</Text>
+          {live ? <Text style={mono(10, true, ink, 0.12)}>Live</Text> : null}
+        </View>
+        <Text style={{ fontFamily: F.black, fontSize: 30, lineHeight: 33, color: ink, marginTop: 4 }}>M2D</Text>
+        <View style={{ marginRight: 124 }}>
+          {mine ? <Text style={{ fontFamily: F.bold, fontSize: 16, color: ink, marginTop: 8, fontVariant: ["tabular-nums"] }}>{mine}</Text> : null}
+          {all ? <Text numberOfLines={1} adjustsFontSizeToFit style={[mono(10, false, soft, 0.12), { marginTop: 8 }]}>{all}</Text> : null}
+        </View>
+      </View>
+    </Pressable>
   );
 }
 
