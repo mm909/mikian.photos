@@ -5,6 +5,8 @@ import { C, F } from "../theme";
 import { useLoad } from "../ui";
 import { Wheel } from "../pickers";
 import { RaceLive } from "./RaceLive";
+import { WorkoutPicker } from "./WorkoutPicker";
+import { raceShort, raceWorkout, type RaceWorkout } from "../erg/raceWorkout";
 import { HeatSheet, shareRace } from "./RaceDirector";
 
 /* LOBBIES, UNDER THE PLUS (owner, 2026-12-12: "I open a lobby, make it public, and say, like, 6:15
@@ -58,6 +60,8 @@ type LobbyOut = {
   series?: { n: number; of: number; everyMin: number } | null;
   /* Race day, as a race (lobbies.ts markRaceDay, 12-16): race day's white on black. */
   raceday?: boolean;
+  /* The race's piece (12-16c, erg/raceWorkout.ts): a time or intervals race; none is a distance race. */
+  workout?: RaceWorkout | null;
   results?: { name: string; numStr: string; meters: number | null; seconds: number | null; me: boolean }[];
 };
 type List = { ok: boolean; open: LobbyOut[]; invites: LobbyOut[]; mine: LobbyOut[]; history: LobbyOut[]; invitesOff: boolean };
@@ -441,28 +445,65 @@ const startsIn = (at: number) => {
   const d = Math.round(h / 24);
   return `Starts in ${d} day${d === 1 ? "" : "s"}`;
 };
-export function OpenSheet({ move, onOpen, onClose, onMade }: { /* Moving this one: its time and name only. */ move?: LobbyOut; onOpen: (b: { title: string; startsAt: number; meters: number; private: boolean }) => Promise<Record<string, unknown> | null>; onClose: () => void; /* The race made: its room opens (the sheet has closed). */ onMade?: (r: { id: string; title: string; meters: number; startsAt: number }) => void }) {
+export type OpenBody = { title: string; startsAt: number; meters: number; private: boolean; /* A race more than a distance (12-16c). */ workout?: RaceWorkout };
+export function OpenSheet({ move, onOpen, onClose, onMade }: { /* Moving this one: its time and name only. */ move?: LobbyOut; onOpen: (b: OpenBody) => Promise<Record<string, unknown> | null>; onClose: () => void; /* The race made: its room opens (the sheet has closed). */ onMade?: (r: { id: string; title: string; meters: number; startsAt: number; workout?: RaceWorkout }) => void }) {
   const D = lightD();
   const first = move ? move.startsAt : Math.ceil((Date.now() + 5 * 60_000) / 300_000) * 300_000;
   /* THE START, ON WHEELS (owner, 2026-12-14: "we need a better date/time picker when we are setting
      what time the race starts"): day · hour · minute · AM/PM. */
   const [at, setAt] = useState<number>(first);
   const [title, setTitle] = useState(move ? move.title : "");
-  const [metersText, setMetersText] = useState(String(move?.meters ?? 5000));
   const [priv, setPriv] = useState(move?.private ?? false);
   const [busy, setBusy] = useState(false);
   const [bad, setBad] = useState("");
+  /* THE RACE'S PIECE, AS THE LOG SCREEN PICKS ONE (owner, 2026-12-16 night: "this menu should be something
+     similar to the menu that I have on this main telemetry page ... my time, my distance, my interval"):
+     the log screen's own WorkoutPicker, Free left out (a race is a piece), its button START THE RACE. */
+  const [piece, setPiece] = useState<RaceWorkout>({ kind: "distance", meters: 5000 });
   /* "Starts in" moves with the clock. */
   const [, tick] = useState(0);
   useEffect(() => {
     const t = setInterval(() => tick((n) => n + 1), 15_000);
     return () => clearInterval(t);
   }, []);
-  const meters = Math.round(Number(metersText));
-  const okM = Number.isFinite(meters) && meters >= 100 && meters <= 50_000;
-  const auto = at && okM ? `${dist(meters)} at ${clock(at)}` : okM ? `${dist(meters)} row` : "Race";
+  const auto = `${raceShort({ meters: 0, workout: piece })} at ${clock(at)}`;
   const input = { height: 50, borderRadius: 12, borderWidth: 1, borderColor: D.line, paddingHorizontal: 14, fontFamily: F.bold, fontSize: 18, color: D.ink } as const;
   const past = at < Date.now() - 60_000;
+  const go = async (w: RaceWorkout) => {
+    if (past) return setBad("That time has passed.");
+    if (w.kind === "intervals" && !w.count) return setBad("Pick how many rounds.");
+    setBusy(true);
+    setBad("");
+    const name = title.trim() || (move ? move.title : `${raceShort({ meters: 0, workout: w })} at ${clock(at)}`);
+    const meters = w.kind === "distance" ? w.meters : move?.meters ?? 5000;
+    /* The site's own words when it says no (the ten-a-day limit, a time gone by); else the plain line. */
+    let r: Record<string, unknown> | null = null;
+    try {
+      r = await onOpen({ title: name, startsAt: at, meters, private: priv, ...(move ? {} : { workout: w }) });
+    } catch (e) {
+      setBusy(false);
+      return setBad(e instanceof Error && e.message ? e.message : "That didn't work. Try again.");
+    }
+    setBusy(false);
+    if (!r) return setBad("That didn't work. Try again.");
+    onClose();
+    /* STRAIGHT INTO THE ROOM (12-16b): no code page between; the room shares the code and link. */
+    if (!move && onMade && r.id) onMade({ id: String(r.id), title: name, meters: typeof r.meters === "number" ? r.meters : meters, startsAt: at, workout: w });
+  };
+  const nameAndWho = (
+    <>
+      <Text style={[mono(10, D.gray), { marginBottom: 6 }]}>Name</Text>
+      <TextInput value={title} onChangeText={(v) => setTitle(v.slice(0, 40))} placeholder={move ? move.title : auto} placeholderTextColor={D.gray} autoComplete="off" style={input} />
+      {move ? null : (
+        <>
+          <Text style={[mono(10, D.gray), { marginTop: 22, marginBottom: 6 }]}>Who can join</Text>
+          <Seg options={[{ v: false, label: "Public" }, { v: true, label: "Private" }]} value={priv} onPick={setPriv} />
+          <Text style={[mono(10, D.gray), { marginTop: 8 }]}>{priv ? "With its code or link" : "Anyone on ROW"}</Text>
+        </>
+      )}
+      {bad ? <Text style={[mono(10, D.accent), { marginTop: 12 }]}>{bad}</Text> : null}
+    </>
+  );
   return (
     <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <SafeAreaView style={{ flex: 1, backgroundColor: D.paper }}>
@@ -478,61 +519,26 @@ export function OpenSheet({ move, onOpen, onClose, onMade }: { /* Moving this on
           <Text style={{ fontFamily: F.black, fontSize: 22, color: past ? D.accent : D.ink, marginTop: 24, marginBottom: 6 }}>{past ? "That time has passed" : startsIn(at)}</Text>
           <StartWheels at={at} onAt={setAt} />
 
-          {move ? null : (
+          {move ? (
             <>
-              <Text style={[mono(10, D.gray), { marginTop: 22, marginBottom: 6 }]}>Distance</Text>
-              <View style={{ justifyContent: "center" }}>
-                <TextInput value={metersText} onChangeText={(v) => setMetersText(v.replace(/\D/g, "").slice(0, 5))} selectTextOnFocus keyboardType="number-pad" inputMode="numeric" autoComplete="off" style={[input, { width: "100%", minWidth: 0, fontFamily: F.black, fontSize: 30, height: 62, color: okM ? D.ink : D.accent }]} />
-                <Text pointerEvents="none" style={[mono(12, D.gray), { position: "absolute", right: 16 }]}>m</Text>
-              </View>
-              <View style={{ flexDirection: "row", gap: 6, marginTop: 8 }}>
-                {METERS.map((m) => (
-                  <Pressable key={m} accessibilityRole="button" onPress={() => setMetersText(String(m))} style={{ flex: 1, height: 34, borderRadius: 9, borderWidth: 1, borderColor: meters === m ? D.ink : D.line, backgroundColor: meters === m ? D.ink : "transparent", alignItems: "center", justifyContent: "center" }}>
-                    <Text style={mono(10, meters === m ? D.paper : D.ink)}>{dist(m)}</Text>
-                  </Pressable>
-                ))}
-              </View>
+              <View style={{ marginTop: 22 }}>{nameAndWho}</View>
+              <Pressable accessibilityRole="button" disabled={past || busy} onPress={() => void go(raceWorkout(move))} style={({ pressed }) => ({ marginTop: 28, height: 56, borderRadius: 14, backgroundColor: D.accent, alignItems: "center", justifyContent: "center", opacity: past || busy ? 0.4 : pressed ? 0.8 : 1 })}>
+                <Text style={{ fontFamily: F.black, fontSize: 18, color: C.onAccent, textTransform: "uppercase" }}>{busy ? "One moment" : "Save"}</Text>
+              </Pressable>
             </>
+          ) : (
+            <View style={{ marginTop: 26 }}>
+              <WorkoutPicker
+                only={["distance", "time", "intervals"]}
+                start={{ kind: "distance" }}
+                cta="Start the race"
+                busy={busy}
+                onChange={(w) => w.kind !== "free" && setPiece(w)}
+                onGo={(w) => w.kind !== "free" && void go(w)}
+                note={nameAndWho}
+              />
+            </View>
           )}
-
-          <Text style={[mono(10, D.gray), { marginTop: 22, marginBottom: 6 }]}>Name</Text>
-          <TextInput value={title} onChangeText={(v) => setTitle(v.slice(0, 40))} placeholder={auto} placeholderTextColor={D.gray} autoComplete="off" style={input} />
-
-          {move ? null : (
-            <>
-              <Text style={[mono(10, D.gray), { marginTop: 22, marginBottom: 6 }]}>Who can join</Text>
-              <Seg options={[{ v: false, label: "Public" }, { v: true, label: "Private" }]} value={priv} onPick={setPriv} />
-              <Text style={[mono(10, D.gray), { marginTop: 8 }]}>{priv ? "With its code or link" : "Anyone on ROW"}</Text>
-            </>
-          )}
-
-          <Pressable
-            accessibilityRole="button"
-            disabled={past || !okM || busy}
-            onPress={async () => {
-              if (past || !okM) return;
-              setBusy(true);
-              setBad("");
-              const name = title.trim() || auto;
-              /* The site's own words when it says no (the ten-a-day limit, a time gone by); else the plain line. */
-              let r: Record<string, unknown> | null = null;
-              try {
-                r = await onOpen({ title: name, startsAt: at, meters, private: priv });
-              } catch (e) {
-                setBusy(false);
-                return setBad(e instanceof Error && e.message ? e.message : "That didn't work. Try again.");
-              }
-              setBusy(false);
-              if (!r) return setBad("That didn't work. Try again.");
-              onClose();
-              /* STRAIGHT INTO THE ROOM (12-16b): no code page between; the room shares the code and link. */
-              if (!move && onMade && r.id) onMade({ id: String(r.id), title: name, meters, startsAt: at });
-            }}
-            style={({ pressed }) => ({ marginTop: 28, height: 56, borderRadius: 14, backgroundColor: D.accent, alignItems: "center", justifyContent: "center", opacity: past || !okM || busy ? 0.4 : pressed ? 0.8 : 1 })}
-          >
-            <Text style={{ fontFamily: F.black, fontSize: 18, color: C.onAccent, textTransform: "uppercase" }}>{busy ? "One moment" : move ? "Save" : "Start the race"}</Text>
-          </Pressable>
-          {bad ? <Text style={[mono(10, D.accent), { marginTop: 8 }]}>{bad}</Text> : null}
         </ScrollView>
       </SafeAreaView>
     </Modal>

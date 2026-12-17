@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { rateLimit } from "@/lib/rateLimit";
 import { blockedIds } from "@/lib/rowSocial";
 import { notifyLobbyInvite } from "@/lib/rowNotify";
-import { LOBBY_SEL, OPEN_AFTER_MS, OPT_CLOSE_MS, SERIES_MAX, SIM_HOST, byCode, codeOf, followOf, seriesNow, creditIn, ergSetOf, heatOf, heatsOut, putErgSet, inWithout, invitesOff, passOf, lobbiesClosedTo, lobbiesOut, mayView, openForMs, raceCapMs, resultsOf, settle, newCode, setInvitesOff, type LobbyRow } from "@/app/row100k/lobbies";
+import { LOBBY_SEL, OPEN_AFTER_MS, OPT_CLOSE_MS, SERIES_MAX, SIM_HOST, byCode, codeOf, followOf, seriesNow, creditIn, ergSetOf, heatOf, heatsOut, putErgSet, inWithout, invitesOff, passOf, lobbiesClosedTo, lobbiesOut, mayView, metersOfWorkout, openForMs, raceWorkoutIn, raceCapMs, resultsOf, settle, newCode, setInvitesOff, type LobbyRow } from "@/app/row100k/lobbies";
 import { raceScreenPath } from "@/app/row100k/raceScreen";
 import { asRower, no, yes } from "../social";
 
@@ -20,7 +20,8 @@ const AHEAD_MS = 366 * 86_400_000;
  *                  heats and who is on which erg, the link to follow it, and (its director) the
  *                  TV board's and the stream overlay's
  * POST { action }
- *   open    { title, startsAt (ms), meters, private }    a new race; startsAt any minute (12-16), any day
+ *   open    { title, startsAt (ms), meters, private,     a new race (+ workout: a time or intervals race,
+ *             workout? }                                 12-16c, row100k/lobbies.ts raceWorkoutIn); startsAt any minute (12-16), any day
  *                                                        up to a year ahead (12-16c);
  *                                                        nothing of race day (12-16b: its waves are
  *                                                        made ahead, scripts/raceday-waves.mjs);
@@ -167,8 +168,13 @@ export async function POST(req: Request) {
     /* ANY DAY AHEAD (owner, 2026-12-16 night: "Start a race: why only 2 weeks ahead? Allow any date"): up to a
        year out, a guard on a slipped wheel, not on the rower (ten races a day is the guard on cost). */
     if (!Number.isFinite(startsAt) || startsAt < Date.now() - 60_000 || startsAt > Date.now() + AHEAD_MS) return no("Pick a start in the next year.", 400);
-    const meters = distOf(body.meters);
+    /* A RACE'S PIECE (12-16c): a distance, a time or intervals, off the app's workout picker; `meters`
+       alone is a distance race, as the app sent before. */
+    const wk = body.workout !== undefined ? raceWorkoutIn(body.workout) : null;
+    if (body.workout !== undefined && !wk) return no("Pick a distance, a time or intervals.", 400);
+    const meters = wk ? metersOfWorkout(wk) : distOf(body.meters);
     if (!meters) return no("Pick a distance, 100 m to 50 km.", 400);
+    const workout = wk && wk.kind !== "distance" ? wk : undefined;
     const priv = body.private === true;
     const pw = priv ? str(body.password, 40) : "";
     if (startsAt + (times - 1) * everyMin * 60_000 > Date.now() + AHEAD_MS + 86_400_000) return no("Pick a start in the next year.", 400);
@@ -176,7 +182,7 @@ export async function POST(req: Request) {
     let first: { id: string; num: number; code: string | null } | null = null;
     for (let i = 0; i < times; i++) {
       const at = new Date(startsAt + i * everyMin * 60_000);
-      const l = await db.rowLobby.create({ data: { hostId: me.id, title: titles[i] || title, startsAt: at, meters, private: priv, code } });
+      const l = await db.rowLobby.create({ data: { hostId: me.id, title: titles[i] || title, startsAt: at, meters, private: priv, code, ...(workout ? { workout } : {}) } });
       if (pw) await db.rowLobby.update({ where: { id: l.id }, data: { passHash: passOf(l.id, pw) } });
       await db.rowLobbyMember.create({ data: { lobbyId: l.id, participantId: me.id, joinedAt: new Date() } });
       await db.rowLobbyHeat.create({ data: { lobbyId: l.id, n: 1, meters, startsAt: at } });

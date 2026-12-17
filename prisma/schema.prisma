@@ -2227,6 +2227,12 @@ model RowLobby {
   /// The heat on the water now (owner, 2026-12-14: "race day is multiple races ... back to back
   /// to back"); null is heat 1. Each heat is its own race in the live store (lobbies.ts heatKey).
   heat        Int?
+  /// The race's piece when it is more than a distance (owner, 2026-12-16 night: "race can be something
+  /// more than just distance. It can be time"): { kind: "time", seconds } or { kind: "intervals", unit,
+  /// work, rest, count }, as the app's erg/workout.ts Workout. Null is a distance race of `meters`. On a
+  /// time or intervals race `meters` holds what a 2:00/500 m rower covers in it (row100k/lobbies.ts
+  /// raceWorkoutOf), so its time on the water and limit come out right. Additive (12-16c).
+  workout     Json?
   cancelledAt DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
