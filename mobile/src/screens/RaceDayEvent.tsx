@@ -31,7 +31,8 @@ export const STREAM_URL = "";
 
 const K = { bg: "#000000", ink: "#F5F5F5", gray: "#8C8C8C", soft: "#cfcfcf", line: "#262626", card: "#0d0d0d", room: "#2b9ad6" };
 const kmono = (size: number, color = K.gray, track = 0.14) => ({ fontFamily: F.mono, fontSize: size, letterSpacing: size * track, color, textTransform: "uppercase" as const });
-type RemoteWave = { n: number; format: Format; at: number; time: string; full: boolean; test?: boolean };
+/* `lobby`: the wave is a race (12-16b, scripts/raceday-waves.mjs), its id; it opens as every race opens. */
+type RemoteWave = { n: number; format: Format; at: number; time: string; full: boolean; test?: boolean; lobby?: string };
 type Remote = { waves: RemoteWave[]; mine: { waves: number[] } | null; testIn?: boolean };
 const REMOTE = "/api/row100k/raceday2/remote";
 
@@ -43,7 +44,7 @@ const until = (ms: number) => {
   return `in ${Math.round(h / 24)} days`;
 };
 
-type Open = null | { signup: { start?: Format; edit?: Format; share?: Format } } | "remote" | "board" | { wave: number; follow?: boolean };
+type Open = null | { signup: { start?: Format; edit?: Format; share?: Format } } | "remote" | "board" | { wave: number; follow?: boolean } | { lobby: { id: string; title: string; meters: number; startsAt: number } };
 
 export function RaceDayEvent({ onScrollDir }: { onScrollDir?: (down: boolean) => void } = {}) {
   /* The bar grows and shrinks with the scroll, as on every page (owner, 2026-12-13). */
@@ -93,6 +94,8 @@ function RaceDayPage() {
   }, []);
   const now = Date.now();
   const list = remote.data?.waves ?? [];
+  /* A wave pressed: its race room once it is a race (12-16b), else the wave's own screen as before. */
+  const openOf = (w: RemoteWave): Open => (w.lobby ? { lobby: { id: w.lobby, title: `Race day 2 · Wave ${w.n} · ${w.format === "double" ? "Doubles" : "Singles"}`, meters: s?.race.meters ?? 5000, startsAt: w.at } } : { wave: w.n });
   /* The wave on the water now (RaceLive.tsx currentWave): the one started, or the next from ten
      minutes before its gun, moving on wave by wave (owner, 2026-12-15, the gym test: '"Watch the race"
      on race day 2 should follow the current wave (wave 1, 2, 3...)'). */
@@ -143,6 +146,9 @@ function RaceDayPage() {
       ) : null}
       {open === "board" ? <RaceBoard onClose={() => setOpen(null)} /> : null}
       {open && typeof open === "object" && "wave" in open ? <RaceLive wave={open.wave} follow={open.follow} onClose={() => setOpen(null)} /> : null}
+      {/* A WAVE THAT IS A RACE opens its race room, the one every race has (the owner's review, 2026-12-16
+          evening: "Race day = ordinary races ... Same flow a normal person uses"). */}
+      {open && typeof open === "object" && "lobby" in open ? <RaceLive lobby={open.lobby} onClose={() => setOpen(null)} /> : null}
 
       {/* THE HEAD, the iris on the right (owner, 2026-12-15: "We want to show the iris"). */}
       <Text style={kmono(11)}>{s ? s.race.when : "Race day 2"}</Text>
@@ -154,7 +160,7 @@ function RaceDayPage() {
 
       {/* LIVE NOW, at the top while a wave is on the water. */}
       {live ? (
-        <Pressable accessibilityRole="button" onPress={() => setOpen({ wave: live.n, follow: true })} style={({ pressed }) => ({ marginTop: 20, padding: 16, borderRadius: 14, backgroundColor: K.ink, opacity: pressed ? 0.85 : 1 })}>
+        <Pressable accessibilityRole="button" onPress={() => setOpen(live.lobby ? openOf(live) : { wave: live.n, follow: true })} style={({ pressed }) => ({ marginTop: 20, padding: 16, borderRadius: 14, backgroundColor: K.ink, opacity: pressed ? 0.85 : 1 })}>
           <Text style={kmono(10, "#3a3a3a")}>{`${live.test ? "Test" : `Wave ${live.n}`} · ${now < live.at ? `gun ${until(live.at - now)}` : "live now"}`}</Text>
           <Text style={{ fontFamily: F.black, fontSize: 22, color: K.bg, textTransform: "uppercase", marginTop: 4 }}>Watch the race ›</Text>
         </Pressable>
@@ -239,7 +245,7 @@ function RaceDayPage() {
         const isNext = next?.n === w.n;
         const yours = myWaves.has(w.n) || remoteWaves.has(w.n);
         return (
-          <Pressable key={w.n} accessibilityRole="button" onPress={() => setOpen({ wave: w.n })} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", paddingVertical: 12, borderBottomWidth: 1, borderColor: K.line, opacity: pressed ? 0.6 : done ? 0.5 : 1 })}>
+          <Pressable key={w.n} accessibilityRole="button" onPress={() => setOpen(openOf(w))} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", paddingVertical: 12, borderBottomWidth: 1, borderColor: K.line, opacity: pressed ? 0.6 : done ? 0.5 : 1 })}>
             <Text style={[kmono(12, K.gray, 0.06), { width: 78 }]}>{w.time}</Text>
             <Text style={{ flex: 1, fontFamily: F.bold, fontSize: 16, color: K.ink }}>{`${w.test ? "Test" : `Wave ${w.n}`} · ${w.format === "double" ? "Doubles" : "Singles"}`}</Text>
             <Text style={kmono(10, isLive ? K.room : yours ? K.ink : K.gray, 0.1)}>{done ? "Done" : isLive ? "Live" : yours ? "Yours" : isNext ? until(w.at - now) : ""}</Text>

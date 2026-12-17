@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { avatarsFor, blockedIds } from "@/lib/rowSocial";
-import { LOBBY_SEL, OPEN_AFTER_MS, SIM_HOST, heatKey, heatOf, lobbiesClosedTo, mayView, resultsOf, type LobbyRow } from "@/app/row100k/lobbies";
+import { LOBBY_SEL, OPEN_AFTER_MS, SIM_HOST, heatKey, heatOf, lobbiesClosedTo, mayView, raceDaysOf, resultsOf, type LobbyRow } from "@/app/row100k/lobbies";
 import { bestAt, simSnapshot, snapOf, type LiveBoat } from "@/app/row100k/raceday2Live";
 import { fmtRaceSeconds } from "@/app/row100k/raceday2";
 import { simFieldOf } from "@/app/row100k/devSims";
@@ -38,6 +38,8 @@ type HistoryRow = {
   mine: { meters: number | null; time: string | null } | null;
   winner: { name: string; time: string | null; meters: number | null } | null;
   sim: boolean;
+  /* Race day's black card on the past side too (12-16b). */
+  raceday?: boolean;
 };
 
 const num3 = (n: number) => String(n).padStart(3, "0");
@@ -84,6 +86,7 @@ export async function GET(req: Request) {
        done, whatever the clock says (owner, 2026-12-16: a race whose rowers all left "should go away"). */
     const ended = await resultsOf([...lobbies.keys()]).catch(() => new Map<string, unknown>());
     const rows = new Map<string, HistoryRow>();
+    const racedays = await raceDaysOf([...lobbies.keys()]).catch(() => new Set<string>());
     for (const l of lobbies.values()) {
       const ms = members.filter((m) => m.lobbyId === l.id);
       const st = await standingsOf(l, me.id, ms, who);
@@ -105,6 +108,7 @@ export async function GET(req: Request) {
         mine: meAt >= 0 ? { meters: st[meAt].meters, time: st[meAt].seconds !== null ? fmtRaceSeconds(st[meAt].seconds as number) : null } : null,
         winner: first ? { name: first.name, time: first.seconds !== null ? fmtRaceSeconds(first.seconds) : null, meters: first.meters } : null,
         sim: l.hostId === SIM_HOST,
+        raceday: racedays.has(l.id),
       });
     }
     const inIds = new Set(mineL.map((l) => l.id));

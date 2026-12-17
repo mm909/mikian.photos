@@ -4,6 +4,7 @@ import { rateLimit } from "@/lib/rateLimit";
 import { resolveViewer } from "@/lib/row100kViewer";
 import { RACE2, clock, isGender, signupOpen } from "@/app/row100k/raceday2";
 import { listRemote, remoteClosedTo, remoteWaves, tellOwnerRemote } from "@/app/row100k/raceday2Live";
+import { waveLobbiesOf } from "@/app/row100k/lobbies";
 import { TEST_WAVE, simState, testWaveOn } from "@/app/row100k/devSims";
 
 /* RACE DAY 2, REMOTE (raceday2Live.ts). In development: the owner's alone in production.
@@ -40,13 +41,15 @@ async function answer(userId: string | null, isAdmin = false) {
   /* THE TEST WAVE (devSims.ts TestWave): listed to an admin alone, after the night's four, `test`. */
   const test = isAdmin && testWaveOn(sims.test) ? sims.test : undefined;
   const mine = userId ? rows.find((x) => x.userId === userId && !x.withdrewAt) ?? null : null;
+  /* 12-16b: a wave made a race (lobbies.ts waveLobbiesOf, scripts/raceday-waves.mjs) carries its race's id. */
+  const races = await waveLobbiesOf(RACE2.slug).catch(() => new Map<number, string>());
   return NextResponse.json(
     {
       ok: true,
       open: signupOpen(),
       meters: RACE2.meters,
       waves: [
-        ...remoteWaves(rows).map(({ remote: _r, ...w }) => (sim && w.n === sim.n ? { ...w, at: sim.start } : w)),
+        ...remoteWaves(rows).map(({ remote: _r, ...w }) => ({ ...(sim && w.n === sim.n ? { ...w, at: sim.start } : w), ...(races.has(w.n) ? { lobby: races.get(w.n) } : {}) })),
         ...(test ? [{ n: TEST_WAVE, format: test.format, at: test.start, time: clock(test.start), full: false, test: true }] : []),
       ],
       ...(test ? { testIn: !!userId && test.in.includes(userId) } : {}),

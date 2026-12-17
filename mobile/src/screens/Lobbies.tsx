@@ -376,12 +376,13 @@ function LockedJoin({ onJoin, onWatch }: { onJoin: (password: string) => Promise
    this white on black"): ink on the page, blue on what acts. */
 const lightD = () => ({ paper: C.paper, ink: C.ink, gray: C.gray, line: C.line, pale: C.pale, accent: C.accent });
 
-/* Day, hour, minute, AM/PM, and quick picks. Two weeks ahead at most, as the site takes.
+/* Day, hour, minute, AM/PM. Two weeks ahead at most, as the site takes.
    ANY MINUTE (owner, 2026-12-16: "we should be able to put in races in non just 5-minute increments ...
    It's fine if it defaults to a rounded 5 number, but if I want to start something in the next 1 minute,
-   then let me do that"): the minute wheel has all sixty, and IN 1 MIN is the first pick. */
+   then let me do that"): the minute wheel has all sixty.
+   ONE PICKER (owner's review, 2026-12-16 evening: "Drop the 'in 1 / 5 / 15 min' chips — just a
+   date-time"): the quick picks are gone; the wheels are the one way to say when. */
 function StartWheels({ at, onAt }: { at: number; onAt: (ms: number) => void }) {
-  const D = lightD();
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const days = Array.from({ length: 14 }, (_, i) => today.getTime() + i * 86_400_000);
@@ -395,22 +396,8 @@ function StartWheels({ at, onAt }: { at: number; onAt: (ms: number) => void }) {
     t.setHours((hh % 12) + (p ? 12 : 0), mi, 0, 0);
     onAt(t.getTime());
   };
-  const soon = (min: number) => onAt(Math.ceil((Date.now() + min * 60_000) / 60_000) * 60_000);
   return (
     <View>
-      <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
-        {[
-          [1, "In 1 min"],
-          [5, "5 min"],
-          [15, "15 min"],
-          [30, "30 min"],
-          [60, "1 hour"],
-        ].map(([m, l]) => (
-          <Pressable key={String(m)} accessibilityRole="button" onPress={() => soon(Number(m))} style={({ pressed }) => ({ paddingHorizontal: 12, height: 34, borderRadius: 17, borderWidth: 1, borderColor: D.line, justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
-            <Text style={mono(10, D.ink)}>{String(l)}</Text>
-          </Pressable>
-        ))}
-      </View>
       <View style={{ flexDirection: "row", gap: 6 }}>
         <Wheel label="Start, day" items={days.map((t, i) => (i === 0 ? "Today" : i === 1 ? "Tomorrow" : new Date(t).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })))} index={dayIx} onIndex={(i) => put(i, h12, minIx, pm)} flex={1.7} />
         <Wheel label="Start, hour" items={Array.from({ length: 12 }, (_, i) => String(i + 1))} index={h12 - 1} onIndex={(i) => put(dayIx, i + 1, minIx, pm)} flex={0.7} />
@@ -425,58 +412,47 @@ function StartWheels({ at, onAt }: { at: number; onAt: (ms: number) => void }) {
    5 minutes from now ... the title should be ... 5K at this time"; 2026-12-14: "for the distance, we
    probably want more like an autofill, something that's autofilled, but then letting us input
    something there ... with just like a text box"; "Maybe we just do public, private, and private you
-   have a code, and public is just public"). Once started, the race's code and its link to send.
+   have a code, and public is just public").
    NO PM5 NEEDED TO START ONE (owner, 2026-12-16: "You don't have to connect your rower to make a race,
    but you do have to connect a rower to opt in ... I am going to the gym at 2:00 and I want to set up a
    race for 2:00"). The first start is the next five-minute mark at least five minutes off.
-   RACE DAY (`raceday`, ROW Dev's, an admin's): the race made as race day (lobbies.ts markRaceDay), named
-   "Race day" unless typed, drawn in race day's black; the same race otherwise. */
-export function OpenSheet({ move, onOpen, onClose, onMade, raceday: racedayOk }: { /* Moving this one: its time and name only. */ move?: LobbyOut; onOpen: (b: { title: string; startsAt: number; meters: number; private: boolean; raceday?: boolean; repeat?: { times: number; everyMin: number; titles: string[] } }) => Promise<Record<string, unknown> | null>; onClose: () => void; /* OPEN THE RACE once made (the races page). */ onMade?: (r: { id: string; title: string; meters: number; startsAt: number }) => void; /* The race day switch (ROW Dev). */ raceday?: boolean }) {
+   12-16b, the owner's review of the PDF (2026-12-16 evening): "Create: NO repeat. Drop the 'in 1 / 5 / 15
+   min' chips — just a date-time. Drop 'today 11:14 a.m. · in 1 minute' at the bottom; show 'starts in X'
+   somewhere. Keep distance + suggested distances. Public/private: good. Remove the race-day flag." And "Skip
+   Fig 27 (code + follow link page after Start): Start goes straight to the race room." So: the wheels; the
+   label over them is the one "Starts in 4 min"; distance and its picks; name; who can join; START THE
+   RACE, which closes the sheet and opens the race's room (`onMade`), where its code and link are shared.
+   Nothing here is race day's: race day's waves are ordinary races made ahead (scripts/raceday-waves.mjs). */
+const startsIn = (at: number) => {
+  const m = Math.ceil((at - Date.now()) / 60_000);
+  if (m <= 1) return "Starts in 1 min";
+  if (m < 60) return `Starts in ${m} min`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `Starts in ${h} h${m % 60 ? ` ${m % 60} min` : ""}`;
+  const d = Math.round(h / 24);
+  return `Starts in ${d} day${d === 1 ? "" : "s"}`;
+};
+export function OpenSheet({ move, onOpen, onClose, onMade }: { /* Moving this one: its time and name only. */ move?: LobbyOut; onOpen: (b: { title: string; startsAt: number; meters: number; private: boolean }) => Promise<Record<string, unknown> | null>; onClose: () => void; /* The race made: its room opens (the sheet has closed). */ onMade?: (r: { id: string; title: string; meters: number; startsAt: number }) => void }) {
   const D = lightD();
   const first = move ? move.startsAt : Math.ceil((Date.now() + 5 * 60_000) / 300_000) * 300_000;
   /* THE START, ON WHEELS (owner, 2026-12-14: "we need a better date/time picker when we are setting
-     what time the race starts"): quick picks for soon, and day · hour · minute · AM/PM wheels. */
+     what time the race starts"): day · hour · minute · AM/PM. */
   const [at, setAt] = useState<number>(first);
   const [title, setTitle] = useState(move ? move.title : "");
   const [metersText, setMetersText] = useState(String(move?.meters ?? 5000));
   const [priv, setPriv] = useState(move?.private ?? false);
-  const [day, setDay] = useState(false);
   const [busy, setBusy] = useState(false);
   const [bad, setBad] = useState("");
-  const [made, setMade] = useState<{ id: string; code: string; follow: string; title: string; private: boolean; times: number } | null>(null);
-  /* REPEAT (owner, 2026-12-15: "I'm going to be rowing a 10K every hour on the hour for 5 hours ... do
-     we set up 5 races beforehand? I feel like that's a little confusing"): once, or every hour so many
-     times; one code for all of them (lobbies.ts series). */
-  const [times, setTimes] = useState(1);
-  const hours = Array.from({ length: times }, (_, i) => at + i * 3_600_000);
+  /* "Starts in" moves with the clock. */
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => tick((n) => n + 1), 15_000);
+    return () => clearInterval(t);
+  }, []);
   const meters = Math.round(Number(metersText));
   const okM = Number.isFinite(meters) && meters >= 100 && meters <= 50_000;
-  const auto = day ? "Race day" : at && okM ? `${dist(meters)} at ${clock(at)}` : okM ? `${dist(meters)} row` : "Race";
+  const auto = at && okM ? `${dist(meters)} at ${clock(at)}` : okM ? `${dist(meters)} row` : "Race";
   const input = { height: 50, borderRadius: 12, borderWidth: 1, borderColor: D.line, paddingHorizontal: 14, fontFamily: F.bold, fontSize: 18, color: D.ink } as const;
-  if (made)
-    return (
-      <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-        <SafeAreaView style={{ flex: 1, backgroundColor: D.paper }}>
-          <View style={{ padding: 20, flex: 1 }}>
-            <Text style={mono(10, D.gray)}>{[made.private ? "Private" : "Public", made.times > 1 ? `Every hour · ${made.times} times` : ""].filter(Boolean).join(" · ")}</Text>
-            <Text style={{ fontFamily: F.black, fontSize: 26, color: D.ink, textTransform: "uppercase", marginTop: 6 }}>{made.title}</Text>
-            <Text style={[mono(11, D.gray), { marginTop: 28 }]}>Code</Text>
-            <Text style={{ fontFamily: F.black, fontSize: 72, lineHeight: 78, color: D.ink, letterSpacing: 10, fontVariant: ["tabular-nums"] }}>{made.code}</Text>
-            <Pressable accessibilityRole="button" onPress={() => void shareRace(made.title, made.follow)} style={({ pressed }) => ({ marginTop: 24, height: 56, borderRadius: 14, backgroundColor: D.accent, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.8 : 1 })}>
-              <Text style={{ fontFamily: F.black, fontSize: 18, color: C.onAccent, textTransform: "uppercase" }}>Send the follow link</Text>
-            </Pressable>
-            {onMade ? (
-              <Pressable accessibilityRole="button" onPress={() => (onClose(), onMade({ id: made.id, title: made.title, meters, startsAt: at }))} style={({ pressed }) => ({ marginTop: 10, height: 52, borderRadius: 14, borderWidth: 1, borderColor: D.ink, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.8 : 1 })}>
-                <Text style={{ fontFamily: F.black, fontSize: 16, color: D.ink, textTransform: "uppercase" }}>Open the race</Text>
-              </Pressable>
-            ) : null}
-            <Pressable accessibilityRole="button" onPress={onClose} style={({ pressed }) => ({ marginTop: 10, height: 52, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.6 : 1 })}>
-              <Text style={{ fontFamily: F.black, fontSize: 16, color: D.gray, textTransform: "uppercase" }}>Done</Text>
-            </Pressable>
-          </View>
-        </SafeAreaView>
-      </Modal>
-    );
   const past = at < Date.now() - 60_000;
   return (
     <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
@@ -489,28 +465,9 @@ export function OpenSheet({ move, onOpen, onClose, onMade, raceday: racedayOk }:
             </Pressable>
           </View>
 
-          <Text style={[mono(10, D.gray), { marginTop: 22, marginBottom: 6 }]}>Starts at</Text>
+          {/* "STARTS IN X", ONCE: over the wheels, where "Starts at" was. */}
+          <Text style={{ fontFamily: F.black, fontSize: 22, color: past ? D.accent : D.ink, marginTop: 24, marginBottom: 6 }}>{past ? "That time has passed" : startsIn(at)}</Text>
           <StartWheels at={at} onAt={setAt} />
-          <Text style={[mono(10, past ? D.accent : D.gray), { marginTop: 6 }]}>{!past ? `${dayWord(at)} · ${clock(at)} · ${until(at)}` : "That time has passed"}</Text>
-
-          {move || day ? null : (
-            <>
-              <Text style={[mono(10, D.gray), { marginTop: 22, marginBottom: 6 }]}>Repeat</Text>
-              <Seg options={[{ v: false, label: "Once" }, { v: true, label: "Every hour" }]} value={times > 1} onPick={(v) => setTimes(v ? Math.max(times, 5) : 1)} />
-              {times > 1 ? (
-                <>
-                  <View style={{ flexDirection: "row", gap: 6, marginTop: 8 }}>
-                    {[2, 3, 4, 5, 6, 8].map((n) => (
-                      <Pressable key={n} accessibilityRole="button" accessibilityLabel={`${n} times`} onPress={() => setTimes(n)} style={{ flex: 1, height: 34, borderRadius: 9, borderWidth: 1, borderColor: times === n ? D.ink : D.line, backgroundColor: times === n ? D.ink : "transparent", alignItems: "center", justifyContent: "center" }}>
-                        <Text style={mono(10, times === n ? D.paper : D.ink)}>{`${n}×`}</Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                  <Text style={[mono(10, D.gray), { marginTop: 8 }]}>{hours.map(clock).join(" · ")}</Text>
-                </>
-              ) : null}
-            </>
-          )}
 
           {move ? null : (
             <>
@@ -540,21 +497,6 @@ export function OpenSheet({ move, onOpen, onClose, onMade, raceday: racedayOk }:
             </>
           )}
 
-          {/* RACE DAY, AS A RACE (ROW Dev, an admin's; owner, 2026-12-16: "When you make a race ... it's going
-              to be called race day, it's a 5K ... people can join remotely"). */}
-          {!move && racedayOk ? (
-            <View style={{ flexDirection: "row", alignItems: "center", marginTop: 22, padding: 14, borderRadius: 12, backgroundColor: day ? "#000000" : "transparent", borderWidth: 1, borderColor: day ? "#000000" : D.line }}>
-              <View style={{ flex: 1 }}>
-                <Text style={{ fontFamily: F.black, fontSize: 16, color: day ? "#F5F5F5" : D.ink, textTransform: "uppercase" }}>Race day</Text>
-                <Text style={[mono(9, day ? "#8C8C8C" : D.gray), { marginTop: 2 }]}>Dev</Text>
-              </View>
-              <Switch value={day} onValueChange={(v) => {
-                  setDay(v);
-                  if (v) setTimes(1);
-                }} />
-            </View>
-          ) : null}
-
           <Pressable
             accessibilityRole="button"
             disabled={past || !okM || busy}
@@ -563,12 +505,19 @@ export function OpenSheet({ move, onOpen, onClose, onMade, raceday: racedayOk }:
               setBusy(true);
               setBad("");
               const name = title.trim() || auto;
-              /* Each hour its own name unless one is typed: "10K at 2:00 PM", "10K at 3:00 PM". */
-              const r = await onOpen({ title: name, startsAt: at, meters, private: priv, ...(day ? { raceday: true } : {}), ...(times > 1 ? { repeat: { times, everyMin: 60, titles: hours.map((h) => title.trim() || `${dist(meters)} at ${clock(h)}`) } } : {}) });
+              /* The site's own words when it says no (the ten-a-day limit, a time gone by); else the plain line. */
+              let r: Record<string, unknown> | null = null;
+              try {
+                r = await onOpen({ title: name, startsAt: at, meters, private: priv });
+              } catch (e) {
+                setBusy(false);
+                return setBad(e instanceof Error && e.message ? e.message : "That didn't work. Try again.");
+              }
               setBusy(false);
               if (!r) return setBad("That didn't work. Try again.");
-              if (move) onClose();
-              else setMade({ id: String(r.id ?? ""), code: String(r.code ?? ""), follow: String(r.follow ?? `/race/${String(r.code ?? "")}`), title: name, private: priv, times });
+              onClose();
+              /* STRAIGHT INTO THE ROOM (12-16b): no code page between; the room shares the code and link. */
+              if (!move && onMade && r.id) onMade({ id: String(r.id), title: name, meters, startsAt: at });
             }}
             style={({ pressed }) => ({ marginTop: 28, height: 56, borderRadius: 14, backgroundColor: D.accent, alignItems: "center", justifyContent: "center", opacity: past || !okM || busy ? 0.4 : pressed ? 0.8 : 1 })}
           >

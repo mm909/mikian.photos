@@ -60,6 +60,27 @@ export async function raceDaysOf(ids: string[]): Promise<Set<string>> {
   return new Set(rows.map((r) => r.key.slice(5)));
 }
 
+/* RACE DAY'S WAVES ARE ORDINARY RACES (the owner's review, 2026-12-16 evening: "Make race day lobby 1,
+   waves 1, 2, 3, 4 with their start times as normal races (public, joinable remotely). Link each wave to
+   its race in the back end; no special race-day flag in create. Same flow a normal person uses").
+   scripts/raceday-waves.mjs makes each wave of race day 2 (raceday2.ts RACE2.waves) a public race ahead
+   of the night, marked race day (kind.<id>, above, for its look) and linked both ways in the same
+   settings: `wave.<slug>.<n>` → the race's id, `waveof.<lobbyId>` → "<slug>.<n>". Nothing in the start
+   sheet knows any of it. */
+export const waveLinkKey = (slug: string, n: number): string => `wave.${slug}.${n}`;
+export const waveOfKey = (lobbyId: string): string => `waveof.${lobbyId}`;
+/* The night's waves that are races: wave number → the race (not cancelled). */
+export async function waveLobbiesOf(slug: string): Promise<Map<number, string>> {
+  const rows = await db.rowSetting.findMany({ where: { challenge: OFF_SPACE, key: { startsWith: `wave.${slug}.` } }, select: { key: true, value: true } });
+  const live = new Set((await db.rowLobby.findMany({ where: { id: { in: rows.map((r) => r.value) }, cancelledAt: null }, select: { id: true } })).map((l) => l.id));
+  const out = new Map<number, string>();
+  for (const r of rows) {
+    const n = Number(r.key.slice(`wave.${slug}.`.length));
+    if (Number.isInteger(n) && live.has(r.value)) out.set(n, r.value);
+  }
+  return out;
+}
+
 /* SET EVERY ERG (owner, 2026-12-13: "We probably can't set them remotely, huh? Well, actually we
    can ... their phone will be connected to their rower"): the director's last word to every monitor
    in the race, a distance and when it was said. Each racer's phone, on the race screen, hands it to

@@ -31,6 +31,8 @@ export const distOf = (m: number) => (m % 1000 === 0 ? `${m / 1000}K` : `${m} m`
 const SOON_MS = 30 * 60_000;
 /* A race is live from its gun until the site says it is done (lobbies.ts OPEN_AFTER_MS). */
 export const raceLive = (r: Race, now = Date.now()) => r.state !== "done" && now >= r.startsAt;
+/* A race over: the past side of the tab (its card the same card, its result at the foot). */
+export const raceDone = (r: Race) => r.state === "done";
 export const raceSoon = (r: Race, now = Date.now()) => !raceLive(r, now) && r.startsAt - now <= SOON_MS;
 const minsTo = (ms: number) => Math.max(1, Math.ceil((ms - Date.now()) / 60_000));
 export const raceWhen = (r: Race) => (raceLive(r) ? "Live" : raceSoon(r) ? `In ${minsTo(r.startsAt)} min · ${hhmm(r.startsAt)}` : `${dayOf(r.startsAt)} · ${hhmm(r.startsAt)}`);
@@ -52,7 +54,9 @@ export const rankJoinable = (list: Race[], now = Date.now()): Race[] =>
 
 /* "10 rowers" (owner, 2026-12-15: "I see 10 in, but I need to maybe 10 rowers"). */
 export const rowersOf = (n: number) => `${n} rower${n === 1 ? "" : "s"}`;
-const youIn = (r: Race) => r.mine === "host" || r.mine === "joined";
+/* In it: joined, or its director and among its rowers (race day's waves are the owner's to direct, not to
+   row: scripts/raceday-waves.mjs does not put him in them). */
+const youIn = (r: Race) => r.mine === "joined" || (r.mine === "host" && r.joined.some((j) => j.me));
 const ord = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th")}`;
 const shortDate = (ms: number) => new Date(ms).toLocaleDateString([], { month: "short", day: "numeric" });
 
@@ -123,10 +127,15 @@ function useTick(on: boolean) {
 
 /* ---------------------------------------------------------------- the card */
 
+/* A race over, its result: the rower's place, else the winner (the races route's history). */
+export type RaceResultLine = { place: number | null; of: number; time: string | null; winner: { name: string; time: string | null; meters: number | null } | null };
+
 /* WHEN, AS THE ROWER READS IT: "In 6 min" within the hour, the clock today, the day and the clock after. */
 const whenBig = (ms: number) => {
   const m = Math.ceil((ms - Date.now()) / 60_000);
-  return m <= 60 ? `In ${Math.max(1, m)} min` : sameDay(ms, Date.now()) ? hhmm(ms) : `${new Date(ms).toLocaleDateString([], { weekday: "short" })} ${hhmm(ms)}`;
+  /* A week off or more, the date: "Sat" read as this Saturday for race day's waves six weeks out (12-16b). */
+  const far = ms - Date.now() >= 6 * 86_400_000;
+  return m <= 60 ? `In ${Math.max(1, m)} min` : sameDay(ms, Date.now()) ? hhmm(ms) : `${far ? shortDate(ms) : new Date(ms).toLocaleDateString([], { weekday: "short" })} ${hhmm(ms)}`;
 };
 /* THE LEADER NOW: their last word carried on at their pace (owner, 2026-12-16: "it's not updating unless
    I have it open"), never past the finish. */
@@ -168,11 +177,43 @@ export function ActionBtn({ a, k }: { a: CardAction; k: Skin }) {
  *   ACTION          optional, at the foot: Connect your rower / Opt in (the races page).
  *
  * Looks 2 to 4 (12-15) stay in Settings › Developer › Events tab for ROW Dev. */
-export function RaceCard({ r, x, look, onPress, width, action }: { r: Race; x?: RaceExtra; look: CardLook; onPress: () => void; width?: number; action?: CardAction }) {
+export function RaceCard({ r, x, look, onPress, width, action, result }: { r: Race; x?: RaceExtra; look: CardLook; onPress: () => void; width?: number; action?: CardAction; /* A race over (the tab's past side): its result at the foot. */ result?: RaceResultLine }) {
   const k = raceSkin(r);
   const n = r.joined.length;
   const lv = raceLive(r);
   const body = (() => {
+    /* OVER: the same card, the day where the countdown was, the result under (owner's review, 2026-12-16
+       evening: past races "in the SAME card format as current"). */
+    if (raceDone(r)) {
+      const mine = result?.place ? `${ord(result.place)} of ${result.of}` : "";
+      const won = result?.winner ? `1st · ${result.winner.name.split(" ")[0]} · ${result.winner.time ?? `${fmtInt(result.winner.meters ?? 0)} m`}` : "";
+      return (
+        <>
+          <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
+            <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: 30, lineHeight: 34, color: k.ink, fontVariant: ["tabular-nums"] }}>{`${fmtInt(r.meters)} m`}</Text>
+            <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: 20, color: k.gray }}>{shortDate(r.startsAt)}</Text>
+          </View>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 10 }}>
+            <Faces x={x} k={k} />
+            <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.bold, fontSize: 15, color: k.ink }}>
+              {r.title}
+              <Text style={{ color: k.gray }}>{`  ·  ${rowersOf(n)}`}</Text>
+            </Text>
+          </View>
+          {mine || won ? (
+            <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 10, marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderColor: k.track }}>
+              {mine ? (
+                <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: 20, color: k.ink }}>
+                  {mine}
+                  {result?.time ? <Text style={{ fontFamily: F.bold, fontSize: 15, color: k.gray }}>{`  ${result.time}`}</Text> : null}
+                </Text>
+              ) : null}
+              {won && (!mine || result?.place !== 1) ? <Text numberOfLines={1} style={[mono(10, k.gray), { flexShrink: 1, textAlign: "right" }]}>{won}</Text> : null}
+            </View>
+          ) : null}
+        </>
+      );
+    }
     if (lv) {
       const at = leaderNow(x, r.meters);
       const home = !!x?.leader?.ended;
@@ -298,7 +339,7 @@ export function RaceCardTicking(p: Parameters<typeof RaceCard>[0]) {
    them is on the water (`fast`), so a live card keeps up on its own, list open or not (owner, 2026-12-16:
    "it's not updating unless I have it open. It's just kind of failing a little bit on that section"). The
    leader is stamped with when the phone had them, and carried on from there (leaderNow). */
-export function useRaceExtras(ids: string[], fast = false): Record<string, RaceExtra> {
+export function useRaceExtras(ids: string[], fast = false, /* A pull to refresh: read again now. */ again = 0): Record<string, RaceExtra> {
   const key = ids.join(",");
   const path = key ? `${RACES_PATH}?ids=${encodeURIComponent(key)}` : null;
   const [cards, setCards] = useState<Record<string, RaceExtra>>({});
@@ -319,7 +360,7 @@ export function useRaceExtras(ids: string[], fast = false): Record<string, RaceE
       on = false;
       clearInterval(t);
     };
-  }, [path, fast]);
+  }, [path, fast, again]);
   return cards;
 }
 
@@ -338,9 +379,23 @@ export function PastIcon({ color = C.ink, size = 26 }: { color?: string; size?: 
 
 /* ---------------------------------------------------------------- history */
 
-type HistoryRow = { id: string; title: string; meters: number; startsAt: number; state: "live" | "done"; rowers: number; place: number | null; of: number; mine: { meters: number | null; time: string | null } | null; winner: { name: string; time: string | null; meters: number | null } | null; sim: boolean };
+type HistoryRow = { id: string; title: string; meters: number; startsAt: number; state: "live" | "done"; rowers: number; place: number | null; of: number; mine: { meters: number | null; time: string | null } | null; winner: { name: string; time: string | null; meters: number | null } | null; sim: boolean; raceday?: boolean };
 type History = { mine: HistoryRow[]; all: HistoryRow[] };
 const HISTORY_PATH = `${RACES_PATH}?view=history`;
+
+/* THE PAST SIDE'S RACES (12-16b): every race over that the rower was in or could see, newest first, each a
+   Race for the one card and its result line. Read when the tab turns to the past, and on a pull. */
+export function usePastRaces(on: boolean): { races: { r: Race; result: RaceResultLine }[] | null; reload: () => Promise<void> } {
+  const { data, reload } = useLoad(() => (on ? api<History>(HISTORY_PATH) : Promise.resolve(null)), [on], on ? HISTORY_PATH : null);
+  if (!data) return { races: null, reload };
+  const seen = new Set<string>();
+  const rows = [...data.mine, ...data.all].filter((h) => h.state === "done" && !seen.has(h.id) && !!seen.add(h.id)).sort((a, b) => b.startsAt - a.startsAt);
+  const races = rows.map((h) => ({
+    r: { id: h.id, title: h.title, startsAt: h.startsAt, meters: h.meters, private: false, host: { name: "", numStr: "" }, mine: h.mine ? ("joined" as const) : null, joined: Array.from({ length: h.rowers }, () => ({ name: "", numStr: "", me: false })), invited: 0, state: "done" as const, heat: 1, heats: 1, seat: null, sim: h.sim, raceday: h.raceday },
+    result: { place: h.place, of: h.of, time: h.mine?.time ?? null, winner: h.winner },
+  }));
+  return { races, reload };
+}
 
 /* RACE HISTORY (owner, 2026-12-15): the races the rower was in, their place big ("3rd of 10"); then every
    race on now or rowed in the last two weeks, the winner on the right. A tap opens the race. Places are

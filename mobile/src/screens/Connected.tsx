@@ -118,6 +118,8 @@ export function Connected({ erg, tally, picker, onBack, onDisconnect, onRoom, on
           return null;
         }
       }}
+      /* 12-16b: a race started goes straight into its room (the sheet gone first, for iOS). */
+      onMade={(r) => setTimeout(() => onRoom(r), 500)}
     />
   ) : null;
   const raceRows = (dark: boolean) => <RaceRows races={races} dark={dark} onOpen={open} onStart={() => setMaking(true)} />;

@@ -1,17 +1,18 @@
 import { useEffect, useState } from "react";
-import { Pressable, ScrollView, Text, View, type TextStyle } from "react-native";
+import { Pressable, RefreshControl, ScrollView, Text, View, type TextStyle } from "react-native";
+import { pulled } from "../buzz";
 import { api, peek, type BoardData } from "../api";
 import { devFor } from "../arcade/gate";
 import { useSession } from "../session";
 import { C, F, fmtInt, isDark } from "../theme";
 import { useLoad, useScrollDir } from "../ui";
 import { monthMark, useBoardMonth } from "./Board";
-import { LOBBIES_PATH, type LobbyList } from "./Lobbies";
+import { LOBBIES_PATH, OpenSheet, type LobbyList } from "./Lobbies";
 import { M2D_PATH, type M2dView } from "./M2D";
 import { useRaceDay, type RaceState } from "./RaceDay";
 import { RD1_PATH, type Rd1Board } from "./RaceDay1";
-import { cardBox, raceLive, raceSoon, rankJoinable, RaceCardTicking, skin, useRaceExtras, type Race } from "./RaceCards";
-import { setSide, useCardLook, useMonthLook, useSide, useSplit, type Side } from "./eventsLook";
+import { cardBox, raceLive, raceSoon, rankJoinable, RaceCard, RaceCardTicking, skin, usePastRaces, useRaceExtras, type Race } from "./RaceCards";
+import { setPast, setSide, useCardLook, useMonthLook, usePast, useSide, useSplit, type Side } from "./eventsLook";
 import { MonthCard, leftWords, type MonthFigs } from "./MonthLooks";
 
 /* THE EVENTS TAB, OPT IN (owner, 2026-12-12: "cards for each of these events that have like a
@@ -102,7 +103,7 @@ function rd2Clock(r: RaceState["race"], now = Date.now()): { live: boolean; flag
 function useEvents() {
   const { me } = useSession();
   const mine = me.me?.rowerNumber ?? null;
-  const { s: rd2 } = useRaceDay();
+  const { s: rd2, reload: rd2Reload } = useRaceDay();
   const rd1 = useLoad(() => api<{ ok: boolean; board: Rd1Board }>(RD1_PATH), [], RD1_PATH);
   const m2d = useLoad(() => api<M2dView>(M2D_PATH), [mine], M2D_PATH);
   /* THE RACES GO LIVE (owner, 2026-12-16: "the race stuff, and I think even the events page stuff can go
@@ -203,7 +204,10 @@ function useEvents() {
      opt into; RaceCards.tsx rankJoinable), then the live ones and those closing, the soonest first. */
   const joinable = rankJoinable(list0);
   const list: Race[] = [...joinable, ...list0.filter((r) => !joinable.includes(r)).sort((a, b) => a.startsAt - b.startsAt)];
-  return { dev, now: live ? month(live, true) : null, m2d: m2dCard && !v?.window.over ? m2dCard : null, race: rd2Card, past, races: list };
+  /* PULL TO REFRESH (owner's review, 2026-12-16 evening: "a new race only popped in after waiting"): every
+     read the tab makes, again, at once. */
+  const reload = () => Promise.all([lobbies.reload(), boards.reload(), m2d.reload(), rd1.reload(), rd2Reload(), remote.reload()]).then(() => undefined);
+  return { dev, now: live ? month(live, true) : null, m2d: m2dCard && !v?.window.over ? m2dCard : null, race: rd2Card, past, races: list, reload };
 }
 type Ev = ReturnType<typeof useEvents>;
 /* THE BOUNCE (owner, 2026-12-15: "it still bounces a little bit"): the list told the head to go
@@ -224,8 +228,25 @@ export function EventsScreen({ onOpen, onScrollDir }: { onOpen: (e: EventKey) =>
   const monthLookPicked = useMonthLook();
   const monthLook = devApp ? monthLookPicked : 0;
   const pick = useSide();
-  /* A live race's card keeps up on its own, every five seconds (RaceCards.tsx useRaceExtras). */
-  const extras = useRaceExtras(e.dev ? e.races.map((r) => r.id) : [], e.races.some((r) => raceLive(r)));
+  /* NOW OR PAST (eventsLook.ts usePast): the head's clock turns this same page to what is over and back. */
+  const past = usePast();
+  const pastRaces = usePastRaces(past);
+  /* A pull reads everything again; the cards' extras too. */
+  const [again, setAgain] = useState(0);
+  const [pulling, setPulling] = useState(false);
+  const refresh = pulled(() => {
+    setPulling(true);
+    setAgain((n) => n + 1);
+    void Promise.all([e.reload(), past ? pastRaces.reload() : Promise.resolve()]).finally(() => setPulling(false));
+  });
+  const pull = <RefreshControl refreshing={pulling} onRefresh={refresh} tintColor={C.ink} />;
+  /* START A RACE from the tab (owner's review, 2026-12-16 evening: "A make-a-race CTA (at least when
+     empty)"): the start sheet, then the race's room at once. */
+  const [making, setMaking] = useState(false);
+  /* A live race's card keeps up on its own, every five seconds (RaceCards.tsx useRaceExtras); a past one's
+     faces are read once. */
+  const shownIds = past ? (pastRaces.races ?? []).slice(0, 30).map((p) => p.r.id) : e.races.map((r) => r.id);
+  const extras = useRaceExtras(e.dev ? shownIds : [], !past && e.races.some((r) => raceLive(r)), again);
   /* The switch opens on Races while one is on the water or starts within half an hour, else on Events,
      until the rower picks a side; then it stays where they left it. */
   const hot = e.races.some((r) => raceLive(r) || raceSoon(r));
@@ -235,7 +256,7 @@ export function EventsScreen({ onOpen, onScrollDir }: { onOpen: (e: EventKey) =>
   }, [e.dev, split, pick, side, e.races.length]);
   if (!e.dev)
     return (
-      <ScrollView {...dir} style={[{ flex: 1, backgroundColor: C.paper }, underStyle]} contentContainerStyle={{ padding: 20, paddingBottom: 140 }}>
+      <ScrollView {...dir} refreshControl={pull} style={[{ flex: 1, backgroundColor: C.paper }, underStyle]} contentContainerStyle={{ padding: 20, paddingBottom: 140 }}>
         <Cards e={e} onOpen={onOpen} />
         <PastLine onOpen={onOpen} />
       </ScrollView>
@@ -243,31 +264,80 @@ export function EventsScreen({ onOpen, onScrollDir }: { onOpen: (e: EventKey) =>
   const events = [e.race, e.now, e.m2d].filter((c): c is Card => !!c);
   const eventCards = events.map((c) => (c.figs && monthLook ? <MonthCard key={JSON.stringify(c.key)} f={c.figs} onPress={() => onOpen(c.key)} /> : <EventCard key={JSON.stringify(c.key)} c={c} dev onPress={() => onOpen(c.key)} />));
   const openRace = (id: string) => onOpen({ kind: "race", id });
+  const start = making ? (
+    <OpenSheet
+      onClose={() => {
+        setMaking(false);
+        void e.reload();
+      }}
+      onOpen={(b) => api<Record<string, unknown>>(LOBBIES_PATH, { body: { action: "open", ...b } })}
+      /* The sheet gone first: one Modal going while another comes is a race iOS can lose. */
+      onMade={(r) => setTimeout(() => openRace(r.id), 500)}
+    />
+  ) : null;
+  /* THE CALL TO MAKE ONE: with no races, the empty side is the call, big; with races, a quiet line at
+     the foot of the list, under what is on. */
+  const startBig = (
+    <View style={{ paddingVertical: 24, paddingHorizontal: 4 }}>
+      <Text style={{ fontFamily: F.black, fontSize: 26, lineHeight: 30, color: C.ink }}>No races on.</Text>
+      <Pressable accessibilityRole="button" onPress={() => setMaking(true)} style={({ pressed }) => ({ marginTop: 16, height: 56, borderRadius: 12, backgroundColor: C.accent, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.8 : 1 })}>
+        <Text style={{ fontFamily: F.black, fontSize: 18, color: C.onAccent, textTransform: "uppercase" }}>Start a race</Text>
+      </Pressable>
+    </View>
+  );
+  const startSmall = (
+    <Pressable accessibilityRole="button" onPress={() => setMaking(true)} style={({ pressed }) => ({ marginTop: 6, height: 52, borderRadius: 12, borderWidth: 1.5, borderColor: C.accent, flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
+      <Text style={{ fontFamily: F.black, fontSize: 20, lineHeight: 22, color: C.accent }}>+</Text>
+      <Text style={{ fontFamily: F.black, fontSize: 16, color: C.accent, textTransform: "uppercase" }}>Start a race</Text>
+    </Pressable>
+  );
   const raceCards = (width?: number) => e.races.map((r) => <RaceCardTicking key={r.id} r={r} x={extras[r.id]} look={look} width={width} onPress={() => openRace(r.id)} />);
-  const none = <Text style={[mono(10), { paddingVertical: 14, paddingHorizontal: 4 }]}>No races on</Text>;
+  const none = startBig;
+  /* THE PAST, IN THE SAME CARDS: the races over with their result, the events over as event cards. */
+  const pastRaceCards = pastRaces.races === null ? <Text style={[mono(10), { paddingVertical: 14, paddingHorizontal: 4 }]}>…</Text> : pastRaces.races.length ? pastRaces.races.map(({ r, result }) => <RaceCard key={r.id} r={r} x={extras[r.id]} look={1} result={result} onPress={() => openRace(r.id)} />) : <Text style={[mono(10), { paddingVertical: 14, paddingHorizontal: 4 }]}>No races yet</Text>;
+  const pastEventCards = e.past.map((c) => <EventCard key={JSON.stringify(c.key)} c={c} dev onPress={() => onOpen(c.key)} />);
+  if (past)
+    return (
+      <ScrollView {...dir} refreshControl={pull} style={[{ flex: 1, backgroundColor: C.paper }, underStyle]} contentContainerStyle={{ padding: 20, paddingBottom: 140 }}>
+        {split === 1 ? (
+          <>
+            <Segments side={side} hot={false} onPick={setSide} />
+            {side === "events" ? pastEventCards : pastRaceCards}
+          </>
+        ) : (
+          <>
+            <Heading text="Races" more="Now" onMore={() => setPast(false)} first />
+            {pastRaceCards}
+            <Heading text="Events" />
+            {pastEventCards}
+          </>
+        )}
+      </ScrollView>
+    );
   return (
-    <ScrollView {...dir} style={[{ flex: 1, backgroundColor: C.paper }, underStyle]} contentContainerStyle={{ padding: 20, paddingBottom: 140 }}>
+    <ScrollView {...dir} refreshControl={pull} style={[{ flex: 1, backgroundColor: C.paper }, underStyle]} contentContainerStyle={{ padding: 20, paddingBottom: 140 }}>
+      {start}
       {split === 1 ? (
         /* 1 · SWITCH (owner, 2026-12-15: "Maybe there's an events and then a races tab or something"):
            EVENTS | RACES, one side at a time; the head's Past opens the side's history. */
         <>
           <Segments side={side} hot={hot} onPick={setSide} />
-          {side === "events" ? eventCards : e.races.length ? raceCards() : none}
+          {side === "events" ? eventCards : e.races.length ? [...raceCards(), <View key="start">{startSmall}</View>] : none}
         </>
       ) : split === 2 ? (
         /* 2 · SECTIONS: both on one page, races first ("races go above these ones"); history and past on
            the headings, the bell left where it was. */
         <>
-          <Heading text="Races" more="History" onMore={() => onOpen({ kind: "history" })} first />
-          {e.races.length ? raceCards() : none}
-          <Heading text="Events" more="Past" onMore={() => onOpen({ kind: "past" })} />
+          <Heading text="Races" more="Past" onMore={() => setPast(true)} first />
+          {e.races.length ? [...raceCards(), <View key="start">{startSmall}</View>] : none}
+          <Heading text="Events" />
           {eventCards}
         </>
       ) : (
         /* 3 · STRIP: the races slide sideways over the events; the head's Past is the events' past, the
            strip's last tile the races'. */
         <>
-          <Heading text="Races" more="History" onMore={() => onOpen({ kind: "history" })} first />
+          <Heading text="Races" more="Past" onMore={() => setPast(true)} first />
           {e.races.length ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20, marginBottom: 10 }} contentContainerStyle={{ paddingHorizontal: 20 }}>
               {raceCards(e.races.length === 1 ? 350 : 290)}
