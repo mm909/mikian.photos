@@ -442,6 +442,9 @@ export type M2dView = {
     concept2: number;
     rowtember: number;
     locked: number;
+    /* Their time and rows in the window; absent when they could not be read. */
+    seconds?: number;
+    rows?: number;
   } | null;
 };
 
@@ -469,6 +472,16 @@ export async function m2dView(viewer: Viewer): Promise<M2dView> {
       }));
   }
   const mine = meId ? (by.get(meId) ?? 0) : 0;
+  /* THE ROWER'S TIME IN THE WINDOW (owner, 2026-12-16 night, of the tab's new head: "meters, dollars,
+     time ... is our 3 stats"): their own rows only, so nothing of anyone else is read. */
+  const time = meId
+    ? await db.rowEntry
+        .aggregate({ where: { challenge: CHALLENGE, participantId: meId, day: { gte: M2D_FIRST, lte: M2D_LAST } }, _sum: { seconds: true }, _count: { _all: true } })
+        .catch((err) => {
+          console.error("M2D: the rower's time was not read", err);
+          return null;
+        })
+    : null;
   return {
     window,
     link: M2D_LINK,
@@ -495,6 +508,7 @@ export async function m2dView(viewer: Viewer): Promise<M2dView> {
           concept2: locked(mine),
           rowtember: ours(mine, rate),
           locked: locked(mine),
+          ...(time ? { seconds: time._sum.seconds ?? 0, rows: time._count._all } : {}),
         }
       : null,
   };

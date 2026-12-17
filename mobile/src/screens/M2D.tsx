@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { Animated, Easing, Linking, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from "react-native";
+import { Animated, Easing, Image, Linking, Pressable, RefreshControl, ScrollView, Text, TextInput, View, type LayoutChangeEvent } from "react-native";
+import Svg, { Circle, Defs, G, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 import { pulled } from "../buzz";
 import { api } from "../api";
 import { useSession } from "../session";
-import { Ctl, Dateline, mono } from "../site";
-import { C, F, fmtInt } from "../theme";
+import { Ctl, mono } from "../site";
+import { C, F, fmtInt, isDark } from "../theme";
 import { Blocks, LinkChip, Waiting, useLoad, useScrollDir } from "../ui";
 import { ShareModal } from "./ShareMenu";
 import { Concept2Card } from "../concept2";
@@ -72,7 +73,8 @@ export type M2dView = {
     past100k: number;
   };
   rows: M2dRow[];
-  me: { rowerNumber: number; in: boolean; choice?: string | null; shares?: Record<string, number> | null; meters: number; dollars: number; concept2?: number; rowtember?: number; locked: number } | null;
+  /* seconds and rows: the rower's own in the window (an older site sends neither). */
+  me: { rowerNumber: number; in: boolean; choice?: string | null; shares?: Record<string, number> | null; meters: number; dollars: number; concept2?: number; rowtember?: number; locked: number; seconds?: number; rows?: number } | null;
 };
 
 export type Charity = { key: string; name: string; full: string; what: string; url: string | null };
@@ -578,6 +580,192 @@ function Raised({ v, onFaq }: { v: M2dView; onFaq: (k: "concept2" | "rowtember")
   );
 }
 
+/* M2D'S OWN ART (owner, 2026-12-16 night, of the drawn pick, Fig. 156: "it needs to be M2D like
+ * artworkified. Right now it's still the old ... December mountain ... we need to give M2D like its own
+ * artwork there. But I do like having that artwork. I like having this layout"). The presents of its card
+ * on the events tab (EventArt.tsx Presents, the same three: green, red with gold, the tall one in the
+ * blue of M2D's 2), piled on snow, under falling snow, in a pine green that is M2D's and no month's. The
+ * dark look has no colour (theme.ts): the sky goes black, the presents keep theirs. */
+const M2D_SKY: [string, string] = ["#0B3323", "#1C6A48"];
+const skyOf = (): [string, string] => (isDark() ? ["#000000", "#2E2E2E"] : M2D_SKY);
+/* The colour at the very top of the tab, for the app's head over it (App.tsx topBg). */
+export const m2dTop = (): string => skyOf()[0];
+
+/* The same scatter every time it is drawn. */
+const scatter = (seed: number) => {
+  let a = seed >>> 0;
+  return () => {
+    a = (a * 1664525 + 1013904223) >>> 0;
+    return a / 4294967296;
+  };
+};
+const r1 = (n: number) => Math.round(n * 10) / 10;
+
+/* Three presents, 96 by 60 drawn (EventArt.tsx Presents), placed at (x, y) and grown by s. */
+function Gifts({ x, y, s }: { x: number; y: number; s: number }) {
+  return (
+    <G transform={`translate(${r1(x)} ${r1(y)}) scale(${s})`}>
+      <Rect x={6} y={35} width={26} height={21} fill="#1B7F4B" />
+      <Rect x={4} y={29} width={30} height={7} fill="#146239" />
+      <Rect x={17} y={29} width={4} height={27} fill="#FFFFFF" />
+      <Path d="M19 29 C13 21 8 25 19 29 Z M19 29 C25 21 30 25 19 29 Z" fill="#FFFFFF" stroke="#146239" strokeWidth={0.8} />
+      <Rect x={34} y={23} width={40} height={33} fill="#D7263D" />
+      <Rect x={31} y={15} width={46} height={9} fill="#B01C30" />
+      <Rect x={51} y={15} width={6} height={41} fill="#F2B134" />
+      <Path d="M54 15 C44 2 36 9 54 15 Z M54 15 C64 2 72 9 54 15 Z" fill="#F2B134" stroke="#B8821A" strokeWidth={0.8} />
+      <Rect x={77} y={31} width={15} height={25} fill="#0077B6" />
+      <Rect x={75} y={25} width={19} height={7} fill="#005F92" />
+      <Rect x={83} y={25} width={3} height={31} fill="#FFFFFF" />
+      <Path d="M84.5 25 C80 19 76 22 84.5 25 Z M84.5 25 C89 19 93 22 84.5 25 Z" fill="#FFFFFF" stroke="#005F92" strokeWidth={0.8} />
+    </G>
+  );
+}
+
+/* The scene behind the head: the sky, snow falling, a drift, the presents on it at the right. The top
+ * `clear` pixels keep their snow light so the words over them read. */
+function M2dScene({ w, h, clear }: { w: number; h: number; clear: number }) {
+  if (!w || !h) return null;
+  const sky = skyOf();
+  const rnd = scatter(1224);
+  const ground = h - 30;
+  const flakes = Array.from({ length: Math.round((w * h) / 2400) }, (_, i) => {
+    const x = rnd() * w, y = rnd() * (ground - 8), r = 0.9 + rnd() * 1.9, o = 0.3 + rnd() * 0.55;
+    return <Circle key={i} cx={r1(x)} cy={r1(y)} r={r1(r)} fill="#FFFFFF" opacity={y < clear ? o * 0.45 : o} />;
+  });
+  const s = Math.min(2.1, w / 200);
+  const drift = `M0 ${ground + 6} C ${r1(w * 0.2)} ${ground - 6}, ${r1(w * 0.42)} ${ground + 10}, ${r1(w * 0.62)} ${ground - 2} S ${r1(w * 0.9)} ${ground - 8}, ${w} ${ground} L ${w} ${h} L 0 ${h} Z`;
+  return (
+    <Svg width={w} height={h} style={{ position: "absolute", left: 0, top: 0 }}>
+      <Defs>
+        <LinearGradient id="m2dsky" x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor={sky[0]} />
+          <Stop offset="1" stopColor={sky[1]} />
+        </LinearGradient>
+      </Defs>
+      <Rect x={0} y={0} width={w} height={h} fill="url(#m2dsky)" />
+      {flakes}
+      {/* A small pile at the left, the big one at the right. */}
+      <Gifts x={14} y={ground - 60 * s * 0.55 + 4} s={s * 0.55} />
+      <Gifts x={w - 96 * s - 10} y={ground - 60 * s + 6} s={s} />
+      {/* The drift is the page itself, white or black, so the head runs into it. */}
+      <Path d={drift} fill={C.paper} />
+    </Svg>
+  );
+}
+
+/* "6h 15m": time rowed, short enough for a third of the head. */
+const hm = (sec: number): string => {
+  const m = Math.round(sec / 60);
+  return m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m` : `${m}m`;
+};
+
+function useBox(): [{ w: number; h: number }, (e: LayoutChangeEvent) => void] {
+  const [box, setBox] = useState({ w: 0, h: 0 });
+  return [box, (e) => {
+    const w = Math.round(e.nativeEvent.layout.width), h = Math.round(e.nativeEvent.layout.height);
+    if (w !== box.w || h !== box.h) setBox({ w, h });
+  }];
+}
+
+/* THE HEAD OF THE TAB, IN M2D'S COLOURS (owner, 2026-12-16 night: "I do like showing my contribution in
+ * meters but above the totals ... we can probably put this in the color ... Meters, dollars, time ... is
+ * our 3 stats that we show there, and then we can have the rest of that"; "we don't necessarily need to
+ * show the Concept2 in 10,000 meters"). M2D and the days left over a square a day, then the rower's own
+ * three; the totals follow on the page's white. Nobody signed in: everyone's meters, dollars and rowers. */
+function M2dHead({ v }: { v: M2dView }) {
+  const [box, onLayout] = useBox();
+  const ink = "#FFFFFF", soft = "rgba(255,255,255,0.78)", rule = "rgba(255,255,255,0.3)";
+  const w = v.window;
+  const gone = Math.min(w.days, Math.max(0, w.day));
+  const left = !w.started ? "Nov 26 – Dec 24" : w.over ? "Final" : w.days - w.day + 1 === 1 ? "Last day" : `${w.days - w.day + 1} days left`;
+  const m = v.me;
+  const cells: [string, string, boolean][] = m
+    ? [
+        ["Meters", fmtInt(m.meters), true],
+        ["Dollars", usd(m.dollars), m.in],
+        ["Time", m.seconds === undefined ? "–" : hm(m.seconds), true],
+      ]
+    : [
+        ["Meters", fmtInt(v.totals.meters), true],
+        ["Dollars", usd(totalOf(v)), true],
+        ["Rowers", fmtInt(v.totals.rowers), true],
+      ];
+  return (
+    <View>
+      {/* A pull down shows more sky, not the page's white. */}
+      <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: -600, height: 601, backgroundColor: skyOf()[0] }} />
+      <View onLayout={onLayout} style={{ overflow: "hidden" }}>
+        <M2dScene w={box.w} h={box.h} clear={250} />
+        <View style={{ paddingHorizontal: 20, paddingTop: 12 }}>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", borderBottomWidth: 2, borderColor: ink, paddingBottom: 8 }}>
+            <Text style={mono(11, true, ink, 0.12)}>Nov 26 – Dec 24</Text>
+            <Text style={mono(11, true, ink, 0.12)}>{left}</Text>
+          </View>
+          <View accessibilityLabel={`Day ${gone} of ${w.days}`} style={{ flexDirection: "row", gap: 3, marginTop: 8 }}>
+            {Array.from({ length: w.days }, (_, i) => (
+              <View key={i} style={{ flex: 1, height: 8, borderWidth: 1, borderColor: i < gone ? ink : rule, backgroundColor: i < gone ? ink : "transparent" }} />
+            ))}
+          </View>
+          {/* The meters big on a line of their own, as the month's head has them; the other two beside
+              each other under them. */}
+          <View accessible accessibilityLabel={`${m ? "Your meters" : "Everyone's meters"}: ${cells[0][1]}`} style={{ marginTop: 16 }}>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 56, lineHeight: 62, color: ink, fontVariant: ["tabular-nums"] }}>{cells[0][1]}</Text>
+            <Text style={mono(11, false, soft, 0.12)}>{m ? "Your meters" : "Meters, everyone"}</Text>
+          </View>
+          <View style={{ flexDirection: "row", marginTop: 14 }}>
+            {cells.slice(1).map(([k, val, on], i) => (
+              <View key={k} accessible accessibilityLabel={`${m ? "Your " : ""}${k.toLowerCase()}: ${val}`} style={{ flex: 1, paddingLeft: i ? 14 : 0, borderLeftWidth: i ? 1 : 0, borderColor: rule }}>
+                <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 28, lineHeight: 33, color: ink, opacity: on ? 1 : 0.55, fontVariant: ["tabular-nums"] }}>{val}</Text>
+                <Text style={[mono(10, false, soft, 0.12), { marginTop: 2 }]}>{k}</Text>
+              </View>
+            ))}
+          </View>
+          {/* Room for the presents on the drift. */}
+          <View style={{ height: 128 }} />
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/* THE CHARITIES' OWN LOGOS (owner, 2026-12-16 night: "If we could have logos for Shine a Light,
+ * Candlelighters, and Project Inclusion instead of those icons, that would probably be good"), taken from
+ * each charity's own site that night with his yes. */
+const LOGOS: Record<string, number> = {
+  candlelighters: require("../../assets/charities/candlelighters.png"),
+  shine: require("../../assets/charities/shine.png"),
+  inclusion: require("../../assets/charities/inclusion.png"),
+};
+
+/* WHERE IT GOES, UNDER THE BOARD (owner, the same night: "I like that when we scroll down, we see where it
+ * goes"): the three, each its logo, name and line, a tap opening its site. No dollars by charity (owner,
+ * 2026-11-27). The rower's own pick at the head, a tap opening their profile, where it is changed. */
+function WhereItGoes({ v, onYours }: { v: M2dView; onYours?: () => void }) {
+  const list = v.charities ?? [];
+  if (!list.length) return null;
+  const s = v.me?.in ? (v.me.shares ?? null) : null;
+  const yours = !v.me?.in ? null : s && Object.values(s).filter((x) => x > 0).length === 1 ? (list.find((c) => (s[c.key] ?? 0) === 100)?.name ?? "Split") : "Split";
+  return (
+    <View style={{ marginHorizontal: 20, marginTop: 34 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", paddingBottom: 9, borderBottomWidth: 2, borderColor: C.ink }}>
+        <Text style={{ flex: 1, fontFamily: F.black, fontSize: 17, lineHeight: 18, color: C.ink, textTransform: "uppercase" }}>Where it goes</Text>
+        {yours && onYours ? <LinkChip label={`Yours: ${yours}`} tone="quiet" a11y={`Your charity, ${yours}. Change it on your profile`} onPress={onYours} /> : null}
+      </View>
+      {list.map((c) => (
+        <Pressable key={c.key} accessibilityRole="link" accessibilityLabel={`${c.full}. ${c.what}`} disabled={!c.url} onPress={() => c.url && open(c.url)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", columnGap: 14, paddingVertical: 12, borderBottomWidth: 1, borderColor: C.line, opacity: pressed ? 0.6 : 1 })}>
+          <View style={{ width: 76, height: 52, borderRadius: 10, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center", padding: 5 }}>
+            {LOGOS[c.key] ? <Image source={LOGOS[c.key]} accessibilityIgnoresInvertColors style={{ width: "100%", height: "100%" }} resizeMode="contain" /> : <Text style={{ fontFamily: F.black, fontSize: 15, color: C.accent }}>{c.name.slice(0, 1)}</Text>}
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontFamily: F.bold, fontSize: 15, color: C.ink }}>{c.name}</Text>
+            <Text style={{ fontFamily: F.sans, fontSize: 13, lineHeight: 18, color: C.gray, marginTop: 2 }}>{c.what}</Text>
+          </View>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
 /* THE M2D TAB: the total, the goal, the receipts, the board. Registering
  * and the charity live on the profile (owner, 2026-11-25: "get rid of the
  * register ... all this shit should be gone. It's already done"); a rower
@@ -600,9 +788,10 @@ export function M2dScreen({ onRower, onScrollDir, onShareables, onFaqPage, onCon
   const w = v.window;
   let place = 0;
   return (
-    <ScrollView {...dir} contentContainerStyle={{ paddingTop: 16, paddingBottom: 132 }} refreshControl={<RefreshControl refreshing={loading} onRefresh={pulled(reload)} tintColor={C.ink} />}>
+    <ScrollView {...dir} contentContainerStyle={{ paddingBottom: 132 }} refreshControl={<RefreshControl refreshing={loading} onRefresh={pulled(reload)} tintColor={isDark() ? C.ink : "#FFFFFF"} />}>
+      {/* M2D'S HEAD, the rower's own three in its colours (M2dHead); everyone's total under it. */}
+      <M2dHead v={v} />
       <View style={{ paddingHorizontal: 20 }}>
-        <Dateline left="Concept2 Holiday Challenge" right={windowWord(v)} days={w.days} day={w.day} />
         <Raised v={v} onFaq={setFaq} />
         {/* WHAT A KILOMETER IS WORTH LIVES IN THE FAQ (owner, 2026-11-26:
             "What a kilo is worth might be better on the faqs"), reached by
@@ -652,6 +841,7 @@ export function M2dScreen({ onRower, onScrollDir, onShareables, onFaqPage, onCon
             only until the owner says it goes live. */}
         {me.isAdmin && v.me ? <Concept2Card onOpen={onConcept2} /> : null}
       </View>
+      <WhereItGoes v={v} onYours={v.me ? () => onRower(v.me!.rowerNumber) : undefined} />
       {/* THE REELS AND STICKERS ON A PAGE OF THEIR OWN (owner, 2026-11-26:
           "when I scroll left and right, it actually just moves the tab ...
           we should also have this on a shareables page maybe, instead of
