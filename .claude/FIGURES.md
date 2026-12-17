@@ -91,6 +91,10 @@ To add a sheet: start at the next free number (the last line of this file says i
 
 The ROW review sheet sent 12-16 (connect, races, the race pages, the end of a row) was numbered Fig 1–88 on its own, before this register. Those numbers are written "12-16 sheet Fig N"; they are not register numbers.
 
+## Outside the register · the store sheet, 12-16
+
+The App Store page sheets (branch `claude/quirky-feistel-ceb2b8`, final draft commit d17879ff) numbered Fig. 61 to 71 on their own, the same numbers as the 12-16 sheet built below. The owner has answered by them (63, 69, 70, 71 are store shots): write those as "store sheet Fig N". The next store sheet takes register numbers.
+
 ## Fig. 61 to 138 · The 12-16 sheet, built (the log screen, races, the race room, the end of a row) · 2026-12-16 evening
 
 ROW review sheet, 12-16 evening (real screenshots of the ROW Dev build, main fc0a79b3). Round 2.
