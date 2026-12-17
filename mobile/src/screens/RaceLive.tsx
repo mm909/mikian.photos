@@ -1034,8 +1034,8 @@ export function RemoteSignup({ onClose, wave: from }: { onClose: () => void; wav
                       <View style={{ width: 26, height: 26, borderRadius: 6, borderWidth: 2, borderColor: K.ink, backgroundColor: on ? K.ink : "transparent", alignItems: "center", justifyContent: "center" }}>
                         {on ? <Text style={{ fontFamily: F.black, fontSize: 16, lineHeight: 18, color: K.bg }}>✓</Text> : null}
                       </View>
-                      <Text style={{ flex: 1, fontFamily: F.black, fontSize: 15, color: K.ink, textTransform: "uppercase" }}>{`Wave ${x.n} · ${x.time}`}</Text>
-                      <Text style={kmono(10, K.gray, 0.1)}>{off ? "Full" : `${new Date(x.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} your time`}</Text>
+                      <Text style={{ flex: 1, fontFamily: F.black, fontSize: 15, color: K.ink, textTransform: "uppercase" }}>{`Wave ${x.n}`}</Text>
+                      <Text style={kmono(10, K.gray, 0.1)}>{off ? "Full" : (() => { const here = new Date(x.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); return here === x.time ? x.time : `${x.time} · ${here} your time`; })()}</Text>
                     </Pressable>
                   );
                 });
