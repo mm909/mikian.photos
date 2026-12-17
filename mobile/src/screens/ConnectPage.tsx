@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
-import { raceShort } from "../erg/raceWorkout";
+import { raceWords } from "../erg/raceWorkout";
 import { DUMMY, DUMMY_MID, type Erg } from "../erg/useErg";
 import { choose, keepLast, monitorMatches, pieceKey, pieceOfMonitor, pieceWords, sendWorkout, type Workout } from "../erg/workout";
 import { Logo } from "../logo";
@@ -109,8 +109,8 @@ function NextRace({ onRaces, onRoom }: { onRaces?: () => void; onRoom?: (r: Room
         </View>
         {/* Not in yet: the race's own room, empty, so nothing moves when it comes (no circle). */}
         {next ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={`${now ? "Live now" : "Next race"}: ${raceShort(next)}, ${whenWords(next.startsAt)}, ${next.title}`} onPress={() => go({ id: next.id, title: next.title, meters: next.meters, startsAt: next.startsAt })} style={({ pressed }) => ({ minHeight: 116, opacity: pressed ? 0.7 : 1 })}>
-            <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 46, lineHeight: 52, color: K.ink, marginTop: 4, fontVariant: ["tabular-nums"] }}>{raceShort(next)}</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={`${now ? "Live now" : "Next race"}: ${raceWords(next)}, ${whenWords(next.startsAt)}, ${next.title}`} onPress={() => go({ id: next.id, title: next.title, meters: next.meters, startsAt: next.startsAt })} style={({ pressed }) => ({ minHeight: 116, opacity: pressed ? 0.7 : 1 })}>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 46, lineHeight: 52, color: K.ink, marginTop: 4, fontVariant: ["tabular-nums"] }}>{raceWords(next)}</Text>
             <Text style={{ fontFamily: F.black, fontSize: 19, lineHeight: 24, color: K.ink, fontVariant: ["tabular-nums"] }}>{now ? "On the water" : whenWords(next.startsAt)}</Text>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 10 }}>
               <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.bold, fontSize: 14, color: K.ink }}>{next.title}</Text>

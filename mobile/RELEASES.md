@@ -25,6 +25,7 @@ How the app changes (owner, 2026-12-13; CLAUDE.md "Fixes now, features on Saturd
 | Race director 12-14: start sheet (typed distance, public/private, code + share link), random digit codes, heats on one code with the ergs config sheet, This wasn't me, follow link /race/CODE, TV + overlay links in the director's settings; dev Simulations and Ergs | `devFor`; site `LOBBIES_LIVE` | 12-14 | Built (wt-director) |
 | The month: the peak card and page (sky to the top, 1226 and the day squares, stats on white), the months over as the same card on their own mountains, each month its own colours and season; presents on M2D's card, a checkered flag on race day's, heads by the month's number, cuts .25M / .5M / 1M, the split as the tag from 250K, the month's stats under its board | `devFor` in App.tsx and Events.tsx (`monthLook`) | 12-16 | In the 1.5.0 store builds (his yes to the store sheet, 12-17); reaches the 1.4.0 phones with the next production publish. The presents and flag on the other cards are still `devFor` |
 | Arcade | `arcadeFor` | 11-24 | Held until January or later |
+| **Round 12-17** | none: reaches the store app at the next production publish | 12-17 | In ROW Dev. The log screen as his screenshot (next race, or your own row), races slide in, start sheet folds, headers all ink; the race card with a head, races at once, pull to refresh, race from anywhere for everyone; the room's one menu, rowers taken out, overlap said on OPT IN; heart rate; one look for watching. Waiting: his look |
 
 ## Shipped
 
