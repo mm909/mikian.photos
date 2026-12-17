@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { avatarsFor, blockedIds } from "@/lib/rowSocial";
-import { LOBBY_SEL, OPEN_AFTER_MS, SIM_HOST, heatKey, heatOf, lobbiesClosedTo, mayView, raceDaysOf, raceWorkoutOf, resultsOf, settle, wonOnMeters, type LobbyRow } from "@/app/row100k/lobbies";
-import { bestAt, simSnapshot, snapOf, type LiveBoat } from "@/app/row100k/raceday2Live";
+import { LOBBY_SEL, OPEN_AFTER_MS, SIM_HOST, heatKey, heatOf, lobbiesClosedTo, raceDaysOf, raceWorkoutOf, resultsOf, settle, wonOnMeters, type LobbyRow } from "@/app/row100k/lobbies";
+import { bestsAt, simSnapshot, snapOf, type LiveBoat } from "@/app/row100k/raceday2Live";
 import { fmtRaceSeconds } from "@/app/row100k/raceday2";
 import { simFieldOf } from "@/app/row100k/devSims";
 import { asRower, no, yes } from "../../social";
@@ -78,20 +78,23 @@ export async function GET(req: Request) {
 
   if (q.get("view") === "history") {
     const now = Date.now();
-    const blocked = await blockedIds(me.id).catch(() => [] as string[]);
+    const [blocked, myRows] = await Promise.all([blockedIds(me.id).catch(() => [] as string[]), db.rowLobbyMember.findMany({ where: { participantId: me.id, joinedAt: { not: null } }, select: { lobbyId: true } })]);
     const hidden = viewer.isAdmin ? blocked : [...blocked, SIM_HOST];
-    const myRows = await db.rowLobbyMember.findMany({ where: { participantId: me.id, joinedAt: { not: null } }, select: { lobbyId: true } });
     const [mineL, allL] = await Promise.all([
       db.rowLobby.findMany({ where: { id: { in: myRows.map((m) => m.lobbyId) }, cancelledAt: null, startsAt: { lte: new Date(now), gt: new Date(now - 90 * 86_400_000) } }, select: LOBBY_SEL, orderBy: { startsAt: "desc" }, take: 60 }),
       db.rowLobby.findMany({ where: { cancelledAt: null, OR: [{ private: false }, { passHash: { not: null } }], hostId: { notIn: hidden }, startsAt: { lte: new Date(now), gt: new Date(now - 14 * 86_400_000) } }, select: LOBBY_SEL, orderBy: { startsAt: "desc" }, take: 60 }),
     ]);
     const lobbies = new Map<string, LobbyRow>([...mineL, ...allL].map((l) => [l.id, l]));
-    const members = await db.rowLobbyMember.findMany({ where: { lobbyId: { in: [...lobbies.keys()] }, joinedAt: { not: null } }, select: { lobbyId: true, participantId: true, meters: true, seconds: true } });
+    /* Asked for together (12-17). `ended`: a race the site has called (lobbies.ts closeIfOver: everyone
+       home, everyone left, the limit) is done, whatever the clock says (owner, 2026-12-16: a race whose
+       rowers all left "should go away"). */
+    const [members, ended, racedays] = await Promise.all([
+      db.rowLobbyMember.findMany({ where: { lobbyId: { in: [...lobbies.keys()] }, joinedAt: { not: null } }, select: { lobbyId: true, participantId: true, meters: true, seconds: true } }),
+      resultsOf([...lobbies.keys()]).catch(() => new Map<string, unknown>()) as Promise<Map<string, unknown>>,
+      raceDaysOf([...lobbies.keys()]).catch(() => new Set<string>()),
+    ]);
     const people = await db.rowParticipant.findMany({ where: { id: { in: [...new Set(members.map((m) => m.participantId))] } }, select: { id: true, displayName: true, rowerNumber: true } });
     const who = new Map(people.map((p) => [p.id, { name: p.displayName, numStr: num3(p.rowerNumber) }]));
-    /* A race the site has called (lobbies.ts closeIfOver: everyone home, everyone left, the limit) is
-       done, whatever the clock says (owner, 2026-12-16: a race whose rowers all left "should go away"). */
-    const ended = await resultsOf([...lobbies.keys()]).catch(() => new Map<string, unknown>());
     /* JUDGED AS LISTED (12-16c, the bug: "2 races he opted out of still listed live"): a race on the
        water nobody has read since its rowers left, or never connected, is called here (lobbies.ts
        settle), not left "live" until its hour is up. */
@@ -105,10 +108,10 @@ export async function GET(req: Request) {
         }),
     );
     const rows = new Map<string, HistoryRow>();
-    const racedays = await raceDaysOf([...lobbies.keys()]).catch(() => new Set<string>());
+    const sts = new Map(await Promise.all([...lobbies.values()].map(async (l) => [l.id, await standingsOf(l, me.id, members.filter((m) => m.lobbyId === l.id), who)] as const)));
     for (const l of lobbies.values()) {
       const ms = members.filter((m) => m.lobbyId === l.id);
-      const st = await standingsOf(l, me.id, ms, who);
+      const st = sts.get(l.id)!;
       const at = l.startsAt.getTime();
       const meAt = st.findIndex((s) => s.me);
       const rowed = (s: Standing) => s.seconds !== null || (s.meters ?? 0) > 0;
@@ -146,20 +149,36 @@ export async function GET(req: Request) {
   /* THE CARDS' EXTRAS for the races the list already shows. */
   const ids = (q.get("ids") ?? "").split(",").map((s) => s.trim()).filter((s) => /^[a-z0-9]{1,40}$/i.test(s)).slice(0, 30);
   if (!ids.length) return yes({ cards: {} });
-  const ls = await db.rowLobby.findMany({ where: { id: { in: ids }, cancelledAt: null }, select: LOBBY_SEL });
-  const members = await db.rowLobbyMember.findMany({ where: { lobbyId: { in: ls.map((l) => l.id) }, joinedAt: { not: null } }, select: { lobbyId: true, participantId: true, meters: true, seconds: true, joinedAt: true }, orderBy: { joinedAt: "asc" } });
+  /* TWO TRIPS, then the bests, one read a distance (12-17): it was one race after another, each asking who
+     may see it and every racer's best by itself. `everyone` holds the not-in too: an invite opens a private
+     race (lobbies.ts mayView, the same rule, for the list at once). */
+  const [found, everyone, blocked] = await Promise.all([
+    db.rowLobby.findMany({ where: { id: { in: ids }, cancelledAt: null }, select: LOBBY_SEL }),
+    db.rowLobbyMember.findMany({ where: { lobbyId: { in: ids } }, select: { lobbyId: true, participantId: true, meters: true, seconds: true, joinedAt: true, declinedAt: true }, orderBy: { joinedAt: "asc" } }),
+    blockedIds(me.id).catch(() => [] as string[]),
+  ]);
+  const may = (l: LobbyRow) => l.hostId === me.id || (!blocked.includes(l.hostId) && (!l.private || !!l.passHash || everyone.some((m) => m.lobbyId === l.id && m.participantId === me.id && !m.declinedAt)));
+  const ls = found.filter((l) => (l.hostId !== SIM_HOST || viewer.isAdmin) && may(l));
+  const members = everyone.filter((m) => m.joinedAt && ls.some((l) => l.id === m.lobbyId));
   const pids = [...new Set(members.map((m) => m.participantId))];
-  const [people, faces] = await Promise.all([db.rowParticipant.findMany({ where: { id: { in: pids } }, select: { id: true, displayName: true, rowerNumber: true } }), avatarsFor(pids)]);
+  const firstOf = (id: string) => members.filter((m) => m.lobbyId === id).slice(0, 40).map((m) => m.participantId);
+  const byDist = new Map<number, string[]>();
+  for (const l of ls) if (l.hostId !== SIM_HOST && raceWorkoutOf(l).kind === "distance") byDist.set(l.meters, [...(byDist.get(l.meters) ?? []), ...firstOf(l.id)]);
+  const [people, faces, bestRows] = await Promise.all([
+    db.rowParticipant.findMany({ where: { id: { in: pids } }, select: { id: true, displayName: true, rowerNumber: true, division: true } }),
+    avatarsFor(pids),
+    Promise.all([...byDist].map(async ([m, who2]) => [m, await bestsAt(who2, m)] as const)),
+  ]);
+  const bestsOf = new Map(bestRows);
   const who = new Map(people.map((p) => [p.id, { name: p.displayName, numStr: num3(p.rowerNumber) }]));
   /* THE FIELD (owner, 2026-12-16 night: cards need "more MEAT"; "upcoming could show the fastest in the field
      (top 3, or fastest man and woman)"): of who is in, the three best at the race's distance on ROW, and the
      fastest man and woman (the rower's division, M or F). A race by the clock has no best to read: none. */
   type Fast = { name: string; num: string; avatar: string | null; time: string; div: string };
-  const divs = new Map((await db.rowParticipant.findMany({ where: { id: { in: pids } }, select: { id: true, division: true } })).map((p) => [p.id, p.division]));
+  const divs = new Map(people.map((p) => [p.id, p.division]));
   const cards: Record<string, { faces: { name: string; num: string; avatar: string | null }[]; fastest: { name: string; time: string } | null; leader: { name: string; meters: number; time: string | null; pace: number; ended: boolean } | null; field?: Fast[]; man?: Fast | null; woman?: Fast | null }> = {};
   const extra: Record<string, { field: Fast[]; man: Fast | null; woman: Fast | null }> = {};
-  for (const l of ls) {
-    if ((l.hostId === SIM_HOST && !viewer.isAdmin) || !(await mayView(l, me.id))) continue;
+  await Promise.all(ls.map(async (l) => {
     const at = l.startsAt.getTime();
     const onWater = Date.now() >= at && Date.now() < at + OPEN_AFTER_MS;
     const ms = members.filter((m) => m.lobbyId === l.id);
@@ -182,8 +201,7 @@ export async function GET(req: Request) {
       if (onWater && boats[0] && boats[0].m > 0) leader = { name: boats[0].name, meters: Math.round(boats[0].m), time: boats[0].ended ? fmtRaceSeconds(boats[0].t) : null, pace: boats[0].pace, ended: boats[0].ended };
     } else {
       fs = ms.slice(0, 5).map((m) => ({ name: who.get(m.participantId)?.name ?? "A rower", num: who.get(m.participantId)?.numStr ?? "", avatar: faces.get(m.participantId) ?? null }));
-      const byDistance = raceWorkoutOf(l).kind === "distance";
-      const bests = byDistance ? await Promise.all(ms.slice(0, 40).map(async (m) => ({ pid: m.participantId, s: await bestAt(m.participantId, l.meters) }))) : [];
+      const bests = raceWorkoutOf(l).kind === "distance" ? firstOf(l.id).map((pid) => ({ pid, s: bestsOf.get(l.meters)?.get(pid) ?? null })) : [];
       const ranked = bests.filter((b): b is { pid: string; s: number } => b.s !== null).sort((a, b) => a.s - b.s);
       const top = ranked[0];
       if (top) fastest = { name: who.get(top.pid)?.name ?? "", time: fmtRaceSeconds(top.s) };
@@ -196,6 +214,6 @@ export async function GET(req: Request) {
       }
     }
     cards[l.id] = { faces: fs, fastest, leader, ...(extra[l.id] ?? {}) };
-  }
+  }));
   return yes({ cards, now: Date.now() });
 }

@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { rateLimit } from "@/lib/rateLimit";
 import { blockedIds } from "@/lib/rowSocial";
 import { notifyLobbyInvite } from "@/lib/rowNotify";
-import { LOBBY_SEL, OPEN_AFTER_MS, OPT_CLOSE_MS, SERIES_MAX, SIM_HOST, byCode, clashFor, codeOf, dropAtLockout, ergsOf, followOf, seriesNow, creditIn, ergSetOf, heatOf, heatsOut, putErgSet, inWithout, invitesOff, offErg, onErg, passOf, lobbiesClosedTo, lobbiesOut, mayView, metersOfWorkout, openForMs, raceWorkoutIn, raceCapMs, resultsOf, settle, newCode, setInvitesOff, LOCKOUT_MS, type LobbyRow } from "@/app/row100k/lobbies";
+import { LOBBY_SEL, OPEN_AFTER_MS, OPT_CLOSE_MS, SERIES_MAX, SIM_HOST, byCode, clashFor, codeOf, dropAtLockout, ergsOf, followOf, seriesNow, creditIn, ergSetOf, heatOf, heatsOut, putErgSet, inWithout, invitesOff, offErg, onErg, passOf, lobbiesClosedTo, lobbiesOut, mayView, mineIn, metersOfWorkout, openForMs, raceWorkoutIn, resultsOf, settle, newCode, setInvitesOff, LOCKOUT_MS, type LobbyRow } from "@/app/row100k/lobbies";
 import { raceScreenPath } from "@/app/row100k/raceScreen";
 import { asRower, no, yes } from "../social";
 
@@ -88,7 +88,14 @@ export async function GET(req: Request) {
     return yes({ lobby: out, set: await ergSetOf(l.id), heats: await heatsOut(l, me.id), follow: followOf(l), screen: { tv: raceScreenPath(l.id, false), overlay: raceScreenPath(l.id, true) } });
   }
   const since = new Date(Date.now() - OPEN_AFTER_MS);
-  const blocked = await blockedIds(me.id).catch(() => [] as string[]);
+  /* THE LIST IN FOUR TRIPS (12-17, the owner: races "take a visible moment"; it was some fifteen, one
+     after another): who and what is mine; the races; what is in them; their names. */
+  const [blocked, myRows, hosted, noInvites] = await Promise.all([
+    blockedIds(me.id).catch(() => [] as string[]),
+    db.rowLobbyMember.findMany({ where: { participantId: me.id }, select: { lobbyId: true, joinedAt: true, invitedAt: true, declinedAt: true } }),
+    db.rowLobby.findMany({ where: { hostId: me.id, cancelledAt: null }, select: SEL, orderBy: { startsAt: "desc" }, take: 60 }),
+    invitesOff(me.id),
+  ]);
   /* The simulator's races, an admin's alone. */
   const hidden = viewer.isAdmin ? blocked : [...blocked, SIM_HOST];
   /* RACES FAR AHEAD ARE LISTED TOO (owner, 2026-12-16 night: race day's waves, public, January 30, "should
@@ -97,35 +104,31 @@ export async function GET(req: Request) {
      admin). Now the soonest fifty, and beside them the next thirty starting a day or more from now (never
      the simulator's): a race announced ahead is always on the list. */
   const dayOut = new Date(Date.now() + 86_400_000);
-  const [open, far, myRows] = await Promise.all([
+  const [open, far, memberOf] = await Promise.all([
     db.rowLobby.findMany({ where: { cancelledAt: null, OR: [{ private: false }, { passHash: { not: null } }], startsAt: { gt: since }, hostId: { notIn: hidden } }, select: SEL, orderBy: { startsAt: "asc" }, take: 50 }),
     db.rowLobby.findMany({ where: { cancelledAt: null, OR: [{ private: false }, { passHash: { not: null } }], startsAt: { gt: dayOut }, hostId: { notIn: [...hidden, SIM_HOST] } }, select: SEL, orderBy: { startsAt: "asc" }, take: 30 }),
-    db.rowLobbyMember.findMany({ where: { participantId: me.id }, select: { lobbyId: true, joinedAt: true, invitedAt: true, declinedAt: true } }),
+    db.rowLobby.findMany({ where: { id: { in: myRows.map((m) => m.lobbyId) }, cancelledAt: null }, select: SEL, orderBy: { startsAt: "desc" }, take: 60 }),
   ]);
-  const hosted = await db.rowLobby.findMany({ where: { hostId: me.id, cancelledAt: null }, select: SEL, orderBy: { startsAt: "desc" }, take: 60 });
-  const memberOf = await db.rowLobby.findMany({ where: { id: { in: myRows.map((m) => m.lobbyId) }, cancelledAt: null }, select: SEL, orderBy: { startsAt: "desc" }, take: 60 });
   const all = new Map<string, LobbyRow>([...hosted, ...memberOf, ...open, ...far].map((l) => [l.id, l]));
   /* THE LOCKOUT, as the lists read (12-16c: "Remote opt-in who never connects → dropped at the lockout"). */
   await Promise.all([...all.values()].filter((l) => Date.now() >= l.startsAt.getTime() - LOCKOUT_MS && Date.now() < l.startsAt.getTime() + 2 * 60_000).slice(0, 10).map((l) => dropAtLockout(l).catch(() => null)));
-  /* A race past its time limit that nobody has read since: judged now, so its results are there. */
-  const unsettled = (await resultsOf([...all.keys()]).catch(() => new Map())) as Map<string, unknown>;
-  await Promise.all([...all.values()].filter((l) => !l.cancelledAt && !unsettled.has(l.id) && Date.now() >= l.startsAt.getTime() + raceCapMs(l.meters) && Date.now() < l.startsAt.getTime() + 2 * openForMs(l.meters)).slice(0, 5).map((l) => settle(l).catch(() => null)));
-  const outs0 = await lobbiesOut([...all.values()], me.id, false);
-  /* EVERYONE LEFT (owner, 2026-12-16: "A race whose rowers all left should go away"): a race on the
-     water is judged now (lobbies.ts judge), so it leaves the live lists instead of sitting there as
-     "0 racing" until its time limit. Every live race, not only one with nobody in it (12-16c, the bug:
-     "2 races he opted out of still listed live"): one whose other rowers never connected, or whose
-     boats have all gone quiet, is over too. The ones with nobody in them first. */
-  await Promise.all(
-    outs0
-      .filter((o) => o.state === "live" && !o.sim)
-      .sort((a, b) => a.joined.length - b.joined.length)
-      .slice(0, 10)
-      .map(async (o) => {
-        const r = await settle(all.get(o.id)!).catch(() => null);
-        if (r) (o.state = "done"), (o.end = { at: r.at, why: r.why, cap: r.cap });
-      }),
-  );
+  /* JUDGED AS LISTED, while the list is put together. A race past its time limit that nobody has read
+     since, so its results are there; and EVERYONE LEFT (owner, 2026-12-16: "A race whose rowers all left
+     should go away"): every race on the water (12-16c, the bug: "2 races he opted out of still listed
+     live"), so one emptied, never connected or gone quiet leaves the live lists instead of sitting there
+     until its time limit. */
+  const endsOf = resultsOf([...all.keys()]).catch(() => new Map() as Awaited<ReturnType<typeof resultsOf>>);
+  const judge = async () => {
+    const ends = await endsOf;
+    const now = Date.now();
+    const due = [...all.values()].filter((l) => l.hostId !== SIM_HOST && !ends.has(l.id) && now >= l.startsAt.getTime() && now < l.startsAt.getTime() + 2 * openForMs(l.meters)).sort((a, b) => b.startsAt.getTime() - a.startsAt.getTime());
+    return new Map((await Promise.all(due.slice(0, 15).map(async (l) => [l.id, await settle(l).catch(() => null)] as const))).filter(([, r]) => !!r));
+  };
+  const [ends, called, outs0, homeRows] = await Promise.all([endsOf, judge(), lobbiesOut([...all.values()], me.id, false, endsOf), db.rowLobbyMember.findMany({ where: { lobbyId: { in: [...all.keys()] }, seconds: { not: null } }, select: { lobbyId: true } })]);
+  for (const o of outs0) {
+    const r = called.get(o.id);
+    if (r) (o.state = "done"), (o.end = { at: r.at, why: r.why, cap: r.cap }), (o.result = mineIn(r, me.id));
+  }
   /* Done once its results are written (lobbies.ts closeIfOver), or its time on the water is up. */
   const done = (o: { state: string }) => o.state === "done";
   /* A REPEATING RACE IS ONE ITEM (lobbies.ts seriesNow): the hour on now or next; an hour the rower
@@ -141,15 +144,14 @@ export async function GET(req: Request) {
   const byStart = (a: { startsAt: number }, b: { startsAt: number }) => a.startsAt - b.startsAt;
   /* NO PAST RACE NOBODY FINISHED (owner, 2026-12-16 night: "if no one completed it, then we can probably
      drop it"), as the races route's history: someone home on its results, or on a membership. */
-  const doneIds = outs.filter(done).map((o) => o.id);
-  const homeAt = new Set((await db.rowLobbyMember.findMany({ where: { lobbyId: { in: doneIds }, seconds: { not: null } }, select: { lobbyId: true } })).map((m) => m.lobbyId));
-  for (const [id, r] of unsettled as Map<string, { board?: { status: string }[] }>) if (r?.board?.some((b) => b.status === "finished")) homeAt.add(id);
+  const homeAt = new Set(homeRows.map((m) => m.lobbyId));
+  for (const [id, r] of [...ends, ...called]) if (r?.board?.some((b) => b.status === "finished")) homeAt.add(id);
   return yes({
     open: outs.filter((o) => !done(o) && (!o.private || o.locked) && o.mine === null).sort(byStart),
     invites: outs.filter((o) => !done(o) && o.mine === "invited" && o.startsAt > Date.now()).sort(byStart),
     mine: outs.filter((o) => !done(o) && (o.mine === "host" || o.mine === "joined")).sort(byStart),
     history: outs.filter((o) => done(o) && (o.mine === "host" || o.mine === "joined") && (homeAt.has(o.id) || (o.sim && !!o.end))).sort((a, b) => b.startsAt - a.startsAt),
-    invitesOff: await invitesOff(me.id),
+    invitesOff: noInvites,
   });
 }
 
