@@ -33,6 +33,26 @@ async function accountOf(userId: string): Promise<{ name: string; email: string 
   return { name: (p?.fullName || p?.displayName || u?.name || "Rower").trim(), email: (u?.email ?? "").toLowerCase() };
 }
 
+/* THE WAVE'S RACE KNOWS (12-17, with race from anywhere live): each wave is an ordinary race (lobbies.ts
+ * waveLobbiesOf), so opting in to a wave here is opting in to its race, and leaving it here leaves it there.
+ * Only the waves this save changed, and only ones still to come; a race that cannot be told never fails the
+ * save (the race's own room has OPT IN). */
+async function tellWaves(participantId: string | null, was: number[], now: number[]): Promise<void> {
+  if (!participantId) return;
+  try {
+    const races = await waveLobbiesOf(RACE2.slug);
+    for (const w of RACE2.waves) {
+      const lobbyId = races.get(w.n);
+      if (!lobbyId || Date.now() > w.at - 30_000 || was.includes(w.n) === now.includes(w.n)) continue;
+      const key = { lobbyId_participantId: { lobbyId, participantId } };
+      if (now.includes(w.n)) await db.rowLobbyMember.upsert({ where: key, create: { lobbyId, participantId, joinedAt: new Date() }, update: { joinedAt: new Date(), declinedAt: null } });
+      else await db.rowLobbyMember.updateMany({ where: { lobbyId, participantId }, data: { joinedAt: null } });
+    }
+  } catch (err) {
+    console.error("raceday2 remote: the wave's race was not told", err);
+  }
+}
+
 async function answer(userId: string | null, isAdmin = false) {
   const rows = await listRemote();
   /* THE DEV APP'S RACE DAY (row100k/devSims.ts): for an admin, the simulated wave is on the water. */
@@ -88,6 +108,7 @@ export async function POST(req: Request) {
     if (body.action === "withdraw") {
       if (!own || own.withdrewAt) return no("You are not racing remote.", 409);
       await db.rowRaceRemote.update({ where: { id: own.id }, data: { withdrewAt: new Date() } });
+      await tellWaves(viewer.myParticipantId, own.waves, []);
       await tellOwnerRemote("withdrew", own);
       return await answer(actor.photographerId, viewer.isAdmin);
     }
@@ -115,6 +136,7 @@ export async function POST(req: Request) {
     if (full.length) return no(`Wave ${full[0].n} is full. Pick another.`, 409);
     const data = { participantId: viewer.myParticipantId, kind, name, email, gender, partnerName, partnerEmail, partnerGender, team, waves: picked, withdrewAt: null };
     await db.rowRaceRemote.upsert({ where: { race_userId: { race: RACE2.slug, userId: actor.photographerId } }, create: { race: RACE2.slug, userId: actor.photographerId, ...data }, update: data });
+    await tellWaves(viewer.myParticipantId, had, picked);
     await tellOwnerRemote(own && !own.withdrewAt ? "changed" : "new", { name, email, waves: picked, team });
     return await answer(actor.photographerId, viewer.isAdmin);
   } catch (err) {

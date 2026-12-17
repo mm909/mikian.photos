@@ -807,13 +807,8 @@ export function Kinds({ s, pick, setPick, compact, inKinds = [], pickMine }: { s
 function Intro({ s, onOptIn }: { s: State; onOptIn: (f: Format) => void }) {
   const r = s.race;
   const [pick, setPick] = useState<Format | null>(null);
-  /* RACE FROM ANYWHERE, in development: the owner's dev app alone, never the store app, until he
-   * opens it (owner, 2026-12-12: "Don't show the remote option live yet. Only for dev/testing"). */
-  const admin = devFor(useSession().me);
-  const [remote, setRemote] = useState(false);
   return (
     <>
-      {remote ? <RemoteSignup onClose={() => setRemote(false)} /> : null}
       <View style={{ paddingTop: 26, paddingBottom: 24 }}>
         <Text style={kmono(12)}>{r.when}</Text>
         <Text style={{ fontFamily: F.black, fontSize: 96, lineHeight: 84, color: K.ink, textTransform: "uppercase", letterSpacing: -3, marginTop: 18, paddingTop: 8 }}>{"Race\nday 2"}</Text>
@@ -824,13 +819,26 @@ function Intro({ s, onOptIn }: { s: State; onOptIn: (f: Format) => void }) {
       <Kinds s={s} pick={pick} setPick={setPick} />
       {/* No WHO'S RACING before they are in (owner, 2026-12-11: "the see who's racing should only
           happen after you have opted in"); their entry page has it. */}
-      {admin && s.open ? (
-        <Pressable accessibilityRole="link" onPress={() => setRemote(true)} hitSlop={8} style={({ pressed }) => ({ marginTop: 12, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: K.line, backgroundColor: K.card, opacity: pressed ? 0.7 : 1 })}>
-          <Text style={{ fontFamily: F.black, fontSize: 17, color: K.ink, textTransform: "uppercase" }}>Remote · dev</Text>
-          <Text style={{ fontFamily: F.sans, fontSize: 15, color: K.gray, marginTop: 4 }}>Row from anywhere. Race the room live.</Text>
-        </Pressable>
-      ) : null}
+      {s.open ? <Anywhere /> : null}
       <Bottom>{s.open ? <Big label="Opt in" disabled={!pick} onPress={() => pick && onOptIn(pick)} /> : <Text style={{ fontFamily: F.sans, fontSize: 14, color: K.gray, textAlign: "center" }}>Sign-up is closed.</Text>}</Bottom>
+    </>
+  );
+}
+
+/* RACE FROM ANYWHERE (RaceLive.tsx RemoteSignup), live since 12-17 (owner: go live): under the choice of
+ * singles or doubles, and under an entry (a room racer's pair may row at home). */
+function Anywhere() {
+  const [up, setUp] = useState(false);
+  return (
+    <>
+      {up ? <RemoteSignup onClose={() => setUp(false)} /> : null}
+      <Pressable accessibilityRole="button" onPress={() => setUp(true)} hitSlop={8} style={({ pressed }) => ({ marginTop: 12, marginBottom: 12, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: K.line, backgroundColor: K.card, flexDirection: "row", alignItems: "center", gap: 10, opacity: pressed ? 0.7 : 1 })}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontFamily: F.black, fontSize: 16, color: K.ink, textTransform: "uppercase" }}>Race from anywhere</Text>
+          <Text style={{ fontFamily: F.sans, fontSize: 14, color: K.gray, marginTop: 2 }}>Your own erg, with a wave.</Text>
+        </View>
+        <Text style={{ fontSize: 20, color: K.ink }}>›</Text>
+      </Pressable>
     </>
   );
 }
@@ -907,6 +915,7 @@ function Home({ s, busy, onShare, onEdit, onWithdraw }: { s: State; busy: boolea
           <Text style={{ fontSize: 22, color: K.ink }}>→</Text>
         </Pressable>
       ) : null}
+      {s.open ? <Anywhere /> : null}
       {s.mine.some((m) => !m.waiver) ? <Waiver url={r.waiver} center /> : null}
       {/* WHO'S RACING from an entry too (owner, 2026-12-11: "on the see my entry page ... There's no
           see who's racing link here. There's just the sign the gyms waiver"). */}
