@@ -215,7 +215,12 @@ function Room({ lobby, onClose, onGo, pushed }: { lobby: RoomOpen; onClose: () =
   const toLockout = gun ? (lockoutAt - siteNow) / 1000 : Infinity;
   /* In it: joined, or its director still in (a director may opt out of racing and still direct, 12-16b;
      not in it unless they opt in, 12-16c). */
-  const inRace = !out && !!L && youIn(L);
+  /* THE DEMO ROWER STAYS IN (ROW Dev, 12-17): nobody else hears it, so the site's lockout puts its rower out;
+     on this phone the race goes on, or the race's pages could not be tried without a PM5. */
+  const demoIn = useRef(false);
+  if (!erg?.demo || out) demoIn.current = false;
+  else if (L && youIn(L)) demoIn.current = true;
+  const inRace = !out && !!L && (youIn(L) || demoIn.current);
   /* ON AN ERG ON SOMEONE'S PHONE (12-16c): that phone races for them; theirs does not, and needs no PM5. */
   /* On an erg on THIS phone too (12-17): the site's live read says nothing of it, and the room warned a
      director who had put himself on erg 1 that he was not connected, then put him out at the lockout. */

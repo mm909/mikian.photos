@@ -1331,7 +1331,7 @@ function Along({ pts, avg, w, head, unit, name }: { pts: XY[]; avg: number | nul
           </>
         ) : null}
         {ticks(x0, x1, 3).map((v) => (
-          <Lab key={v} x={sx(v)} y={H - PAD.b + 12} anchor="middle">
+          <Lab key={v} x={sx(v)} y={H - PAD.b + 12} anchor={sx(v) > w - PAD.r - 12 ? "end" : "middle"}>
             {fmtInt(v)}
           </Lab>
         ))}

@@ -2603,3 +2603,17 @@ The owner, 12-17, on the races page, the events tab and race day. Code: `screens
 - **The checkered flag** "is a little squished": its checks were 11 by 9, now 10 by 10. Everyone's.
 
 Gone: the races page's Tabs and One list, the card's other looks, the menu and code-at-the-foot doors, the live card's Meters and Ticker, the events tab's Sections and Strip, their pickers and `liveLook.ts` (git has them).
+
+## Round 12-17 · The room (2026-12-17)
+
+The owner's review of 12-17, the race room's notes (O), watching (W), heart rate (H) and results (R10). For everybody: no gate, no look to pick.
+
+- **The list and OPT IN read one truth (O5).** Race day 2's first wave had him in its list while OPT IN was offered. Two causes: the room's actions found a rower by number alone, so a number kept in two boards could put the other board's rower on an erg; and coming off an erg never took the rower out of the race. Now a number is always this month's rower, off an erg is out of the race (unless they opted in themselves), and a race left in that state heals as it is read, before its gun (`lobbies.ts` putOut, healLeftIn, strangersIn).
+- **The director takes a rower out (O5b).** A × on each racer's line, the director's and an admin's, with a confirm; the site checks who asks. They may opt in again.
+- **An overlap is said on OPT IN, not before (O1).** The site's own refusal opens a sheet: you can't join, you're in X; Look at that race, Opt out of it. The banner over the room is gone.
+- **NOT CONNECTED and the seconds, on one line (O2)**, at 320 wide too. No "out in".
+- **One menu (O3, O4).** Three bars at the top right: the follow link, the wall screen, the stream overlay, add ergs, settings, each only for who may use it. The telemetry mark is in the head while a PM5 is on; YOU'RE IN is gone from there.
+- **The ergs page (O6)** lists the ergs on this phone alone, and says who is free when one is given.
+- **Watching (W1).** The first look: the leader, their meters, their expected finish, the race clock. The other two looks and their picker are deleted, with the racing and home counts and the course line. The average and the expected finish read seconds fast (meters run on between beats, the clock not); both are off the same moment now.
+- **Results (R10)** are laid out as race day 1's: the day, the name large, the podium, then everyone with the time and the pace.
+- **Heart rate (H1).** Shown wherever the live numbers are, when there is one, and nothing at all when there is none (255, or a 0): the pace page and the race page upright and on their side, the race's two pages, watching one rower, and a line along a recorded row (`erg/heartAlong.ts`). `mobile/scripts/heart-check.ts` checks the bytes against Concept2's layout and rows a whole simulated piece with a strap and without.
