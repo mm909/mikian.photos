@@ -87,12 +87,15 @@ export async function GET(req: Request) {
   await Promise.all([...all.values()].filter((l) => !l.cancelledAt && !unsettled.has(l.id) && Date.now() >= l.startsAt.getTime() + raceCapMs(l.meters) && Date.now() < l.startsAt.getTime() + 2 * openForMs(l.meters)).slice(0, 5).map((l) => settle(l).catch(() => null)));
   const outs0 = await lobbiesOut([...all.values()], me.id, false);
   /* EVERYONE LEFT (owner, 2026-12-16: "A race whose rowers all left should go away"): a race on the
-     water with nobody in it any more is judged now (lobbies.ts judge, "left"), so it leaves the live
-     lists instead of sitting there as "0 racing" until its time limit. */
+     water is judged now (lobbies.ts judge), so it leaves the live lists instead of sitting there as
+     "0 racing" until its time limit. Every live race, not only one with nobody in it (12-16c, the bug:
+     "2 races he opted out of still listed live"): one whose other rowers never connected, or whose
+     boats have all gone quiet, is over too. The ones with nobody in them first. */
   await Promise.all(
     outs0
-      .filter((o) => o.state === "live" && !o.sim && !o.joined.length)
-      .slice(0, 5)
+      .filter((o) => o.state === "live" && !o.sim)
+      .sort((a, b) => a.joined.length - b.joined.length)
+      .slice(0, 10)
       .map(async (o) => {
         const r = await settle(all.get(o.id)!).catch(() => null);
         if (r) (o.state = "done"), (o.end = { at: r.at, why: r.why, cap: r.cap });

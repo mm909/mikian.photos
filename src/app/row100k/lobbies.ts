@@ -394,7 +394,8 @@ export const openForMs = (meters: number): number => Math.max(OPEN_AFTER_MS, rac
      connected  everyone still connected is home; a boat silent a minute is off the water (snapOf) and
                 DNF with the meters it had
      time       the limit (raceCapMs) came first: everyone not home is DNF
-     empty      nobody rowed: ten minutes after the gun with no boat on the water
+     empty      nobody rowed: no racer ever came onto the water (12-16c: judged twenty seconds after
+                the gun, not ten minutes)
      left       everyone left: nobody is in the race any more (opted out, or discarded their row), so
                 it is over at once, not on the water as "0 racing" (owner, 2026-12-16: "A race whose
                 rowers all left should go away")
@@ -415,11 +416,19 @@ export function judge(gun: number, meters: number, boats: JudgeBoat[], racers: s
   const on = boats.filter((b) => b.ended || b.age < 60);
   const home = on.filter((b) => b.ended);
   const rowing = on.filter((b) => !b.ended);
-  if (!racers.length) return home.length ? "all" : "left";
-  if (!boats.length) return now >= gun + 10 * 60_000 ? "empty" : null;
+  /* CONNECTED BY THE START OR YOU DON'T RACE (owner, 2026-12-16, 12-16c: "Connected by the start or you
+     don't race"; the bug: "2 races he opted out of still listed live"). A racer the race never heard
+     from is not waited for: twenty seconds after the gun, the racers are the ones who came onto the
+     water. A race whose only other rowers never connected was "live" for ten minutes after the gun
+     (`empty`), and one whose boats had all gone quiet without anyone home, until its time limit. */
+  const heard = new Set(boats.map((b) => b.k));
+  const real = racers.filter((k) => heard.has(k));
+  if (!real.length) return home.length ? "all" : boats.length ? "left" : "empty";
+  /* Every boat quiet two minutes, nobody home: everyone has left the water. */
+  if (!home.length && boats.every((b) => !b.ended && b.age >= 120)) return "left";
   if (!home.length || rowing.length) return null;
   const homeKeys = new Set(home.map((b) => b.k));
-  return racers.every((k) => homeKeys.has(k)) ? "all" : "connected";
+  return real.every((k) => homeKeys.has(k)) ? "all" : "connected";
 }
 
 /* The board at the end: home by their time, then the rest by their meters, DNF. Racers in the race who
