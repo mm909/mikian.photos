@@ -1,0 +1,24 @@
+{
+  "id": "20261216-1717-months-mountains",
+  "at": "2026-12-16T17:17:00-08:00",
+  "kind": "review",
+  "topic": "The month",
+  "chat": "100K looks",
+  "title": "Every month a mountain, and no slash",
+  "status": "Replaced by the next entry up",
+  "body": [
+    "The months that are over became the same card as 1226, each on its own peak, and 12/26 became 1226 on the page. They were still all the one blue here, which you sent back."
+  ],
+  "figures": [
+    { "n": 139, "cap": "Events tab, the past side", "img": "img/139.png" },
+    { "n": 140, "cap": "The same, dark", "img": "img/140.png" },
+    { "n": 141, "cap": "1026's page", "img": "img/141.png" },
+    { "n": 142, "cap": "1226's page, no slash", "img": "img/142.png" },
+    { "n": 143, "cap": "1126's page", "img": "img/143.png" },
+    { "n": 144, "cap": "1126's page, dark", "img": "img/144.png" }
+  ],
+  "decisions": [
+    { "n": 7, "text": "The art of a 100K month is a mountain, and each month is modeled on a real one: 0926 Denali, 1026 Rainier, 1126 Whitney, 1226 Shasta, then Grand Teton, Half Dome, Hood, Longs Peak, Mount Washington, Pikes Peak, Mount Mitchell, Mauna Kea.", "quote": "I want those to also be redone as mountains, different ones, and we should have the intention that we select the mountain for this to be modeled after." },
+    { "n": 8, "text": "A month is its number with no slash: 1226, 0926.", "quote": "When we do 12/26, we don't want that slash there. We just want the numbers." }
+  ]
+}

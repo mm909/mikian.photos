@@ -110,3 +110,15 @@ On the production channel the app sends `x-row-view: plain` (`mobile/src/api.ts`
 Owner, 2026-12-13: "differentiate them into bug fixes that need to go live right now, and then features that can go live with the next update ... weekly on Saturday morning."
 
 Each thing he asks for is sorted out loud as a FIX (goes to every channel at once) or a FEATURE (built behind `devFor` and written into `mobile/RELEASES.md`). On Friday he gets a PDF of the week's features to try in ROW Dev; Saturday morning the ones he passes have their gate lifted, in one publish, and move to the Shipped section of `mobile/RELEASES.md`.
+
+## One review feed; he decides between two or three options
+
+Owner, 2026-12-16: "I just need a place to review a bunch of these screens that all get dev'd, and for all of these chats to be throwing stuff there for me to review ... or for questions that I have answered"; "what I'm trying to avoid is work that I talk about that gets done that I never actually review again"; "I just need to be a decision maker ... giving me 2 or 3 options that I just choose from"; "being told when, hey, this feature, these screens are going live, is good."
+
+The feed is `.claude/review/` (its README says how to add an entry; the page's address is in it). A chat that builds screens for him to look at, records a decision of his, has a question for him or sends something live adds an entry there: figures by their number on the one register (`.claude/FIGURES.md`), his decisions as D-numbers with his words, questions as Q-numbers with two or three options and the one you would pick. A question to him is a choice, not an essay.
+
+## In the app, each month wears its own colours and season
+
+Owner, 2026-12-16, of the app's month cards, all four then in one blue: "I need like a different color scheme, a different vibe ... We want it themed to that month." And of the mountains: "we should have the intention that we select the mountain for this to be modeled after."
+
+In the phone app a month's card and page are drawn on that month's own peak (`peakOf` in `mobile/src/badges.tsx`) in that month's own colours and season (`monthPal`, `MonthScene` in `mobile/src/screens/EventArt.tsx`): September the end of summer in the water blue, October fall, November dusk, December a winter night. This is the owner asking for a colour per month, for the app's month art only; the site's cream and water blue, the logo and the shareables are unchanged. The app's dark look stays black and white.

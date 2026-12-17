@@ -215,7 +215,7 @@ ROW review sheet, 12-16 evening (real screenshots of the ROW Dev build, main fc0
 
 ## Fig. 158 to 166 · The month, each its own colours and season; M2D's presents; race day's flag · 2026-12-16 late
 
-In the review feed (`.claude/review/`, entry `20261216-2345-month-seasons`), images `.claude/review/img/158.png` to `166.png`. Screenshots of the ROW Dev build. Fig. 159 replaces Fig. 139, Fig. 160 replaces Fig. 142.
+In the review feed (`.claude/review/`, entry `20261216-1740-month-seasons`), images `.claude/review/img/158.png` to `166.png`. Screenshots of the ROW Dev build. Fig. 159 replaces Fig. 139, Fig. 160 replaces Fig. 142.
 
 | Fig. | The screen |
 |---|---|

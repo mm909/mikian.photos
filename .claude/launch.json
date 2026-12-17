@@ -66,6 +66,15 @@
       "port": 8090
     },
     {
+      "name": "review-feed",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        ".claude/review/serve.mjs",
+        "4177"
+      ],
+      "port": 4177
+    },
+    {
       "name": "row-app-sandbox",
       "runtimeExecutable": "node",
       "runtimeArgs": [

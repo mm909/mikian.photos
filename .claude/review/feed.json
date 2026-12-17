@@ -1,0 +1,318 @@
+{
+ "built": "2026-12-17T17:09:31.954Z",
+ "entries": [
+  {
+   "id": "20261216-1745-review-feed",
+   "at": "2026-12-16T17:45:00-08:00",
+   "kind": "note",
+   "topic": "How we work",
+   "chat": "100K looks",
+   "title": "This feed",
+   "status": "Started today",
+   "body": [
+    "One place for every chat to put what it built for you to look at. Newest is at the top, and the line that says you're caught up moves when you tap the button.",
+    "Everything has a number you can say out loud in any chat: a figure (Fig. 162), a decision you made (D9), a question waiting on you (Q2). Answer a question by its number and the option, or tap an option to copy the answer.",
+    "Only this chat's month work is in it so far. The other chats add theirs as they next report."
+   ],
+   "decisions": [
+    {
+     "n": 16,
+     "text": "One review feed that every chat writes to: screens to look at, your decisions, open questions, and what went live.",
+     "quote": "I just need a place to review a bunch of these screens that all get dev'd, and for all of these chats to be throwing stuff there."
+    },
+    {
+     "n": 17,
+     "text": "You are the decision maker. A question comes with two or three options to pick from, and picking one is enough to move on.",
+     "quote": "I just need to be a decision maker ... giving me 2 or 3 options that I just choose from."
+    },
+    {
+     "n": 18,
+     "text": "You are told when screens go live.",
+     "quote": "Being told when, hey, this feature, these screens are going live, is good."
+    }
+   ]
+  },
+  {
+   "id": "20261216-1741-opt-in-live",
+   "at": "2026-12-16T17:41:00-08:00",
+   "kind": "live",
+   "topic": "Race day 2",
+   "chat": "100K looks",
+   "title": "Race day 2's card says Opt in",
+   "status": "Live in the store app",
+   "body": [
+    "The card on the events tab said Sign up. It says Opt in now, for every rower. It went out with the store app's last update today."
+   ]
+  },
+  {
+   "id": "20261216-1740-month-seasons",
+   "at": "2026-12-16T17:40:00-08:00",
+   "kind": "review",
+   "topic": "The month",
+   "chat": "100K looks",
+   "title": "Each month its own colours and season",
+   "status": "In ROW Dev · one more look from you, then live",
+   "body": [
+    "Every month now has its own light and its own season on the shore. 0926 is the last of summer in the Rowtember blue, with a gold sun and green pines. 1026 is fall: burnt orange, turning trees, leaves coming down. 1126 is dusk: plum to rose, bare trees, geese going south. 1226 is a winter night: navy, the moon, stars, snow, and one lit tree among the pines.",
+    "The head of a month's page says ROWTEMBER and the rule under it keeps 1226. The board reads 1226 ATHLETES and ROWTEMBER PARTICIPANTS. M2D's card has presents, and race day's black card has a checkered flag. Later the same night the races chat put the white-on-black iris on race day 2's card, so the flag is now only on a race day card with no iris: race day 1, on the past side (Fig. 159).",
+    "The dark look stays black and white, with each season drawn in grays. January to August have a colour each but no season drawn yet. There is no sleigh on 1226."
+   ],
+   "figures": [
+    {
+     "n": 158,
+     "cap": "Events tab: the flag, 1226, the presents",
+     "img": "img/158.png"
+    },
+    {
+     "n": 159,
+     "cap": "The past side: 1126, 1026, race day 1, 0926",
+     "img": "img/159.png"
+    },
+    {
+     "n": 160,
+     "cap": "1226's page",
+     "img": "img/160.png"
+    },
+    {
+     "n": 161,
+     "cap": "1126's page",
+     "img": "img/161.png"
+    },
+    {
+     "n": 162,
+     "cap": "1026's page",
+     "img": "img/162.png"
+    },
+    {
+     "n": 163,
+     "cap": "0926's page",
+     "img": "img/163.png"
+    },
+    {
+     "n": 164,
+     "cap": "Events tab, dark",
+     "img": "img/164.png"
+    },
+    {
+     "n": 165,
+     "cap": "The past side, dark",
+     "img": "img/165.png"
+    },
+    {
+     "n": 166,
+     "cap": "1226's page, dark",
+     "img": "img/166.png"
+    }
+   ],
+   "decisions": [
+    {
+     "n": 9,
+     "text": "Each month has its own colours and its own season, not one blue for all.",
+     "quote": "I need like a different color scheme, a different vibe ... We want it themed to that month."
+    },
+    {
+     "n": 10,
+     "text": "The board's names: Rowtember Participants, 1226 Athletes, The 100K Club, .25M, .5M, 1M.",
+     "quote": "I like Rowtember participants, 1226 athletes, the 100k club, 0.25M, 0.5M, 1M."
+    },
+    {
+     "n": 11,
+     "text": "The head of a month's page says ROWTEMBER. The rule over the squares keeps 1226.",
+     "quote": "If one gets replaced, it's the top, and that gets replaced to Rowtember ... Let's try it."
+    },
+    {
+     "n": 12,
+     "text": "The days left read in words: 16 days left.",
+     "quote": "I like the 16 days left."
+    },
+    {
+     "n": 13,
+     "text": "M2D's art is holiday presents.",
+     "quote": "Something Christmassy ... something with presents ... There should be some sort of graphic there."
+    },
+    {
+     "n": 14,
+     "text": "Race day's art is a checkered flag, white on black.",
+     "quote": "The theme is like checkered flag plus ... that white on black."
+    },
+    {
+     "n": 15,
+     "text": "The month cards go live after one more pass over the old months' art.",
+     "quote": "These new month challenge cards can go live once we again go through them and add art for the old ones."
+    }
+   ],
+   "questions": [
+    {
+     "n": 1,
+     "text": "The four months as drawn (Fig. 159 to 163): good to go live with Saturday's update?",
+     "options": [
+      "Go live Saturday",
+      "Change something first"
+     ],
+     "pick": 0
+    },
+    {
+     "n": 2,
+     "text": "1226 has a lit tree and snow, no sleigh. Add a sleigh crossing the moon?",
+     "options": [
+      "The tree is enough",
+      "Add the sleigh"
+     ],
+     "pick": 0
+    },
+    {
+     "n": 3,
+     "text": "January to August have a colour but no season drawn. When do they get drawn?",
+     "options": [
+      "Each one as its month comes",
+      "All eight now"
+     ],
+     "pick": 0
+    }
+   ]
+  },
+  {
+   "id": "20261216-1717-months-mountains",
+   "at": "2026-12-16T17:17:00-08:00",
+   "kind": "review",
+   "topic": "The month",
+   "chat": "100K looks",
+   "title": "Every month a mountain, and no slash",
+   "status": "Replaced by the next entry up",
+   "body": [
+    "The months that are over became the same card as 1226, each on its own peak, and 12/26 became 1226 on the page. They were still all the one blue here, which you sent back."
+   ],
+   "figures": [
+    {
+     "n": 139,
+     "cap": "Events tab, the past side",
+     "img": "img/139.png"
+    },
+    {
+     "n": 140,
+     "cap": "The same, dark",
+     "img": "img/140.png"
+    },
+    {
+     "n": 141,
+     "cap": "1026's page",
+     "img": "img/141.png"
+    },
+    {
+     "n": 142,
+     "cap": "1226's page, no slash",
+     "img": "img/142.png"
+    },
+    {
+     "n": 143,
+     "cap": "1126's page",
+     "img": "img/143.png"
+    },
+    {
+     "n": 144,
+     "cap": "1126's page, dark",
+     "img": "img/144.png"
+    }
+   ],
+   "decisions": [
+    {
+     "n": 7,
+     "text": "The art of a 100K month is a mountain, and each month is modeled on a real one: 0926 Denali, 1026 Rainier, 1126 Whitney, 1226 Shasta, then Grand Teton, Half Dome, Hood, Longs Peak, Mount Washington, Pikes Peak, Mount Mitchell, Mauna Kea.",
+     "quote": "I want those to also be redone as mountains, different ones, and we should have the intention that we select the mountain for this to be modeled after."
+    },
+    {
+     "n": 8,
+     "text": "A month is its number with no slash: 1226, 0926.",
+     "quote": "When we do 12/26, we don't want that slash there. We just want the numbers."
+    }
+   ]
+  },
+  {
+   "id": "20261216-1546-month-final-build",
+   "at": "2026-12-16T15:46:00-08:00",
+   "kind": "review",
+   "topic": "The month",
+   "chat": "100K looks",
+   "title": "The month, the final build",
+   "status": "In ROW Dev · round 3 of 4",
+   "body": [
+    "Ten looks were drawn (Fig. 1 to 38), three were built (Fig. 39 to 51), and you took the Peak. This is the one build of it: the sky to the very top of the app, a square a day, your meters big, then everyone, rowers and rows on white.",
+    "Under the board are the month's bests, its days and its hours. Fig. 60 is the page every rower has in the store app today."
+   ],
+   "figures": [
+    {
+     "n": 52,
+     "cap": "Events tab",
+     "img": "img/52.png"
+    },
+    {
+     "n": 53,
+     "cap": "The month's page",
+     "img": "img/53.png"
+    },
+    {
+     "n": 54,
+     "cap": "The page, dark",
+     "img": "img/54.png"
+    },
+    {
+     "n": 55,
+     "cap": "September, the cuts",
+     "img": "img/55.png"
+    },
+    {
+     "n": 56,
+     "cap": "The same, dark",
+     "img": "img/56.png"
+    },
+    {
+     "n": 57,
+     "cap": "Events tab, dark",
+     "img": "img/57.png"
+    },
+    {
+     "n": 58,
+     "cap": "The whole page to its foot (also Fig. 59)",
+     "img": "img/58.png"
+    },
+    {
+     "n": 60,
+     "cap": "The store app today",
+     "img": "img/60.png"
+    }
+   ],
+   "decisions": [
+    {
+     "n": 1,
+     "text": "The month is the Peak: a mountain, not the flat blue. The playing card is parked.",
+     "quote": "I think I like the peak. I think we gotta go with the peak ... not having it be flat is good."
+    },
+    {
+     "n": 2,
+     "text": "The month's colour runs to the very top of the app. Everyone, rowers and rows sit on white under it.",
+     "quote": "I need that blue to stretch through the entire top ... I think I like when they're not in the blue."
+    },
+    {
+     "n": 3,
+     "text": "The cuts over the 100K club are back, named by number: .25M, .5M, 1M.",
+     "quote": "Let's default to 0.25m, 0.5m, and then 1m ... I don't have any lore for what those should be."
+    },
+    {
+     "n": 4,
+     "text": "The board is always ordered by meters. From 250K a rower wears their average split as a tag.",
+     "quote": "No, I think we still order them all by total meters rowed."
+    },
+    {
+     "n": 5,
+     "text": "The month's stats sit under its board.",
+     "quote": "The same sort of stats that we have ... on that stat page."
+    },
+    {
+     "n": 6,
+     "text": "Every figure has one number for good, across every sheet and chat.",
+     "quote": "I want to be able to look at old screenshots like this and say figure 24 and know what figure 24 was supposed to be."
+    }
+   ]
+  }
+ ]
+}

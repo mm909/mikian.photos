@@ -1,0 +1,19 @@
+{
+  "id": "20261216-1745-review-feed",
+  "at": "2026-12-16T17:45:00-08:00",
+  "kind": "note",
+  "topic": "How we work",
+  "chat": "100K looks",
+  "title": "This feed",
+  "status": "Started today",
+  "body": [
+    "One place for every chat to put what it built for you to look at. Newest is at the top, and the line that says you're caught up moves when you tap the button.",
+    "Everything has a number you can say out loud in any chat: a figure (Fig. 162), a decision you made (D9), a question waiting on you (Q2). Answer a question by its number and the option, or tap an option to copy the answer.",
+    "Only this chat's month work is in it so far. The other chats add theirs as they next report."
+  ],
+  "decisions": [
+    { "n": 16, "text": "One review feed that every chat writes to: screens to look at, your decisions, open questions, and what went live.", "quote": "I just need a place to review a bunch of these screens that all get dev'd, and for all of these chats to be throwing stuff there." },
+    { "n": 17, "text": "You are the decision maker. A question comes with two or three options to pick from, and picking one is enough to move on.", "quote": "I just need to be a decision maker ... giving me 2 or 3 options that I just choose from." },
+    { "n": 18, "text": "You are told when screens go live.", "quote": "Being told when, hey, this feature, these screens are going live, is good." }
+  ]
+}

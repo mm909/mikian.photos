@@ -1,0 +1,127 @@
+{
+  "id": "20261216-1740-month-seasons",
+  "at": "2026-12-16T17:40:00-08:00",
+  "kind": "review",
+  "topic": "The month",
+  "chat": "100K looks",
+  "title": "Each month its own colours and season",
+  "status": "In ROW Dev · one more look from you, then live",
+  "body": [
+    "Every month now has its own light and its own season on the shore. 0926 is the last of summer in the Rowtember blue, with a gold sun and green pines. 1026 is fall: burnt orange, turning trees, leaves coming down. 1126 is dusk: plum to rose, bare trees, geese going south. 1226 is a winter night: navy, the moon, stars, snow, and one lit tree among the pines.",
+    "The head of a month's page says ROWTEMBER and the rule under it keeps 1226. The board reads 1226 ATHLETES and ROWTEMBER PARTICIPANTS. M2D's card has presents, and race day's black card has a checkered flag. Later the same night the races chat put the white-on-black iris on race day 2's card, so the flag is now only on a race day card with no iris: race day 1, on the past side (Fig. 159).",
+    "The dark look stays black and white, with each season drawn in grays. January to August have a colour each but no season drawn yet. There is no sleigh on 1226."
+  ],
+  "figures": [
+    {
+      "n": 158,
+      "cap": "Events tab: the flag, 1226, the presents",
+      "img": "img/158.png"
+    },
+    {
+      "n": 159,
+      "cap": "The past side: 1126, 1026, race day 1, 0926",
+      "img": "img/159.png"
+    },
+    {
+      "n": 160,
+      "cap": "1226's page",
+      "img": "img/160.png"
+    },
+    {
+      "n": 161,
+      "cap": "1126's page",
+      "img": "img/161.png"
+    },
+    {
+      "n": 162,
+      "cap": "1026's page",
+      "img": "img/162.png"
+    },
+    {
+      "n": 163,
+      "cap": "0926's page",
+      "img": "img/163.png"
+    },
+    {
+      "n": 164,
+      "cap": "Events tab, dark",
+      "img": "img/164.png"
+    },
+    {
+      "n": 165,
+      "cap": "The past side, dark",
+      "img": "img/165.png"
+    },
+    {
+      "n": 166,
+      "cap": "1226's page, dark",
+      "img": "img/166.png"
+    }
+  ],
+  "decisions": [
+    {
+      "n": 9,
+      "text": "Each month has its own colours and its own season, not one blue for all.",
+      "quote": "I need like a different color scheme, a different vibe ... We want it themed to that month."
+    },
+    {
+      "n": 10,
+      "text": "The board's names: Rowtember Participants, 1226 Athletes, The 100K Club, .25M, .5M, 1M.",
+      "quote": "I like Rowtember participants, 1226 athletes, the 100k club, 0.25M, 0.5M, 1M."
+    },
+    {
+      "n": 11,
+      "text": "The head of a month's page says ROWTEMBER. The rule over the squares keeps 1226.",
+      "quote": "If one gets replaced, it's the top, and that gets replaced to Rowtember ... Let's try it."
+    },
+    {
+      "n": 12,
+      "text": "The days left read in words: 16 days left.",
+      "quote": "I like the 16 days left."
+    },
+    {
+      "n": 13,
+      "text": "M2D's art is holiday presents.",
+      "quote": "Something Christmassy ... something with presents ... There should be some sort of graphic there."
+    },
+    {
+      "n": 14,
+      "text": "Race day's art is a checkered flag, white on black.",
+      "quote": "The theme is like checkered flag plus ... that white on black."
+    },
+    {
+      "n": 15,
+      "text": "The month cards go live after one more pass over the old months' art.",
+      "quote": "These new month challenge cards can go live once we again go through them and add art for the old ones."
+    }
+  ],
+  "questions": [
+    {
+      "n": 1,
+      "text": "The four months as drawn (Fig. 159 to 163): good to go live with Saturday's update?",
+      "options": [
+        "Go live Saturday",
+        "Change something first"
+      ],
+      "pick": 0
+    },
+    {
+      "n": 2,
+      "text": "1226 has a lit tree and snow, no sleigh. Add a sleigh crossing the moon?",
+      "options": [
+        "The tree is enough",
+        "Add the sleigh"
+      ],
+      "pick": 0
+    },
+    {
+      "n": 3,
+      "text": "January to August have a colour but no season drawn. When do they get drawn?",
+      "options": [
+        "Each one as its month comes",
+        "All eight now"
+      ],
+      "pick": 0
+    }
+  ]
+}
