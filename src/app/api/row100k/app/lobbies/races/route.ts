@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { avatarsFor, blockedIds } from "@/lib/rowSocial";
-import { LOBBY_SEL, OPEN_AFTER_MS, SIM_HOST, heatKey, heatOf, lobbiesClosedTo, raceDaysOf, raceWorkoutOf, resultsOf, settle, wonOnMeters, type LobbyRow } from "@/app/row100k/lobbies";
+import { LOBBY_SEL, OPEN_AFTER_MS, SIM_HOST, heatKey, heatOf, lobbiesClosedTo, raceDaysOf, raceWorkoutOf, resultsOf, settle, strangersIn, wonOnMeters, type LobbyRow } from "@/app/row100k/lobbies";
 import { bestsAt, simSnapshot, snapOf, type LiveBoat } from "@/app/row100k/raceday2Live";
 import { fmtRaceSeconds } from "@/app/row100k/raceday2";
 import { simFieldOf } from "@/app/row100k/devSims";
@@ -88,11 +88,13 @@ export async function GET(req: Request) {
     /* Asked for together (12-17). `ended`: a race the site has called (lobbies.ts closeIfOver: everyone
        home, everyone left, the limit) is done, whatever the clock says (owner, 2026-12-16: a race whose
        rowers all left "should go away"). */
-    const [members, ended, racedays] = await Promise.all([
+    const [inAll, ended, racedays] = await Promise.all([
       db.rowLobbyMember.findMany({ where: { lobbyId: { in: [...lobbies.keys()] }, joinedAt: { not: null } }, select: { lobbyId: true, participantId: true, meters: true, seconds: true } }),
       resultsOf([...lobbies.keys()]).catch(() => new Map<string, unknown>()) as Promise<Map<string, unknown>>,
       raceDaysOf([...lobbies.keys()]).catch(() => new Set<string>()),
     ]);
+    const strange = await strangersIn(inAll.map((m) => m.participantId));
+    const members = inAll.filter((m) => !strange.has(m.participantId));
     const people = await db.rowParticipant.findMany({ where: { id: { in: [...new Set(members.map((m) => m.participantId))] } }, select: { id: true, displayName: true, rowerNumber: true } });
     const who = new Map(people.map((p) => [p.id, { name: p.displayName, numStr: num3(p.rowerNumber) }]));
     /* JUDGED AS LISTED (12-16c, the bug: "2 races he opted out of still listed live"): a race on the
@@ -159,7 +161,9 @@ export async function GET(req: Request) {
   ]);
   const may = (l: LobbyRow) => l.hostId === me.id || (!blocked.includes(l.hostId) && (!l.private || !!l.passHash || everyone.some((m) => m.lobbyId === l.id && m.participantId === me.id && !m.declinedAt)));
   const ls = found.filter((l) => (l.hostId !== SIM_HOST || viewer.isAdmin) && may(l));
-  const members = everyone.filter((m) => m.joinedAt && ls.some((l) => l.id === m.lobbyId));
+  const inAll = everyone.filter((m) => m.joinedAt && ls.some((l) => l.id === m.lobbyId));
+  const strange = await strangersIn(inAll.map((m) => m.participantId));
+  const members = inAll.filter((m) => !strange.has(m.participantId));
   const pids = [...new Set(members.map((m) => m.participantId))];
   const firstOf = (id: string) => members.filter((m) => m.lobbyId === id).slice(0, 40).map((m) => m.participantId);
   const byDist = new Map<number, string[]>();

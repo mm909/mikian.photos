@@ -1,11 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { devFor } from "../arcade/gate";
-import { useSession } from "../session";
-import { Eye } from "../site";
-import { C, F } from "../theme";
+import { F } from "../theme";
 import type { LiveBoat } from "../erg/raceDayLive";
-import { WATCH_LOOKS, setWatchLook, useWatchLook, type WatchLook } from "./watchLook";
 
 /* WATCHING A RACE ON A PHONE (owner, 2026-12-15: "the other spectator screen that we need to build
  * is this sort of race spectate screen ... I'm focusing just on the phone"). Drawn once the gun has
@@ -14,10 +10,9 @@ import { WATCH_LOOKS, setWatchLook, useWatchLook, type WatchLook } from "./watch
  * READ AT A GLANCE (owner, 2026-12-15: "who's changing position and how close they are to finishing,
  * what's the expected finish time, and who the leader is, how many people are there. I want to see
  * people who are speeding up and slowing down ... PB is probably something that we would click on"):
- *   THE BLOCK   (12-16c) the monitor's boxes (live/Monitor.tsx): the leader, their meters, their
- *               expected finish, the race clock, how many are racing and how many are home, each in
- *               a box of its own. Three ways in ROW Dev (watchLook.ts); look 1 is everybody's.
- *   THE COURSE  the piece as one line, every boat a tick, the leader a ringed dot, yours blue.
+ *   THE BLOCK   the monitor's boxes (live/Monitor.tsx): the leader across the top, their meters and
+ *               their expected finish, the race clock (12-16c; the owner's pick of three, 12-17). No
+ *               racing or home counts and no course line (owner's review, 12-17).
  *   THE FIELD   a line a boat, in order: the place, and beside it ▲2 or ▼1 for six seconds after the
  *               boat moves; the name, and under it a bar as far as the boat is down the course, its
  *               meters and its AVERAGE pace (12-16c); where it finishes at that average, with ↑ when
@@ -45,11 +40,8 @@ const avgOf = (b: Boat) => (b.at > 20 && b.t > 0 ? (b.t / b.at) * 500 : 0);
    (OneRower.tsx finishOf); its time once home. */
 const finishAt = (b: Boat, meters: number) => (b.ended ? b.t : avgOf(b) > 0 && meters > 0 ? b.t + ((meters - b.at) / 500) * avgOf(b) : 0);
 
-export function RaceSpectate({ boats, meters, me, width, lead, all, onAll, onPick, clock, head = true }: { boats: Boat[]; meters: number; me?: string; width: number; /* Lines shown before ALL. */ lead: number; all: boolean; onAll: () => void; onPick: (k: string) => void; /* The race clock, seconds from the gun (12-16c: a box of the block). */ clock?: number; /* Before 12-15 the race screen said who had just passed; the field keeps its own now. */ passed?: (k: string) => boolean; /* The block over the course (12-16c); race day's finished wave has its own head (RaceLive.tsx). */ head?: boolean }) {
-  const { me: who } = useSession();
-  const look = useWatchLook(devFor(who));
+export function RaceSpectate({ boats, meters, me, width, lead, all, onAll, onPick, clock, head = true }: { boats: Boat[]; meters: number; me?: string; width: number; /* Lines shown before ALL. */ lead: number; all: boolean; onAll: () => void; onPick: (k: string) => void; /* The race clock, seconds from the gun (12-16c: a box of the block). */ clock?: number; /* Before 12-15 the race screen said who had just passed; the field keeps its own now. */ passed?: (k: string) => boolean; /* The block over the field (12-16c); race day's finished wave has its own head (RaceLive.tsx). */ head?: boolean }) {
   const leader = boats[0];
-  const home = boats.filter((b) => b.ended).length;
   const meIdx = me ? boats.findIndex((b) => b.k === me) : -1;
   /* ALL opens fifty more at a time; LEADERS ONLY folds it back. */
   const [upTo, setUpTo] = useState(PAGE);
@@ -89,11 +81,6 @@ export function RaceSpectate({ boats, meters, me, width, lead, all, onAll, onPic
     const f = finishAt(b, meters);
     return { at: f > 0 ? whole(f) : "", trend: b.pace > 0 && b.at > 100 && avg > 0 ? (b.pace < avg - 2 ? 1 : b.pace > avg + 2 ? -1 : 0) : 0 };
   };
-
-  /* THE COURSE: one line, a tick a boat. */
-  const cw = width - 44;
-  const xOf = (m: number) => Math.max(0, Math.min(1, m / meters)) * (cw - 2);
-  const lx = leader ? xOf(leader.at) : 0;
 
   const line = (b: Boat, i: number) => {
     const mine = b.k === me;
@@ -135,20 +122,10 @@ export function RaceSpectate({ boats, meters, me, width, lead, all, onAll, onPic
       {/* THE BLOCK (owner, 2026-12-16 night: "a highlight block up top in the little compartment boxes
           used on other screens: the leader, their meters, their expected finish; the race clock; the
           number racing. No footnote metadata ... give each a place"). */}
-      {head && leader ? <Highlight look={look} leader={leader} mine={leader.k === me} meters={meters} clock={clock} racing={boats.length - home} home={home} width={width} /> : null}
-      {/* THE COURSE: the leader the ringed dot (named in the block), a tick a boat, yours blue, the post. */}
-      <View style={{ height: 22, justifyContent: "center", marginTop: head ? 22 : 6 }}>
-        <View style={{ position: "absolute", left: 0, right: 0, height: 3, backgroundColor: K.line }} />
-        <View style={{ position: "absolute", left: 0, width: lx, height: 3, backgroundColor: K.ink }} />
-        <View style={{ position: "absolute", right: 0, width: 3, height: 22, backgroundColor: K.ink }} />
-        {boats.slice(1, 400).map((b) => (b.k === me ? null : <View key={b.k} style={{ position: "absolute", left: xOf(b.at), width: 2, height: 10, backgroundColor: b.ended ? K.ink : K.dim }} />))}
-        {meIdx > 0 ? <View style={{ position: "absolute", left: xOf(boats[meIdx].at) - 5, width: 10, height: 10, borderRadius: 5, backgroundColor: K.room }} /> : null}
-        {leader ? <View style={{ position: "absolute", left: lx - 8, width: 16, height: 16, borderRadius: 8, backgroundColor: meIdx === 0 ? K.room : K.bg, borderWidth: 3, borderColor: meIdx === 0 ? K.room : K.ink }} /> : null}
-      </View>
-      <Text style={[kmono(9, K.gray), { alignSelf: "flex-end", marginTop: 4 }]}>{`${meters.toLocaleString("en-US")} m`}</Text>
+      {head && leader ? <Highlight leader={leader} mine={leader.k === me} meters={meters} clock={clock} width={width} /> : null}
 
       {/* THE FIELD */}
-      <View style={{ flexDirection: "row", alignItems: "center", marginTop: 16, paddingBottom: 6, borderBottomWidth: 1, borderColor: K.line }}>
+      <View style={{ flexDirection: "row", alignItems: "center", marginTop: head ? 14 : 0, paddingBottom: 6, borderBottomWidth: 1, borderColor: K.line }}>
         <Text style={[kmono(9), { width: 40 }]}>#</Text>
         <Text style={[kmono(9), { flex: 1 }]}>Racer</Text>
         <Text style={[kmono(9), { width: 70, textAlign: "right" }]}>Finish</Text>
@@ -179,12 +156,12 @@ export function RaceSpectate({ boats, meters, me, width, lead, all, onAll, onPic
 
 /* ---------------------------------------------------------------- the block */
 
-/* The ringed dot the leader is on the course, so the block and the line say the same one. */
+/* The leader's ringed dot. */
 function Ring({ size = 12, color = K.ink }: { size?: number; color?: string }) {
   return <View style={{ width: size, height: size, borderRadius: size / 2, borderWidth: Math.max(2, size / 5), borderColor: color }} />;
 }
 
-type Box = { key: string; name: string; value: string; size: number; flex?: number; color?: string; ring?: boolean; caps?: boolean };
+type Box = { key: string; name: string; value: string; size: number; color?: string; ring?: boolean; caps?: boolean };
 
 /* THE MONITOR'S BOXES (live/Monitor.tsx): a rounded edge, 2 pt rules, a small grey label over a big
    black figure, each box sized to its row. */
@@ -194,7 +171,7 @@ function Boxes({ rows }: { rows: Box[][] }) {
       {rows.map((r, i) => (
         <View key={i} style={{ flexDirection: "row", borderTopWidth: i ? 2 : 0, borderColor: K.ink }}>
           {r.map((c, j) => (
-            <View key={c.key} accessibilityLabel={`${c.name} ${c.value}`} style={{ flex: c.flex ?? 1, minWidth: 0, paddingHorizontal: 12, paddingTop: 9, paddingBottom: 8, borderLeftWidth: j ? 2 : 0, borderColor: K.ink }}>
+            <View key={c.key} accessibilityLabel={`${c.name} ${c.value}`} style={{ flex: 1, minWidth: 0, paddingHorizontal: 12, paddingTop: 9, paddingBottom: 8, borderLeftWidth: j ? 2 : 0, borderColor: K.ink }}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                 {c.ring ? <Ring size={10} color={c.color ?? K.ink} /> : null}
                 <Text numberOfLines={1} style={{ flexShrink: 1, fontFamily: F.monoBold, fontSize: 10.5, letterSpacing: 1.6, color: K.gray, textTransform: "uppercase" }}>{c.name}</Text>
@@ -212,53 +189,19 @@ function Boxes({ rows }: { rows: Box[][] }) {
 
 /* What a watcher reads first, every figure in a box of its own. Their name, not "You", in blue when
    it is the phone's own rower leading. Once the leader is home: WINNER and FINISHED IN. */
-function Highlight({ look, leader, mine, meters, clock, racing, home, width }: { look: WatchLook; leader: Boat; mine: boolean; meters: number; clock?: number; racing: number; home: number; width: number }) {
+function Highlight({ leader, mine, meters, clock, width }: { leader: Boat; mine: boolean; meters: number; clock?: number; width: number }) {
   const ended = leader.ended;
   const f = finishAt(leader, meters);
-  const color = mine ? K.room : K.ink;
   const big = Math.min(38, (width - 40) / 2 / 4.2);
-  const mid = Math.min(26, (width - 40) / 3 / 3.6);
-  const who = (size: number, flex?: number): Box => ({ key: "lead", name: ended ? "Winner" : "Leader", value: leader.name, size, flex, color, ring: true, caps: true });
-  const m = (size: number): Box => ({ key: "m", name: "Meters", value: Math.round(ended ? meters : leader.at).toLocaleString("en-US"), size });
-  /* "Expected finish" where the box is half the block; "Finish" in a third. */
-  const fin = (size: number, half: boolean): Box => ({ key: "f", name: ended ? "Finished in" : half ? "Expected finish" : "Finish", value: f > 0 ? whole(f) : "—", size });
-  const clk = (size: number, flex?: number): Box[] => (clock !== undefined ? [{ key: "c", name: "Race clock", value: whole(clock), size, flex }] : []);
-  const counts = (size: number): Box[] => [
-    { key: "r", name: "Racing", value: racing.toLocaleString("en-US"), size },
-    { key: "h", name: "Home", value: home.toLocaleString("en-US"), size },
+  const rows: Box[][] = [
+    [{ key: "lead", name: ended ? "Winner" : "Leader", value: leader.name, size: big, color: mine ? K.room : K.ink, ring: true, caps: true }],
+    [
+      { key: "m", name: "Meters", value: Math.round(ended ? meters : leader.at).toLocaleString("en-US"), size: big },
+      { key: "f", name: ended ? "Finished in" : "Expected finish", value: f > 0 ? whole(f) : "—", size: big },
+    ],
+    ...(clock !== undefined ? [[{ key: "c", name: "Race clock", value: whole(clock), size: big }]] : []),
   ];
-  const small = Math.min(22, (width - 40) / 3 / 4.2);
-  const rows: Box[][] =
-    look === 2
-      ? [[...clk(big, 2), ...counts(mid)], [who(mid + 4)], [m(mid + 4), fin(mid + 4, true)]]
-      : look === 3
-        ? [[who(small - 3), m(small), fin(small, false)], [...clk(small), ...counts(small)]]
-        : [[who(big)], [m(big), fin(big, true)], [...clk(mid), ...counts(mid)]];
   return <Boxes rows={rows} />;
-}
-
-/* ---------------------------------------------------------------- Settings › Developer › Watching a race */
-
-export function WatchLookPicker() {
-  const look = useWatchLook(true);
-  return (
-    <View>
-      <Eye style={{ marginTop: 0, marginBottom: 0 }} left="The block over the field" />
-      {WATCH_LOOKS.map((x) => {
-        const is = look === x.n;
-        return (
-          <Pressable key={x.n} accessibilityRole="radio" accessibilityState={{ checked: is }} onPress={() => setWatchLook(x.n)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 14, minHeight: 66, borderBottomWidth: 1, borderColor: C.line, opacity: pressed ? 0.6 : 1 })}>
-            <Text style={{ fontFamily: F.black, fontSize: 26, width: 28, color: is ? C.accent : C.ink }}>{x.n}</Text>
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontFamily: F.bold, fontSize: 16, color: C.ink }}>{x.name}</Text>
-              <Text style={{ fontFamily: F.sans, fontSize: 13, color: C.gray, marginTop: 2 }}>{x.sub}</Text>
-            </View>
-            {is ? <Text style={{ fontFamily: F.monoBold, fontSize: 18, color: C.accent }}>✓</Text> : null}
-          </Pressable>
-        );
-      })}
-    </View>
-  );
 }
 
 const num = { fontFamily: F.mono, fontSize: 13, color: K.ink, textAlign: "right" as const, fontVariant: ["tabular-nums" as const] };

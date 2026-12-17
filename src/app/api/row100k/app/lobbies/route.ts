@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { rateLimit } from "@/lib/rateLimit";
 import { blockedIds } from "@/lib/rowSocial";
 import { notifyLobbyInvite } from "@/lib/rowNotify";
-import { LOBBY_SEL, OPEN_AFTER_MS, OPT_CLOSE_MS, SERIES_MAX, SIM_HOST, byCode, clashFor, codeOf, dropAtLockout, ergsOf, followOf, seriesNow, creditIn, ergSetOf, heatOf, heatsOut, putErgSet, inWithout, invitesOff, offErg, onErg, passOf, lobbiesClosedTo, lobbiesOut, mayView, mineIn, metersOfWorkout, openForMs, raceWorkoutIn, resultsOf, settle, newCode, setInvitesOff, LOCKOUT_MS, type LobbyRow } from "@/app/row100k/lobbies";
+import { LOBBY_SEL, OPEN_AFTER_MS, OPT_CLOSE_MS, SERIES_MAX, SIM_HOST, byCode, clashFor, codeOf, dropAtLockout, ergsOf, followOf, seriesNow, creditIn, ergSetOf, heatOf, heatsOut, putErgSet, inWithout, invitesOff, offErg, onErg, ownIn, passOf, putOut, healLeftIn, rowersByNum, lobbiesClosedTo, lobbiesOut, mayView, mineIn, metersOfWorkout, openForMs, raceWorkoutIn, resultsOf, settle, newCode, setInvitesOff, LOCKOUT_MS, type LobbyRow } from "@/app/row100k/lobbies";
 import { raceScreenPath } from "@/app/row100k/raceScreen";
 import { asRower, no, yes } from "../social";
 
@@ -40,6 +40,9 @@ const AHEAD_MS = 366 * 86_400_000;
  *   add     { id, rowerNumbers: number[] }               the director: puts them IN the race (owner,
  *                                                        2026-12-13: "similar to tagging someone on
  *                                                        Instagram"); lobbies.ts creditIn
+ *   remove  { id, rowerNumber }                          the director, or an admin: a rower out of the race
+ *                                                        before the gun, off their erg, as if never asked
+ *                                                        (they may opt in again); 12-17
  *   notme   { id }                                       out of a race someone put them in, result,
  *                                                        erg and all
  *   code    { code, peek? }                              join by the race's code: having it is being
@@ -60,7 +63,8 @@ const AHEAD_MS = 366 * 86_400_000;
  *                                                        anyone on, credited (creditIn); a rower who had
  *                                                        opted in to row from their own phone moves to
  *                                                        in person, kept (lobbies.ts ergsOf log)
- *   offerg  { id, rowerNumber }                          off this phone's erg (the director: any phone's)
+ *   offerg  { id, rowerNumber }                          off this phone's erg (the director: any phone's); in
+ *                                                        the race only by that erg, out of it (putOut, 12-17)
  *
  * THE LOCKOUT (lobbies.ts dropAtLockout, 12-16c): fifteen seconds before the gun, a racer the race has
  * not heard from is out; every read of a race near its gun does it once. ONE RACE AT A TIME (clashFor):
@@ -81,6 +85,7 @@ export async function GET(req: Request) {
     const l = await db.rowLobby.findUnique({ where: { id }, select: SEL });
     if (!l || l.cancelledAt || (l.hostId === SIM_HOST && !viewer.isAdmin) || !(await mayView(l, me.id))) return no("That lobby is gone.", 404);
     await dropAtLockout(l).catch(() => null);
+    await healLeftIn([l]).catch(() => null);
     const [out] = await lobbiesOut([l], me.id, true);
     /* THE SHARE, for anyone who may see the race (owner, 2026-12-15: "once I've opted in, or even before
        I've opted in, I need to be able to share this race ... the links for spectating on different
@@ -110,6 +115,7 @@ export async function GET(req: Request) {
     db.rowLobby.findMany({ where: { id: { in: myRows.map((m) => m.lobbyId) }, cancelledAt: null }, select: SEL, orderBy: { startsAt: "desc" }, take: 60 }),
   ]);
   const all = new Map<string, LobbyRow>([...hosted, ...memberOf, ...open, ...far].map((l) => [l.id, l]));
+  await healLeftIn([...all.values()]).catch(() => null);
   /* THE LOCKOUT, as the lists read (12-16c: "Remote opt-in who never connects → dropped at the lockout"). */
   await Promise.all([...all.values()].filter((l) => Date.now() >= l.startsAt.getTime() - LOCKOUT_MS && Date.now() < l.startsAt.getTime() + 2 * 60_000).slice(0, 10).map((l) => dropAtLockout(l).catch(() => null)));
   /* JUDGED AS LISTED, while the list is put together. A race past its time limit that nobody has read
@@ -238,6 +244,7 @@ export async function POST(req: Request) {
       return yes({ ok: true, id: l.id, code: codeOf(l), clash: true });
     }
     await db.rowLobbyMember.upsert({ where: { lobbyId_participantId: { lobbyId: l.id, participantId: me.id } }, create: { lobbyId: l.id, participantId: me.id, joinedAt: new Date() }, update: { joinedAt: new Date(), declinedAt: null } });
+    await ownIn(l.id, me.id);
     return yes({ ok: true, id: l.id, code: codeOf(l) });
   }
   const id = str(body.id, 40);
@@ -285,6 +292,8 @@ export async function POST(req: Request) {
       const clash = await clashFor(me.id, l);
       if (clash) return no(`You're in ${clash.title} then. Opt out of it first.`, 409);
       await db.rowLobbyMember.upsert({ where: key, create: { lobbyId: l.id, participantId: me.id, joinedAt: new Date() }, update: { joinedAt: new Date(), declinedAt: null } });
+      /* In by their own word now, on an erg or off it (lobbies.ts putOut). */
+      await ownIn(l.id, me.id);
       return yes({ ok: true });
     }
     case "leave":
@@ -303,6 +312,21 @@ export async function POST(req: Request) {
       if (host) return no("The director cancels instead.", 409);
       await db.rowLobbyMember.updateMany({ where: { lobbyId: l.id, participantId: me.id }, data: { joinedAt: null, declinedAt: new Date(), meters: null, seconds: null, finishedAt: null } });
       await db.rowLobbySeat.deleteMany({ where: { lobbyId: l.id, participantId: me.id } });
+      /* Off the erg on someone's phone too: it went on saying they were on it. */
+      await offErg(l.id, me.id, "notme").catch(() => null);
+      return yes({ ok: true, removed: true });
+    }
+    case "remove": {
+      /* TAKEN OUT BY THE DIRECTOR (owner's review, 2026-12-17: the director must be able to remove people from the lobby). */
+      if (!host && !viewer.isAdmin) return no("Only the director removes a rower.", 403);
+      if (started) return no("The race has started.", 409);
+      const num = Math.round(Number(body.rowerNumber));
+      const p = Number.isInteger(num) ? ((await rowersByNum([num]))[0] ?? null) : null;
+      if (!p) return no("No such rower.", 404);
+      /* Off the erg first: a phone with them on it reads the race's list and lets them go. */
+      await offErg(l.id, p.id, "removed");
+      await db.rowLobbySeat.deleteMany({ where: { lobbyId: l.id, participantId: p.id, seconds: null } });
+      await db.rowLobbyMember.updateMany({ where: { lobbyId: l.id, participantId: p.id, seconds: null }, data: { joinedAt: null, invitedAt: null, invitedBy: null } });
       return yes({ ok: true, removed: true });
     }
     case "set": {
@@ -316,9 +340,9 @@ export async function POST(req: Request) {
       if (Date.now() >= l.startsAt.getTime() + OPEN_AFTER_MS) return no("That one is over.", 409);
       const nums = (Array.isArray(body.rowerNumbers) ? body.rowerNumbers : []).map(Number).filter((n) => Number.isInteger(n) && n >= 0).slice(0, 30);
       if (!nums.length) return no("Pick someone.", 400);
-      const people = await db.rowParticipant.findMany({ where: { rowerNumber: { in: nums } }, select: { id: true } });
+      const people = await rowersByNum(nums);
       let added = 0;
-      for (const p of people) if (await creditIn(l, me, p.id, told)) added++;
+      for (const p of people) if (await creditIn(l, me, p.id, told)) (added++, await ownIn(l.id, p.id));
       return yes({ ok: true, added });
     }
     case "seats": {
@@ -331,7 +355,7 @@ export async function POST(req: Request) {
       const raw = (Array.isArray(body.seats) ? body.seats : []) as { erg?: unknown; rowerNumber?: unknown }[];
       const want = raw.map((s) => ({ erg: Math.round(Number(s.erg)), num: Math.round(Number(s.rowerNumber)) })).filter((s) => s.erg >= 1 && s.erg <= ERGS && Number.isInteger(s.num) && s.num >= 0);
       const nums = [...new Set(want.map((s) => s.num))];
-      const people = await db.rowParticipant.findMany({ where: { rowerNumber: { in: nums } }, select: { id: true, rowerNumber: true, displayName: true } });
+      const people = await rowersByNum(nums);
       const byNum = new Map(people.map((p) => [p.rowerNumber, p]));
       const refused: string[] = [];
       const seats: { lobbyId: string; heat: number; erg: number; participantId: string }[] = [];
@@ -340,7 +364,7 @@ export async function POST(req: Request) {
       for (const s of want) {
         const p = byNum.get(s.num);
         if (!p || ergs.has(s.erg) || placed.has(p.id)) continue;
-        if (!(await creditIn(l, me, p.id, told))) {
+        if (!(await creditIn(l, me, p.id, told, true))) {
           refused.push(p.displayName);
           continue;
         }
@@ -355,6 +379,8 @@ export async function POST(req: Request) {
         db.rowLobbySeat.createMany({ data: seats.map((s) => ({ ...s, ...(() => { const b = before.find((x) => x.participantId === s.participantId); return b ? { meters: b.meters, seconds: b.seconds } : {}; })() })) }),
       ]);
       await db.rowLobbyHeat.upsert({ where: { lobbyId_n: { lobbyId: l.id, n: heat } }, create: { lobbyId: l.id, n: heat, meters: l.meters, startsAt: heat === heatOf(l) ? l.startsAt : null }, update: {} });
+      /* Off the sheet: out of the race too, unless they are in it themselves (lobbies.ts putOut). */
+      for (const b of before) if (!placed.has(b.participantId)) await putOut(l, b.participantId).catch(() => null);
       return yes({ ok: true, placed: seats.length, refused });
     }
     case "heat": {
@@ -389,21 +415,23 @@ export async function POST(req: Request) {
       if (!inIt) return no("Opt in first.", 403);
       if (Date.now() >= l.startsAt.getTime() + openForMs(l.meters)) return no("That one is over.", 409);
       const num = Math.round(Number(body.rowerNumber));
-      const p = Number.isInteger(num) ? await db.rowParticipant.findFirst({ where: { rowerNumber: num }, select: { id: true, displayName: true } }) : null;
+      const p = Number.isInteger(num) ? ((await rowersByNum([num]))[0] ?? null) : null;
       if (!p) return no("No such rower.", 404);
       if (action === "offerg") {
         const b = await ergsOf(l.id);
         const s = b.on[p.id];
         if (s && s.by !== me.id && !host) return no(`On ${s.byName}'s phone.`, 403);
         await offErg(l.id, p.id);
+        await putOut(l, p.id);
         return yes({ ok: true });
       }
       const erg = Math.round(Number(body.erg));
       if (!Number.isInteger(erg) || erg < 1 || erg > ERGS) return no("No such erg.", 400);
       if (Date.now() >= l.startsAt.getTime()) return no("The race has started.", 409);
       /* The director may put anyone on, and so in the race (assigned is credited); a rower, only one in it. */
-      if (host && !(await creditIn(l, me, p.id, told))) return no(`${p.displayName} can't be added.`, 403);
-      const seat = await onErg(l.id, p.id, { id: me.id, displayName: me.displayName }, erg, host);
+      if (host && !(await creditIn(l, me, p.id, told, true))) return no(`${p.displayName} can't be added.`, 403);
+      const seat = await onErg(l, p.id, { id: me.id, displayName: me.displayName }, erg, host);
+      if (typeof seat === "string") await putOut(l, p.id).catch(() => null);
       if (typeof seat === "string") return no(seat === "Not in the race" ? `${p.displayName} isn't in the race. They opt in with the code.` : `${seat}.`, 409);
       return yes({ ok: true, seat });
     }
@@ -413,7 +441,7 @@ export async function POST(req: Request) {
       if (started) return no("It has started.", 409);
       const nums = (Array.isArray(body.rowerNumbers) ? body.rowerNumbers : []).map(Number).filter((n) => Number.isInteger(n) && n >= 0).slice(0, 30);
       if (!nums.length) return no("Pick someone.", 400);
-      const people = await db.rowParticipant.findMany({ where: { rowerNumber: { in: nums } }, select: { id: true } });
+      const people = await rowersByNum(nums);
       const blocked = new Set(await blockedIds(me.id).catch(() => [] as string[]));
       let sent = 0;
       for (const p of people) {

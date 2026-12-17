@@ -773,7 +773,7 @@ function LaneRace({ erg, width, height, active, race, upright = false, drive = t
   const finish = live.ended ? clock(live.elapsedS) : ms ? clock(ms.projected) : "--:--";
   /* Three figures across: six characters of the black face run about four
    * times the type size wide, and each has a third of the width. */
-  const fig = Math.min(40 * k, Math.floor((width - PAD * 2) / 3 / 4.15));
+  const fig = Math.min(40 * k, Math.floor((width - PAD * 2) / (live.hr ? 3.7 : 3) / 4.15));
 
   /* WHAT A LANE SAYS. Whose: a pace boat by its finish, a past row of the
    * rower's own by the rower's name, anybody else by theirs. And under
@@ -832,13 +832,19 @@ function LaneRace({ erg, width, height, active, race, upright = false, drive = t
   const foot: ReactNode = bare ? null : (
     <View style={{ height: FOOT + 4, flexDirection: "row", alignItems: "flex-end", paddingHorizontal: PAD }}>
       <View style={{ flex: 1 }}>
-        <Eyebrow style={eye}>Meters to go</Eyebrow>
+        <Eyebrow style={eye}>{live.hr ? "To go" : "Meters to go"}</Eyebrow>
         <Num size={fig}>{fmtInt(Math.max(0, Math.ceil(target - live.meters)))}</Num>
       </View>
       <View style={{ flex: 1, alignItems: "center" }}>
         <Eyebrow style={eye}>Time</Eyebrow>
         <Num size={fig}>{fmtClock(live.elapsedS, false)}</Num>
       </View>
+      {live.hr ? (
+        <View style={{ flex: 0.7, alignItems: "center" }}>
+          <Eyebrow style={eye}>Heart</Eyebrow>
+          <Num size={fig}>{live.hr}</Num>
+        </View>
+      ) : null}
       <View style={{ flex: 1, alignItems: "flex-end" }}>
         <Eyebrow style={eye}>Finish</Eyebrow>
         <Num size={fig}>{finish}</Num>
