@@ -8,6 +8,10 @@ import { Avatar, TelemetryMark, useLoad, useScrollDir } from "../ui";
 import type { LobbyList } from "./Lobbies";
 import type { CardLook } from "./eventsLook";
 import { LiveCardBody } from "./LiveRaces";
+import { useSession } from "../session";
+import { devFor } from "../arcade/gate";
+import { useUpLook } from "./liveLook";
+import { raceShort, raceUnder, raceWords, wonOnMeters, type RaceWorkout } from "../erg/raceWorkout";
 
 /* THE RACES SIDE OF THE EVENTS TAB, ROW DEV'S (owner, 2026-12-15). The race card four ways, the race
  * history, the skins that keep a card's edge in dark mode, and the glyph that takes the bell's place.
@@ -21,7 +25,10 @@ import { LiveCardBody } from "./LiveRaces";
 
 export type Race = LobbyList["open"][number];
 /* `leader.pace` and `ended` (12-16) carry the leader on between reads; `got` is when the phone had it. */
-export type RaceExtra = { faces: { name: string; num: string; avatar: string | null }[]; fastest: { name: string; time: string } | null; leader: { name: string; meters: number; time: string | null; pace?: number; ended?: boolean; got?: number } | null };
+/* `field`, `man`, `woman` (12-16c): of who is in, the three best at the race's distance on ROW, and the
+   fastest man and woman (the site's lobbies/races). */
+export type Fast = { name: string; num: string; avatar: string | null; time: string; div: string };
+export type RaceExtra = { faces: { name: string; num: string; avatar: string | null }[]; fastest: { name: string; time: string } | null; leader: { name: string; meters: number; time: string | null; pace?: number; ended?: boolean; got?: number } | null; field?: Fast[]; man?: Fast | null; woman?: Fast | null };
 export const RACES_PATH = "/api/row100k/app/lobbies/races";
 
 /* RACES: when, in the fewest words. */
@@ -129,7 +136,7 @@ function useTick(on: boolean) {
 /* ---------------------------------------------------------------- the card */
 
 /* A race over, its result: the rower's place, else the winner (the races route's history). */
-export type RaceResultLine = { place: number | null; of: number; time: string | null; winner: { name: string; time: string | null; meters: number | null } | null };
+export type RaceResultLine = { place: number | null; of: number; time: string | null; winner: { name: string; time: string | null; meters: number | null } | null; /* The first three (12-16c). */ podium?: { name: string; num: string; time: string | null; meters: number | null }[]; /* The rower's meters, for a race won on meters. */ meters?: number | null };
 
 /* WHEN, AS THE ROWER READS IT: "In 6 min" within the hour, the clock today, the day and the clock after. */
 const whenBig = (ms: number) => {
@@ -178,45 +185,60 @@ export function ActionBtn({ a, k }: { a: CardAction; k: Skin }) {
  *   ACTION          optional, at the foot: Connect your rower / Opt in (the races page).
  *
  * Looks 2 to 4 (12-15) stay in Settings › Developer › Events tab for ROW Dev. */
-export function RaceCard({ r, x, look, onPress, width, action, result }: { r: Race; x?: RaceExtra; look: CardLook; onPress: () => void; width?: number; action?: CardAction; /* A race over (the tab's past side): its result at the foot. */ result?: RaceResultLine }) {
-  const k = raceSkin(r);
+export function RaceCard({ r, x, look, onPress, width, action, result, inStrip }: { r: Race; x?: RaceExtra; look: CardLook; onPress: () => void; width?: number; action?: CardAction; /* A race over (the tab's past side): its result at the foot. */ result?: RaceResultLine; /* A live card under the list's LIVE (LiveRaces.tsx RaceList): no LIVE of its own. */ inStrip?: boolean }) {
+  const { me } = useSession();
+  const upLook = useUpLook(devFor(me));
+  const done = raceDone(r);
+  /* OVER LOOKS OVER (owner, 2026-12-16 night: "upcoming vs past must look different"): a race that is done
+     sits on the tint, no edge; race day keeps its black. */
+  const k0 = raceSkin(r);
+  const k: Skin = done && !r.raceday ? { ...k0, bg: C.tint, edge: C.tint } : k0;
   const n = r.joined.length;
   const lv = raceLive(r);
   const body = (() => {
     /* OVER: the same card, the day where the countdown was, the result under (owner's review, 2026-12-16
        evening: past races "in the SAME card format as current"). */
-    if (raceDone(r)) {
+    if (done) {
+      /* PAST: RESULTS (owner, 2026-12-16 night: "past shows results"). The day and the piece small; the
+         first three, the winner big; the rower's own place at the foot. */
+      const byM = wonOnMeters(r);
+      const said = (p: { time: string | null; meters: number | null }) => (byM || !p.time ? `${fmtInt(p.meters ?? 0)} m` : p.time);
+      const pod = result?.podium?.length ? result.podium : result?.winner ? [{ name: result.winner.name, num: "", time: result.winner.time, meters: result.winner.meters }] : [];
       const mine = result?.place ? `${ord(result.place)} of ${result.of}` : "";
-      const won = result?.winner ? `1st · ${result.winner.name.split(" ")[0]} · ${result.winner.time ?? `${fmtInt(result.winner.meters ?? 0)} m`}` : "";
       return (
         <>
-          <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
-            <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: 30, lineHeight: 34, color: k.ink, fontVariant: ["tabular-nums"] }}>{`${fmtInt(r.meters)} m`}</Text>
-            <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: 20, color: k.gray }}>{shortDate(r.startsAt)}</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+            <Text numberOfLines={1} style={[mono(10, k.gray), { flexShrink: 1 }]}>{`${shortDate(r.startsAt)} · ${raceShort(r)} · ${rowersOf(n)}`}</Text>
+            <Text style={[mono(10, k.gray), { fontFamily: F.monoBold }]}>Results</Text>
           </View>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 10 }}>
-            <Faces x={x} k={k} />
-            <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.bold, fontSize: 15, color: k.ink }}>
-              {r.title}
-              <Text style={{ color: k.gray }}>{`  ·  ${rowersOf(n)}`}</Text>
-            </Text>
-          </View>
-          {mine || won ? (
-            <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 10, marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderColor: k.track }}>
-              {mine ? (
-                <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: 20, color: k.ink }}>
-                  {mine}
-                  {result?.time ? <Text style={{ fontFamily: F.bold, fontSize: 15, color: k.gray }}>{`  ${result.time}`}</Text> : null}
-                </Text>
-              ) : null}
-              {won && (!mine || result?.place !== 1) ? <Text numberOfLines={1} style={[mono(10, k.gray), { flexShrink: 1, textAlign: "right" }]}>{won}</Text> : null}
+          <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: 18, color: k.ink, marginTop: 6 }}>{r.title}</Text>
+          {pod.length ? (
+            <View style={{ marginTop: 10 }}>
+              {pod.map((p, i) => (
+                <View key={`${p.name}-${i}`} style={{ flexDirection: "row", alignItems: "baseline", gap: 10, paddingVertical: i ? 3 : 0 }}>
+                  <Text style={{ width: 22, fontFamily: F.black, fontSize: i ? 15 : 22, color: i ? k.gray : k.ink }}>{i + 1}</Text>
+                  <Text numberOfLines={1} style={{ flex: 1, fontFamily: i ? F.bold : F.black, fontSize: i ? 15 : 22, color: k.ink }}>{p.name}</Text>
+                  <Text style={{ fontFamily: i ? F.bold : F.black, fontSize: i ? 15 : 22, color: i ? k.gray : k.ink, fontVariant: ["tabular-nums"] }}>{said(p)}</Text>
+                </View>
+              ))}
+            </View>
+          ) : (
+            <Text style={[mono(10, k.gray), { marginTop: 10 }]}>Nobody rowed it</Text>
+          )}
+          {mine ? (
+            <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderColor: isDark() ? "#2a2a2a" : C.line }}>
+              <Text style={mono(10, k.ink)}>You</Text>
+              <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: 18, color: k.ink }}>
+                {mine}
+                {byM && result?.meters ? <Text style={{ fontFamily: F.bold, fontSize: 14, color: k.gray }}>{`  ${fmtInt(result.meters)} m`}</Text> : result?.time ? <Text style={{ fontFamily: F.bold, fontSize: 14, color: k.gray }}>{`  ${result.time}`}</Text> : null}
+              </Text>
             </View>
           ) : null}
         </>
       );
     }
     /* ON THE WATER (12-16b): LiveRaces.tsx, its look picked in ROW Dev, look 1 (the course) for everyone. */
-    if (lv) return <LiveCardBody r={r} x={x} k={k} at={leaderNow(x, r.meters)} youIn={youIn(r)} />;
+    if (lv) return <LiveCardBody r={r} x={x} k={k} at={leaderNow(x, r.meters)} youIn={youIn(r)} inStrip={inStrip} />;
     /* 2 · CLOCK: the gun's time big at the left, the name and the rest at the right. */
     if (look === 2) {
       const [t, ap] = hhmm(r.startsAt).split(" ");
@@ -280,26 +302,75 @@ export function RaceCard({ r, x, look, onPress, width, action, result }: { r: Ra
         </>
       );
     }
-    /* 1 · THE CARD: the distance big and when; the title, the rowers, their faces. */
+    /* 1 · THE CARD BEFORE THE GUN (12-16c): the race's piece big, the thing it is run on ("The race's
+       main metric leads": 5,000 m, 20 min, 8 × 500 m), and when; the title, the rowers; then who is in it
+       (owner, 2026-12-16 night: "upcoming could show the fastest in the field (top 3, or fastest man and
+       woman)"), three ways in ROW Dev (liveLook.ts UP_LOOKS), Field for everyone. */
     const soon = raceSoon(r);
+    const under = raceUnder(r);
+    const field = x?.field ?? [];
+    const pair = [x?.man, x?.woman].filter((f): f is Fast => !!f);
+    const line = (
+      <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.bold, fontSize: 15, color: k.ink }}>
+        {r.title}
+        <Text style={{ color: k.gray }}>{`  ·  ${rowersOf(n)}${youIn(r) ? "  ·  You're in" : r.mine === "invited" ? "  ·  Invited" : ""}`}</Text>
+      </Text>
+    );
+    const rule = { marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderColor: k.bg === "#000000" ? "#262626" : isDark() ? "#2a2a2a" : C.line };
     return (
       <>
         <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
-          <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: 30, lineHeight: 34, color: k.ink, fontVariant: ["tabular-nums"] }}>{`${fmtInt(r.meters)} m`}</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit style={{ flexShrink: 1, fontFamily: F.black, fontSize: 30, lineHeight: 34, color: k.ink, fontVariant: ["tabular-nums"] }}>{raceWords(r)}</Text>
           <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: 20, color: soon && k.bg !== "#000000" && !isDark() ? C.accent : k.ink, fontVariant: ["tabular-nums"] }}>{whenBig(r.startsAt)}</Text>
         </View>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 10 }}>
-          <Faces x={x} k={k} />
-          <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.bold, fontSize: 15, color: k.ink }}>
-            {r.title}
-            <Text style={{ color: k.gray }}>{`  ·  ${rowersOf(n)}${youIn(r) ? "  ·  You're in" : r.mine === "invited" ? "  ·  Invited" : ""}`}</Text>
-          </Text>
-        </View>
+        {under ? <Text style={[mono(10, k.gray), { marginTop: 2 }]}>{under}</Text> : null}
+        {upLook === 3 || !(field.length || pair.length) ? (
+          <>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 10 }}>
+              <Faces x={x} k={k} />
+              {line}
+            </View>
+            {upLook === 3 && fastestLine(x) ? <Text numberOfLines={1} style={[mono(10, k.gray), { marginTop: 8 }]}>{fastestLine(x)}</Text> : null}
+          </>
+        ) : upLook === 2 && pair.length ? (
+          <>
+            <View style={{ flexDirection: "row", marginTop: 8 }}>{line}</View>
+            <View style={[rule, { flexDirection: "row", gap: 10 }]}>
+              {pair.map((f) => (
+                <View key={`${f.div}-${f.name}`} style={{ flex: 1 }}>
+                  <Text style={mono(9, k.gray)}>{f.div === "F" ? "Fastest woman" : "Fastest man"}</Text>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 6 }}>
+                    <Avatar uri={f.avatar} name={f.name} num={f.num || null} size={30} />
+                    <View style={{ flex: 1 }}>
+                      <Text numberOfLines={1} style={{ fontFamily: F.bold, fontSize: 14, color: k.ink }}>{f.name.split(" ")[0]}</Text>
+                      <Text style={{ fontFamily: F.black, fontSize: 18, color: k.ink, fontVariant: ["tabular-nums"] }}>{f.time}</Text>
+                    </View>
+                  </View>
+                </View>
+              ))}
+            </View>
+          </>
+        ) : (
+          <>
+            <View style={{ flexDirection: "row", marginTop: 8 }}>{line}</View>
+            <View style={rule}>
+              <Text style={[mono(9, k.gray), { marginBottom: 4 }]}>{`Fastest in · best ${raceShort(r)}`}</Text>
+              {(field.length ? field : pair).map((f, i) => (
+                <View key={`${f.name}-${i}`} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 4 }}>
+                  <Text style={{ width: 14, fontFamily: F.black, fontSize: 14, color: k.gray }}>{i + 1}</Text>
+                  <Avatar uri={f.avatar} name={f.name} num={f.num || null} size={26} />
+                  <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.bold, fontSize: 15, color: k.ink }}>{f.name}</Text>
+                  <Text style={{ fontFamily: F.black, fontSize: 16, color: k.ink, fontVariant: ["tabular-nums"] }}>{f.time}</Text>
+                </View>
+              ))}
+            </View>
+          </>
+        )}
       </>
     );
   })();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${r.title}, ${raceWhen(r)}, ${distOf(r.meters)}, ${rowersOf(n)}`} onPress={onPress} style={({ pressed }) => [cardBox(k, pressed), { marginBottom: 10 }, width ? { width, marginBottom: 0, marginRight: 10 } : null]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={`${r.title}, ${raceWhen(r)}, ${raceShort(r)}, ${rowersOf(n)}`} onPress={onPress} style={({ pressed }) => [cardBox(k, pressed), { marginBottom: 10 }, width ? { width, marginBottom: 0, marginRight: 10 } : null]}>
       {body}
       {action ? <ActionBtn a={action} k={k} /> : null}
     </Pressable>
@@ -355,7 +426,7 @@ export function PastIcon({ color = C.ink, size = 26 }: { color?: string; size?: 
 
 /* ---------------------------------------------------------------- history */
 
-type HistoryRow = { id: string; title: string; meters: number; startsAt: number; state: "live" | "done"; rowers: number; place: number | null; of: number; mine: { meters: number | null; time: string | null } | null; winner: { name: string; time: string | null; meters: number | null } | null; sim: boolean; raceday?: boolean };
+type HistoryRow = { id: string; title: string; meters: number; startsAt: number; state: "live" | "done"; rowers: number; place: number | null; of: number; mine: { meters: number | null; time: string | null } | null; winner: { name: string; time: string | null; meters: number | null } | null; sim: boolean; raceday?: boolean; podium?: RaceResultLine["podium"]; workout?: RaceWorkout };
 type History = { mine: HistoryRow[]; all: HistoryRow[] };
 const HISTORY_PATH = `${RACES_PATH}?view=history`;
 
@@ -367,8 +438,8 @@ export function usePastRaces(on: boolean): { races: { r: Race; result: RaceResul
   const seen = new Set<string>();
   const rows = [...data.mine, ...data.all].filter((h) => h.state === "done" && !seen.has(h.id) && !!seen.add(h.id)).sort((a, b) => b.startsAt - a.startsAt);
   const races = rows.map((h) => ({
-    r: { id: h.id, title: h.title, startsAt: h.startsAt, meters: h.meters, private: false, host: { name: "", numStr: "" }, mine: h.mine ? ("joined" as const) : null, joined: Array.from({ length: h.rowers }, () => ({ name: "", numStr: "", me: false })), invited: 0, state: "done" as const, heat: 1, heats: 1, seat: null, sim: h.sim, raceday: h.raceday },
-    result: { place: h.place, of: h.of, time: h.mine?.time ?? null, winner: h.winner },
+    r: { id: h.id, title: h.title, startsAt: h.startsAt, meters: h.meters, private: false, host: { name: "", numStr: "" }, mine: h.mine ? ("joined" as const) : null, joined: Array.from({ length: h.rowers }, () => ({ name: "", numStr: "", me: false })), invited: 0, state: "done" as const, heat: 1, heats: 1, seat: null, sim: h.sim, raceday: h.raceday, workout: h.workout },
+    result: { place: h.place, of: h.of, time: h.mine?.time ?? null, winner: h.winner, podium: h.podium, meters: h.mine?.meters ?? null },
   }));
   return { races, reload };
 }

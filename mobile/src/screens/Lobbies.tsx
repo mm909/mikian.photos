@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ActivityIndicator, Modal, Pressable, SafeAreaView, ScrollView, Switch, Text, TextInput, View } from "react-native";
 import { api, type Person } from "../api";
 import { C, F } from "../theme";
@@ -446,8 +446,9 @@ const startsIn = (at: number) => {
   return `Starts in ${d} day${d === 1 ? "" : "s"}`;
 };
 export type OpenBody = { title: string; startsAt: number; meters: number; private: boolean; /* A race more than a distance (12-16c). */ workout?: RaceWorkout };
-export function OpenSheet({ move, onOpen, onClose, onMade }: { /* Moving this one: its time and name only. */ move?: LobbyOut; onOpen: (b: OpenBody) => Promise<Record<string, unknown> | null>; onClose: () => void; /* The race made: its room opens (the sheet has closed). */ onMade?: (r: { id: string; title: string; meters: number; startsAt: number; workout?: RaceWorkout }) => void }) {
+export function OpenSheet({ move, onOpen, onClose, onMade, code }: { /* Moving this one: its time and name only. */ move?: LobbyOut; onOpen: (b: OpenBody) => Promise<Record<string, unknown> | null>; onClose: () => void; /* The race made: its room opens (the sheet has closed). */ onMade?: (r: { id: string; title: string; meters: number; startsAt: number; workout?: RaceWorkout }) => void; /* ONE SHEET, START OR A CODE (12-16c, Races.tsx RaceDoor look 1): the code's side, drawn when picked. */ code?: ReactNode }) {
   const D = lightD();
+  const [side, setSide] = useState<"start" | "code">("start");
   const first = move ? move.startsAt : Math.ceil((Date.now() + 5 * 60_000) / 300_000) * 300_000;
   /* THE START, ON WHEELS (owner, 2026-12-14: "we need a better date/time picker when we are setting
      what time the race starts"): day · hour · minute · AM/PM. */
@@ -509,11 +510,18 @@ export function OpenSheet({ move, onOpen, onClose, onMade }: { /* Moving this on
       <SafeAreaView style={{ flex: 1, backgroundColor: D.paper }}>
         <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-            <Text style={{ fontFamily: F.black, fontSize: 26, color: D.ink, textTransform: "uppercase" }}>{move ? "Change the race" : "Start a race"}</Text>
+            <Text style={{ fontFamily: F.black, fontSize: 26, color: D.ink, textTransform: "uppercase" }}>{move ? "Change the race" : code ? "Races" : "Start a race"}</Text>
             <Pressable onPress={onClose} hitSlop={10}>
               <Text style={mono(11, D.ink)}>Cancel</Text>
             </Pressable>
           </View>
+          {code && !move ? (
+            <View style={{ marginTop: 18 }}>
+              <Seg options={[{ v: "start" as const, label: "Start a race" }, { v: "code" as const, label: "Enter a code" }]} value={side} onPick={setSide} />
+            </View>
+          ) : null}
+          {code && !move && side === "code" ? <View style={{ marginTop: 24 }}>{code}</View> : (
+          <>
 
           {/* "STARTS IN X", ONCE: over the wheels, where "Starts at" was. */}
           <Text style={{ fontFamily: F.black, fontSize: 22, color: past ? D.accent : D.ink, marginTop: 24, marginBottom: 6 }}>{past ? "That time has passed" : startsIn(at)}</Text>
@@ -538,6 +546,8 @@ export function OpenSheet({ move, onOpen, onClose, onMade }: { /* Moving this on
                 note={nameAndWho}
               />
             </View>
+          )}
+          </>
           )}
         </ScrollView>
       </SafeAreaView>

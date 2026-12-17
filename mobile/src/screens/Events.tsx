@@ -9,9 +9,11 @@ import { useLoad, useScrollDir } from "../ui";
 import { monthMark, useBoardMonth } from "./Board";
 import { LOBBIES_PATH, OpenSheet, type LobbyList } from "./Lobbies";
 import { M2D_PATH, type M2dView } from "./M2D";
-import { useRaceDay, type RaceState } from "./RaceDay";
+import { Mark, useRaceDay, type RaceState } from "./RaceDay";
 import { RD1_PATH, type Rd1Board } from "./RaceDay1";
 import { cardBox, raceLive, raceSoon, rankJoinable, RaceCard, RaceCardTicking, skin, usePastRaces, useRaceExtras, type Race } from "./RaceCards";
+import { RaceList } from "./LiveRaces";
+import { useRaceDoor } from "./Races";
 import { setPast, setSide, useCardLook, useMonthLook, usePast, useSide, useSplit, type Side } from "./eventsLook";
 import { MonthCard, leftWords, type MonthFigs } from "./MonthLooks";
 
@@ -38,7 +40,7 @@ import { MonthCard, leftWords, type MonthFigs } from "./MonthLooks";
  * with Events and Races apart (the Switch) and the one race card (RaceCards.tsx). */
 
 export type EventKey = { kind: "rd2" } | { kind: "rd1" } | { kind: "m2d" } | { kind: "month"; key: string } | { kind: "past" } | { kind: "race"; id: string } | { kind: "history" };
-type Card = { key: EventKey; when: string; live: boolean; title: string; mine: string; bar?: number; all: string; flag?: string; /* The month on the water, in numbers, for ROW Dev's card of it (MonthLooks.tsx). */ figs?: MonthFigs };
+type Card = { key: EventKey; when: string; live: boolean; title: string; mine: string; bar?: number; all: string; flag?: string; /* The month on the water, in numbers, for ROW Dev's card of it (MonthLooks.tsx). */ figs?: MonthFigs; /* Race day 2's card (12-16c): M2D's meters and dollars, everyone's, and the iris's kind. */ m2d?: { meters: number; dollars: number } | null; iris?: "single" | "double" };
 export type { Race } from "./RaceCards";
 
 const D = { paper: "#000000", ink: "#F5F5F5", gray: "#8C8C8C" };
@@ -49,6 +51,8 @@ const clock = (s: number) => {
   return `${m}:${(v - m * 60).toFixed(1).padStart(4, "0")}`;
 };
 const money = (d: number) => `$${d.toFixed(2)}`;
+/* Whole dollars, for a big figure ("$12,480"). */
+export const money0 = (d: number) => `$${fmtInt(Math.round(d))}`;
 /* "1226", the month and the year, no slash (owner, 2026-12-13). */
 export const monthName = (key: string) => monthMark(key).replace("/", "");
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -178,7 +182,9 @@ function useEvents() {
     const remoteIn = !!remote.data?.mine?.waves.length;
     const inWhat = kinds.length ? `You're in ${kinds.join(" and ")}${remoteIn ? " · remote" : ""}${timed ? ` · ${timed}` : ""}` : remoteIn ? "You're in remote" : "";
     const on = dev ? rd2Clock(rd2.race) : { live: false };
-    rd2Card = { key: { kind: "rd2" }, when: rd2.race.when, live: on.live, flag: on.flag, title: "Race day 2", mine: inWhat || (on.flag ? "" : rd2.open ? "Opt in ›" : "Opt in closed"), all: `${rd2.race.venue} · ${fmtInt(rd2.race.meters)} m` };
+    /* THE IRIS AND M2D ON RACE DAY 2'S CARD (owner, 2026-12-16 night: "add a white-and-black IRIS on the right
+       (room for it); show M2D meters rowed for everyone and the dollars"). */
+    rd2Card = { key: { kind: "rd2" }, when: rd2.race.when, live: on.live, flag: on.flag, title: "Race day 2", mine: inWhat || (on.flag ? "" : rd2.open ? "Opt in ›" : "Opt in closed"), all: `${rd2.race.venue} · ${fmtInt(rd2.race.meters)} m`, m2d: v ? { meters: v.totals.meters, dollars: v.totals.total ?? v.totals.raised } : null, iris: rd2.mine[0]?.format ?? "single" };
   }
   let rd1Card: Card | null = null;
   const b1 = rd1.data?.board;
@@ -264,6 +270,7 @@ export function EventsScreen({ onOpen, onScrollDir }: { onOpen: (e: EventKey) =>
   const events = [e.race, e.now, e.m2d].filter((c): c is Card => !!c);
   const eventCards = events.map((c) => (c.figs && monthLook ? <MonthCard key={JSON.stringify(c.key)} f={c.figs} onPress={() => onOpen(c.key)} /> : <EventCard key={JSON.stringify(c.key)} c={c} dev onPress={() => onOpen(c.key)} />));
   const openRace = (id: string) => onOpen({ kind: "race", id });
+  const door = useRaceDoor({ onRoom: (r) => openRace(r.id), reload: () => void e.reload() });
   const start = making ? (
     <OpenSheet
       onClose={() => {
@@ -292,6 +299,17 @@ export function EventsScreen({ onOpen, onScrollDir }: { onOpen: (e: EventKey) =>
     </Pressable>
   );
   const raceCards = (width?: number) => e.races.map((r) => <RaceCardTicking key={r.id} r={r} x={extras[r.id]} look={look} width={width} onPress={() => openRace(r.id)} />);
+  /* THE SAME LIST AS THE RACES PAGE (owner, 2026-12-16 night: "The races page and the events tab's races side
+     = the same cards, nearly identical screens"): the live strip over the races by when (LiveRaces.tsx
+     RaceList), and the + beside the switch opening start and a code as one (Races.tsx useRaceDoor). */
+  const raceList = (
+    <RaceList
+      upcoming={e.races.filter((r) => !raceLive(r))}
+      live={e.races.filter((r) => raceLive(r))}
+      foot={door.foot}
+      card={(r, width, inStrip) => <RaceCardTicking key={r.id} r={r} x={extras[r.id]} look={look} width={width} inStrip={inStrip} onPress={() => openRace(r.id)} />}
+    />
+  );
   const none = startBig;
   /* THE PAST, IN THE SAME CARDS: the races over with their result, the events over as event cards. */
   const pastRaceCards = pastRaces.races === null ? <Text style={[mono(10), { paddingVertical: 14, paddingHorizontal: 4 }]}>…</Text> : pastRaces.races.length ? pastRaces.races.map(({ r, result }) => <RaceCard key={r.id} r={r} x={extras[r.id]} look={1} result={result} onPress={() => openRace(r.id)} />) : <Text style={[mono(10), { paddingVertical: 14, paddingHorizontal: 4 }]}>No races yet</Text>;
@@ -321,8 +339,9 @@ export function EventsScreen({ onOpen, onScrollDir }: { onOpen: (e: EventKey) =>
         /* 1 · SWITCH (owner, 2026-12-15: "Maybe there's an events and then a races tab or something"):
            EVENTS | RACES, one side at a time; the head's Past opens the side's history. */
         <>
-          <Segments side={side} hot={hot} onPick={setSide} />
-          {side === "events" ? eventCards : e.races.length ? [...raceCards(), <View key="start">{startSmall}</View>] : none}
+          <Segments side={side} hot={hot} onPick={setSide} plus={side === "races" ? door.open : undefined} />
+          {side === "events" ? eventCards : e.races.length ? raceList : none}
+          {side === "races" ? door.el : null}
         </>
       ) : split === 2 ? (
         /* 2 · SECTIONS: both on one page, races first ("races go above these ones"); history and past on
@@ -354,7 +373,7 @@ export function EventsScreen({ onOpen, onScrollDir }: { onOpen: (e: EventKey) =>
 }
 
 /* EVENTS | RACES, the switch at the top of look 1; a dot on RACES while one is on or about to be. */
-function Segments({ side, hot, onPick }: { side: Side; hot: boolean; onPick: (s: Side) => void }) {
+function Segments({ side, hot, onPick, plus }: { side: Side; hot: boolean; onPick: (s: Side) => void; /* The + beside the switch on the Races side (12-16c): start a race or enter a code. */ plus?: () => void }) {
   const seg = (s: Side, label: string) => {
     const on = side === s;
     return (
@@ -364,7 +383,17 @@ function Segments({ side, hot, onPick }: { side: Side; hot: boolean; onPick: (s:
       </Pressable>
     );
   };
-  return <View style={{ flexDirection: "row", padding: 3, borderRadius: 13, borderWidth: 1, borderColor: isDark() ? "#3a3a3a" : C.line, marginBottom: 14 }}>{[seg("events", "Events"), seg("races", "Races")]}</View>;
+  const box = <View style={{ flex: 1, flexDirection: "row", padding: 3, borderRadius: 13, borderWidth: 1, borderColor: isDark() ? "#3a3a3a" : C.line }}>{[seg("events", "Events"), seg("races", "Races")]}</View>;
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 14 }}>
+      {box}
+      {plus ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Start a race or enter a code" onPress={plus} hitSlop={6} style={({ pressed }) => ({ width: 46, height: 46, borderRadius: 23, backgroundColor: C.accent, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.8 : 1 })}>
+          <Text style={{ fontFamily: F.black, fontSize: 26, lineHeight: 28, color: C.onAccent }}>+</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
 }
 
 /* A section's name, and at its right the way to what is over. */
@@ -447,6 +476,33 @@ function EventCard({ c, onPress, dev }: { c: Card; onPress: () => void; dev?: bo
   const special = c.key.kind === "rd2" || c.key.kind === "rd1";
   /* The edge kept in the dark look, ROW Dev's (RaceCards.tsx skin); the store app's as published. */
   const k = skin(special, !!dev);
+  if (c.iris)
+    return (
+      <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [cardBox(k, pressed), { marginBottom: 10 }]}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <View style={{ flex: 1 }}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+              <Text numberOfLines={1} style={[mono(10, k.gray), { flexShrink: 1 }]}>{c.when}</Text>
+              {c.flag ? <Text style={[mono(c.live ? 12 : 11, special && dev && isDark() ? k.ink : C.accent), { fontFamily: F.monoBold }]}>{c.flag}</Text> : null}
+            </View>
+            <Title c={c} dev={dev} style={{ fontFamily: F.black, fontSize: 24, lineHeight: 26, color: k.ink, textTransform: "uppercase", marginTop: 6 }} />
+            {c.mine ? <Text style={{ fontFamily: F.bold, fontSize: 16, color: k.ink, marginTop: 8 }}>{c.mine}</Text> : null}
+            {c.all ? <Text numberOfLines={1} adjustsFontSizeToFit style={[mono(10, k.gray), { marginTop: 8 }]}>{c.all}</Text> : null}
+          </View>
+          {/* The race day iris, white on black, as the site draws it (RaceDay.tsx Mark). */}
+          <Mark format={c.iris} size={96} />
+        </View>
+        {c.m2d ? (
+          <View style={{ flexDirection: "row", alignItems: "baseline", gap: 14, marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderColor: "#262626" }}>
+            <Text style={mono(10, k.gray)}>
+              M<Text style={{ color: C.accent }}>2</Text>D
+            </Text>
+            <Text style={{ fontFamily: F.black, fontSize: 18, color: k.ink, fontVariant: ["tabular-nums"] }}>{`${fmtInt(c.m2d.meters)} m`}</Text>
+            <Text style={{ fontFamily: F.black, fontSize: 18, color: k.ink, fontVariant: ["tabular-nums"] }}>{money0(c.m2d.dollars)}</Text>
+          </View>
+        ) : null}
+      </Pressable>
+    );
   return (
     <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [cardBox(k, pressed), { marginBottom: 10 }]}>
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
