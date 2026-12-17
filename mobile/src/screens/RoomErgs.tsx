@@ -403,9 +403,9 @@ function RaceErgs({ race, onClose }: { race: { id: string; title: string; meters
             <>
               <Text style={[kmono(10), { marginTop: 22, marginBottom: 4 }]}>{`Other phones · ${otherPhone.length}`}</Text>
               {otherPhone.map((j) => (
-                <View key={`p-${j.numStr}-${j.name}`} style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 48, borderBottomWidth: 1, borderColor: K.line }}>
-                  <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.bold, fontSize: 16, color: K.ink }}>{j.name}</Text>
-                  <Text numberOfLines={1} style={kmono(10, K.room)}>{`Erg ${j.erg!.n} · ${j.erg!.by}'s phone`}</Text>
+                <View key={`p-${j.numStr}-${j.name}`} style={{ justifyContent: "center", minHeight: 56, paddingVertical: 8, borderBottomWidth: 1, borderColor: K.line }}>
+                  <Text numberOfLines={1} style={{ fontFamily: F.bold, fontSize: 16, color: K.ink }}>{j.name}</Text>
+                  <Text numberOfLines={1} style={[kmono(10, K.room), { marginTop: 3 }]}>{`Erg ${j.erg!.n} · ${j.erg!.by}'s phone`}</Text>
                 </View>
               ))}
             </>
