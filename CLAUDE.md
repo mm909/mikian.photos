@@ -111,11 +111,11 @@ Owner, 2026-12-13: "differentiate them into bug fixes that need to go live right
 
 Each thing he asks for is sorted out loud as a FIX (goes to every channel at once) or a FEATURE (built behind `devFor` and written into `mobile/RELEASES.md`). On Friday he gets a PDF of the week's features to try in ROW Dev; Saturday morning the ones he passes have their gate lifted, in one publish, and move to the Shipped section of `mobile/RELEASES.md`.
 
-## One review feed; he decides between two or three options
+## Review is slides in a PDF; he decides between two or three options
 
-Owner, 2026-12-16: "I just need a place to review a bunch of these screens that all get dev'd, and for all of these chats to be throwing stuff there for me to review ... or for questions that I have answered"; "what I'm trying to avoid is work that I talk about that gets done that I never actually review again"; "I just need to be a decision maker ... giving me 2 or 3 options that I just choose from"; "being told when, hey, this feature, these screens are going live, is good."
+Owner, 2026-12-17: "I don't think I want the review server ... we'll stick with this sort of PDF, the low tech way ... I don't want to be working on the tool I'm using to dev here"; "next time let's move to PDF but on slides ... It should be in a PDF because I don't have PowerPoint on my computer, but it should be slides so that way I can use the arrow keys to go through". And 2026-12-16: "I just need to be a decision maker ... giving me 2 or 3 options that I just choose from"; "being told when, hey, this feature, these screens are going live, is good."
 
-The feed is `.claude/review/` (its README says how to add an entry; the page's address is in it). A chat that builds screens for him to look at, records a decision of his, has a question for him or sends something live adds an entry there: figures by their number on the one register (`.claude/FIGURES.md`), his decisions as D-numbers with his words, questions as Q-numbers with two or three options and the one you would pick. A question to him is a choice, not an essay.
+What he is to review goes to him as one PDF of landscape slides, one question or one idea a slide with its screens on it, so each arrow press is the next thing. Figures carry their number from the one register (`.claude/FIGURES.md`), each question is a choice of two or three with the one you would pick, and a screen whose feature is live says so. The scrolling feed (`.claude/review/`) was tried for a day and dropped: add nothing to it and build no other review tool.
 
 ## In the app, each month wears its own colours and season
 
