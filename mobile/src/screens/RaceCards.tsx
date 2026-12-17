@@ -218,7 +218,7 @@ function Over({ r, result, k }: { r: Race; result?: RaceResultLine; k: Skin }) {
           <Text style={{ fontFamily: F.black, fontSize: 15, color: k.ink }}>You</Text>
           <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: 15, color: k.ink }}>
             {`${ord(result.place)} of ${result.of}`}
-            {byM && result.meters ? <Text style={{ fontFamily: F.bold, color: k.gray }}>{`  ${fmtInt(result.meters)} m`}</Text> : result.time ? <Text style={{ fontFamily: F.bold, color: k.gray }}>{`  ${result.time}`}</Text> : null}
+            {byM && result.meters ? <Text style={{ fontFamily: F.bold, color: k.gray }}>{` · ${fmtInt(result.meters)} m`}</Text> : result.time ? <Text style={{ fontFamily: F.bold, color: k.gray }}>{` · ${result.time}`}</Text> : null}
           </Text>
         </View>
       ) : null}

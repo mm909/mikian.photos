@@ -100,7 +100,7 @@ function whenWords(at: number, now = Date.now()): string {
    is on, and the next race is on the card. */
 function Telemetry({ onRaces, onRoom }: { onRaces?: () => void; onRoom?: (r: RoomOpen) => void }) {
   const now = useLiveNow(true).length;
-  const { races, off } = useRaces();
+  const { races, count, off } = useRaces();
   const [, tick] = useState(0);
   useEffect(() => {
     const t = setInterval(() => tick((n) => n + 1), 15_000);
@@ -116,7 +116,7 @@ function Telemetry({ onRaces, onRoom }: { onRaces?: () => void; onRoom?: (r: Roo
       </View>
       <View style={{ flexDirection: "row" }}>
         <Count n={now} word="Rowing now" live={now > 0} />
-        {open ? <Count n={races ? races.length : null} word="Races open" rule /> : null}
+        {open ? <Count n={count} word="Races" rule /> : null}
       </View>
       {next && onRoom ? (
         <Pressable accessibilityRole="button" accessibilityLabel={`Next race: ${raceShort(next)}, ${whenWords(next.startsAt)}`} onPress={() => onRoom({ id: next.id, title: next.title, meters: next.meters, startsAt: next.startsAt })} style={({ pressed }) => ({ flexDirection: "row", alignItems: "flex-end", gap: 10, marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderColor: K.line, opacity: pressed ? 0.7 : 1 })}>
