@@ -117,21 +117,22 @@ export function WorkoutPicker({ only, start, cta, busy, said, onGo, onChange, no
               ))}
             </View>
             <View style={{ marginTop: 12, borderRadius: 14, borderWidth: 1, borderColor: C.line, paddingHorizontal: 14 }}>
-              <Line
-                label="Work"
-                aside={
-                  <View style={{ flexDirection: "row", borderRadius: 8, backgroundColor: C.tint, padding: 2 }}>
-                    {(["time", "distance"] as const).map((u) => {
-                      const on = v.unit === u;
-                      return (
-                        <Pressable key={u} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => setIv({ ...v, unit: u, work: v.unit === u ? v.work : u === "time" ? 60 : 500 })} hitSlop={4} style={{ paddingHorizontal: 7, height: 28, borderRadius: 6, justifyContent: "center", backgroundColor: on ? C.ink : "transparent" }}>
-                          <Text style={{ fontFamily: F.bold, fontSize: 12, color: on ? C.paper : C.gray }}>{u === "time" ? "Time" : "Meters"}</Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                }
-              >
+              {/* TIME OR METERS, ONE CONTROL (owner, 2026-12-16c: "Time/Meters for interval work → one control,
+                  somewhere better; Work as clean as Rest and Rounds"): a line of its own at the top of the box,
+                  in the same grammar as the three under it; Work is then a word and its number, as Rest is. */}
+              <Line label="Work in">
+                <View accessibilityRole="tablist" style={{ flexDirection: "row", padding: 3, borderRadius: 12, backgroundColor: C.tint, borderWidth: 1, borderColor: C.line }}>
+                  {(["time", "distance"] as const).map((u) => {
+                    const on = v.unit === u;
+                    return (
+                      <Pressable key={u} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => setIv({ ...v, unit: u, work: v.unit === u ? v.work : u === "time" ? 60 : 500 })} style={({ pressed }) => ({ flex: 1, height: 38, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: on ? C.ink : "transparent", opacity: pressed && !on ? 0.6 : 1 })}>
+                        <Text style={{ fontFamily: F.bold, fontSize: 15, color: on ? C.paper : C.ink }}>{u === "time" ? "Time" : "Meters"}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </Line>
+              <Line label="Work" rule>
                 <Stepper
                   label="Work"
                   shown={saidWork(v.unit, v.work)}
@@ -275,13 +276,10 @@ function Picks({ picks, other }: { picks: { label: string; on: boolean; go: () =
 }
 
 /* One line of the intervals: its word at the left, what it holds at the right. */
-function Line({ label, aside, rule, children }: { label: string; aside?: ReactNode; rule?: boolean; children: ReactNode }) {
+function Line({ label, rule, children }: { label: string; rule?: boolean; children: ReactNode }) {
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 64, borderTopWidth: rule ? 1 : 0, borderColor: C.line }}>
-      <View style={{ width: 104, gap: 6 }}>
-        <Text style={{ fontFamily: F.bold, fontSize: 16, color: C.ink }}>{label}</Text>
-        {aside}
-      </View>
+      <Text style={{ width: 84, fontFamily: F.bold, fontSize: 16, color: C.ink }}>{label}</Text>
       <View style={{ flex: 1 }}>{children}</View>
     </View>
   );
