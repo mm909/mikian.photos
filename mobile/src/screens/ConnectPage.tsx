@@ -76,7 +76,7 @@ export function ConnectPage({ erg, tally, waiting, onRow, onDisconnect, onByHand
           <Rule />
           {on ? <Reading erg={erg} r={s.reading} onDisconnect={onDisconnect} /> : <Pm5 erg={erg} tally={tally} waiting={waiting} steps={steps} none={none} />}
         </View>
-        {on ? <View style={{ marginTop: 20 }}>{start === 1 ? s.picker : <WorkoutOrRace look={start} picker={s.picker} onRaces={onRaces} onRoom={onRoom} />}</View> : null}
+        {on ? <View style={{ marginTop: 20 }}>{start === 1 ? s.picker : <WorkoutOrRace key={start} look={start} picker={s.picker} onRaces={onRaces} onRoom={onRoom} />}</View> : null}
         {linked ? null : (
           <Pressable
             accessibilityRole="button"
@@ -348,8 +348,7 @@ function WorkoutOrRace({ look, picker, onRaces, onRoom }: { look: number; picker
         {(["workout", "race"] as const).map((k) => {
           const on = side === k;
           return (
-            <Pressable key={k} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => setSide(on ? null : k)} style={({ pressed }) => ({ flex: 1, minHeight: 104, borderRadius: 14, borderWidth: 1.5, borderColor: C.ink, backgroundColor: on ? C.ink : C.paper, padding: 14, justifyContent: "space-between", opacity: pressed ? 0.7 : 1 })}>
-              <Text style={{ fontFamily: F.mono, fontSize: 10.5, letterSpacing: 1.4, color: on ? C.paper : C.gray }}>{k === "workout" ? "SET THE PM5" : "WITH OTHERS"}</Text>
+            <Pressable key={k} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => setSide(on ? null : k)} style={({ pressed }) => ({ flex: 1, minHeight: 88, borderRadius: 14, borderWidth: 1.5, borderColor: C.ink, backgroundColor: on ? C.ink : C.paper, padding: 14, justifyContent: "flex-end", opacity: pressed ? 0.7 : 1 })}>
               <Text style={{ fontFamily: F.black, fontSize: 24, color: on ? C.paper : C.ink, textTransform: "uppercase" }}>{k === "workout" ? "Workout" : "Race"}</Text>
             </Pressable>
           );
