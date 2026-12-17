@@ -150,7 +150,10 @@ export function SlideSheet({ onClose, children }: { onClose: () => void; childre
   );
 }
 
-/* WHAT THE BADGE OPENS: the monitor, its tally on this erg, Disconnect, Close (and Reconnect once lost). */
+/* WHAT THE BADGE OPENS (ROW Dev's connected looks 2–4; the log screen has Disconnect on the card).
+   12-16c, of the sheet with Disconnect and Close ("current sheet UI not liked; feel free to redo"):
+   the PM5 as the card says it, its light and its number big, what was rowed on it; one button,
+   Disconnect, quiet (Reconnect over it, blue, once lost). No Close: a tap above it or a drag down. */
 export function ErgSheet({ erg, tally, onClose, onDisconnect }: { erg: Erg; tally: string; onClose: () => void; onDisconnect: () => void }) {
   const lost = !!erg.error;
   const demo = erg.demo && !erg.dummy;
@@ -158,18 +161,16 @@ export function ErgSheet({ erg, tally, onClose, onDisconnect }: { erg: Erg; tall
     <SlideSheet onClose={onClose}>
       {(close) => (
         <>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 12, alignSelf: "flex-start", backgroundColor: "#000000", borderRadius: 6, paddingLeft: 12, paddingRight: 8, paddingVertical: 8, borderWidth: isDark() ? 1 : 0, borderColor: "#3a3a3a" }}>
-            <Logo size={26} color="#FFFFFF" />
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
             <ErgLight lost={lost} size={9} />
-            <Text style={{ fontFamily: F.monoBold, fontSize: 11, letterSpacing: 1.8, color: lost ? RED : GREEN }}>{lost ? "LOST" : demo ? "DEMO" : "LIVE"}</Text>
+            <Text style={{ fontFamily: F.monoBold, fontSize: 11, letterSpacing: 1.8, color: lost ? RED : C.gray }}>{lost ? "LOST" : demo ? "DEMO" : "CONNECTED"}</Text>
           </View>
-          <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 32, lineHeight: 38, color: C.ink, marginTop: 16, fontVariant: ["tabular-nums"] }}>
+          <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 32, lineHeight: 38, color: C.ink, marginTop: 8, fontVariant: ["tabular-nums"] }}>
             {demo ? "Demo row" : ergId(erg)}
           </Text>
           {tally && !demo ? <Text style={{ fontFamily: F.sans, fontSize: 15, color: C.gray, marginTop: 4 }}>{tally}</Text> : null}
           {lost ? <Btn label="Reconnect" onPress={() => close(() => erg.connect())} style={{ marginTop: 22 }} /> : null}
-          <Btn label={demo ? "Stop the demo" : "Disconnect"} quiet={lost} onPress={() => close(onDisconnect)} style={{ marginTop: lost ? 10 : 22 }} />
-          <Btn label="Close" quiet onPress={() => close()} style={{ marginTop: 10 }} />
+          <Btn label={demo ? "Stop the demo" : "Disconnect"} quiet onPress={() => close(onDisconnect)} style={{ marginTop: lost ? 10 : 22 }} />
         </>
       )}
     </SlideSheet>

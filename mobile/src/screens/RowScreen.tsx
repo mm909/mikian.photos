@@ -111,6 +111,8 @@ const DEMO_SPEED = 10;
 const UNDER_WAY = new Set<number>([WorkoutState.WORKOUTROW, WorkoutState.COUNTDOWNPAUSE, WorkoutState.INTERVALREST, WorkoutState.INTERVALWORKTIME, WorkoutState.INTERVALWORKDISTANCE, WorkoutState.INTERVALRESTENDTOWORKTIME, WorkoutState.INTERVALRESTENDTOWORKDISTANCE, WorkoutState.INTERVALWORKTIMETOREST, WorkoutState.INTERVALWORKDISTANCETOREST]);
 /* How long a monitor just connected has to say where it is before the connected screen is drawn. */
 const FIRST_WORD_MS = 2500;
+/* The log's slide away (logSwipe.tsx LogLayer, 200 ms) and a breath: the look stops once it is out of sight. */
+const LOG_GONE_MS = 320;
 
 /* WHAT YOU HAVE DONE ON THIS ERG (owner, 2026-11-29: "when we find that
  * monitor, maybe that's where we can display, hey, you've connected to this.
@@ -184,6 +186,10 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
       return;
     }
     setForm((f) => (f === "manual" ? "none" : f));
+    /* EVERY + OPENS THE LOG SCREEN (12-16c BUG: "+ › Races › Home › + reopens Races"): the races page
+       and the arcade's page left open behind are put away. */
+    setRacesOpen(false);
+    setArcadeOpen(false);
     // Each opening, with how it was asked for then.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [opened]);
@@ -213,8 +219,13 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
   /* Not while a race screen is open: the race room connects the PM5 from the events tab, with this
      screen behind it (RaceRoom.tsx, 12-15). */
   const raceOpen = useRaceLive();
+  /* ONLY ONCE IT IS GONE (12-16c BUG: "Leaving the + (tap Home) flips the screen to the big blue
+     Connect button before it goes ... Keep looking for Bluetooth until the whole screen has closed"):
+     the look stops after the log has slid away (logSwipe.tsx LogLayer, 200 ms), not as it starts to. */
   useEffect(() => {
-    if (!shown && erg.phase === "scanning" && !raceOpen.watching) erg.discard();
+    if (shown || erg.phase !== "scanning" || raceOpen.watching) return;
+    const t = setTimeout(() => erg.discard(), LOG_GONE_MS);
+    return () => clearTimeout(t);
   }, [shown, erg.phase, raceOpen.watching]);
   /* FREE ROW OR THE ARCADE, asked once the rowing machine is connected
    * (owner, 2026-11-24: "After the rowing machine connects, ask what to do:
@@ -660,7 +671,8 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
         erg={erg}
         tally={ergTally}
         waiting={erg.phase === "live" && !on}
-        setup={on ? setup : undefined}
+        onRow={on ? goRow : undefined}
+        onRoom={setRoom}
         onDisconnect={disconnect}
         arcade={on && arcadeFor(me) ? () => setMode("arcade") : undefined}
         onLeave={leave}

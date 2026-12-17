@@ -49,9 +49,15 @@ import type { RoomOpen } from "./Races";
 
 type Race = LobbyList["open"][number];
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+/* "Sat" within the week, else the date: "Jan 30" (12-16c BUG: "The races door says 'Saturday 6:15 PM'
+   for a race on Jan 30: show the date when it isn't within the week"). Six days, as the race cards
+   (RaceCards.tsx), so a weekday never means next week's. */
+export function dayWord(at: number, now = Date.now()): string {
+  return at - now >= 6 * 86_400_000 ? new Date(at).toLocaleDateString([], { month: "short", day: "numeric" }) : new Date(at).toLocaleDateString([], { weekday: "short" });
+}
 const soon = (r: Race) => {
   const m = Math.ceil((r.startsAt - Date.now()) / 60_000);
-  return m <= 60 ? `In ${Math.max(1, m)} min` : new Date(r.startsAt).toDateString() === new Date().toDateString() ? hhmm(r.startsAt) : new Date(r.startsAt).toLocaleDateString([], { weekday: "short" }) + " " + hhmm(r.startsAt);
+  return m <= 60 ? `In ${Math.max(1, m)} min` : new Date(r.startsAt).toDateString() === new Date().toDateString() ? hhmm(r.startsAt) : dayWord(r.startsAt) + " " + hhmm(r.startsAt);
 };
 const K = { bg: "#000000", ink: "#F5F5F5", gray: "#8C8C8C", line: "#262626" };
 const mono = (size: number, color: string) => ({ fontFamily: F.mono, fontSize: size, letterSpacing: size * 0.12, color, textTransform: "uppercase" as const });
