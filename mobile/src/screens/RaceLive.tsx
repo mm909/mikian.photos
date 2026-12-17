@@ -55,7 +55,7 @@ const kmono = (size: number, color = K.gray, track = 0.14) => ({ fontFamily: F.m
 const LEAD = 10;
 
 /* `test`: the dev app's test wave (Settings › Developer › Simulations), listed to an admin alone. */
-type RemoteWave = { n: number; format: "single" | "double"; at: number; time: string; full: boolean; test?: boolean };
+type RemoteWave = { n: number; format: "single" | "double"; at: number; time: string; full: boolean; /* Its gun has gone (12-17). */ past?: boolean; test?: boolean; /* The wave as a race (lobbies.ts waveLobbiesOf): its id. */ lobby?: string };
 type RemoteState = { ok: boolean; open: boolean; meters: number; waves: RemoteWave[]; testIn?: boolean; mine: { kind: string; name: string; email: string; gender: string; partnerName: string; partnerEmail: string; partnerGender?: string; team?: string; waves: number[] } | null; me?: { name: string; email: string } | null };
 const RD_PATH = "/api/row100k/raceday2";
 const REMOTE = "/api/row100k/raceday2/remote";
@@ -977,7 +977,13 @@ export function RemoteSignup({ onClose, wave: from }: { onClose: () => void; wav
   const input = { height: 50, borderRadius: 12, borderWidth: 1, borderColor: K.line, backgroundColor: K.card, color: K.ink, paddingHorizontal: 14, fontFamily: F.sans, fontSize: 16 } as const;
   return (
     <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose} statusBarTranslucent={false}>
-      {race ? <RaceLive onClose={() => setRace(false)} wave={mine?.waves[0]} /> : null}
+      {/* Their next wave: its race room, as every race opens (12-17), else the wave's own screen. */}
+      {race ? (
+        (() => {
+          const x = data?.waves.find((y) => mine?.waves.includes(y.n) && !y.past) ?? data?.waves.find((y) => mine?.waves.includes(y.n));
+          return x?.lobby ? <RaceLive onClose={() => setRace(false)} lobby={{ id: x.lobby, title: `Race day 2 · Wave ${x.n} · ${x.format === "double" ? "Doubles" : "Singles"}`, meters: data?.meters ?? 5000, startsAt: x.at }} /> : <RaceLive onClose={() => setRace(false)} wave={mine?.waves[0]} />;
+        })()
+      ) : null}
       <StatusBar barStyle="light-content" />
       <SafeAreaView style={{ flex: 1, backgroundColor: K.bg }}>
         <View style={{ height: 56, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 12 }}>
@@ -1016,7 +1022,7 @@ export function RemoteSignup({ onClose, wave: from }: { onClose: () => void; wav
                         {on ? <Text style={{ fontFamily: F.black, fontSize: 16, lineHeight: 18, color: K.bg }}>✓</Text> : null}
                       </View>
                       <Text style={{ flex: 1, fontFamily: F.black, fontSize: 15, color: K.ink, textTransform: "uppercase" }}>{`Wave ${x.n}`}</Text>
-                      <Text style={kmono(10, K.gray, 0.1)}>{off ? "Full" : (() => { const here = new Date(x.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); return here === x.time ? x.time : `${x.time} · ${here} your time`; })()}</Text>
+                      <Text style={kmono(10, K.gray, 0.1)}>{off ? (x.past ? "Gone" : "Full") : (() => { const here = new Date(x.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); return here === x.time ? x.time : `${x.time} · ${here} your time`; })()}</Text>
                     </Pressable>
                   );
                 });

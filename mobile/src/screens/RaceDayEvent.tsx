@@ -3,12 +3,9 @@ import { Linking, Modal, Pressable, SafeAreaView, ScrollView, StatusBar, Text, V
 import { api } from "../api";
 import { F } from "../theme";
 import { useLoad, useScrollDir } from "../ui";
-import { useSession } from "../session";
-import { devFor } from "../arcade/gate";
 import { Wordmark } from "../wordmark";
 import { Big, Ghost, Kinds, Mark, RaceBoard, RaceDaySignup, Waiver, useRaceDay, type Format } from "./RaceDay";
 import { RaceLive, RemoteSignup, currentWave } from "./RaceLive";
-import { M2D_PATH, type M2dView } from "./M2D";
 
 /* ONE RACE DAY PAGE (owner, 2026-12-15: "there's 2 different race days viewing screens ... one
  * that I can access when I click the events page and then the event. And there's another that I
@@ -22,7 +19,7 @@ import { M2D_PATH, type M2dView } from "./M2D";
  *               ready on the first frame (RaceDay.tsx loadIris); the venue, hours and meters.
  *   LIVE NOW    while a wave is on the water, the race screen on that wave; the stream once set.
  *   THE ENTRY   each entry with SHARE, CHANGE and OPT OUT; not in yet, singles or doubles and OPT IN.
- *   ANYWHERE    race from anywhere during a wave, ROW Dev alone ("we don't want that to go live yet").
+ *   ANYWHERE    race from anywhere during a wave, live 12-17. No M2D number here ("separate events").
  *   THE NIGHT   the four waves, each done, live, next or the rower's own, under the entry (12-15);
  *               a wave pressed is its own race lobby (RaceLive on that wave).
  *   Then who's racing and the gym's waiver, as the entry page had them. */
@@ -81,8 +78,6 @@ export function RaceDayPageModal({ onClose }: { onClose: () => void }) {
 function RaceDayPage() {
   const { s, reload } = useRaceDay();
   const remote = useLoad(() => api<Remote>(REMOTE), [], REMOTE);
-  const m2d = useLoad(() => api<M2dView>(M2D_PATH), [], M2D_PATH);
-  const dev = devFor(useSession().me);
   const [open, setOpen] = useState<Open>(null);
   /* THE KIND BEING LOOKED AT, not in yet (owner, 2026-12-13): the tap, else singles. */
   const [kind, setKind] = useState<Format | null>(null);
@@ -160,23 +155,6 @@ function RaceDayPage() {
       </View>
       <Text style={[kmono(11, K.ink, 0.1), { marginTop: 12 }]}>{s ? `${s.race.venue} · ${s.race.hours} · ${s.race.meters.toLocaleString("en-US")} m` : ""}</Text>
 
-      {/* M2D, EVERYONE'S (owner, 2026-12-16 night: "show M2D meters rowed for everyone and the dollars"). */}
-      {m2d.data?.totals ? (
-        <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 18, marginTop: 18, paddingTop: 14, borderTopWidth: 1, borderColor: K.line }}>
-          <Text style={[kmono(11), { marginBottom: 4 }]}>
-            M<Text style={{ color: K.room }}>2</Text>D
-          </Text>
-          <View>
-            <Text style={{ fontFamily: F.black, fontSize: 26, color: K.ink, fontVariant: ["tabular-nums"] }}>{`${Math.round(m2d.data.totals.meters).toLocaleString("en-US")} m`}</Text>
-            <Text style={kmono(9)}>Rowed</Text>
-          </View>
-          <View>
-            <Text style={{ fontFamily: F.black, fontSize: 26, color: K.ink, fontVariant: ["tabular-nums"] }}>{`$${Math.round(m2d.data.totals.total ?? m2d.data.totals.raised).toLocaleString("en-US")}`}</Text>
-            <Text style={kmono(9)}>Raised</Text>
-          </View>
-        </View>
-      ) : null}
-
       {/* LIVE NOW, at the top while a wave is on the water. */}
       {live ? (
         <Pressable accessibilityRole="button" onPress={() => setOpen(live.lobby ? openOf(live) : { wave: live.n, follow: true })} style={({ pressed }) => ({ marginTop: 20, padding: 16, borderRadius: 14, backgroundColor: K.ink, opacity: pressed ? 0.85 : 1 })}>
@@ -240,8 +218,8 @@ function RaceDayPage() {
       {bad ? <Text style={[kmono(11, "#ff8a80", 0.08), { marginTop: 10 }]}>{bad}</Text> : null}
 
       {/* RACE FROM ANYWHERE, at a wave's time (owner, 2026-12-15: "we want to include the race from
-          anywhere at a certain time, but we don't want that to go live yet"): ROW Dev alone. */}
-      {dev && s?.open ? (
+          anywhere at a certain time"; 2026-12-17: live, everyone's). */}
+      {s?.open ? (
         <Pressable accessibilityRole="button" onPress={() => setOpen("remote")} style={({ pressed }) => ({ marginTop: 14, padding: 16, borderRadius: 14, borderWidth: 1, borderColor: K.line, backgroundColor: K.card, flexDirection: "row", alignItems: "center", opacity: pressed ? 0.7 : 1 })}>
           <View style={{ flex: 1 }}>
             <Text style={{ fontFamily: F.black, fontSize: 17, color: K.ink, textTransform: "uppercase" }}>Race from anywhere</Text>

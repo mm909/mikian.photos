@@ -200,9 +200,11 @@ export function Presents() {
   );
 }
 
-/* RACE DAY'S ART: a checkered flag on its pole, in the card's ink (white on the black card). 84 by 56. */
+/* RACE DAY'S ART: a checkered flag on its pole, in the card's ink (white on the black card). 78 by 60. SQUARE
+   CHECKS (owner, 2026-12-17: it "is a little squished"): they were 11 by 9; now 10 by 10, three by two the
+   flag, drawn at its own size whatever the card's width. */
 export function CheckeredFlag({ ink, ground }: { ink: string; ground: string }) {
-  const cols = 6, rows = 4, cw = 11, ch = 9, x0 = 12, y0 = 6;
+  const cols = 6, rows = 4, cw = 10, ch = 10, x0 = 12, y0 = 6;
   const dy = (c: number) => 3 * Math.sin(c * 0.95);
   const cells: ReactNode[] = [];
   for (let c = 0; c < cols; c++)
@@ -213,10 +215,10 @@ export function CheckeredFlag({ ink, ground }: { ink: string; ground: string }) 
   const top = Array.from({ length: cols + 1 }, (_, c) => `${f1(x0 + c * cw)},${f1(y0 + dy(c))}`);
   const foot = Array.from({ length: cols + 1 }, (_, c) => `${f1(x0 + c * cw)},${f1(y0 + rows * ch + dy(c))}`).reverse();
   return (
-    <Svg width={84} height={56} viewBox="0 0 84 56">
+    <Svg width={78} height={60} viewBox="0 0 78 60">
       {cells}
       <Polygon points={[...top, ...foot].join(" ")} fill="none" stroke={ink} strokeWidth={1.4} strokeLinejoin="round" />
-      <Line x1={10.5} y1={3} x2={10.5} y2={54} stroke={ink} strokeWidth={2.6} strokeLinecap="round" />
+      <Line x1={10.5} y1={3} x2={10.5} y2={58} stroke={ink} strokeWidth={2.6} strokeLinecap="round" />
     </Svg>
   );
 }

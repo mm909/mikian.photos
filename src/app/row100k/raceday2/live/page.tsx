@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { resolveViewer } from "@/lib/row100kViewer";
 import { archivo, archivoBlack, spaceMono } from "../../theme";
 import { RACE2 } from "../../raceday2";
-import { overlayKey, remoteClosedTo } from "../../raceday2Live";
+import { overlayKey, wallClosedTo } from "../../raceday2Live";
 import { raceCode, raceScreenKey } from "../../raceScreen";
 import { Wall } from "./Wall";
 import { simState } from "../../devSims";
@@ -45,7 +45,7 @@ export default async function LivePage({ searchParams }: { searchParams: { wave?
     );
   }
   const keyed = searchParams.key === overlayKey();
-  if (remoteClosedTo(viewer.isAdmin) && !keyed) notFound();
+  if (wallClosedTo(viewer.isAdmin) && !keyed) notFound();
   const now = Date.now();
   const onWater = RACE2.waves.find((w) => now >= w.at - 15 * 60_000 && now <= w.at + 40 * 60_000) ?? RACE2.waves.find((w) => w.at > now) ?? RACE2.waves[0];
   /* The dev app's simulated wave, when no wave is named (devSims.ts; the route shows it to the key). */

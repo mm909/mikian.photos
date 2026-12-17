@@ -1,7 +1,5 @@
-import { useEffect, useState } from "react";
-import { api } from "../api";
-import { LOBBIES_PATH, type LobbyList } from "./Lobbies";
-import { rankJoinable } from "./RaceCards";
+import type { LobbyList } from "./Lobbies";
+import { rankJoinable, useLobbyList } from "./RaceCards";
 
 /* THE RACES FOR THE LOG SCREEN (ConnectPage.tsx). The connected screen that was drawn here, its looks
  * with it (Panel, Two doors, Race first), went on 2026-12-17: the log screen is the one screen, before
@@ -20,31 +18,9 @@ export function dayWord(at: number, now = Date.now()): string {
    rankJoinable: how many are in against how long to the gun). `off`: the site would not say (races not
    open to this rower yet): no race callout is drawn at all. */
 export function useRaces(): { races: Race[] | null; off: boolean; reload: () => void } {
-  const [list, setList] = useState<LobbyList | null>(null);
-  const [off, setOff] = useState(false);
-  const [n, setN] = useState(0);
-  useEffect(() => {
-    let on = true;
-    api<LobbyList>(LOBBIES_PATH)
-      .then((l) => {
-        if (!on) return;
-        setOff(false);
-        setList(l);
-      })
-      .catch(() => {
-        if (!on) return;
-        setList((x) => {
-          if (!x) setOff(true);
-          return x;
-        });
-      });
-    const t = setTimeout(() => setN((x) => x + 1), 30_000);
-    return () => {
-      on = false;
-      clearTimeout(t);
-    };
-  }, [n]);
+  /* The last list at once, the site asked behind it (RaceCards.tsx useLobbyList, 12-17). */
+  const { list, off, reload } = useLobbyList();
   const seen = new Set<string>();
   const races = list ? rankJoinable([...list.invites, ...list.mine, ...list.open].filter((l) => !(l.locked && l.mine === null) && !seen.has(l.id) && (seen.add(l.id), true))) : null;
-  return { races, off, reload: () => setN((x) => x + 1) };
+  return { races, off: off && !list, reload: () => void reload() };
 }

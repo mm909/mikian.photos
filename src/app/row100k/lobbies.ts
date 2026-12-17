@@ -2,7 +2,7 @@ import { createHash, randomInt } from "node:crypto";
 import { db } from "@/lib/db";
 import { blockedIds } from "@/lib/rowSocial";
 import { followKey, raceCode, raceFollowPath } from "./raceScreen";
-import { allBoatsOf, bestAt, simSnapshot } from "./raceday2Live";
+import { allBoatsOf, bestsAt, simSnapshot } from "./raceday2Live";
 import { fmtRaceSeconds } from "./raceday2";
 import { simFieldOf } from "./devSims";
 
@@ -309,33 +309,44 @@ export type LobbyOut = {
 
 const num3 = (n: number) => String(n).padStart(3, "0");
 
-export async function lobbiesOut(rows: LobbyRow[], meId: string, withResults = false): Promise<LobbyOut[]> {
+/* ASKED FOR TOGETHER (12-17, the owner of the races page: it should be instant): these reads were one
+   after another, eight trips to the database for a list; now two. `endsOf` is the results, when the
+   caller is already reading them. */
+export async function lobbiesOut(rows: LobbyRow[], meId: string, withResults = false, endsOf?: Promise<Map<string, RaceResult>>): Promise<LobbyOut[]> {
   if (!rows.length) return [];
-  const members = await db.rowLobbyMember.findMany({ where: { lobbyId: { in: rows.map((r) => r.id) } } });
-  const [heatRows, mySeats] = await Promise.all([
-    db.rowLobbyHeat.findMany({ where: { lobbyId: { in: rows.map((r) => r.id) } }, select: { lobbyId: true, n: true } }),
-    db.rowLobbySeat.findMany({ where: { lobbyId: { in: rows.map((r) => r.id) }, participantId: meId }, select: { lobbyId: true, heat: true, erg: true } }),
+  const rowIds = rows.map((r) => r.id);
+  const [members, heatRows, mySeats, ends, fieldRows, series, racedays, bookRows, dropRows] = await Promise.all([
+    db.rowLobbyMember.findMany({ where: { lobbyId: { in: rowIds } } }),
+    db.rowLobbyHeat.findMany({ where: { lobbyId: { in: rowIds } }, select: { lobbyId: true, n: true } }),
+    db.rowLobbySeat.findMany({ where: { lobbyId: { in: rowIds }, participantId: meId }, select: { lobbyId: true, heat: true, erg: true } }),
+    endsOf ?? resultsOf(rowIds),
+    Promise.all(rows.filter((r) => r.hostId === SIM_HOST).map(async (r) => [r.id, await simFieldOf(r.id)] as const)),
+    seriesOf(rows),
+    raceDaysOf(rowIds).catch(() => new Set<string>()),
+    /* The ergs on each phone, with the one race read (12-16c). */
+    withResults ? Promise.all(rows.map(async (r) => [r.id, await ergsOf(r.id).catch(() => ({ on: {}, log: [] }) as ErgBook)] as const)) : null,
+    withResults ? Promise.all(rows.map(async (r) => [r.id, await droppedFrom(r.id, meId).catch(() => false)] as const)) : null,
   ]);
+  const fields = new Map(fieldRows);
+  const books = bookRows ? new Map(bookRows) : null;
+  const drops = dropRows ? new Map(dropRows) : null;
   const ids = new Set<string>([...rows.map((r) => r.hostId), ...members.map((m) => m.participantId), ...members.map((m) => m.invitedBy ?? "").filter(Boolean)]);
-  const people = await db.rowParticipant.findMany({ where: { id: { in: [...ids] } }, select: { id: true, displayName: true, rowerNumber: true } });
+  /* Each racer's best at the distance, for the one race read (memoized in bestsAt). */
+  const bests = new Map<string, string | null>();
+  const [people] = await Promise.all([
+    db.rowParticipant.findMany({ where: { id: { in: [...ids] } }, select: { id: true, displayName: true, rowerNumber: true } }),
+    withResults
+      ? Promise.all(
+          rows.map(async (r) => {
+            const got = await bestsAt(members.filter((m) => m.lobbyId === r.id && m.joinedAt).map((m) => m.participantId), r.meters);
+            for (const [pid, s] of got) bests.set(`${r.id}|${pid}`, s ? fmtRaceSeconds(s) : null);
+          }),
+        )
+      : null,
+  ]);
   const who = new Map(people.map((p) => [p.id, { name: p.displayName, numStr: num3(p.rowerNumber) }]));
   const numOf = new Map(people.map((p) => [p.id, p.rowerNumber]));
-  const ends = await resultsOf(rows.map((r) => r.id));
-  /* Each racer's best at the distance, for the one race read (memoized in bestAt). */
-  const bests = new Map<string, string | null>();
-  if (withResults)
-    for (const m of members.filter((x) => x.joinedAt)) {
-      const r = rows.find((x) => x.id === m.lobbyId);
-      const s = r ? await bestAt(m.participantId, r.meters).catch(() => null) : null;
-      bests.set(`${m.lobbyId}|${m.participantId}`, s ? fmtRaceSeconds(s) : null);
-    }
   const now = Date.now();
-  const fields = new Map(await Promise.all(rows.filter((r) => r.hostId === SIM_HOST).map(async (r) => [r.id, await simFieldOf(r.id)] as const)));
-  const series = await seriesOf(rows);
-  /* The ergs on each phone, with the one race read (12-16c). */
-  const books = withResults ? new Map(await Promise.all(rows.map(async (r) => [r.id, await ergsOf(r.id).catch(() => ({ on: {}, log: [] }) as ErgBook)] as const))) : null;
-  const drops = withResults ? new Map(await Promise.all(rows.map(async (r) => [r.id, await droppedFrom(r.id, meId).catch(() => false)] as const))) : null;
-  const racedays = await raceDaysOf(rows.map((r) => r.id)).catch(() => new Set<string>());
   return rows.map((r) => {
     const ms = members.filter((m) => m.lobbyId === r.id);
     const mineM = ms.find((m) => m.participantId === meId);

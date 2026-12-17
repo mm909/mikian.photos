@@ -7,9 +7,9 @@ import { listRemote, remoteClosedTo, remoteWaves, tellOwnerRemote } from "@/app/
 import { waveLobbiesOf } from "@/app/row100k/lobbies";
 import { TEST_WAVE, simState, testWaveOn } from "@/app/row100k/devSims";
 
-/* RACE DAY 2, REMOTE (raceday2Live.ts). In development: the owner's alone in production.
+/* RACE DAY 2, RACE FROM ANYWHERE (raceday2Live.ts). Live for every signed-in rower (12-17).
  *
- * GET   { ok, open, waves: [{ n, format, at, time, full }], mine: { name, email, gender, waves } | null }
+ * GET   { ok, open, waves: [{ n, format, at, time, full, past }], mine: { name, email, gender, waves } | null }
  * POST  { action: "enter", kind, name, email, gender, partner?: { name, email, gender }, waves: [1..4] }
  *       one or more waves of that kind (singles rows the singles waves, a double the doubles
  *       waves, the two of them on one erg at home); a second save changes them
@@ -31,6 +31,26 @@ async function accountOf(userId: string): Promise<{ name: string; email: string 
     db.rowParticipant.findFirst({ where: { userId }, orderBy: { createdAt: "desc" }, select: { fullName: true, displayName: true } }),
   ]);
   return { name: (p?.fullName || p?.displayName || u?.name || "Rower").trim(), email: (u?.email ?? "").toLowerCase() };
+}
+
+/* THE WAVE'S RACE KNOWS (12-17, with race from anywhere live): each wave is an ordinary race (lobbies.ts
+ * waveLobbiesOf), so opting in to a wave here is opting in to its race, and leaving it here leaves it there.
+ * Only the waves this save changed, and only ones still to come; a race that cannot be told never fails the
+ * save (the race's own room has OPT IN). */
+async function tellWaves(participantId: string | null, was: number[], now: number[]): Promise<void> {
+  if (!participantId) return;
+  try {
+    const races = await waveLobbiesOf(RACE2.slug);
+    for (const w of RACE2.waves) {
+      const lobbyId = races.get(w.n);
+      if (!lobbyId || Date.now() > w.at - 30_000 || was.includes(w.n) === now.includes(w.n)) continue;
+      const key = { lobbyId_participantId: { lobbyId, participantId } };
+      if (now.includes(w.n)) await db.rowLobbyMember.upsert({ where: key, create: { lobbyId, participantId, joinedAt: new Date() }, update: { joinedAt: new Date(), declinedAt: null } });
+      else await db.rowLobbyMember.updateMany({ where: { lobbyId, participantId }, data: { joinedAt: null } });
+    }
+  } catch (err) {
+    console.error("raceday2 remote: the wave's race was not told", err);
+  }
 }
 
 async function answer(userId: string | null, isAdmin = false) {
@@ -88,6 +108,7 @@ export async function POST(req: Request) {
     if (body.action === "withdraw") {
       if (!own || own.withdrewAt) return no("You are not racing remote.", 409);
       await db.rowRaceRemote.update({ where: { id: own.id }, data: { withdrewAt: new Date() } });
+      await tellWaves(viewer.myParticipantId, own.waves, []);
       await tellOwnerRemote("withdrew", own);
       return await answer(actor.photographerId, viewer.isAdmin);
     }
@@ -111,9 +132,11 @@ export async function POST(req: Request) {
     /* The soft cap: a wave they are not already in that is full refuses them. */
     const had = own && !own.withdrewAt ? own.waves : [];
     const full = remoteWaves(rows.filter((x) => x.id !== own?.id)).filter((w) => w.full && picked.includes(w.n) && !had.includes(w.n));
+    if (full[0]?.past) return no(`Wave ${full[0].n} has gone. Pick another.`, 409);
     if (full.length) return no(`Wave ${full[0].n} is full. Pick another.`, 409);
     const data = { participantId: viewer.myParticipantId, kind, name, email, gender, partnerName, partnerEmail, partnerGender, team, waves: picked, withdrewAt: null };
     await db.rowRaceRemote.upsert({ where: { race_userId: { race: RACE2.slug, userId: actor.photographerId } }, create: { race: RACE2.slug, userId: actor.photographerId, ...data }, update: data });
+    await tellWaves(viewer.myParticipantId, had, picked);
     await tellOwnerRemote(own && !own.withdrewAt ? "changed" : "new", { name, email, waves: picked, team });
     return await answer(actor.photographerId, viewer.isAdmin);
   } catch (err) {

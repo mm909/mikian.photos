@@ -15,7 +15,7 @@ import { RaceDaySignup } from "./src/screens/RaceDay";
 import { devFor, useArcadeOn } from "./src/arcade/gate";
 import { EventsScreen, PastEvents, monthName, type EventKey } from "./src/screens/Events";
 import { PastIcon, RaceHistory } from "./src/screens/RaceCards"; /* 12-15 events3: race history, Past in the bell's place */
-import { setPast, useMonthLook, usePast, useSide, useSplit } from "./src/screens/eventsLook";
+import { setPast, useMonthLook, usePast, useSide } from "./src/screens/eventsLook";
 import { monthTop } from "./src/screens/MonthLooks";
 import { racesBack, StartButton, useRacesHead } from "./src/screens/Races"; /* 12-16b: the app's ← closes the races page first; 12-16c: its head reads RACES, START at the right */
 import { EventRace } from "./src/screens/EventRace";
@@ -347,9 +347,6 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
      M2D and a month's board, is a card on it. Lobbies went under the plus (RowScreen.tsx). */
   const [evt, setEvt] = useState<EventKey | null>(() => (shotName === "board" && SHOT?.get("month") ? { kind: "month", key: SHOT.get("month") as string } : null));
   /* 12-15 events3, ROW Dev's: how the events tab splits, and which side of the switch shows (eventsLook.ts). */
-  /* The events tab's split: ROW Dev picks; the store app is the Switch (12-16, live). */
-  const evSplitPicked = useSplit();
-  const evSplit = devFor(me) ? evSplitPicked : 1;
   const evSide = useSide();
   /* 12-16b: the events tab on what is over (eventsLook.ts usePast), toggled by the head's clock. */
   const evPast = usePast();
@@ -934,7 +931,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   /* Every screen's name is set in the mark's own face with one letter in
    * the blue (owner, 2026-11-22: "let's try and have that always have one
    * item blue in it ... and we should also retain that same font"). */
-  if (top && !mark) mark = (top.kind === "news" ? "Notifications" : top.kind === "settings" ? (top.page === "planner" ? "Exposure" : top.page === "return" ? "M2D return" : top.page === "m2d" ? "M2D" : top.page === "usage" ? "App usage" : top.page === "analytics" ? "Analytics" : top.page === "costs" ? "Costs" : top.page === "churn" ? "Churn" : top.page === "igfollow" ? "Instagram" : top.page === "raceday" ? "Race day" : top.page === "concept2" ? "Concept2" : top.page === "plan" ? "Planner" : top.page === "tuning" ? "Game tuning" : top.page === "telemetry" ? "Telemetry" : top.page === "eventslook" ? "Events tab" : top.page === "livelook" ? "Races" : top.page === "watchlook" ? "Watching" : (top.page ?? "Settings")) : top.kind === "stories" || top.kind === "story" || top.kind === "metric" ? "FAQs" : top.kind === "people" ? PEOPLE[top.list] : top.kind === "rankings" ? "Rankings" : top.kind === "erg" || top.kind === "demo" || top.kind === "telemetrylog" || top.kind === "dragfactor" ? "Telemetry" : top.kind === "bests" ? "Bests" : top.kind === "club" ? "Row Club" : top.kind === "watch" ? "Telemetry" /* drawn as the telemetry mark, below; live 12-16 (was ROW Dev's) */ : top.kind === "wiki" ? "Wiki" : top.kind === "locker" ? "Locker" : top.kind === "m2dfaq" ? "M2D" : "Row").toUpperCase();
+  if (top && !mark) mark = (top.kind === "news" ? "Notifications" : top.kind === "settings" ? (top.page === "planner" ? "Exposure" : top.page === "return" ? "M2D return" : top.page === "m2d" ? "M2D" : top.page === "usage" ? "App usage" : top.page === "analytics" ? "Analytics" : top.page === "costs" ? "Costs" : top.page === "churn" ? "Churn" : top.page === "igfollow" ? "Instagram" : top.page === "raceday" ? "Race day" : top.page === "concept2" ? "Concept2" : top.page === "plan" ? "Planner" : top.page === "tuning" ? "Game tuning" : top.page === "telemetry" ? "Telemetry" : top.page === "eventslook" ? "Events tab" : top.page === "watchlook" ? "Watching" : (top.page ?? "Settings")) : top.kind === "stories" || top.kind === "story" || top.kind === "metric" ? "FAQs" : top.kind === "people" ? PEOPLE[top.list] : top.kind === "rankings" ? "Rankings" : top.kind === "erg" || top.kind === "demo" || top.kind === "telemetrylog" || top.kind === "dragfactor" ? "Telemetry" : top.kind === "bests" ? "Bests" : top.kind === "club" ? "Row Club" : top.kind === "watch" ? "Telemetry" /* drawn as the telemetry mark, below; live 12-16 (was ROW Dev's) */ : top.kind === "wiki" ? "Wiki" : top.kind === "locker" ? "Locker" : top.kind === "m2dfaq" ? "M2D" : "Row").toUpperCase();
   /* The shared bar is up over an opened page, and while its mark rolls home;
    * otherwise the tabs' own heads are (above, `returning`). The search tab's
    * head is its field, which no mark rolls into. */
@@ -1012,7 +1009,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
          between now and past (not a separate page). Today it opens a separate page and the history button
          turns into the bell — no way back"): the clock turns the tab to what is over, filled while it is,
          and the same clock turns it back. */
-      <Pressable accessibilityRole="button" accessibilityLabel={evPast ? "Back to now" : evSplit === 1 && evSide === "races" ? "Past races" : "Past events"} accessibilityState={{ selected: evPast }} onPress={() => setPast(!evPast)} hitSlop={8} style={press}>
+      <Pressable accessibilityRole="button" accessibilityLabel={evPast ? "Back to now" : evSide === "races" ? "Past races" : "Past events"} accessibilityState={{ selected: evPast }} onPress={() => setPast(!evPast)} hitSlop={8} style={press}>
         {evPast ? (
           <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: C.ink, alignItems: "center", justifyContent: "center" }}>
             <PastIcon color={C.paper} size={24} />
