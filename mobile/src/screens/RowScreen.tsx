@@ -1205,7 +1205,6 @@ function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone
               ? { label: sureDrop ? "Sure? Discard" : "Discard", onPress: () => (sureDrop ? (setSureDrop(false), toLobby ? toLobby() : onDisconnect()) : setSureDrop(true)), kind: "danger" as const, sure: sureDrop }
               : { label: "Back", onPress: () => (toLobby ? toLobby() : onDisconnect()), kind: "quiet" as const },
           ];
-  if (demo && endPage) endActs.push({ label: "Just its analytics", onPress: onRead, kind: "quiet", disabled: !canRead });
   const plain = Platform.OS === "web" ? ({ cursor: "auto" } as ViewStyle) : null;
   const leaf = (children: ReactNode, style?: ViewStyle) => (
     <Pressable accessible={false} onPress={next} style={[{ width: w, height: h }, plain, style]}>
@@ -1238,7 +1237,7 @@ function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone
     /* THE END PAGE (12-16, EndRow.tsx): the meters and the time, and the way out; its look picked in
        ROW Dev, look 1 for everybody else. The race room keeps the pause page below. */
     pause: endPage ? (
-      <EndPage dev={devFor(me)} meters={meters} seconds={live.elapsedS} demo={demo} status={endStatus} acts={endActs} w={w} h={h} wide={wide} k={k} padX={padX} />
+      <EndPage meters={meters} seconds={live.elapsedS} demo={demo} status={endStatus} acts={endActs} w={w} h={h} wide={wide} k={k} padX={padX} />
     ) : (
       <ScrollView style={{ width: w, height: h }} contentContainerStyle={{ flexGrow: 1, paddingHorizontal: padX, paddingVertical: 12, justifyContent: "center" }} showsVerticalScrollIndicator={false}>
         <View style={wide ? { flexDirection: "row", alignItems: "center", gap: 28 * k } : k > 1 ? { width: "100%", maxWidth: 520 * k, alignSelf: "center" } : undefined}>
@@ -1353,8 +1352,8 @@ function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone
         </>
       )}
       {error ? <Text style={[styles.body, { color: C.accent, paddingHorizontal: padX, marginBottom: 6 }]}>{error}</Text> : null}
-      {/* ← BACK WITH A ROW ON IT (12-16, EndRow.tsx EndSheet): slides up; Log, Discard, Keep rowing. */}
-      {askBack ? <EndSheet dev={devFor(me)} meters={meters} seconds={live.elapsedS} k={k} onLog={() => (setAskBack(false), void log())} onDiscard={() => (setAskBack(false), toLobby?.())} onKeep={() => setAskBack(false)} /> : null}
+      {/* ← BACK WITH A ROW ON IT (12-16, EndRow.tsx EndSheet): slides up; Log, Discard; a tap off it, back to rowing. */}
+      {askBack ? <EndSheet meters={meters} seconds={live.elapsedS} k={k} onLog={() => (setAskBack(false), void log())} onDiscard={() => (setAskBack(false), toLobby?.())} onKeep={() => setAskBack(false)} /> : null}
       {/* While the rower is rowing the screen is numbers and nothing else.
           The buttons come up by themselves once the piece is over or the
           handle has been down a few seconds. */}

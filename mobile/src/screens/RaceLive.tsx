@@ -310,7 +310,8 @@ function RaceWave({ onClose, wave: first, follow, lobby }: { onClose: () => void
           {/* ON THE WATER, WHO LEADS FIRST (owner, 2026-12-16: "Test singles is not the most important thing.
               Same with test wave and what time we started"): the wave's name, distance and start are one small
               line; the leader, how far ahead, the finish over the field (RaceSpectate.tsx LeaderHead). */}
-          {one && wv && (phase === "live" || phase === "done") ? (
+          {/* 12-16b: on the water, none of it; the course graphic over the field has the clock (RaceSpectate). */}
+          {one && wv && phase === "done" ? (
             <>
               <Meta title={`Race day 2 · ${wv.test ? "Test " : ""}${wv.format === "double" ? "doubles" : "singles"}${wv.test ? "" : ` · wave ${wv.n}`}`} meters={snap?.meters ?? 0} gun={snap?.startsAt ?? 0} />
               <LeaderHead boats={boats} me={snap?.me} meters={want} />
@@ -340,9 +341,7 @@ function RaceWave({ onClose, wave: first, follow, lobby }: { onClose: () => void
           </View>}
 
           {/* THE HEAD: before the gun, the wait; while racing, what matters live; after, the result. */}
-          {one && phase === "live" && leader ? (
-            <Text style={[kmono(10, K.gray, 0.12), { marginTop: 12 }]}>{`Race clock ${clockOf(raceS).replace(/\.\d$/, "")}${meB ? ` · you ${ordinal(meIdx + 1)} of ${boats.length}` : ""} · ${snap?.room ?? 0} in the room · ${snap?.remote ?? 0} remote`}</Text>
-          ) : one && phase === "done" ? null : phase === "live" && leader ? (
+          {one && phase === "live" && leader ? null : one && phase === "done" ? null : phase === "live" && leader ? (
             <View style={{ marginTop: 18 }}>
               <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" }}>
                 <View>
@@ -467,7 +466,7 @@ function RaceWave({ onClose, wave: first, follow, lobby }: { onClose: () => void
             ) : (phase === "live" || phase === "done") && boats.length ? (
               /* THE SPECTATE SCREEN (RaceSpectate.tsx): the course and the field once the gun has gone. */
               <View style={{ marginTop: -18 }}>
-                <RaceSpectate boats={boats} meters={want} me={snap.me} width={Math.min(width, 740)} lead={LEAD} all={all} onAll={() => setAll(!all)} onPick={setPick} passed={justPassed} />
+                <RaceSpectate boats={boats} meters={want} me={snap.me} width={Math.min(width, 740)} lead={LEAD} all={all} onAll={() => setAll(!all)} onPick={setPick} passed={justPassed} clock={one && phase === "live" ? raceS : undefined} />
               </View>
             ) : boats.length === 0 ? (
               <Text style={{ fontFamily: F.sans, fontSize: 15, color: K.gray, paddingVertical: 18 }}>{toGun > 0 ? "Nobody yet." : "No one on the water in this wave."}</Text>

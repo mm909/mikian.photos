@@ -14,10 +14,11 @@ import { holdTouches, useModalHold } from "../ui";
 import type { TelemetryDoc } from "../pm5/session";
 import { RaceMonitor } from "./RowScreen";
 import { RacerSheet } from "./RaceLive";
-import { LeaderHead, Meta, RaceSpectate } from "./RaceSpectate";
+import { RaceSpectate } from "./RaceSpectate";
 import { RaceSettings, shareRace, type RaceExtra } from "./RaceDirector";
 import { ProfileScreen } from "./Profile";
 import { toLog } from "../toLog";
+import { EndSheet } from "./EndRow";
 
 /* THE RACE ROOM: ONE SCREEN FOR A RACE (owner, 2026-12-15: "I feel like there are several screens that
  * look almost the same, that have almost the same functionality, that we should try to reduce for just
@@ -367,7 +368,8 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
           />
           {beat === 0 ? <Beat beat={0} /> : null}
           {pick && snap ? <RacerSheet wave={snap.wave} lobbyId={lobby.id} boat={boats.find((b) => b.k === pick) ?? null} boats={boats} me={snap.me} meters={meters} onClose={() => setPick(null)} onPick={setPick} /> : null}
-          {leaving ? <OptOutSheet meters={Math.floor(erg.live.meters)} busy={busy} said={outSaid} wide={wide} onLog={() => void optOut(true)} onDiscard={() => void optOut(false)} onStay={() => (setLeaving(false), setOutSaid(""))} /> : null}
+          {/* OPT OUT (12-16b): the END sheet, sliding up; a tap off it is back to racing (no Keep racing). */}
+          {leaving ? <EndSheet eyebrow="Opt out" meters={Math.floor(erg.live.meters)} seconds={erg.live.elapsedS} busy={busy} said={outSaid} onLog={() => void optOut(true)} onDiscard={() => void optOut(false)} onKeep={() => (setLeaving(false), setOutSaid(""))} /> : null}
         </SafeAreaView>
       </Modal>
     );
@@ -436,7 +438,8 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
         <SafeAreaView {...holdTouches} style={{ flex: 1, backgroundColor: K.bg }}>
           {head}
           <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40, width: "100%", maxWidth: 760, alignSelf: "center" }}>
-            {phase === "done" ? titleBlock : <Meta title={title} meters={meters} gun={gun} extra={L?.private ? "Private" : ""} />}
+            {/* While it is on: no title, distance or start line (12-16b: "cut"); the course says the distance. */}
+            {phase === "done" ? titleBlock : null}
             {phase !== "done" && snap?.seated ? <Text style={[kmono(10, "#2b9ad6", 0.12), { marginTop: 6 }]}>{`You're on erg ${snap.seated.erg}`}</Text> : null}
             {phase === "done" ? (
               <Results res={res} end={end} me={snap?.me} meters={meters} onPick={(k) => (boats.some((b) => b.k === k) ? setPick(k) : null)} />
@@ -445,10 +448,10 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
                 {/* WHAT A WATCHER READS FIRST (owner, 2026-12-16: "Test singles is not the most important
                     thing. Same with test wave and what time we started. The most important thing is who is
                     leading and how far ahead are they, and what's their expected finish time"). */}
-                <LeaderHead boats={boats} me={snap?.me} meters={meters} />
-                <Text style={[kmono(10, K.gray, 0.12), { marginTop: 12 }]}>{`Race clock ${whole(-toGun)} · ${boats.length - home} racing · ${home} home${snap?.capAt ? ` · limit ${whole((snap.capAt - gun) / 1000)}` : ""}`}</Text>
+                {/* 12-16b: the leader, the clock and the counts are the course graphic (RaceSpectate); the
+                    seconds ahead are the field's GAP. No LeaderHead, no race-clock line. */}
                 {boats.length ? (
-                  <RaceSpectate boats={boats} meters={meters} me={snap?.me} width={Math.min(width, 760)} lead={10} all={all} onAll={() => setAll(!all)} onPick={setPick} />
+                  <RaceSpectate boats={boats} meters={meters} me={snap?.me} width={Math.min(width, 760)} lead={10} all={all} onAll={() => setAll(!all)} onPick={setPick} clock={-toGun} />
                 ) : (
                   <Text style={{ fontFamily: F.sans, fontSize: 15, color: K.gray, marginTop: 24 }}>{s.error || "Nobody on the water yet."}</Text>
                 )}
@@ -644,28 +647,6 @@ function Big({ label, onPress }: { label: string; onPress: () => void }) {
     <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ height: 54, borderRadius: 14, backgroundColor: K.ink, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.8 : 1 })}>
       <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 18, color: K.bg, textTransform: "uppercase" }}>{label}</Text>
     </Pressable>
-  );
-}
-
-/* OPT OUT (owner, 2026-12-15: "an explicit Opt out → then log or discard?"): over the monitor, three
-   big buttons and no more words than that. */
-function OptOutSheet({ meters, busy, said, wide, onLog, onDiscard, onStay }: { meters: number; busy: boolean; said: string; wide: boolean; onLog: () => void; onDiscard: () => void; onStay: () => void }) {
-  const btn = (label: string, onPress: () => void, fill: boolean) => (
-    <Pressable accessibilityRole="button" disabled={busy} onPress={onPress} style={({ pressed }) => ({ minHeight: 60, borderRadius: 12, borderWidth: 2, borderColor: fill ? C.accent : C.ink, backgroundColor: fill ? C.accent : "transparent", alignItems: "center", justifyContent: "center", marginTop: 10, opacity: busy ? 0.5 : pressed ? 0.7 : 1 })}>
-      <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 21, color: fill ? C.onAccent : C.ink, textTransform: "uppercase" }}>{label}</Text>
-    </Pressable>
-  );
-  return (
-    <View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: wide ? "center" : "flex-end", alignItems: "center" }}>
-      <Pressable accessibilityLabel="Keep racing" onPress={onStay} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }} />
-      <View style={{ width: "100%", maxWidth: 520, backgroundColor: C.paper, borderTopLeftRadius: 20, borderTopRightRadius: 20, borderBottomLeftRadius: wide ? 20 : 0, borderBottomRightRadius: wide ? 20 : 0, padding: 22, paddingBottom: wide ? 22 : 36 }}>
-        <Text style={{ fontFamily: F.black, fontSize: 30, color: C.ink, textTransform: "uppercase" }}>Opt out</Text>
-        {btn(busy ? "Logging" : `Log ${meters.toLocaleString("en-US")} m`, onLog, true)}
-        {btn("Discard", onDiscard, false)}
-        {btn("Keep racing", onStay, false)}
-        {said ? <Text style={{ fontFamily: F.mono, fontSize: 12, color: C.accent, marginTop: 10 }}>{said}</Text> : null}
-      </View>
-    </View>
   );
 }
 

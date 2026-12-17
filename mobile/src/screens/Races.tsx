@@ -8,6 +8,7 @@ import { useSession } from "../session";
 import { C, F } from "../theme";
 import { TelemetryMark } from "../ui";
 import { LOBBIES_PATH, OpenSheet, type LobbyList } from "./Lobbies";
+import { RaceList } from "./LiveRaces";
 import { ActionBtn, RaceCardTicking, raceLive, rankJoinable, skin, useRaceExtras, type CardAction, type Race } from "./RaceCards";
 
 /* THE RACES PAGE (owner, 2026-12-16: "I need a place where I can browse races that are going to happen,
@@ -112,15 +113,8 @@ export function RacesPage({ connected, onConnect, onRoom, onClose, roomOpen }: {
         {list && !shown.length ? (
           <Empty connected={connected} onStart={() => setMaking(true)} onConnect={onConnect} />
         ) : (
-          <View style={{ marginTop: 18 }}>
-            {[...joinable, ...closing].map((r) => (
-              <RaceCardTicking key={r.id} r={r} x={extras[r.id]} look={1} onPress={() => open(r)} action={actionOf(r)} />
-            ))}
-            {onWater.length ? <Text style={[mono(10, C.gray), { marginTop: 14, marginBottom: 8 }]}>On the water</Text> : null}
-            {onWater.map((r) => (
-              <RaceCardTicking key={r.id} r={r} x={extras[r.id]} look={1} onPress={() => open(r)} />
-            ))}
-          </View>
+          /* LIVE / UPCOMING (12-16b, LiveRaces.tsx RaceList): tabs for everyone, the other looks in ROW Dev. */
+          <RaceList upcoming={[...joinable, ...closing]} live={onWater} card={(r, width) => <RaceCardTicking key={r.id} r={r} x={extras[r.id]} look={1} width={width} onPress={() => open(r)} action={actionOf(r)} />} />
         )}
       </ScrollView>
       {making ? (
