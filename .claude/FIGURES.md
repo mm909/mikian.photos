@@ -193,4 +193,8 @@ ROW review sheet, 12-16 evening (real screenshots of the ROW Dev build, main fc0
 | 143 | 2 | Round 3, added · No slash, and which mountain is which | 1126's page |
 | 144 | 2 | Round 3, added · No slash, and which mountain is which | 1126's page, dark |
 
-Next free number: **145**.
+## Fig. 145 to 157 · Reserved: the M2D tab, ten looks (drawn) · 2026-12-16 night
+
+Taken by the M2D session's sheet (branch `dec16-m2d-looks`, commit ce44d718, not yet on main); its own rows replace this line when it lands.
+
+Next free number: **158**.
