@@ -11,7 +11,7 @@ import { useSession } from "../session";
 import { C, F, fmtClock, fmtInt, isDark } from "../theme";
 import { Avatar, Btn } from "../ui";
 import { Wordmark } from "../wordmark";
-import { LOBBIES_PATH, OpenSheet, type LobbyList } from "./Lobbies";
+import { LOBBIES_PATH, OpenSheet, youIn, type LobbyList } from "./Lobbies";
 import { useLobbyLook, type LobbyLook } from "./lobbyLook";
 import { rankJoinable, rowersOf, useRaceExtras, type RaceExtra } from "./RaceCards";
 import { ErgLight, ErgSheet, TelemetryBadge, ergId } from "./TelemetryBadge";
@@ -358,7 +358,7 @@ function RaceRows({ races, onOpen, onStart }: { races: Race[] | null; dark?: boo
       {!races ? <ActivityIndicator color={K.ink} style={{ marginVertical: 24 }} /> : null}
       {races && !races.length ? <Text style={{ fontFamily: F.sans, fontSize: 16, color: K.gray, marginVertical: 14 }}>No races right now.</Text> : null}
       {races?.map((r) => (
-        <RaceCardTicking key={r.id} r={r} x={extras[r.id]} look={1} onPress={() => onOpen(r)} action={r.mine === "joined" || r.mine === "host" ? undefined : { label: "Opt in", kind: "optin", onPress: () => onOpen(r, true) }} />
+        <RaceCardTicking key={r.id} r={r} x={extras[r.id]} look={1} onPress={() => onOpen(r)} action={youIn(r) ? undefined : { label: "Opt in", kind: "optin", onPress: () => onOpen(r, true) }} />
       ))}
       <Pressable accessibilityRole="button" onPress={onStart} style={({ pressed }) => ({ marginTop: 18, height: 56, borderRadius: 14, borderWidth: 1, borderColor: K.ink, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
         <Text style={{ fontFamily: F.black, fontSize: 17, color: K.ink, textTransform: "uppercase" }}>Start a race</Text>

@@ -64,6 +64,11 @@ type List = { ok: boolean; open: LobbyOut[]; invites: LobbyOut[]; mine: LobbyOut
 export const LOBBIES_PATH = "/api/row100k/app/lobbies";
 const PATH = LOBBIES_PATH;
 export type LobbyList = List;
+/* IN IT: joined, or its director and among its rowers. THE DIRECTOR IS NOT A RACER UNLESS THEY OPT IN
+   (owner, 2026-12-16, 12-16c: "He shows as 'in' all four race day waves"; race day's waves are his to
+   direct, scripts/raceday-waves.mjs does not put him in them). `mine: "host"` says who directs it, not
+   who rows it: every "you're in" and every OPT IN reads this. */
+export const youIn = (r: { mine: LobbyOut["mine"]; joined: { me: boolean }[] }): boolean => r.mine === "joined" || (r.mine === "host" && r.joined.some((j) => j.me));
 
 /* RACES ARE WHITE ON BLACK (owner, 2026-12-13: "for races, we want that white on black appeal"). */
 const D = { paper: "#000000", ink: "#F5F5F5", gray: "#8C8C8C", line: "#262626", pale: "#0d0d0d", accent: C.accent };

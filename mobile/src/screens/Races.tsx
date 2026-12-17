@@ -4,7 +4,7 @@ import { api } from "../api";
 import { BackIcon } from "../icons";
 import { MAX_W } from "../layout";
 import { C, F } from "../theme";
-import { LOBBIES_PATH, OpenSheet, type LobbyList } from "./Lobbies";
+import { LOBBIES_PATH, OpenSheet, youIn, type LobbyList } from "./Lobbies";
 import { RaceList } from "./LiveRaces";
 import { ActionBtn, RaceCardTicking, raceLive, rankJoinable, skin, useRaceExtras, type CardAction, type Race } from "./RaceCards";
 
@@ -116,7 +116,7 @@ export function RacesPage({ connected, onRoom, onClose, roomOpen }: { /* A PM5 i
   const extras = useRaceExtras(shown.map((r) => r.id), onWater.length > 0);
   const open = (r: Race, optIn = false) => onRoom({ id: r.id, title: r.title, meters: r.meters, startsAt: r.startsAt, optIn });
   const actionOf = (r: Race): CardAction | undefined => {
-    if (!joinable.includes(r) || r.mine === "joined" || r.mine === "host") return undefined;
+    if (!joinable.includes(r) || youIn(r)) return undefined;
     return connected ? { label: "Opt in", kind: "optin", onPress: () => open(r, true) } : undefined;
   };
 

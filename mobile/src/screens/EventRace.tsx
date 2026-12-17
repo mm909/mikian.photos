@@ -4,7 +4,7 @@ import { api } from "../api";
 import { C, F } from "../theme";
 import { useLoad, useScrollDir } from "../ui";
 import { dayOf, distOf, hhmm, raceLive, type Race } from "./Events";
-import { LOBBIES_PATH } from "./Lobbies";
+import { LOBBIES_PATH, youIn } from "./Lobbies";
 import { RaceLive } from "./RaceLive";
 
 /* A RACE, OPENED FROM THE EVENTS TAB (owner, 2026-12-14: "they can click into it and have those
@@ -85,7 +85,7 @@ function EventRacePage({ id, onScrollDir }: { id: string; onScrollDir?: (down: b
       </View>
     );
   const lv = raceLive(r);
-  const inn = r.mine === "host" || r.mine === "joined";
+  const inn = youIn(r);
   const toGun = (r.startsAt - Date.now()) / 1000;
   const raceS = (Date.now() - r.startsAt) / 1000;
   const meters = snap?.meters ?? r.meters;
