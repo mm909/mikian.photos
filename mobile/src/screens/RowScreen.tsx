@@ -671,7 +671,8 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
         erg={erg}
         tally={ergTally}
         waiting={erg.phase === "live" && !on}
-        setup={on ? setup : undefined}
+        onRow={on ? goRow : undefined}
+        onRoom={setRoom}
         onDisconnect={disconnect}
         arcade={on && arcadeFor(me) ? () => setMode("arcade") : undefined}
         onLeave={leave}
