@@ -1,15 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, Modal, PanResponder, Pressable, SafeAreaView, ScrollView, Text, TextInput, View } from "react-native";
-import { devFor } from "../arcade/gate";
-import { useSession } from "../session";
-import { useDoorLook } from "./liveLook";
+import { PanResponder, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from "react-native";
 import { api } from "../api";
+import { pulled } from "../buzz";
 import { BackIcon } from "../icons";
 import { MAX_W } from "../layout";
 import { C, F } from "../theme";
-import { LOBBIES_PATH, OpenSheet, youIn, type LobbyList } from "./Lobbies";
+import { LOBBIES_PATH, OpenSheet } from "./Lobbies";
 import { RaceList } from "./LiveRaces";
-import { RaceCardTicking, raceLive, rankJoinable, useRaceExtras, type CardAction, type Race } from "./RaceCards";
+import { RaceCardSkels, RaceCardTicking, Settle, raceLive, useLobbyList, useRaceExtras, useWhole, type Race } from "./RaceCards";
 
 /* THE RACES PAGE (owner, 2026-12-16: "I need a place where I can browse races that are going to happen,
  * and find and start and have an option to start a race. We're already making sure this is going to be a
@@ -24,10 +22,7 @@ import { RaceCardTicking, raceLive, rankJoinable, useRaceExtras, type CardAction
  *                the rower is asked to it, not put in (lobbies code { peek }), and opts in in the room.
  *   THE LIST     the races you can still opt into, best first (RaceCards.tsx rankJoinable: rowers in
  *                against minutes to the gun), then the ones on the water. One card, the events tab's.
- *                Its button: CONNECT YOUR ROWER, telemetry-branded, before a PM5 is on (it opens the
- *                race room, where the PM5 is connected); OPT IN once one is (the room opens and opts in,
- *                the race's distance written to the PM5). No past races ("I probably don't care about my
- *                past races ... on this section").
+ *                No past races ("I probably don't care about my past races ... on this section").
  *   EMPTY        "when there's no races ... a prompt to create a race".
  *
  * 12-16b (the owner's review of the PDF, 2026-12-16 evening):
@@ -35,10 +30,11 @@ import { RaceCardTicking, raceLive, rankJoinable, useRaceExtras, type CardAction
  *                PM5 on, the app's own head (← LOG) is over the page: its ← closes this page (racesBack,
  *                App.tsx back), and the page draws none. With one on, the app's head is down (the monitor's
  *                screen) and the page's own ← is the one.
- *   NO CONNECT   "NEVER more than one 'connect your rower' call; the race browser has none." A card's button
- *                is OPT IN once a PM5 is on; before, none (the card opens the room, where the PM5 is).
- *   FILTERS      "length; starts within 5 / 30 min": chips over the list, one length and one window at a
- *                time; a length is offered only when a race of it is listed. */
+ *
+ * 12-17 (the owner's review): NO OPT IN HERE ("never more than one of the same call to action on a page"): a
+ * card opens its race, and opting in is in there. A PULL reads it again. IT OPENS ON THE LAST LIST, at once
+ * (RaceCards.tsx useLobbyList); the first time ever, cards in the cards' own shape, no circle. Filters went
+ * on 12-16c; start and a code are one sheet. */
 
 /* THE APP'S ← WHILE THIS PAGE IS UP: App.tsx's back() asks here first (true: the page closed). */
 let closeRaces: (() => void) | null = null;
@@ -50,24 +46,6 @@ export const racesBack = (): boolean => {
 
 export type RoomOpen = { id: string; title: string; meters?: number; startsAt?: number; /* Opt in as the room opens (OPT IN on a card, a PM5 on). */ optIn?: boolean };
 const mono = (size: number, color: string) => ({ fontFamily: F.mono, fontSize: size, letterSpacing: size * 0.12, color, textTransform: "uppercase" as const });
-
-/* The list, read now and every half minute; a live race keeps up through its card (useRaceExtras). */
-function useRaceList(): { list: LobbyList | null; reload: () => void } {
-  const [list, setList] = useState<LobbyList | null>(null);
-  const [n, setN] = useState(0);
-  useEffect(() => {
-    let on = true;
-    api<LobbyList>(LOBBIES_PATH)
-      .then((l) => on && setList(l))
-      .catch(() => on && setList((x) => x ?? { ok: false, open: [], invites: [], mine: [], history: [], invitesOff: false }));
-    const t = setTimeout(() => setN((x) => x + 1), 30_000);
-    return () => {
-      on = false;
-      clearTimeout(t);
-    };
-  }, [n]);
-  return { list, reload: () => setN((x) => x + 1) };
-}
 
 /* THE HEAD WHILE THIS PAGE IS UP (owner, 2026-12-16 night: "Races page head: RACES at the top (not ← LOG),
    START top right"): App.tsx reads it, names the head RACES and puts START at its right, which opens this
@@ -91,8 +69,9 @@ export function useRacesHead(): Head {
   return h;
 }
 
-export function RacesPage({ connected, onRoom, onClose, roomOpen }: { /* A PM5 is on: OPT IN on a card, and the page's own head (the app's is down). */ connected: boolean; /* A race room is over the page: read the list again as it closes (in, out, started). */ roomOpen?: boolean; /* Kept for the caller; the page asks for no PM5 any more (12-16b). */ onConnect?: () => void; onRoom: (r: RoomOpen) => void; onClose: () => void }) {
-  const { list, reload } = useRaceList();
+export function RacesPage({ connected, onRoom, onClose, roomOpen }: { /* A PM5 is on and the app's head is down: the page draws its own. */ connected: boolean; /* A race room is over the page: read the list again as it closes (in, out, started). */ roomOpen?: boolean; /* Kept for the caller; the page asks for no PM5 any more (12-16b). */ onConnect?: () => void; onRoom: (r: RoomOpen) => void; onClose: () => void }) {
+  const { list, read, reload } = useLobbyList();
+  const waited = useRef(!list).current;
   /* The app's ← closes this page while it is up (and not under a race room). */
   useEffect(() => {
     if (roomOpen) return;
@@ -103,11 +82,11 @@ export function RacesPage({ connected, onRoom, onClose, roomOpen }: { /* A PM5 i
   }, [onClose, roomOpen]);
   const wasOpen = useRef(false);
   useEffect(() => {
-    if (wasOpen.current && !roomOpen) reload();
+    if (wasOpen.current && !roomOpen) void reload();
     wasOpen.current = !!roomOpen;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomOpen]);
-  /* START, JOIN, A CODE AS ONE (RaceDoor): START opens it; look 3 puts Have a code? under the list. */
+  /* START AND A CODE AS ONE (useRaceDoor): START opens it. */
   const door = useRaceDoor({ onRoom, reload });
   const doorOpen = useRef(door.open);
   doorOpen.current = door.open;
@@ -134,18 +113,25 @@ export function RacesPage({ connected, onRoom, onClose, roomOpen }: { /* A PM5 i
 
   const seen = new Set<string>();
   const every: Race[] = list ? [...list.invites, ...list.mine, ...list.open].filter((l) => l.state !== "done" && !(l.locked && l.mine === null) && !seen.has(l.id) && (seen.add(l.id), true)) : [];
-  /* No filters (12-16c: "No 1K/2K/5K pills, no In 5 / In 30 chips"): the list is grouped by when instead. */
-  const joinable = rankJoinable(every);
-  /* Opting in closed, the gun not gone yet (the last thirty seconds): listed, nothing to press. */
-  const closing = every.filter((r) => !joinable.includes(r) && !raceLive(r)).sort((a, b) => a.startsAt - b.startsAt);
-  const onWater = every.filter((r) => !joinable.includes(r) && raceLive(r)).sort((a, b) => a.startsAt - b.startsAt);
-  const shown = [...closing, ...joinable, ...onWater];
-  const extras = useRaceExtras(shown.map((r) => r.id), onWater.length > 0);
-  const open = (r: Race, optIn = false) => onRoom({ id: r.id, title: r.title, meters: r.meters, startsAt: r.startsAt, optIn });
-  const actionOf = (r: Race): CardAction | undefined => {
-    if (!joinable.includes(r) || youIn(r)) return undefined;
-    return connected ? { label: "Opt in", kind: "optin", onPress: () => open(r, true) } : undefined;
-  };
+  /* By time, the soonest first, the groups' order too (12-17: "next in time order"). */
+  const byGun = [...every].sort((a, b) => a.startsAt - b.startsAt);
+  const onWater = byGun.filter((r) => raceLive(r));
+  const upcoming = byGun.filter((r) => !raceLive(r));
+  const shown = [...onWater, ...upcoming];
+  const ids = shown.map((r) => r.id);
+  const [again, setAgain] = useState(0);
+  const extras = useRaceExtras(ids, onWater.length > 0, again);
+  const whole = useWhole(list ? ids : null);
+  /* No race on the list is said once the site has said so, not off a kept list gone stale. */
+  const none = !every.length && read;
+  const ready = none || (every.length > 0 && whole);
+  const [pulling, setPulling] = useState(false);
+  const refresh = pulled(() => {
+    setPulling(true);
+    setAgain((n) => n + 1);
+    void reload().finally(() => setPulling(false));
+  });
+  const open = (r: Race) => onRoom({ id: r.id, title: r.title, meters: r.meters, startsAt: r.startsAt });
 
   return (
     <View style={{ flex: 1, backgroundColor: C.paper }} {...swipe.panHandlers}>
@@ -156,21 +142,20 @@ export function RacesPage({ connected, onRoom, onClose, roomOpen }: { /* A PM5 i
           <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onClose} hitSlop={8} style={({ pressed }) => ({ width: 64, height: 52, justifyContent: "center", paddingLeft: 6, opacity: pressed ? 0.5 : 1 })}>
             <BackIcon size={26} />
           </Pressable>
-          <Text style={{ flex: 1, textAlign: "center", fontFamily: F.black, fontSize: 30, lineHeight: 34, color: C.ink, textTransform: "uppercase" }}>Races</Text>
+          <Text style={{ flex: 1, textAlign: "center", fontFamily: F.black, fontSize: 26, lineHeight: 30, color: C.ink, textTransform: "uppercase" }}>Races</Text>
+          {/* No width of its own: a 64-point box broke START onto two lines (12-17). */}
           <View style={{ minWidth: 64, alignItems: "flex-end" }}>
             <StartButton onPress={door.open} />
           </View>
         </View>
       ) : null}
-      <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 10, paddingBottom: 120, width: "100%", maxWidth: MAX_W, alignSelf: "center" }}>
-        {!list ? <ActivityIndicator color={C.ink} style={{ marginTop: 30 }} /> : null}
-        {list && !every.length ? (
-          <>
-            <Empty onStart={door.start} />
-            {door.foot}
-          </>
+      <ScrollView style={{ flex: 1 }} refreshControl={<RefreshControl refreshing={pulling} onRefresh={refresh} tintColor={C.ink} />} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 120, width: "100%", maxWidth: MAX_W, alignSelf: "center" }}>
+        {!ready ? (
+          <View style={{ marginTop: 38 }}>
+            <RaceCardSkels />
+          </View>
         ) : (
-          <RaceList upcoming={[...closing, ...joinable]} live={onWater} foot={door.foot} card={(r, width, inStrip) => <RaceCardTicking key={r.id} r={r} x={extras[r.id]} look={1} width={width} inStrip={inStrip} onPress={() => open(r)} action={actionOf(r)} />} />
+          <Settle waited={waited}>{none ? <Empty onStart={door.open} /> : <RaceList upcoming={upcoming} live={onWater} card={(r, width) => <RaceCardTicking key={r.id} r={r} x={extras[r.id]} width={width} onPress={() => open(r)} />} />}</Settle>
         )}
       </ScrollView>
       {door.el}
@@ -190,97 +175,36 @@ export function StartButton({ onPress }: { onPress: () => void }) {
   );
 }
 
-/* START, JOIN, A CODE AS ONE (owner, 2026-12-16 night: "Start / join / code: combine into one UI ('what if
- * I never have a code? It's UI I don't need'). Search a code from the events tab's races side. Maybe a +
- * beside the tab title. Options in dev"). The races page's START and the events tab's + open it; three
- * ways in ROW Dev (liveLook.ts DOOR_LOOKS), look 1 for everyone:
- *   1 ONE SHEET   one sheet, START A RACE | ENTER A CODE at its top; the code is one tap in, never on the page
- *   2 MENU        two choices, Start a race and Enter a code, each its own sheet
- *   3 AT THE FOOT + starts a race at once; a quiet "Have a code?" under the list opens into the field
- * Joining is opting in, in the race's room, once a PM5 is on (12-16): a code opens the race. */
-export function useRaceDoor({ onRoom, reload }: { onRoom: (r: RoomOpen) => void; reload: () => void }): { open: () => void; start: () => void; foot: ReactNode; el: ReactNode } {
-  const { me } = useSession();
-  const look = useDoorLook(devFor(me));
-  const [at, setAt] = useState<null | "sheet" | "menu" | "start" | "code">(null);
-  const close = () => {
-    setAt(null);
-    reload();
-  };
+/* START AND A CODE AS ONE (owner, 2026-12-16 night: "Start / join / code: combine into one UI ('what if I
+ * never have a code? It's UI I don't need')"; 2026-12-17: the code stays in there). The races page's START and
+ * the events tab's + open the one sheet (Lobbies.tsx OpenSheet), a code one tap in. A code opens the race. */
+export function useRaceDoor({ onRoom, reload }: { onRoom: (r: RoomOpen) => void; reload: () => void }): { open: () => void; el: ReactNode } {
+  const [up, setUp] = useState(false);
   /* The sheet gone first: one Modal going while another comes is a race iOS can lose. */
-  const toRoom = (r: RoomOpen) => {
-    setAt(null);
-    setTimeout(() => onRoom(r), 500);
-  };
-  const codeBox = <CodeJoin big onOpen={toRoom} />;
-  const sheet = (withCode: boolean) => (
+  const later = (r: RoomOpen) => setTimeout(() => onRoom(r), 500);
+  const el = up ? (
     <OpenSheet
-      onClose={close}
+      onClose={() => {
+        setUp(false);
+        reload();
+      }}
       onOpen={(b) => api<Record<string, unknown>>(LOBBIES_PATH, { body: { action: "open", ...b } })}
-      onMade={(r) => setTimeout(() => onRoom(r), 500)}
-      code={withCode ? codeBox : undefined}
+      onMade={later}
+      code={
+        <CodeJoin
+          onOpen={(r) => {
+            setUp(false);
+            later(r);
+          }}
+        />
+      }
     />
-  );
-  const el =
-    at === "sheet" ? (
-      sheet(true)
-    ) : at === "start" ? (
-      sheet(false)
-    ) : at === "code" ? (
-      <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
-        <SafeAreaView style={{ flex: 1, backgroundColor: C.paper }}>
-          <View style={{ padding: 20 }}>
-            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 24 }}>
-              <Text style={{ fontFamily: F.black, fontSize: 26, color: C.ink, textTransform: "uppercase" }}>Enter a code</Text>
-              <Pressable onPress={close} hitSlop={10}>
-                <Text style={mono(11, C.ink)}>Cancel</Text>
-              </Pressable>
-            </View>
-            {codeBox}
-          </View>
-        </SafeAreaView>
-      </Modal>
-    ) : at === "menu" ? (
-      <Modal visible transparent animationType="fade" onRequestClose={() => setAt(null)}>
-        <Pressable accessibilityLabel="Close" onPress={() => setAt(null)} style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.25)" }}>
-          <View style={{ position: "absolute", top: 96, right: 16, width: 250, borderRadius: 16, backgroundColor: C.paper, borderWidth: 1, borderColor: C.line, overflow: "hidden" }}>
-            {[
-              { k: "start" as const, label: "Start a race" },
-              { k: "code" as const, label: "Enter a code" },
-            ].map((x, i) => (
-              <Pressable key={x.k} accessibilityRole="button" onPress={() => { setAt(null); setTimeout(() => setAt(x.k), 300); }} style={({ pressed }) => ({ height: 60, paddingHorizontal: 18, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderTopWidth: i ? 1 : 0, borderColor: C.line, opacity: pressed ? 0.6 : 1 })}>
-                <Text style={{ fontFamily: F.black, fontSize: 17, color: x.k === "start" ? C.accent : C.ink, textTransform: "uppercase" }}>{x.label}</Text>
-                <Text style={{ fontFamily: F.bold, fontSize: 18, color: C.gray }}>›</Text>
-              </Pressable>
-            ))}
-          </View>
-        </Pressable>
-      </Modal>
-    ) : null;
-  return {
-    open: () => setAt(look === 2 ? "menu" : look === 3 ? "start" : "sheet"),
-    start: () => setAt("start"),
-    foot: look === 3 ? <CodeLine onOpen={onRoom} /> : null,
-    el,
-  };
+  ) : null;
+  return { open: () => setUp(true), el };
 }
 
-/* Look 3's foot: "Have a code?", quiet; pressed, the field in its place. */
-function CodeLine({ onOpen }: { onOpen: (r: RoomOpen) => void }) {
-  const [open, setOpen] = useState(false);
-  return open ? (
-    <View style={{ marginTop: 18 }}>
-      <CodeJoin onOpen={onOpen} />
-    </View>
-  ) : (
-    <Pressable accessibilityRole="button" onPress={() => setOpen(true)} hitSlop={8} style={({ pressed }) => ({ marginTop: 18, paddingVertical: 14, alignItems: "center", opacity: pressed ? 0.5 : 1 })}>
-      <Text style={{ fontFamily: F.bold, fontSize: 15, color: C.gray }}>Have a code?</Text>
-    </Pressable>
-  );
-}
-
-/* A CODE: digits, as every race's code is; the race opens, the rower asked to it. `big`: the sheet's, one
-   wide field and JOIN under it. */
-function CodeJoin({ onOpen, big }: { onOpen: (r: RoomOpen) => void; big?: boolean }) {
+/* A CODE: digits, as every race's code is; the race opens, the rower asked to it. */
+function CodeJoin({ onOpen }: { onOpen: (r: RoomOpen) => void }) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [bad, setBad] = useState("");
@@ -298,40 +222,24 @@ function CodeJoin({ onOpen, big }: { onOpen: (r: RoomOpen) => void; big?: boolea
       setBusy(false);
     }
   };
-  const field = (
-    <TextInput value={code} onChangeText={(v) => setCode(v.replace(/\D/g, "").slice(0, 6))} onSubmitEditing={() => void go()} autoFocus={big} placeholder={big ? "0000" : "Code"} placeholderTextColor={big ? C.line : C.gray} keyboardType="number-pad" inputMode="numeric" maxLength={6} style={big ? { height: 84, borderRadius: 14, borderWidth: 1, borderColor: C.line, paddingHorizontal: 18, fontFamily: F.black, fontSize: 44, color: C.ink, letterSpacing: 14, textAlign: "center" } : { flex: 1, height: 52, borderRadius: 12, borderWidth: 1, borderColor: C.line, paddingHorizontal: 14, fontFamily: F.bold, fontSize: 18, color: C.ink, letterSpacing: 2 }} />
-  );
-  const join = (
-    <Pressable accessibilityRole="button" disabled={code.length < 4 || busy} onPress={() => void go()} style={({ pressed }) => ({ height: big ? 56 : 52, paddingHorizontal: 18, borderRadius: 12, backgroundColor: big ? C.accent : "transparent", borderWidth: big ? 0 : 1, borderColor: C.ink, alignItems: "center", justifyContent: "center", opacity: code.length < 4 || busy ? 0.4 : pressed ? 0.7 : 1 })}>
-      <Text style={{ fontFamily: F.black, fontSize: big ? 18 : 15, color: big ? C.onAccent : C.ink, textTransform: "uppercase" }}>{busy ? "…" : big ? "Open the race" : "Join"}</Text>
-    </Pressable>
-  );
   return (
     <View>
-      {big ? (
-        <>
-          {field}
-          <View style={{ height: 14 }} />
-          {join}
-        </>
-      ) : (
-        <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
-          {field}
-          {join}
-        </View>
-      )}
+      <TextInput accessibilityLabel="Code" value={code} onChangeText={(v) => setCode(v.replace(/\D/g, "").slice(0, 6))} onSubmitEditing={() => void go()} autoFocus placeholder="0000" placeholderTextColor={C.line} keyboardType="number-pad" inputMode="numeric" maxLength={6} style={{ height: 72, borderRadius: 12, borderWidth: 1, borderColor: C.line, paddingHorizontal: 18, fontFamily: F.black, fontSize: 38, color: C.ink, letterSpacing: 12, textAlign: "center" }} />
+      <Pressable accessibilityRole="button" disabled={code.length < 4 || busy} onPress={() => void go()} style={({ pressed }) => ({ marginTop: 12, height: 50, borderRadius: 12, backgroundColor: C.accent, alignItems: "center", justifyContent: "center", opacity: code.length < 4 || busy ? 0.4 : pressed ? 0.7 : 1 })}>
+        <Text style={{ fontFamily: F.black, fontSize: 16, color: C.onAccent, textTransform: "uppercase" }}>{busy ? "…" : "Open the race"}</Text>
+      </Pressable>
       {bad ? <Text style={[mono(10, C.accent), { marginTop: 8 }]}>{bad}</Text> : null}
     </View>
   );
 }
 
-/* NO RACES: start one (12-16b: no connect call on this page). */
-function Empty({ onStart }: { onStart: () => void }) {
+/* NO RACES: the one thing to do is start one. */
+export function Empty({ onStart }: { onStart: () => void }) {
   return (
-    <View style={{ marginTop: 36, alignItems: "stretch" }}>
-      <Text style={{ fontFamily: F.black, fontSize: 28, lineHeight: 32, color: C.ink }}>No races right now.</Text>
-      <Pressable accessibilityRole="button" onPress={onStart} style={({ pressed }) => ({ marginTop: 18, height: 56, borderRadius: 12, backgroundColor: C.accent, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.8 : 1 })}>
-        <Text style={{ fontFamily: F.black, fontSize: 18, color: C.onAccent, textTransform: "uppercase" }}>Start a race</Text>
+    <View style={{ marginTop: 30, alignItems: "stretch" }}>
+      <Text style={{ fontFamily: F.black, fontSize: 24, lineHeight: 28, color: C.ink }}>No races right now.</Text>
+      <Pressable accessibilityRole="button" onPress={onStart} style={({ pressed }) => ({ marginTop: 16, height: 50, borderRadius: 12, backgroundColor: C.accent, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.8 : 1 })}>
+        <Text style={{ fontFamily: F.black, fontSize: 16, color: C.onAccent, textTransform: "uppercase" }}>Start a race</Text>
       </Pressable>
     </View>
   );

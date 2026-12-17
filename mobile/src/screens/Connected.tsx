@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { ActivityIndicator, Modal, Pressable, SafeAreaView, ScrollView, Text, View } from "react-native";
 import { api } from "../api";
 import { devFor } from "../arcade/gate";
@@ -15,7 +15,7 @@ import { LOBBIES_PATH, OpenSheet, youIn, type LobbyList } from "./Lobbies";
 import { useLobbyLook, type LobbyLook } from "./lobbyLook";
 import { rankJoinable, rowersOf, useRaceExtras, type RaceExtra } from "./RaceCards";
 import { ErgLight, ErgSheet, TelemetryBadge, ergId } from "./TelemetryBadge";
-import { RaceCardTicking } from "./RaceCards";
+import { RaceCardTicking, useLobbyList } from "./RaceCards";
 import type { RoomOpen } from "./Races";
 
 /* THE CONNECTED SCREEN: a PM5 is connected, the piece not picked yet.
@@ -67,33 +67,11 @@ const mono = (size: number, color: string) => ({ fontFamily: F.mono, fontSize: s
    rankJoinable: how many are in against how long to the gun). `off`: the site would not say (races not
    open to this rower yet): no race callout is drawn at all. */
 export function useRaces(): { races: Race[] | null; off: boolean; reload: () => void } {
-  const [list, setList] = useState<LobbyList | null>(null);
-  const [off, setOff] = useState(false);
-  const [n, setN] = useState(0);
-  useEffect(() => {
-    let on = true;
-    api<LobbyList>(LOBBIES_PATH)
-      .then((l) => {
-        if (!on) return;
-        setOff(false);
-        setList(l);
-      })
-      .catch(() => {
-        if (!on) return;
-        setList((x) => {
-          if (!x) setOff(true);
-          return x;
-        });
-      });
-    const t = setTimeout(() => setN((x) => x + 1), 30_000);
-    return () => {
-      on = false;
-      clearTimeout(t);
-    };
-  }, [n]);
+  /* The last list at once, the site asked behind it (RaceCards.tsx useLobbyList, 12-17). */
+  const { list, off, reload } = useLobbyList();
   const seen = new Set<string>();
   const races = list ? rankJoinable([...list.invites, ...list.mine, ...list.open].filter((l) => !(l.locked && l.mine === null) && !seen.has(l.id) && (seen.add(l.id), true))) : null;
-  return { races, off, reload: () => setN((x) => x + 1) };
+  return { races, off: off && !list, reload: () => void reload() };
 }
 
 export function Connected({ erg, tally, picker, onBack, onDisconnect, onRoom, onRaces, arcade }: { erg: Erg; /* What was rowed on this erg before (RowScreen useErgTallies). */ tally: string; /* The workout picker, with Row (WorkoutPicker.tsx). */ picker: ReactNode; /* Back where the plus was pressed; the monitor stays connected. */ onBack: () => void; onDisconnect: () => void; onRoom: (r: RoomOpen) => void; /* THE RACES PAGE (Races.tsx, 12-16): the race callout opens it. */ onRaces?: () => void; /* Play the arcade, where there is one (arcade/gate.ts). */ arcade?: () => void }) {
