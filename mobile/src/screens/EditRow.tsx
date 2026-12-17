@@ -287,7 +287,7 @@ export function EditRow({ row, onClose, onSaved, onGone, byHand }: { row: Editab
               <CloseIcon color={C.ink} size={24} />
             </Pressable>
             <Text style={{ flex: 1, textAlign: "center", fontFamily: F.black, fontSize: 20, color: C.ink }}>
-              {byHand ? "LOG" : "EDIT"} R<Text style={{ color: C.accent }}>O</Text>W
+              {byHand ? "LOG" : "EDIT"} ROW
             </Text>
             <Pressable accessibilityRole="button" accessibilityLabel={byHand ? "Log" : "Save"} disabled={!ok || !dirty || !!busy} onPress={save} hitSlop={8} style={({ pressed }) => ({ width: 64, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: C.accent, opacity: !ok || !dirty || busy ? 0.35 : pressed ? 0.7 : 1 })}>
               <Text style={mono(11, true, C.onAccent, 0.1)}>{byHand ? "Log" : "Save"}</Text>

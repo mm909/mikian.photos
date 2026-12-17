@@ -60,6 +60,7 @@ import { forgetStickers } from "./src/stickers";
 import { Avatar, ScrollTell, ScrollTop, TelemetryMark, freeTouches, modals, scrub, setSideDrag } from "./src/ui";
 import { buzz } from "./src/buzz";
 import { monitorShown } from "./src/orient";
+import { useSettingUp } from "./src/settingUp"; /* 12-17: a PM5 on, no row yet: the head and the bar stay */
 import { colW } from "./src/layout";
 import { setFoot, setInsets, useBleed, useFoot, useInsets } from "./src/bleed";
 import { Splash, holdSplash } from "./src/splash";
@@ -437,8 +438,11 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
     else drop();
   };
   const rowing = erg.phase === "live";
-  /* The monitor takes the whole screen: no bar, no tabs, its own way out. */
-  const monitor = rowing && logOn;
+  /* The monitor takes the whole screen: no bar, no tabs, its own way out. NOT WHILE THE WORKOUT IS BEING
+     PICKED (owner, 2026-12-17, of the log and the connected screens: "if we can combine those two
+     screens, then great"): a PM5 coming on leaves the head and the bar where they are (settingUp.ts). */
+  const settingUp = useSettingUp();
+  const monitor = rowing && logOn && !settingUp;
   /* Upright unless the live row is in front (src/orient.ts); said as the
    * app opens, too. */
   useEffect(() => {
@@ -930,7 +934,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   /* Every screen's name is set in the mark's own face with one letter in
    * the blue (owner, 2026-11-22: "let's try and have that always have one
    * item blue in it ... and we should also retain that same font"). */
-  if (top && !mark) mark = (top.kind === "news" ? "Notifications" : top.kind === "settings" ? (top.page === "planner" ? "Exposure" : top.page === "return" ? "M2D return" : top.page === "m2d" ? "M2D" : top.page === "usage" ? "App usage" : top.page === "analytics" ? "Analytics" : top.page === "costs" ? "Costs" : top.page === "churn" ? "Churn" : top.page === "igfollow" ? "Instagram" : top.page === "raceday" ? "Race day" : top.page === "concept2" ? "Concept2" : top.page === "plan" ? "Planner" : top.page === "tuning" ? "Game tuning" : top.page === "telemetry" ? "Telemetry" : top.page === "eventslook" ? "Events tab" : top.page === "lobbylook" ? "Connected" : top.page === "livelook" ? "Races" : top.page === "watchlook" ? "Watching" : (top.page ?? "Settings")) : top.kind === "stories" || top.kind === "story" || top.kind === "metric" ? "FAQs" : top.kind === "people" ? PEOPLE[top.list] : top.kind === "rankings" ? "Rankings" : top.kind === "erg" || top.kind === "demo" || top.kind === "telemetrylog" || top.kind === "dragfactor" ? "Telemetry" : top.kind === "bests" ? "Bests" : top.kind === "club" ? "Row Club" : top.kind === "watch" ? "Telemetry" /* drawn as the telemetry mark, below; live 12-16 (was ROW Dev's) */ : top.kind === "wiki" ? "Wiki" : top.kind === "locker" ? "Locker" : top.kind === "m2dfaq" ? "M2D" : "Row").toUpperCase();
+  if (top && !mark) mark = (top.kind === "news" ? "Notifications" : top.kind === "settings" ? (top.page === "planner" ? "Exposure" : top.page === "return" ? "M2D return" : top.page === "m2d" ? "M2D" : top.page === "usage" ? "App usage" : top.page === "analytics" ? "Analytics" : top.page === "costs" ? "Costs" : top.page === "churn" ? "Churn" : top.page === "igfollow" ? "Instagram" : top.page === "raceday" ? "Race day" : top.page === "concept2" ? "Concept2" : top.page === "plan" ? "Planner" : top.page === "tuning" ? "Game tuning" : top.page === "telemetry" ? "Telemetry" : top.page === "eventslook" ? "Events tab" : top.page === "livelook" ? "Races" : top.page === "watchlook" ? "Watching" : (top.page ?? "Settings")) : top.kind === "stories" || top.kind === "story" || top.kind === "metric" ? "FAQs" : top.kind === "people" ? PEOPLE[top.list] : top.kind === "rankings" ? "Rankings" : top.kind === "erg" || top.kind === "demo" || top.kind === "telemetrylog" || top.kind === "dragfactor" ? "Telemetry" : top.kind === "bests" ? "Bests" : top.kind === "club" ? "Row Club" : top.kind === "watch" ? "Telemetry" /* drawn as the telemetry mark, below; live 12-16 (was ROW Dev's) */ : top.kind === "wiki" ? "Wiki" : top.kind === "locker" ? "Locker" : top.kind === "m2dfaq" ? "M2D" : "Row").toUpperCase();
   /* The shared bar is up over an opened page, and while its mark rolls home;
    * otherwise the tabs' own heads are (above, `returning`). The search tab's
    * head is its field, which no mark rolls into. */
@@ -1411,7 +1415,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
                  (owner, 2026-11-24, of the strip drawn under the bar: "This
                  shouldn't be able to happen"). It was a line at the foot of
                  the page, and the bar floats over the foot of the page. */
-              rowing ? (
+              rowing && logOn ? null : rowing ? (
                 <Pressable accessibilityRole="button" accessibilityLabel="Back to the row in progress" onPress={() => openLog()} style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, backgroundColor: isDark() ? "rgba(56,56,56,0.94)" : "rgba(21,23,26,0.94)", borderCurve: "continuous", borderRadius: 23, paddingHorizontal: 18, minHeight: 46, marginBottom: 8, opacity: pressed ? 0.8 : 1 }, Platform.OS === "web" ? ({ backdropFilter: "blur(14px)" } as object) : null]}>
                   <Text numberOfLines={1} style={{ flexShrink: 1, fontFamily: F.monoBold, fontSize: 12, letterSpacing: 2, color: "#FFFFFF", fontVariant: ["tabular-nums"] }}>
                     <Text style={{ color: C.accentLight }}>● </Text>

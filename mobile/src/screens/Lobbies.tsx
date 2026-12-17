@@ -77,7 +77,9 @@ export const youIn = (r: { mine: LobbyOut["mine"]; joined: { me: boolean }[] }):
 /* RACES ARE WHITE ON BLACK (owner, 2026-12-13: "for races, we want that white on black appeal"). */
 const D = { paper: "#000000", ink: "#F5F5F5", gray: "#8C8C8C", line: "#262626", pale: "#0d0d0d", accent: C.accent };
 const mono = (size: number, color = D.gray) => ({ fontFamily: F.mono, fontSize: size, letterSpacing: size * 0.12, color, textTransform: "uppercase" as const });
-export const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+/* A PLAIN SPACE BEFORE PM: the phone's own is a narrow no-break one (U+202F) that our faces do not have, so
+   it was drawn in another (owner, 2026-12-17, of the name filled in: "a weird justified text ... spaced"). */
+export const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(/[\u202f\u00a0]/g, " ");
 const day = (ms: number) => new Date(ms).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
 const until = (ms: number) => {
   const m = Math.round((ms - Date.now()) / 60_000);
@@ -434,6 +436,7 @@ function StartWheels({ at, onAt }: { at: number; onAt: (ms: number) => void }) {
    NO PM5 NEEDED TO START ONE (owner, 2026-12-16: "You don't have to connect your rower to make a race,
    but you do have to connect a rower to opt in ... I am going to the gym at 2:00 and I want to set up a
    race for 2:00"). The first start is the next five-minute mark at least five minutes off.
+   12-17: the time is one line that opens the wheels (When, above); nothing under Public and Private.
    12-16b, the owner's review of the PDF (2026-12-16 evening): "Create: NO repeat. Drop the 'in 1 / 5 / 15
    min' chips — just a date-time. Drop 'today 11:14 a.m. · in 1 minute' at the bottom; show 'starts in X'
    somewhere. Keep distance + suggested distances. Public/private: good. Remove the race-day flag." And "Skip
@@ -443,13 +446,39 @@ function StartWheels({ at, onAt }: { at: number; onAt: (ms: number) => void }) {
    Nothing here is race day's: race day's waves are ordinary races made ahead (scripts/raceday-waves.mjs). */
 const startsIn = (at: number) => {
   const m = Math.ceil((at - Date.now()) / 60_000);
-  if (m <= 1) return "Starts in 1 min";
-  if (m < 60) return `Starts in ${m} min`;
+  if (m <= 1) return "In 1 min";
+  if (m < 60) return `In ${m} min`;
   const h = Math.floor(m / 60);
-  if (h < 24) return `Starts in ${h} h${m % 60 ? ` ${m % 60} min` : ""}`;
+  if (h < 24) return `In ${h} h${m % 60 ? ` ${m % 60} min` : ""}`;
   const d = Math.round(h / 24);
-  return `Starts in ${d} day${d === 1 ? "" : "s"}`;
+  return `In ${d} day${d === 1 ? "" : "s"}`;
 };
+/* WHEN, FOLDED (owner, 2026-12-17: the wheels "shouldn't just be open all the time ... you click on it, it
+   opens, you pick a time, and then it closes"): one line, the day and time, with how far off it is; pressed,
+   the wheels open under it, and Done (or the line again) closes them. */
+const whenLine = (at: number) => `${dayWord(at)}, ${clock(at)}`;
+function When({ at, onAt }: { at: number; onAt: (ms: number) => void }) {
+  const D = lightD();
+  const [open, setOpen] = useState(false);
+  const past = at < Date.now() - 60_000;
+  return (
+    <View style={{ borderRadius: 12, borderWidth: 1, borderColor: open ? D.ink : D.line }}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`Starts ${whenLine(at)}. Change`} onPress={() => setOpen(!open)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 54, paddingHorizontal: 14, opacity: pressed ? 0.6 : 1 })}>
+        <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.black, fontSize: 18, color: D.ink, fontVariant: ["tabular-nums"] }}>{whenLine(at)}</Text>
+        <Text style={{ fontFamily: F.bold, fontSize: 13, color: past ? D.accent : D.gray }}>{past ? "That time has passed" : startsIn(at)}</Text>
+        <Text style={{ fontFamily: F.black, fontSize: 16, color: D.ink, transform: [{ rotate: open ? "-90deg" : "90deg" }] }}>›</Text>
+      </Pressable>
+      {open ? (
+        <View style={{ paddingHorizontal: 10, paddingBottom: 10 }}>
+          <StartWheels at={at} onAt={onAt} />
+          <Pressable accessibilityRole="button" onPress={() => setOpen(false)} style={({ pressed }) => ({ marginTop: 8, height: 40, borderRadius: 10, backgroundColor: D.ink, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
+            <Text style={{ fontFamily: F.bold, fontSize: 14, color: D.paper }}>Done</Text>
+          </Pressable>
+        </View>
+      ) : null}
+    </View>
+  );
+}
 export type OpenBody = { title: string; startsAt: number; meters: number; private: boolean; /* A race more than a distance (12-16c). */ workout?: RaceWorkout };
 export function OpenSheet({ move, onOpen, onClose, onMade, code }: { /* Moving this one: its time and name only. */ move?: LobbyOut; onOpen: (b: OpenBody) => Promise<Record<string, unknown> | null>; onClose: () => void; /* The race made: its room opens (the sheet has closed). */ onMade?: (r: { id: string; title: string; meters: number; startsAt: number; workout?: RaceWorkout }) => void; /* ONE SHEET, START OR A CODE (12-16c, Races.tsx RaceDoor look 1): the code's side, drawn when picked. */ code?: ReactNode }) {
   const D = lightD();
@@ -473,7 +502,7 @@ export function OpenSheet({ move, onOpen, onClose, onMade, code }: { /* Moving t
     return () => clearInterval(t);
   }, []);
   const auto = `${raceShort({ meters: 0, workout: piece })} at ${clock(at)}`;
-  const input = { height: 50, borderRadius: 12, borderWidth: 1, borderColor: D.line, paddingHorizontal: 14, fontFamily: F.bold, fontSize: 18, color: D.ink } as const;
+  const input = { height: 46, borderRadius: 12, borderWidth: 1, borderColor: D.line, paddingHorizontal: 14, fontFamily: F.bold, fontSize: 16, letterSpacing: 0, textAlign: "left", color: D.ink } as const;
   const past = at < Date.now() - 60_000;
   const go = async (w: RaceWorkout) => {
     if (past) return setBad("That time has passed.");
@@ -499,12 +528,20 @@ export function OpenSheet({ move, onOpen, onClose, onMade, code }: { /* Moving t
   const nameAndWho = (
     <>
       <Text style={[mono(10, D.gray), { marginBottom: 6 }]}>Name</Text>
-      <TextInput value={title} onChangeText={(v) => setTitle(v.slice(0, 40))} placeholder={move ? move.title : auto} placeholderTextColor={D.gray} autoComplete="off" style={input} />
+      {/* THE NAME IT TAKES, DRAWN OVER THE BOX, not as the box's own placeholder (12-17: the phone spaced it
+          out across the box). */}
+      <View>
+        <TextInput accessibilityLabel="Name" value={title} onChangeText={(v) => setTitle(v.slice(0, 40))} autoComplete="off" style={input} />
+        {title ? null : (
+          <View pointerEvents="none" style={{ position: "absolute", left: 15, right: 15, top: 0, bottom: 0, justifyContent: "center" }}>
+            <Text numberOfLines={1} style={{ fontFamily: F.bold, fontSize: 16, color: D.gray }}>{move ? move.title : auto}</Text>
+          </View>
+        )}
+      </View>
       {move ? null : (
         <>
-          <Text style={[mono(10, D.gray), { marginTop: 22, marginBottom: 6 }]}>Who can join</Text>
+          <Text style={[mono(10, D.gray), { marginTop: 16, marginBottom: 6 }]}>Who can join</Text>
           <Seg options={[{ v: false, label: "Public" }, { v: true, label: "Private" }]} value={priv} onPick={setPriv} />
-          <Text style={[mono(10, D.gray), { marginTop: 8 }]}>{priv ? "With its code or link" : "Anyone on ROW"}</Text>
         </>
       )}
       {bad ? <Text style={[mono(10, D.accent), { marginTop: 12 }]}>{bad}</Text> : null}
@@ -515,7 +552,7 @@ export function OpenSheet({ move, onOpen, onClose, onMade, code }: { /* Moving t
       <SafeAreaView style={{ flex: 1, backgroundColor: D.paper }}>
         <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-            <Text style={{ fontFamily: F.black, fontSize: 26, color: D.ink, textTransform: "uppercase" }}>{move ? "Change the race" : code ? "Races" : "Start a race"}</Text>
+            <Text style={{ fontFamily: F.black, fontSize: 22, color: D.ink, textTransform: "uppercase" }}>{move ? "Change the race" : code ? "Races" : "Start a race"}</Text>
             <Pressable onPress={onClose} hitSlop={10}>
               <Text style={mono(11, D.ink)}>Cancel</Text>
             </Pressable>
@@ -528,19 +565,19 @@ export function OpenSheet({ move, onOpen, onClose, onMade, code }: { /* Moving t
           {code && !move && side === "code" ? <View style={{ marginTop: 24 }}>{code}</View> : (
           <>
 
-          {/* "STARTS IN X", ONCE: over the wheels, where "Starts at" was. */}
-          <Text style={{ fontFamily: F.black, fontSize: 22, color: past ? D.accent : D.ink, marginTop: 24, marginBottom: 6 }}>{past ? "That time has passed" : startsIn(at)}</Text>
-          <StartWheels at={at} onAt={setAt} />
+          <View style={{ marginTop: 18 }}>
+            <When at={at} onAt={setAt} />
+          </View>
 
           {move ? (
             <>
               <View style={{ marginTop: 22 }}>{nameAndWho}</View>
-              <Pressable accessibilityRole="button" disabled={past || busy} onPress={() => void go(raceWorkout(move))} style={({ pressed }) => ({ marginTop: 28, height: 56, borderRadius: 14, backgroundColor: D.accent, alignItems: "center", justifyContent: "center", opacity: past || busy ? 0.4 : pressed ? 0.8 : 1 })}>
-                <Text style={{ fontFamily: F.black, fontSize: 18, color: C.onAccent, textTransform: "uppercase" }}>{busy ? "One moment" : "Save"}</Text>
+              <Pressable accessibilityRole="button" disabled={past || busy} onPress={() => void go(raceWorkout(move))} style={({ pressed }) => ({ marginTop: 22, height: 50, borderRadius: 12, backgroundColor: D.accent, alignItems: "center", justifyContent: "center", opacity: past || busy ? 0.4 : pressed ? 0.8 : 1 })}>
+                <Text style={{ fontFamily: F.black, fontSize: 16, color: C.onAccent, textTransform: "uppercase" }}>{busy ? "One moment" : "Save"}</Text>
               </Pressable>
             </>
           ) : (
-            <View style={{ marginTop: 26 }}>
+            <View style={{ marginTop: 18 }}>
               <WorkoutPicker
                 only={["distance", "time", "intervals"]}
                 start={{ kind: "distance" }}
@@ -566,7 +603,7 @@ function Seg<T extends string | number | boolean>({ options, value, onPick }: { 
   return (
     <View style={{ flexDirection: "row", borderRadius: 12, borderWidth: 1, borderColor: D.ink, overflow: "hidden" }}>
       {options.map((o, i) => (
-        <Pressable key={String(o.v)} accessibilityRole="button" accessibilityState={{ selected: o.v === value }} onPress={() => onPick(o.v)} style={{ flex: 1, height: 44, alignItems: "center", justifyContent: "center", backgroundColor: o.v === value ? D.ink : "transparent", borderLeftWidth: i ? 1 : 0, borderColor: D.ink }}>
+        <Pressable key={String(o.v)} accessibilityRole="button" accessibilityState={{ selected: o.v === value }} onPress={() => onPick(o.v)} style={{ flex: 1, height: 40, alignItems: "center", justifyContent: "center", backgroundColor: o.v === value ? D.ink : "transparent", borderLeftWidth: i ? 1 : 0, borderColor: D.ink }}>
           <Text style={mono(12, o.v === value ? D.paper : D.ink)}>{o.label}</Text>
         </Pressable>
       ))}

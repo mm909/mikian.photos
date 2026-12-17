@@ -53,20 +53,14 @@ const WAIT = OUT_SPREAD + OUT_MS - 20;
 /* "money": "$16.38", the dollar sign in the blue (M2D, 2026-11-25). */
 export type MarkKind = "word" | "meters" | "month" | "money";
 
-/* How a word is set: its size, and which ONE thing in it is the blue. A
- * count of meters: its M. A rower's number: what is between its first and
- * last figure. A word: its first O, as in ROW and LOG, or failing an O the
- * letter in its middle; and a word that opens on a Q wears it there
- * (owner, 2026-11-21: "let's make the Q on the questions the highlighted
- * thing here"), as FAQS wears its own (2026-11-23: "instead of questions,
- * let's just make it FAQs. Still the Q be the thing that is blue"). */
-function setting(word: string, kind: MarkKind) {
+/* How a word is set: its size. ALL OF IT INK (owner, 2026-12-17: "I think we should stop coloring the
+ * letters inside of our header, like where it says races. Let's not color that C. In fact, like let's do
+ * that all the places. Let's take it out"). The one thing in the blue, a letter, a figure, the M, the
+ * month or the dollar sign, stood from 2026-11-21 to then. */
+function setting(word: string, _kind: MarkKind) {
   const n = word.length;
   const size = n > 9 ? 20 : n > 5 ? 23 : 26;
-  const digits = /^\d+$/.test(word);
-  const o = word.indexOf("O");
-  const one = word === "FAQS" ? 2 : word[0] === "Q" ? 0 : o >= 0 ? o : Math.floor((n - 1) / 2);
-  const blue = (i: number) => (kind === "money" ? i === 0 : kind === "month" ? i < 2 : kind === "meters" ? i === n - 1 : digits ? i > 0 && i < n - 1 : i === one);
+  const blue = (_i: number) => false;
   /* The whole word is under way inside about half a second. */
   const step = Math.min(55, 460 / Math.max(1, n));
   /* And on its way out, much faster. */

@@ -324,7 +324,7 @@ export function Intro({ preview, onClose, onFirstRow }: { preview?: boolean; onC
     body = (
       <Page>
         <Text style={{ fontFamily: F.black, fontSize: 56, lineHeight: 62, color: C.ink }}>
-          M<Text style={{ color: C.accent }}>2</Text>D
+          M2D
         </Text>
         <Head>Your meters raise money</Head>
         <Line>Through December 24, every meter you row raises money for a Las Vegas charity, matched by ROWTEMBER.</Line>

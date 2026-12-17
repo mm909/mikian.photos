@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Easing, PanResponder, Platform, View, useWindowDimensions, type GestureResponderHandlers, type StyleProp, type ViewStyle } from "react-native";
+import { C } from "./theme";
 import { modals, scrub, setSideDrag } from "./ui";
 
 /* THE LOG SLIDES, AND A SWIPE TAKES IT AWAY UNDER THE FINGER (owner, 2026-12-16: "When I click my log
@@ -95,5 +96,50 @@ export function LogSwipeArea({ onBack, children, style }: { onBack: () => void; 
     <View style={[{ flex: 1 }, style]} {...h}>
       {children}
     </View>
+  );
+}
+
+/* A PAGE OVER THE LOG (owner, 2026-12-17: "the races menu doesn't really fly in ... should be flying in from
+   the right"): in from the right as every page does, the log still under it, and out the same way; a drag
+   from its left edge moves it with the finger. `children` are handed the way out; `onGone` once it is off. */
+export function SlideOver({ onGone, children }: { onGone: () => void; children: (leave: () => void) => ReactNode }) {
+  const width = useWindowDimensions().width;
+  const native = Platform.OS !== "web";
+  const x = useRef(new Animated.Value(width)).current;
+  const going = useRef(false);
+  const gone = useRef(onGone);
+  gone.current = onGone;
+  const w = useRef(width);
+  w.current = width;
+  useEffect(() => {
+    Animated.timing(x, { toValue: 0, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
+  }, [x, native]);
+  const leave = useRef(() => {
+    if (going.current) return;
+    going.current = true;
+    Animated.timing(x, { toValue: w.current, duration: 200, easing: Easing.in(Easing.cubic), useNativeDriver: native }).start(() => gone.current());
+  }).current;
+  const home = () => Animated.spring(x, { toValue: 0, friction: 9, tension: 90, useNativeDriver: native }).start();
+  const edge = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_e, g) => modals.open === 0 && !scrub.on && g.dx > 8 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+      onPanResponderGrant: () => setSideDrag(true),
+      onPanResponderMove: (_e, g) => x.setValue(Math.max(0, g.dx)),
+      onPanResponderRelease: (_e, g) => {
+        setSideDrag(false);
+        if (g.dx > w.current / 3 || g.vx > 0.6) leave();
+        else home();
+      },
+      onPanResponderTerminate: () => {
+        setSideDrag(false);
+        home();
+      },
+    }),
+  ).current;
+  return (
+    <Animated.View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: C.paper, transform: [{ translateX: x }] }}>
+      {children(leave)}
+      <View {...edge.panHandlers} style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 22 }} />
+    </Animated.View>
   );
 }

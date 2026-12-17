@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { ActivityIndicator, Alert, Animated, Easing, Image, Modal, PanResponder, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewStyle } from "react-native";
 import { useKeepAwake } from "expo-keep-awake";
 import { milestone, projectedMeters } from "../erg/milestone";
@@ -6,9 +6,9 @@ import type { DemoCtl, Erg } from "../erg/useErg";
 import type { TelemetryDoc } from "../pm5/session";
 import { arcadeFor, devFor } from "../arcade/gate";
 import { LOBBIES_PATH, LobbiesScreen, clock, type LobbyList } from "./Lobbies";
-import { Connected } from "./Connected"; /* 12-15 lobby; live 12-16 */
-import { ConnectPage, ErgSetup } from "./ConnectPage"; /* 12-16; one screen 12-16b */
-import { useLobbyLook } from "./lobbyLook";
+import { SlideOver } from "../logSwipe"; /* 12-17: the races slide in over the log */
+import { setSettingUp } from "../settingUp";
+import { ConnectPage } from "./ConnectPage"; /* 12-16; one screen 12-16b */
 import { WorkoutState } from "../pm5/pm5";
 import { IntervalBar } from "./Intervals"; /* 12-16 endrow */
 import { EndPage, EndSheet, type EndAct, type EndStatus } from "./EndRow"; /* 12-16 endrow */
@@ -237,6 +237,14 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
      live"): every signed-in rower's. */
   const lobbies = !!me.me;
   const [racesOpen, setRacesOpen] = useState(false);
+  /* AND IT IS PUT AWAY AS THE LOG GOES (owner, 2026-12-17: "I go back to the log page every time"): + never
+     comes up on the races, not for a moment. */
+  useEffect(() => {
+    if (shown || room) return;
+    const t = setTimeout(() => setRacesOpen(false), LOG_GONE_MS);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown]);
   /* A RACE PRESSED ON THE CONNECTED SCREEN (Connected.tsx, ROW Dev, 12-15): its race room, held here,
      the first thing under each of this screen's roots, so it lives on while the room has the monitor
      and the connected screen is not drawn. */
@@ -257,7 +265,7 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
   /* THE WORKOUT, WRITTEN TO THE PM5 (WorkoutPicker.tsx, erg/workout.ts; owner, 2026-12-14). Live
      for everyone (owner, 2026-12-15: "something I'd like to move to prod today ... is the write back").
      SEND TO ROWER, READ BACK, THEN ROW (12-16b): the sending and the read-back are the log screen's
-     (ConnectPage.tsx ErgSetup); ROW, here, opens the monitor on the workout picked. A demo row is not
+     (ConnectPage.tsx useErgSetup); ROW, here, opens the monitor on the workout picked. A demo row is not
      written to (the simulator takes no commands); the piece is still named on its recording. */
   const goRow = (w: Workout) => {
     keepLast(w);
@@ -266,10 +274,6 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
     if (erg.dummy) erg.rowDummy(w);
     setMode("free");
   };
-  const setup = <ErgSetup erg={erg} onRow={goRow} />;
-  /* THE CONNECTED SCREEN'S OTHER LOOKS (Connected.tsx 2–4), ROW Dev's alone; look 1 is the log screen. */
-  const look = useLobbyLook();
-  const otherLook = devFor(me) && look !== 1;
   /* The dummy rower in the list of monitors: ROW Dev only. */
   useEffect(() => erg.allowDummy(devFor(me)), [me, erg]);
   useEffect(() => {
@@ -287,7 +291,15 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
   const underWay = erg.phase === "live" && erg.live.awake && !erg.live.ended && UNDER_WAY.has(erg.live.workoutState) && (erg.live.meters >= 1 || erg.live.elapsedS >= 1);
   useEffect(() => {
     if (mode === null && underWay && !raceOpen.roomMonitor) setMode("free");
+    if (mode !== null) setRacesOpen(false);
   }, [mode, underWay, raceOpen.roomMonitor]);
+  /* THE HEAD AND THE BAR STAY while the workout is picked (App.tsx, settingUp.ts): the monitor alone takes
+     the whole glass. Not under a race room that has the PM5 (it is a full screen of its own). */
+  const settingUp = erg.phase === "live" && mode === null && !underWay && form === "none" && !raceOpen.roomMonitor;
+  useLayoutEffect(() => {
+    setSettingUp(settingUp);
+  }, [settingUp]);
+  useEffect(() => () => setSettingUp(false), []);
   const [heard, setHeard] = useState(false);
   useEffect(() => {
     if (erg.phase !== "live") return setHeard(false);
@@ -524,42 +536,6 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
   }
   /* THE RACE ROOM HAS THE MONITOR (RaceRoom.tsx): one monitor, not two. */
   if (erg.phase === "live" && raceOpen.roomMonitor) return <View style={{ flex: 1 }}>{roomEl}</View>;
-  /* THE RACES PAGE (Races.tsx, 12-16), with the race room over it: a page, not a sheet. Back is where it
-     was opened from (the connect page or the connected screen). Not over a row being rowed. */
-  if (racesOpen && lobbies && !(erg.phase === "live" && mode !== null)) {
-    return (
-      <View style={{ flex: 1 }}>
-        {roomEl}
-        <RacesPage
-          connected={erg.phase === "live"}
-          roomOpen={!!room}
-          onClose={() => setRacesOpen(false)}
-          onConnect={() => {
-            setRacesOpen(false);
-            if (erg.phase === "idle") void erg.connect();
-          }}
-          onRoom={(r) => setTimeout(() => setRoom(r), 0)}
-        />
-      </View>
-    );
-  }
-  if (erg.phase === "live" && mode === null && heard && !underWay && otherLook) {
-    return (
-      <View style={{ flex: 1 }}>
-        {roomEl}
-        <Connected
-          erg={erg}
-          tally={ergTally(erg.name)}
-          picker={setup}
-          onBack={leave}
-          onDisconnect={disconnect}
-          onRoom={setRoom}
-          onRaces={() => setRacesOpen(true)}
-          arcade={arcadeFor(me) ? () => setMode("arcade") : undefined}
-        />
-      </View>
-    );
-  }
   if (erg.phase === "live" && mode !== null) {
     const l = erg.live;
     /* The monitor went back to its menu, or a new piece has not started:
@@ -664,6 +640,7 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
      hand; once a PM5 is connected and has said where it is, the PM5's state and the workout in the
      connect section's place (Connecting until its first word). The races' door under either. */
   const on = erg.phase === "live" && mode === null && heard && !underWay;
+  /* THE RACES PAGE (Races.tsx) SLIDES IN OVER IT, the race room over that; back is the log screen. */
   return (
     <View style={{ flex: 1 }}>
       {roomEl}
@@ -695,6 +672,22 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
           </>
         }
       />
+      {racesOpen && lobbies ? (
+        <SlideOver onGone={() => setRacesOpen(false)}>
+          {(leavePage) => (
+            <RacesPage
+              connected={false}
+              roomOpen={!!room}
+              onClose={leavePage}
+              onConnect={() => {
+                leavePage();
+                if (erg.phase === "idle") void erg.connect();
+              }}
+              onRoom={(r) => setTimeout(() => setRoom(r), 0)}
+            />
+          )}
+        </SlideOver>
+      ) : null}
     </View>
   );
 }

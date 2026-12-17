@@ -52,7 +52,7 @@ export function LogFirstRow({ onConnect, onByHand }: { onConnect: () => void; on
   return (
     <View style={{ marginHorizontal: 16, marginTop: 8, marginBottom: 16 }}>
       <Text style={{ fontFamily: F.black, fontSize: 24, lineHeight: 28, color: C.ink, marginBottom: 2 }}>
-        Log your first <Text style={{ color: C.accent }}>row</Text>
+        Log your first row
       </Text>
       {ERG_STEPS.map((line, i) => (
         <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8, borderBottomWidth: 1, borderColor: C.line }}>
