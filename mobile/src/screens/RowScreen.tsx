@@ -40,7 +40,7 @@ import { bindRow } from "../arcade/games";
 import { useCrawler } from "../crawler/useCrawler";
 import { CrawlerPage } from "../crawler/Crawler";
 import { setBleed } from "../bleed";
-import { monitorMounted } from "../orient";
+import { holdUpright, monitorMounted } from "../orient";
 import { useRaceLive } from "../erg/raceDayLive";
 import { MAX_W, SHEET_W, monitorScale, sheetLook, useWide } from "../layout";
 
@@ -1147,6 +1147,11 @@ function Monitor({ erg, resumed, arcade, startPage, onPage, onLog, onAdd, onDone
   const racePage = order.indexOf("race");
   const riverPage = order.indexOf("river");
   const last = order.length - 1;
+  /* THE END PAGE UPRIGHT (owner, 2026-12-16 night, of Fig 131: "don't show; force portrait for the back
+     sheet and END"): while it is the page in front, the phone is held upright (orient.ts holdUpright;
+     ← BACK's sheet holds it itself, EndRow.tsx). The pace and the race turn again once it is left. */
+  const endFront = endPage && order[Math.min(page, last)] === "pause";
+  useEffect(() => (endFront ? holdUpright() : undefined), [endFront]);
   /* A PHONE THAT IS TURNED KEEPS ITS PAGE. The pages are as wide as the
    * screen, so turning it left the strip between two of them, or on the
    * first: nothing to notice while the race was the first page and the

@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { LOBBY_SEL, SIM_HOST, newCode } from "@/app/row100k/lobbies";
-import { SIM_RACE_FIELD, TEST_WAVE, forgetSimField, putSimState, simState, testWaveOn } from "@/app/row100k/devSims";
+import { SIM_RACE_FIELD, SIM_RACE_FIELDS, TEST_WAVE, forgetSimField, putSimState, simState, testWaveOn } from "@/app/row100k/devSims";
 import { asRower, no, yes } from "../../social";
 
 /* THE DEV APP'S SIMULATIONS, SWITCHED (row100k/devSims.ts has the why). An admin's alone.
@@ -15,7 +15,7 @@ import { asRower, no, yes } from "../../social";
  *            last minutes AND the caller may opt in and race it with a PM5 (lobbies/live takes their
  *            lines beside the made-up ones; the race ends and is placed as a real one). Off cancels it
  *   raceday  race day 2's wave 2, eight minutes in
- *   race     a public 10K by "Sim director", 300 on the water, eight minutes in (owner, 2026-12-15:
+ *   race     a public 10K by "Sim director", 300 (or `field`: 50) on the water, eight minutes in (owner, 2026-12-15:
  *            "simulate a race that has 300 racers in it in the middle of it"); off cancels it
  *   testwave a race day wave of its own, its gun five minutes off (devSims.ts TestWave): an admin
  *            opts in from the race day page and races it with his PM5, the ergs on his phone and a
@@ -31,7 +31,7 @@ async function view(userId = "") {
   const lobbyOn = !!l && !l.cancelledAt && Date.now() < l.startsAt.getTime() + 60 * 60_000;
   const r = s.race ? await db.rowLobby.findUnique({ where: { id: s.race }, select: LOBBY_SEL }) : null;
   const raceOn = !!r && !r.cancelledAt && Date.now() < r.startsAt.getTime() + 60 * 60_000;
-  return { race: raceOn ? { id: r!.id, title: r!.title, startsAt: r!.startsAt.getTime(), field: SIM_RACE_FIELD } : null, solo: !!s.solo, lobby: lobbyOn ? { id: l!.id, title: l!.title, startsAt: l!.startsAt.getTime(), meters: l!.meters } : null, raceday: s.wave ? { wave: s.wave.n, start: s.wave.start } : null, testwave: t ? { wave: TEST_WAVE, start: t.start, format: t.format, in: t.in.length, mine: !!userId && t.in.includes(userId) } : null };
+  return { race: raceOn ? { id: r!.id, title: r!.title, startsAt: r!.startsAt.getTime(), field: SIM_RACE_FIELDS.includes(s.raceField ?? 0) ? s.raceField : SIM_RACE_FIELD } : null, solo: !!s.solo, lobby: lobbyOn ? { id: l!.id, title: l!.title, startsAt: l!.startsAt.getTime(), meters: l!.meters } : null, raceday: s.wave ? { wave: s.wave.n, start: s.wave.start } : null, testwave: t ? { wave: TEST_WAVE, start: t.start, format: t.format, in: t.in.length, mine: !!userId && t.in.includes(userId) } : null };
 }
 
 export async function GET() {
@@ -72,7 +72,10 @@ export async function POST(req: Request) {
   } else if (body.kind === "race") {
     if (s.race) await db.rowLobby.updateMany({ where: { id: s.race, hostId: SIM_HOST }, data: { cancelledAt: new Date() } });
     s.race = undefined;
+    s.raceField = undefined;
     if (on) {
+      /* 12-16c: `field` 50 or 300 (300 unless said), the watching screen with many racers. */
+      if (SIM_RACE_FIELDS.includes(Number(body.field)) && Number(body.field) !== SIM_RACE_FIELD) s.raceField = Number(body.field);
       /* Eight minutes in, as the race screen's old RACING button was; a 10K, so it is still going
          half an hour later. */
       const startsAt = new Date(Date.now() - 8 * 60_000);

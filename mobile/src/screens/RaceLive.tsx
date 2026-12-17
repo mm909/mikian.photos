@@ -341,27 +341,8 @@ function RaceWave({ onClose, wave: first, follow, lobby }: { onClose: () => void
           </View>}
 
           {/* THE HEAD: before the gun, the wait; while racing, what matters live; after, the result. */}
-          {one && phase === "live" && leader ? null : one && phase === "done" ? null : phase === "live" && leader ? (
-            <View style={{ marginTop: 18 }}>
-              <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" }}>
-                <View>
-                  <Text style={kmono(10)}>Race clock</Text>
-                  <Text style={{ fontFamily: F.black, fontSize: 44, lineHeight: 48, color: K.ink, fontVariant: ["tabular-nums"] }}>{clockOf(raceS).replace(/\.\d$/, "")}</Text>
-                </View>
-                <View style={{ alignItems: "flex-end", flexShrink: 1, marginLeft: 12 }}>
-                  <Text style={kmono(10)}>Leader</Text>
-                  <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: 18, color: K.ink, textTransform: "uppercase" }}>{leader.k === snap?.me ? "You" : leader.name}</Text>
-                  <Text style={[kmono(11, K.ink, 0.06), { fontVariant: ["tabular-nums"] }]}>{leader.ended ? `Home ${whole(leader.t)}` : `${Math.max(0, Math.round((snap?.meters ?? 5000) - leader.at)).toLocaleString("en-US")} m to go`}</Text>
-                </View>
-              </View>
-              {meB ? (
-                <View style={{ marginTop: 10, flexDirection: "row", justifyContent: "space-between", borderTopWidth: 1, borderColor: K.line, paddingTop: 8 }}>
-                  <Text style={kmono(11, K.ink, 0.08)}>{`You · ${ordinal(meIdx + 1)} of ${boats.length}`}</Text>
-                  <Text style={[kmono(11, K.gray, 0.06), { fontVariant: ["tabular-nums"] }]}>{meB.ended ? `Home ${whole(meB.t)}` : `${Math.max(0, Math.round((snap?.meters ?? 5000) - meB.at)).toLocaleString("en-US")} m to go${projOf(meB, snap?.meters ?? 5000) ? ` · on ${whole(projOf(meB, snap?.meters ?? 5000))}` : ""}`}</Text>
-                </View>
-              ) : null}
-            </View>
-          ) : phase === "done" && leader ? (
+          {/* 12-16c: on the water, the block over the field is the head (RaceSpectate.tsx Highlight). */}
+          {phase === "live" && leader ? null : one && phase === "done" ? null : phase === "done" && leader ? (
             <View style={{ marginTop: 18 }}>
               <Text style={kmono(10)}>Winner</Text>
               <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: 30, color: K.ink, textTransform: "uppercase" }}>{leader.k === snap?.me ? "You" : leader.name}</Text>
@@ -466,7 +447,7 @@ function RaceWave({ onClose, wave: first, follow, lobby }: { onClose: () => void
             ) : (phase === "live" || phase === "done") && boats.length ? (
               /* THE SPECTATE SCREEN (RaceSpectate.tsx): the course and the field once the gun has gone. */
               <View style={{ marginTop: -18 }}>
-                <RaceSpectate boats={boats} meters={want} me={snap.me} width={Math.min(width, 740)} lead={LEAD} all={all} onAll={() => setAll(!all)} onPick={setPick} passed={justPassed} clock={one && phase === "live" ? raceS : undefined} />
+                <RaceSpectate boats={boats} meters={want} me={snap.me} width={Math.min(width, 740)} lead={LEAD} all={all} onAll={() => setAll(!all)} onPick={setPick} passed={justPassed} clock={phase === "live" ? raceS : undefined} head={phase === "live"} />
               </View>
             ) : boats.length === 0 ? (
               <Text style={{ fontFamily: F.sans, fontSize: 15, color: K.gray, paddingVertical: 18 }}>{toGun > 0 ? "Nobody yet." : "No one on the water in this wave."}</Text>

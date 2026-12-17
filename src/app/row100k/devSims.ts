@@ -25,7 +25,7 @@ import { db } from "@/lib/db";
  *
  * SERVER ONLY. Kept as one setting, not a table. */
 
-export type SimState = { solo?: { start: number; piece?: "free" }; wave?: { n: number; start: number }; lobby?: string; race?: string; test?: TestWave };
+export type SimState = { solo?: { start: number; piece?: "free" }; wave?: { n: number; start: number }; lobby?: string; race?: string; /* The big race's field, 50 or 300 (12-16c: "The field must read well with many racers"); 300 unless said. */ raceField?: number; test?: TestWave };
 
 /* A TEST WAVE (owner, 2026-12-15: "How do we test the remote racing? ... I signed up ... we're going
  * to allow anyone to join it at that time"): race day 2 as the night will run it, but a wave of its
@@ -63,13 +63,18 @@ export async function putSimState(v: SimState): Promise<void> {
    switch, held ten seconds (the TV board asks every second). */
 export const SIM_RACE_FIELD = 300;
 export const SIM_LOBBY_FIELD = 12;
-let held: { at: number; race: string } = { at: 0, race: "" };
+/* The fields the big race may have (the 12 is the race about to start's). */
+export const SIM_RACE_FIELDS = [50, SIM_RACE_FIELD];
+let held: { at: number; race: string; field: number } = { at: 0, race: "", field: SIM_RACE_FIELD };
 export async function simFieldOf(lobbyId: string): Promise<number> {
-  if (Date.now() - held.at > 10_000) held = { at: Date.now(), race: (await simState()).race ?? "" };
-  return held.race && held.race === lobbyId ? SIM_RACE_FIELD : SIM_LOBBY_FIELD;
+  if (Date.now() - held.at > 10_000) {
+    const s = await simState();
+    held = { at: Date.now(), race: s.race ?? "", field: SIM_RACE_FIELDS.includes(s.raceField ?? 0) ? s.raceField! : SIM_RACE_FIELD };
+  }
+  return held.race && held.race === lobbyId ? held.field : SIM_LOBBY_FIELD;
 }
 export function forgetSimField(): void {
-  held = { at: 0, race: "" };
+  held = { at: 0, race: "", field: SIM_RACE_FIELD };
 }
 
 /* ---- the solo rower ---------------------------------------------------- */
