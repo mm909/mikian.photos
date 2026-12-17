@@ -12,7 +12,7 @@ import { noteErg } from "./roomErgs";
 import { terminate } from "../pm5/csafe";
 
 import type { IntervalSimOpts } from "../pm5/simIntervals";
-import type { MonitorSaid, Workout } from "./workout";
+import { chosenWorkout, monitorOf, type MonitorSaid, type Workout } from "./workout";
 
 /* THE ROW IN PROGRESS, held above the screens (owner, 2026-11-20: "allow me
  * to go to another part of the app and have it not disrupt the logging of
@@ -155,6 +155,11 @@ export function useErg(): Erg {
   const keptAt = useRef(0);
   const isDemo = useRef(false);
   const who = useRef("PM5");
+  /* THE DUMMY ANSWERS (12-16b): connected and still, it says it is set to whatever was last sent to
+     it, as a PM5 does, so Send to rower's read-back can be walked through in ROW Dev. Null: never
+     sent anything (it says Just row). */
+  const dummyIdle = useRef(false);
+  const dummySent = useRef<Workout | null>(null);
   /* A set piece rowed to its end: all of its meters, or all of its time. */
   /* An interval workout is all of its intervals (erg/model.ts IntervalNow), when the app knows how many. */
   const isFull = (l: Live) => l.ended && (l.interval ? l.interval.of !== null && l.interval.index >= l.interval.of : (l.targetM > 0 && l.meters >= l.targetM - 1) || (l.targetS > 0 && l.elapsedS >= l.targetS - 1));
@@ -339,6 +344,7 @@ export function useErg(): Erg {
     setLive(EMPTY_LIVE);
   };
   const begin = (l: ErgLink, demoRow: boolean) => {
+    dummyIdle.current = false;
     link.current = l;
     isDemo.current = demoRow;
     who.current = l.name || "PM5";
@@ -381,7 +387,17 @@ export function useErg(): Erg {
 
   /* The dummy, connected and still: a link that takes every write and sends nothing. */
   const idleDummy = () => {
-    begin({ name: DUMMY.name, stop: () => null, send: async () => undefined }, true);
+    begin(
+      {
+        name: DUMMY.name,
+        stop: () => null,
+        send: async () => {
+          dummySent.current = chosenWorkout() ?? { kind: "free" };
+        },
+      },
+      true,
+    );
+    dummyIdle.current = true;
     setDummy(true);
   };
   /* DEVELOPMENT IN A BROWSER (no list of monitors there): the screenshots put the page in the
@@ -401,6 +417,7 @@ export function useErg(): Erg {
     stopScan.current = null;
     if (d.id === DUMMY.id) {
       fresh();
+      dummySent.current = null;
       idleDummy();
       return;
     }
@@ -457,7 +474,7 @@ export function useErg(): Erg {
       begin(simulate(handlers, { distanceM: d, speed: sp, intervals }), !(real && __DEV__));
       setDemoOpt({ distanceM: d, speed: sp, run: 0, real: !!real, intervals });
     },
-    said: () => model.said(),
+    said: () => (dummyIdle.current ? { ...monitorOf(dummySent.current ?? { kind: "free" }), state: 0, at: Date.now() } : model.said()),
     discard: () => {
       const p = piece.current;
       leave();

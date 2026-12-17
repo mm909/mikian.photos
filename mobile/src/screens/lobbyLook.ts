@@ -6,15 +6,15 @@ import { useEffect, useState } from "react";
  * give me 5 different ones. But this doesn't stop us from deploying what we have"). Look 1 is the one
  * every rower has (the Lobby, with the Question look's race callout and the telemetry badge); 2 to 6
  * are the same screen laid out five other ways, picked under Settings › Developer › Connected screen
- * in ROW Dev and kept on the phone (Connected.tsx draws them all). The Question look is retired. */
-export type LobbyLook = 1 | 2 | 3 | 4 | 5 | 6;
+ * in ROW Dev and kept on the phone (Connected.tsx draws them all). The Question look is retired.
+ * 12-16b: look 1 is the one log screen (ConnectPage.tsx); 5 Night and 6 Badge are gone (the owner
+ * said no to both). A phone that had kept 5 or 6 is on look 1. */
+export type LobbyLook = 1 | 2 | 3 | 4;
 export const LOBBY_LOOKS: { n: LobbyLook; name: string; sub: string }[] = [
-  { n: 1, name: "Lobby", sub: "The logo, the workout, the race bar. The store app's" },
+  { n: 1, name: "One screen", sub: "The log screen: connect, the PM5, the workout, the races. The store app's" },
   { n: 2, name: "Panel", sub: "The PM5's own screen up top: its number, light, clock, meters, drag" },
   { n: 3, name: "Two doors", sub: "Row or Race, side by side; the one picked opens under" },
   { n: 4, name: "Race first", sub: "The next race big at the top, your own row under it" },
-  { n: 5, name: "Night", sub: "White on black, the gym at night; the workout on a card" },
-  { n: 6, name: "Badge", sub: "The telemetry badge big in the middle, the rest on a panel under it" },
 ];
 
 /* A new key (12-16): the old 1 was the Question look, now retired; every phone starts on look 1. */
@@ -27,7 +27,7 @@ const load = async () => {
   loaded = true;
   try {
     const raw = await AsyncStorage.getItem(KEY);
-    if (raw && /^[1-6]$/.test(raw)) v = Number(raw) as LobbyLook;
+    if (raw && /^[1-4]$/.test(raw)) v = Number(raw) as LobbyLook;
   } catch {
     /* the first */
   }

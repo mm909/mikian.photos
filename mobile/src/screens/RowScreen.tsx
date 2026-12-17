@@ -6,16 +6,16 @@ import type { DemoCtl, Erg } from "../erg/useErg";
 import type { TelemetryDoc } from "../pm5/session";
 import { arcadeFor, devFor } from "../arcade/gate";
 import { LOBBIES_PATH, LobbiesScreen, clock, type LobbyList } from "./Lobbies";
-import { WorkoutPicker } from "./WorkoutPicker";
 import { Connected } from "./Connected"; /* 12-15 lobby; live 12-16 */
-import { ConnectPage } from "./ConnectPage"; /* 12-16 */
+import { ConnectPage, ErgSetup } from "./ConnectPage"; /* 12-16; one screen 12-16b */
+import { useLobbyLook } from "./lobbyLook";
 import { WorkoutState } from "../pm5/pm5";
 import { IntervalBar } from "./Intervals"; /* 12-16 endrow */
 import { EndPage, EndSheet, type EndAct, type EndStatus } from "./EndRow"; /* 12-16 endrow */
 import { RaceRoom } from "./RaceRoom";
 import { onToLog } from "../toLog";
 import { RacesPage, type RoomOpen } from "./Races"; /* 12-16 races */
-import { choose, keepLast, sendWorkout, type Workout } from "../erg/workout";
+import { choose, keepLast, type Workout } from "../erg/workout";
 import { ArcadeLink, ArcadePage } from "../crawler/ArcadeOptions";
 import { useSession } from "../session";
 import { panelOff, panelOn } from "../panelTime";
@@ -244,36 +244,26 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
   /* The arcade's doors: in ROW Dev its switch (arcade/gate.ts arcadeFor); the store app as it was. */
   const arcadeDoor = devFor(me) ? arcadeFor(me) : !!(me.isAdmin || me.isDev);
   /* THE WORKOUT, WRITTEN TO THE PM5 (WorkoutPicker.tsx, erg/workout.ts; owner, 2026-12-14). Live
-     for everyone (owner, 2026-12-15: "something I'd like to move to prod today ... is the write back.
-     I tested it yesterday and it worked well"). A demo row is not written to (the simulator takes no commands); the
-     piece is still named on its recording. */
-  const [setting, setSetting] = useState(false);
-  const [setSaid, setSetSaid] = useState("");
-  const goRow = async (w: Workout) => {
+     for everyone (owner, 2026-12-15: "something I'd like to move to prod today ... is the write back").
+     SEND TO ROWER, READ BACK, THEN ROW (12-16b): the sending and the read-back are the log screen's
+     (ConnectPage.tsx ErgSetup); ROW, here, opens the monitor on the workout picked. A demo row is not
+     written to (the simulator takes no commands); the piece is still named on its recording. */
+  const goRow = (w: Workout) => {
     keepLast(w);
     choose(w);
-    if (!erg.demo && !setSaid) {
-      setSetting(true);
-      try {
-        await sendWorkout(erg.send, w, erg.said);
-      } catch {
-        setSetting(false);
-        setSetSaid("Your PM5 didn't take it. Set it on the monitor.");
-        return;
-      }
-      setSetting(false);
-    }
-    setSetSaid("");
     /* The dummy rower starts rowing what was picked, as a PM5 does once the rower pulls (erg/useErg.ts DUMMY). */
     if (erg.dummy) erg.rowDummy(w);
     setMode("free");
   };
+  const setup = <ErgSetup erg={erg} onRow={goRow} />;
+  /* THE CONNECTED SCREEN'S OTHER LOOKS (Connected.tsx 2–4), ROW Dev's alone; look 1 is the log screen. */
+  const look = useLobbyLook();
+  const otherLook = devFor(me) && look !== 1;
   /* The dummy rower in the list of monitors: ROW Dev only. */
   useEffect(() => erg.allowDummy(devFor(me)), [me, erg]);
   useEffect(() => {
     if (erg.phase !== "idle") return;
     setMode(null);
-    setSetSaid("");
     fromForm.current = false;
   }, [erg.phase]);
   /* MID-PIECE, STRAIGHT TO THE MONITOR (owner, 2026-12-16: "don't interrupt a run or a piece ... if I
@@ -542,14 +532,14 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
       </View>
     );
   }
-  if (erg.phase === "live" && mode === null && heard && !underWay) {
+  if (erg.phase === "live" && mode === null && heard && !underWay && otherLook) {
     return (
       <View style={{ flex: 1 }}>
         {roomEl}
         <Connected
           erg={erg}
           tally={ergTally(erg.name)}
-          picker={<WorkoutPicker cta={setSaid ? "Row anyway" : "Row"} busy={setting} said={setSaid} onGo={(w) => void goRow(w)} />}
+          picker={setup}
           onBack={leave}
           onDisconnect={disconnect}
           onRoom={setRoom}
@@ -659,15 +649,20 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
       />
     );
   }
-  /* THE CONNECT PAGE (ConnectPage.tsx, 12-16): the telemetry card, Connect your rower, Log by hand.
-     Also while a monitor just connected has not said where it is yet (Connecting). */
+  /* THE LOG SCREEN (ConnectPage.tsx; one screen 12-16b): the telemetry card, Connect your rower, Log by
+     hand; once a PM5 is connected and has said where it is, the PM5's state and the workout in the
+     connect section's place (Connecting until its first word). The races' door under either. */
+  const on = erg.phase === "live" && mode === null && heard && !underWay;
   return (
     <View style={{ flex: 1 }}>
       {roomEl}
       <ConnectPage
         erg={erg}
         tally={ergTally}
-        waiting={erg.phase === "live"}
+        waiting={erg.phase === "live" && !on}
+        setup={on ? setup : undefined}
+        onDisconnect={disconnect}
+        arcade={on && arcadeFor(me) ? () => setMode("arcade") : undefined}
         onLeave={leave}
         onRaces={() => setRacesOpen(true)}
         onByHand={() => {

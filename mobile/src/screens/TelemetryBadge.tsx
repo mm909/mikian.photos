@@ -11,7 +11,7 @@ import { Btn, holdTouches, useModalHold } from "../ui";
  * TELEMETRY with the ROW logo and then the PM5 ID up there"). The telemetry mark's black chip (ui.tsx
  * TelemetryMark, a 5 corner, not a pill): the white ROW curve, TELEMETRY over the monitor's number,
  * and a light that breathes green while the PM5 talks, red once it has gone. A press slides up the
- * monitor's sheet (ErgSheet). */
+ * monitor's sheet (ErgSheet). 12-16b: smaller, the word TELEMETRY gone, the light flashes (below). */
 
 const GREEN = "#2FD27A";
 const RED = "#FF4D4D";
@@ -50,26 +50,48 @@ export function ErgLight({ lost, size = 10 }: { lost: boolean; size?: number }) 
   );
 }
 
-/* `k`: a size, the bar's 1. `big`: the number on its own line in larger type (a look's panel). */
-export function TelemetryBadge({ erg, onPress, k = 1 }: { erg: Erg; onPress: () => void; k?: number }) {
+/* THE CONNECTED MARK, SMALLER (owner, 2026-12-16b: "too big. Drop the word TELEMETRY; white-on-black
+   logo + PM5 serial + a flashing light (green or white). Must still be where you disconnect"): a
+   black chip, the white ROW curve, the monitor's number, a light that blinks while the PM5 talks (red
+   and still once it has gone). A press slides up the monitor's sheet (ErgSheet). */
+export function TelemetryBadge({ erg, onPress }: { erg: Erg; onPress: () => void }) {
   const lost = !!erg.error;
   const id = ergId(erg);
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={lost ? `Telemetry, ${id}, connection lost` : `Telemetry, connected to ${id}`}
+      accessibilityLabel={lost ? `${id}, connection lost` : `Connected to ${id}`}
       onPress={onPress}
-      hitSlop={8}
-      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 9 * k, minHeight: 46 * k, paddingLeft: 10 * k, paddingRight: 6 * k, borderRadius: 6 * k, backgroundColor: "#000000", borderWidth: 1, borderColor: isDark() ? "#3a3a3a" : "#000000", opacity: pressed ? 0.75 : 1 })}
+      hitSlop={10}
+      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 7, height: 32, paddingLeft: 9, paddingRight: 8, borderRadius: 6, backgroundColor: "#000000", borderWidth: 1, borderColor: isDark() ? "#3a3a3a" : "#000000", opacity: pressed ? 0.75 : 1 })}
     >
-      <Logo size={22 * k} color="#FFFFFF" />
-      <View>
-        <Text style={{ fontFamily: F.monoBold, fontSize: 9.5 * k, lineHeight: 12 * k, letterSpacing: 1.6, color: "#FFFFFF" }}>TELEMETRY</Text>
-        <Text numberOfLines={1} style={{ fontFamily: F.mono, fontSize: 10.5 * k, lineHeight: 14 * k, letterSpacing: 0.8, color: lost ? RED : "#BDBDBD", fontVariant: ["tabular-nums"] }}>{lost ? "LOST" : id}</Text>
-      </View>
-      <ErgLight lost={lost} size={8 * k} />
+      <Logo size={17} color="#FFFFFF" />
+      <Text numberOfLines={1} style={{ fontFamily: F.monoBold, fontSize: 11, lineHeight: 14, letterSpacing: 0.6, color: lost ? RED : "#FFFFFF", fontVariant: ["tabular-nums"] }}>{lost ? "LOST" : id}</Text>
+      <Blink lost={lost} />
     </Pressable>
   );
+}
+
+/* A light that FLASHES (on, off), not one that breathes: the PM5 is talking. */
+function Blink({ lost }: { lost: boolean }) {
+  const a = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (lost) {
+      a.setValue(1);
+      return;
+    }
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(a, { toValue: 1, duration: 80, useNativeDriver: Platform.OS !== "web" }),
+        Animated.delay(620),
+        Animated.timing(a, { toValue: 0.12, duration: 80, useNativeDriver: Platform.OS !== "web" }),
+        Animated.delay(420),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [lost, a]);
+  return <Animated.View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: lost ? RED : isDark() ? "#FFFFFF" : GREEN, opacity: a }} />;
 }
 
 /* A SHEET THAT SLIDES UP (owner, 2026-12-16: "I don't like how the menu kind of appears. Maybe it can
@@ -138,7 +160,6 @@ export function ErgSheet({ erg, tally, onClose, onDisconnect }: { erg: Erg; tall
         <>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12, alignSelf: "flex-start", backgroundColor: "#000000", borderRadius: 6, paddingLeft: 12, paddingRight: 8, paddingVertical: 8, borderWidth: isDark() ? 1 : 0, borderColor: "#3a3a3a" }}>
             <Logo size={26} color="#FFFFFF" />
-            <Text style={{ fontFamily: F.monoBold, fontSize: 11, letterSpacing: 1.8, color: "#FFFFFF" }}>TELEMETRY</Text>
             <ErgLight lost={lost} size={9} />
             <Text style={{ fontFamily: F.monoBold, fontSize: 11, letterSpacing: 1.8, color: lost ? RED : GREEN }}>{lost ? "LOST" : demo ? "DEMO" : "LIVE"}</Text>
           </View>

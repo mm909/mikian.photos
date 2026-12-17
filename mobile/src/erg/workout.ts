@@ -64,6 +64,41 @@ export function workoutWords(w: Workout): string {
   return `${onWords(w.unit, w.work)} on · ${w.rest < 60 ? `${w.rest} s` : clockWords(w.rest)} off${w.count > 0 ? ` × ${w.count}` : ""}`;
 }
 
+/* WHAT THE PM5 SAYS IT IS SET TO, in words (owner, 2026-12-16: "Show the erg's state as soon as
+   connected: workout already set?"): the id off its own status (pieceOfMonitor) said as the picker
+   says it. An interval workout's status carries the work of one interval, not the rest or the count. */
+/* "45 s", "1 min", "1:30", "20 min", "1 hr", "1:15:00": a time as it is said (the picker's words, 12-16b). */
+export function saidTime(sec: number): string {
+  const v = Math.max(0, Math.round(sec));
+  if (v < 60) return `${v} s`;
+  if (v % 3600 === 0) return `${v / 3600} hr`;
+  if (v < 3600 && v % 60 === 0) return `${v / 60} min`;
+  return clockWords(v);
+}
+export function pieceWords(key: string): string {
+  if (key === "free") return "Just row";
+  const [k, v = ""] = key.split(":");
+  if (k === "dist") return `${Number(v).toLocaleString("en-US")} m`;
+  if (k === "time") return saidTime(Number(v));
+  if (k === "cal") return `${v} cal`;
+  if (k === "int") {
+    const n = Number(v.slice(1));
+    return !v ? "Intervals" : v[0] === "d" ? `${n.toLocaleString("en-US")} m intervals` : v[0] === "t" ? `${saidTime(n)} intervals` : "Intervals";
+  }
+  if (k === "var") return "Intervals";
+  return "Its own workout";
+}
+
+/* The status a PM5 set to `w` gives (pm5.ts WorkoutType, DurationType): the dummy rower's answer
+   (useErg.ts), so the read-back can be walked through with no PM5 in the room. */
+export function monitorOf(w: Workout): { type: number; duration: number; durationType: number } {
+  if (w.kind === "free") return { type: 1, duration: 0, durationType: 0 };
+  if (w.kind === "distance") return { type: 3, duration: Math.round(w.meters), durationType: 0x80 };
+  if (w.kind === "time") return { type: 5, duration: Math.round(w.seconds * 100), durationType: 0 };
+  if (w.count > 0) return { type: 8, duration: 0, durationType: 0 };
+  return w.unit === "time" ? { type: 6, duration: Math.round(w.work * 100), durationType: 0 } : { type: 7, duration: Math.round(w.work), durationType: 0x80 };
+}
+
 /* The frames that set the monitor to it, the stop first. */
 export function workoutFrames(w: Workout): number[][] {
   const stop = terminate();

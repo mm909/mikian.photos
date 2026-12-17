@@ -37,12 +37,13 @@ import type { RoomOpen } from "./Races";
  * Developer › Connected screen (lobbyLook.ts). Every look has the same things: back, the badge, the
  * workout picker with Row, the race callout, the arcade where there is one.
  *
- *   1 LOBBY       the logo, the picker, the RACE bar.
+ * 12-16b: LOOK 1 IS THE LOG SCREEN ITSELF (ConnectPage.tsx: "combine Fig 1–3 with Fig 4"), drawn by
+ * RowScreen, not here; 5 Night and 6 Badge are gone (owner: "Fig 10 (big off-centre ROW logo): no.
+ * Fig 11 (large TELEMETRY PM5 W): no"). What is left here, ROW Dev's alone:
+ *
  *   2 PANEL       the PM5's own screen drawn up top (its number, clock, meters, drag), then the rest.
  *   3 TWO DOORS   ROW and RACE side by side; the door picked opens under them.
  *   4 RACE FIRST  the next race big at the top (or Start a race), your own row under it.
- *   5 NIGHT       white on black; the picker on a card.
- *   6 BADGE       the telemetry badge big in the middle of the page, the rest on a panel under it.
  *
  * A race pressed opens its race room (RaceRoom.tsx, held by RowScreen so it outlives this screen). */
 
@@ -126,8 +127,8 @@ export function Connected({ erg, tally, picker, onBack, onDisconnect, onRoom, on
   const p = { erg, tally, picker, races, off, raceBar, raceRows, arcadeBtn, badge, onBack, onBadge: () => setStatus(true), onList: onRaces ?? (() => setList(true)), onOpen: open, onStart: () => setMaking(true) };
 
   return (
-    <View style={{ flex: 1, backgroundColor: look === 5 ? K.bg : C.paper }} {...swipe}>
-      {look === 1 ? <Lobby {...p} /> : look === 2 ? <Panel {...p} /> : look === 3 ? <Doors {...p} /> : look === 4 ? <RaceFirst {...p} /> : look === 5 ? <Night {...p} /> : <BadgeLook {...p} />}
+    <View style={{ flex: 1, backgroundColor: C.paper }} {...swipe}>
+      {look === 3 ? <Doors {...p} /> : look === 4 ? <RaceFirst {...p} /> : <Panel {...p} />}
 
       {list ? (
         <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setList(false)}>
@@ -183,24 +184,6 @@ function TopBar({ onBack, right, mid, ink = C.ink }: { onBack: () => void; right
       {mid ? <View style={{ flex: 1, alignItems: "center" }}>{mid}</View> : null}
       {right ?? <View />}
     </View>
-  );
-}
-
-/* ---------------------------------------------------------------- 1 LOBBY (the store app's) */
-
-function Lobby({ picker, raceBar, arcadeBtn, badge, onBack }: LookProps) {
-  return (
-    <>
-      <TopBar onBack={onBack} right={badge} />
-      <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={col}>
-        <View style={{ marginTop: 14, marginBottom: 24 }}>
-          <Wordmark cap={34} />
-        </View>
-        {picker}
-        {raceBar}
-        {arcadeBtn}
-      </ScrollView>
-    </>
   );
 }
 
@@ -331,46 +314,6 @@ function RaceFirst({ picker, races, off, arcadeBtn, badge, onBack, onOpen, onSta
         <Text style={[mono(11, C.gray), { marginTop: 26, marginBottom: 12 }]}>{off ? "Your row" : "Or your own row"}</Text>
         {picker}
         {arcadeBtn}
-      </ScrollView>
-    </>
-  );
-}
-
-/* ---------------------------------------------------------------- 5 NIGHT */
-
-function Night({ picker, races, off, arcadeBtn, badge, onBack, onList, tally }: LookProps) {
-  return (
-    <>
-      <TopBar onBack={onBack} right={badge} ink={K.ink} />
-      <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={col}>
-        <View style={{ marginTop: 6 }}>
-          <Wordmark cap={34} markColor="#4FB3EA" color={K.ink} />
-        </View>
-        {tally ? <Text style={[mono(10.5, K.gray), { marginTop: 10 }]}>{tally}</Text> : null}
-        <View style={{ marginTop: 20, borderRadius: 14, backgroundColor: C.paper, padding: 16, borderWidth: isDark() ? 1 : 0, borderColor: "#3a3a3a" }}>{picker}</View>
-        {off ? null : <RaceBar races={races} outline onPress={onList} />}
-        {arcadeBtn}
-      </ScrollView>
-    </>
-  );
-}
-
-/* ---------------------------------------------------------------- 6 BADGE */
-
-function BadgeLook({ erg, tally, picker, raceBar, arcadeBtn, onBack, onBadge }: LookProps) {
-  return (
-    <>
-      <TopBar onBack={onBack} />
-      <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={[col, { flexGrow: 1, paddingBottom: 0 }]}>
-        <View style={{ alignItems: "center", marginTop: 18, marginBottom: 34 }}>
-          <TelemetryBadge erg={erg} onPress={onBadge} k={1.7} />
-          {tally ? <Text style={{ fontFamily: F.sans, fontSize: 14, color: C.gray, marginTop: 12, textAlign: "center" }}>{tally}</Text> : null}
-        </View>
-        <View style={{ flexGrow: 1, marginHorizontal: -20, paddingHorizontal: 20, paddingTop: 22, paddingBottom: 60, borderTopLeftRadius: 18, borderTopRightRadius: 18, backgroundColor: C.tint, borderTopWidth: 1, borderColor: C.line }}>
-          {picker}
-          {raceBar}
-          {arcadeBtn}
-        </View>
       </ScrollView>
     </>
   );
