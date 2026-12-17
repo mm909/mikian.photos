@@ -7,9 +7,9 @@ import { listRemote, remoteClosedTo, remoteWaves, tellOwnerRemote } from "@/app/
 import { waveLobbiesOf } from "@/app/row100k/lobbies";
 import { TEST_WAVE, simState, testWaveOn } from "@/app/row100k/devSims";
 
-/* RACE DAY 2, REMOTE (raceday2Live.ts). In development: the owner's alone in production.
+/* RACE DAY 2, RACE FROM ANYWHERE (raceday2Live.ts). Live for every signed-in rower (12-17).
  *
- * GET   { ok, open, waves: [{ n, format, at, time, full }], mine: { name, email, gender, waves } | null }
+ * GET   { ok, open, waves: [{ n, format, at, time, full, past }], mine: { name, email, gender, waves } | null }
  * POST  { action: "enter", kind, name, email, gender, partner?: { name, email, gender }, waves: [1..4] }
  *       one or more waves of that kind (singles rows the singles waves, a double the doubles
  *       waves, the two of them on one erg at home); a second save changes them
@@ -111,6 +111,7 @@ export async function POST(req: Request) {
     /* The soft cap: a wave they are not already in that is full refuses them. */
     const had = own && !own.withdrewAt ? own.waves : [];
     const full = remoteWaves(rows.filter((x) => x.id !== own?.id)).filter((w) => w.full && picked.includes(w.n) && !had.includes(w.n));
+    if (full[0]?.past) return no(`Wave ${full[0].n} has gone. Pick another.`, 409);
     if (full.length) return no(`Wave ${full[0].n} is full. Pick another.`, 409);
     const data = { participantId: viewer.myParticipantId, kind, name, email, gender, partnerName, partnerEmail, partnerGender, team, waves: picked, withdrewAt: null };
     await db.rowRaceRemote.upsert({ where: { race_userId: { race: RACE2.slug, userId: actor.photographerId } }, create: { race: RACE2.slug, userId: actor.photographerId, ...data }, update: data });

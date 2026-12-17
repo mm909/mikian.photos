@@ -29,12 +29,15 @@ import { fmtRaceSeconds } from "./raceday2";
  * it a wave takes no more remote sign-ups ("That wave is full") and the live feed takes no new
  * boats; nothing anywhere says there is a number. */
 
-/* IN DEVELOPMENT (CLAUDE.md, new pages start in development): the owner's alone in production
- * until he says it is live. */
-export const REMOTE_LIVE = false;
+/* LIVE since 12-17 (owner, of race from anywhere in the review of 12-17: "go live"; "Most of the stuff can
+ * go live with those changes"): any signed-in rower races remote. False shuts it to everybody but the
+ * owner again. */
+export const REMOTE_LIVE = true;
 export function remoteClosedTo(isAdmin: boolean): boolean {
   return !REMOTE_LIVE && process.env.NODE_ENV === "production" && !isAdmin;
 }
+/* THE ROOM'S SCREEN on the web (raceday2/live) is still in development: the owner's, or the overlay's key. */
+export const wallClosedTo = (isAdmin: boolean): boolean => process.env.NODE_ENV === "production" && !isAdmin;
 
 function redisEnv(): { url: string; token: string } | null {
   const url = process.env.UPSTASH_REDIS_REST_URL?.trim();
@@ -65,12 +68,15 @@ export async function listRemote(r: Race2 = RACE2): Promise<Remote2[]> {
   return db.rowRaceRemote.findMany({ where: { race: r.slug }, select: { id: true, userId: true, name: true, email: true, gender: true, kind: true, partnerName: true, partnerEmail: true, partnerGender: true, team: true, waves: true, withdrewAt: true, createdAt: true }, orderBy: { createdAt: "asc" } });
 }
 
-export type RemoteWave = { n: number; format: RaceFormat; at: number; time: string; remote: number; full: boolean };
+/* `past` (12-17): its gun has gone, or goes within the half minute opting in closes at (lobbies.ts
+ * OPT_CLOSE_MS): nobody new. `full` says so too, so an app from before `past` does not offer it either. */
+export type RemoteWave = { n: number; format: RaceFormat; at: number; time: string; remote: number; full: boolean; past: boolean };
 export function remoteWaves(rows: Remote2[], r: Race2 = RACE2): RemoteWave[] {
   const cap = remoteCap();
   return r.waves.map((w) => {
     const remote = rows.filter((x) => !x.withdrewAt && x.waves.includes(w.n)).length;
-    return { n: w.n, format: w.format, at: w.at, time: clock(w.at), remote, full: remote >= cap };
+    const past = Date.now() > w.at - 30_000;
+    return { n: w.n, format: w.format, at: w.at, time: clock(w.at), remote, full: past || remote >= cap, past };
   });
 }
 
@@ -211,6 +217,27 @@ export async function bestAt(participantId: string, meters: number): Promise<num
   }
   bestMemo.set(mk, { at: Date.now(), s });
   return s;
+}
+
+/* THE SAME FOR MANY ROWERS AT ONCE, into the same memo (12-17): the races list read bestAt once a rower a
+ * race, so a list of twenty races was a few hundred reads on a server just started. One read a distance. */
+export async function bestsAt(participantIds: string[], meters: number): Promise<Map<string, number | null>> {
+  const ids = [...new Set(participantIds)];
+  const fresh = (pid: string) => {
+    const k = bestMemo.get(`${pid}|${meters}`);
+    return !!k && Date.now() - k.at < 10 * 60_000;
+  };
+  const want = ids.filter((pid) => !fresh(pid));
+  if (want.length) {
+    try {
+      const slack = Math.max(5, Math.round(meters * 0.005));
+      const got = meters === 5000 ? await bestFives(want) : new Map((await db.rowEntry.groupBy({ by: ["participantId"], where: { participantId: { in: want }, meters: { gte: meters - slack, lte: meters + slack }, seconds: { gt: 0 } }, _min: { seconds: true } })).map((g) => [g.participantId, g._min.seconds] as const));
+      for (const pid of want) bestMemo.set(`${pid}|${meters}`, { at: Date.now(), s: got.get(pid) ?? null });
+    } catch (err) {
+      console.error("races: bests unreadable", err);
+    }
+  }
+  return new Map(ids.map((pid) => [pid, bestMemo.get(`${pid}|${meters}`)?.s ?? null]));
 }
 
 /* Who may say where they are in wave n: a room entry in it (either of a double; the boat is the
