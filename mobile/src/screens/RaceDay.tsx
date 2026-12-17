@@ -522,6 +522,7 @@ const BOARD_CARDS = [
   ["logos", "Race day 2"],
   ["optin", "Opt in"],
   ["date", "Date and time"],
+  ["seatsleft", "Seats left"],
   ["singles", "Singles left"],
   ["doubles", "Doubles left"],
   ["seats", "The sixty"],
@@ -746,6 +747,7 @@ function BoardCards({ list = BOARD_CARDS, title = "Shareables", eye = "Race day 
 const INVITE_CARDS = [
   ["logos", "Race day 2"],
   ["optin", "Opt in"],
+  ["seatsleft", "Seats left"],
   ["singles", "Singles left"],
   ["doubles", "Doubles left"],
   ["seats", "The sixty"],

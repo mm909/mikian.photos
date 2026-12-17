@@ -12,7 +12,7 @@ import { renderRace2BoardCard, type Race2BoardStyle } from "@/app/row100k/share/
  * those to be available to me"). The picture is never kept by a shared cache. */
 /* ROW, ROW + THE STRIP and the date stay the owner's (owner, 2026-12-12: "normal users shouldn't see
    the ones with just row and the gym logo and the date"). */
-const OPEN: Race2BoardStyle[] = ["logos", "optin", "singles", "doubles", "seats"];
+const OPEN: Race2BoardStyle[] = ["logos", "optin", "seatsleft", "singles", "doubles", "seats"];
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -21,7 +21,7 @@ export async function GET(req: Request) {
   const viewer = await resolveViewer();
   if (race2ClosedTo(viewer.isAdmin)) return new Response("Not found.", { status: 404 });
   const q = new URL(req.url).searchParams.get("style");
-  const named: Race2BoardStyle[] = ["row", "rowstrip", "logos", "optin", "date", "singles", "doubles", "seats", "roster"];
+  const named: Race2BoardStyle[] = ["row", "rowstrip", "logos", "optin", "date", "seatsleft", "singles", "doubles", "seats", "roster"];
   const style: Race2BoardStyle = named.find((s) => s === q) ?? "left";
   if (!viewer.isAdmin && !OPEN.includes(style)) return new Response("Not found.", { status: 404 });
   const who = viewer.actor?.photographerId ?? req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "anon";

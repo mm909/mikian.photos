@@ -1,7 +1,7 @@
 import { RaceField, RacePace, type Near } from "../live/RacerPages";
 import { GapBook } from "../live/raceGap";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Animated, Modal, Pressable, ScrollView, StatusBar, Text, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Animated, Keyboard, Modal, Pressable, ScrollView, StatusBar, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "../safe";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import * as Haptics from "expo-haptics";
@@ -533,7 +533,7 @@ function Room({ lobby, onClose, onGo, pushed }: { lobby: RoomOpen; onClose: () =
           with its light; a press is its sheet. Nothing with no PM5 on. */}
       {phase !== "pre" ? <Text style={kmono(10, phase === "live" ? K.red : K.gray, 0.2)}>{phase === "live" ? "● Live" : "Finished"}</Text> : erg && ergOn ? <TelemetryBadge erg={erg} onPress={() => setPm5(true)} /> : null}
       {/* ONE BUTTON (owner's review, 2026-12-17: settings and share combined into one menu button). */}
-      <Pressable accessibilityRole="button" accessibilityLabel="The race's menu" onPress={() => setMenu(true)} hitSlop={8} style={({ pressed }) => ({ width: 44, height: 44, alignItems: "flex-end", justifyContent: "center", paddingRight: 6, gap: 5, opacity: pressed ? 0.6 : 1 })}>
+      <Pressable accessibilityRole="button" accessibilityLabel="The race's menu" onPress={() => (Keyboard.dismiss(), setMenu(true))} hitSlop={8} style={({ pressed }) => ({ width: 44, height: 44, alignItems: "flex-end", justifyContent: "center", paddingRight: 6, gap: 5, opacity: pressed ? 0.6 : 1 })}>
         {[0, 1, 2].map((i) => (
           <View key={i} style={{ width: 22, height: 2.5, borderRadius: 1.5, backgroundColor: K.ink }} />
         ))}

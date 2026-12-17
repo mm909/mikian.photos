@@ -377,8 +377,8 @@ export function renderRace2Iris(name: string): Buffer {
  *           list; `left`, both on one card, still draws for an app that asks for it by name.
  * The board's cards are the owner's alone (owner, 2026-12-11: "I only want those to be available
  * to me ... let's not have those be shared to everyone else"): the route answers an admin only. */
-export type Race2BoardStyle = "row" | "rowstrip" | "logos" | "optin" | "date" | "left" | "singles" | "doubles" | "seats" | "roster";
-export const RACE2_BOARD_CARDS: Race2BoardStyle[] = ["row", "rowstrip", "logos", "optin", "date", "singles", "doubles", "seats", "roster"];
+export type Race2BoardStyle = "row" | "rowstrip" | "logos" | "optin" | "date" | "left" | "singles" | "doubles" | "seats" | "seatsleft" | "roster";
+export const RACE2_BOARD_CARDS: Race2BoardStyle[] = ["row", "rowstrip", "logos", "optin", "date", "seatsleft", "singles", "doubles", "seats", "roster"];
 export type Race2BoardOpts = {
   style: Race2BoardStyle;
   singles: string[];
@@ -470,6 +470,88 @@ async function drawSeatsCard(ctx: Ctx, o: Race2BoardOpts) {
   }
 }
 
+/* SEATS LEFT, THE BOARD AS THE APP DRAWS IT (owner, 2026-12-17, a picture of the board's top: "Can I
+ * get a shareable with this info"): the marks and RACE DAY 2; the two kinds' places left, each in a
+ * box; how many of the sixty are taken; the seats, a filled box a taken one. No address on it. */
+async function drawSeatsLeftCard(ctx: Ctx, o: Race2BoardOpts) {
+  await marks(ctx, 300);
+  centred(ctx, "RACE DAY 2", 510, BIG, 150, WHITE, W - 140);
+  const x0 = 70;
+  const inner = W - 140;
+  const track = (v: string) => ((ctx as unknown as { letterSpacing: string }).letterSpacing = v);
+  /* The two kinds, side by side. */
+  const bw = (inner - 30) / 2;
+  const bt = 580;
+  const bh = 300;
+  (["single", "double"] as RaceFormat[]).forEach((f, i) => {
+    const bx = x0 + i * (bw + 30);
+    ctx.beginPath();
+    ctx.roundRect(bx, bt, bw, bh, 34);
+    ctx.fillStyle = "#101010";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(245,245,245,0.14)";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    const n = leftOf(o, f);
+    ctx.textAlign = "left";
+    ctx.fillStyle = WHITE;
+    ctx.font = `${n > 0 ? 170 : 110}px ${BIG}`;
+    ctx.fillText(n > 0 ? String(n) : "FULL", bx + 44, bt + (n > 0 ? 190 : 170));
+    ctx.font = `bold 26px ${MONO}`;
+    ctx.fillStyle = GREY;
+    track("4px");
+    ctx.fillText(n > 0 ? `OF ${o.places[f]} ${f === "double" ? "DOUBLES" : "SINGLES"} LEFT` : `ALL ${o.places[f]} TAKEN`, bx + 44, bt + 254);
+    track("0px");
+  });
+  /* How many of the sixty. */
+  const seatsAll = o.places.single + o.places.double * 2;
+  const taken = Math.min(o.singles.length, o.places.single) + Math.min(o.doubles.length, o.places.double) * 2;
+  ctx.textAlign = "left";
+  ctx.fillStyle = WHITE;
+  ctx.font = `bold 38px ${MONO}`;
+  track("6px");
+  const s = 76;
+  const g = 18;
+  const gridW = 10 * s + 9 * g;
+  const gx = x0 + (inner - gridW) / 2;
+  ctx.fillText(`${taken} OF ${seatsAll} SEATS TAKEN`, gx, 990);
+  track("0px");
+  const seat = (x: number, y: number, on: boolean) => {
+    ctx.beginPath();
+    ctx.roundRect(on ? x : x + 2, on ? y : y + 2, on ? s : s - 4, on ? s : s - 4, 16);
+    if (on) {
+      ctx.fillStyle = WHITE;
+      ctx.fill();
+    } else {
+      ctx.strokeStyle = "rgba(245,245,245,0.45)";
+      ctx.lineWidth = 4;
+      ctx.stroke();
+    }
+  };
+  const head = (t: string, y: number) => {
+    ctx.font = `bold 30px ${MONO}`;
+    ctx.fillStyle = GREY;
+    track("5px");
+    ctx.fillText(t, gx, y);
+    track("0px");
+  };
+  let y = 1080;
+  head("SINGLES", y);
+  y += 28;
+  for (let i = 0; i < o.places.single; i++) seat(gx + (i % 10) * (s + g), y + Math.floor(i / 10) * (s + g), i < o.singles.length);
+  y += Math.ceil(o.places.single / 10) * (s + g) + 72;
+  head("DOUBLES", y);
+  y += 28;
+  const teamW = 2 * s + 6;
+  const tg = (gridW - 5 * teamW) / 4;
+  for (let i = 0; i < o.places.double; i++) {
+    const tx = gx + (i % 5) * (teamW + tg);
+    const ty = y + Math.floor(i / 5) * (s + g);
+    seat(tx, ty, i < o.doubles.length);
+    seat(tx + s + 6, ty, i < o.doubles.length);
+  }
+}
+
 async function drawRosterCard(ctx: Ctx, o: Race2BoardOpts) {
   await marks(ctx, 200);
   centred(ctx, "RACE DAY 2", 400, BIG, 130, WHITE, W - 140);
@@ -525,6 +607,7 @@ export async function renderRace2BoardCard(o: Race2BoardOpts): Promise<Buffer> {
   else if (o.style === "singles") await drawLeftOneCard(ctx, o, "single");
   else if (o.style === "doubles") await drawLeftOneCard(ctx, o, "double");
   else if (o.style === "seats") await drawSeatsCard(ctx, o);
+  else if (o.style === "seatsleft") await drawSeatsLeftCard(ctx, o);
   else if (o.style === "roster") await drawRosterCard(ctx, o);
   else await drawLeftCard(ctx, o);
   return cut(c);

@@ -136,7 +136,9 @@ export function RaceSpectate({ boats, meters, me, width, lead, all, onAll, onPic
       {searchable ? (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10, height: 46, marginTop: head ? 14 : 0, marginBottom: 4, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1, borderColor: K.line, backgroundColor: K.card }}>
           <SearchIcon color={K.gray} size={18} />
-          <TextInput accessibilityLabel="Find a racer" value={find} onChangeText={setFind} placeholder="Find a racer" placeholderTextColor={K.gray} autoCorrect={false} autoCapitalize="words" returnKeyType="search" style={{ flex: 1, height: 44, padding: 0, fontFamily: F.bold, fontSize: 16, color: K.ink }} />
+          <TextInput accessibilityLabel="Find a racer" value={find} onChangeText={setFind} autoCorrect={false} autoCapitalize="words" returnKeyType="search" style={{ flex: 1, height: 44, padding: 0, fontFamily: F.bold, fontSize: 16, letterSpacing: 0, color: K.ink }} />
+          {/* ITS OWN PLACEHOLDER (owner, 2026-12-17, his iPhone: the native one came out letter-spaced, "F i n d  a  r a c e r"). */}
+          {find ? null : <Text pointerEvents="none" style={{ position: "absolute", left: 42, fontFamily: F.bold, fontSize: 16, letterSpacing: 0, color: K.gray }}>Find a racer</Text>}
           {find ? (
             <Pressable accessibilityRole="button" accessibilityLabel="Clear" onPress={() => setFind("")} hitSlop={12}>
               <CloseIcon color={K.gray} size={16} />
