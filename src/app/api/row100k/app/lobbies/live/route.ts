@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { CHALLENGE } from "@/lib/row100k";
 import { rateLimit } from "@/lib/rateLimit";
-import { LOBBY_SEL, OPT_CLOSE_MS, SIM_FIELD, SIM_HOST, closeIfOver, codeOf, followOf, ergSetOf, heatKey, heatOf, lobbiesClosedTo, mayView, openForMs, raceCapMs, resultOf, type RaceResult } from "@/app/row100k/lobbies";
+import { LOBBY_SEL, LOCKOUT_MS, OPT_CLOSE_MS, SIM_FIELD, SIM_HOST, closeIfOver, codeOf, dropAtLockout, ergsOf, followOf, ergSetOf, heatKey, heatOf, lobbiesClosedTo, mayView, openForMs, raceCapMs, resultOf, type RaceResult } from "@/app/row100k/lobbies";
 import { allBoatsOf, simLine, trailOf, boatFull, bestAt, pidOf, putLine, putStrokes, simSnapshot, snapOf, strokesOf, type LiveSnap } from "@/app/row100k/raceday2Live";
 import { raceScreenPath } from "@/app/row100k/raceScreen";
 import { fmtRaceSeconds } from "@/app/row100k/raceday2";
@@ -15,7 +15,11 @@ import { asRower, no } from "../../social";
  * two seconds. A member's result is kept on their membership when they finish.
  *
  * THE DIRECTOR'S ERGS (owner, 2026-12-13): the director may send for a rower on a monitor on their
- * own phone, `asNum` the rower's number, when that rower is in the race (erg/roomErgs.ts).
+ * own phone, `asNum` the rower's number, when that rower is in the race (erg/roomErgs.ts). ANY PHONE'S
+ * ERGS (12-16c, "Any user may add ergs to their phone for a race"): so may the phone a rower was put on
+ * an erg of (lobbies.ts ergsOf); while they are on it, their own phone does not race for them.
+ * THE LOCKOUT (lobbies.ts dropAtLockout): every read near the gun puts out who is not connected;
+ * `lockoutAt` is when.
  * Every answer carries the race's code, whether the reader directs it, and the director's last
  * SET EVERY ERG (lobbies.ts ergSetOf).
  *
@@ -83,11 +87,15 @@ export async function GET(req: Request) {
   const meters = past?.meters ?? l.meters;
   const n = heatKey(l.num, heat);
   const heats = Math.max(cur, (await db.rowLobbyHeat.aggregate({ where: { lobbyId: l.id }, _max: { n: true } }))._max.n ?? 1);
-  const seat = await db.rowLobbySeat.findFirst({ where: { lobbyId: l.id, heat: cur, participantId: me.id }, select: { erg: true } });
+  if (heat === cur && l.hostId !== SIM_HOST) await dropAtLockout(l).catch(() => null);
+  const seat0 = await db.rowLobbySeat.findFirst({ where: { lobbyId: l.id, heat: cur, participantId: me.id }, select: { erg: true } });
+  /* On an erg on someone's phone (12-16c): that is the reader's seat, with whose phone. */
+  const onPhone = seat0 ? null : (await ergsOf(l.id).catch(() => ({ on: {} as Record<string, { by: string; byName: string; erg: number }> }))).on[me.id];
+  const seat = seat0 ?? (onPhone && onPhone.by !== me.id ? { erg: onPhone.erg, by: onPhone.byName } : null);
   /* THE CLOCK'S TWO OTHER MARKS (owner, 2026-12-15): opting in closes at `optCloseAt`; the race is
      called at `capAt` whoever is still rowing (lobbies.ts raceCapMs). */
-  const times = { optCloseAt: gun - OPT_CLOSE_MS, capAt: gun + raceCapMs(meters) };
-  const extra = { ...times, code: codeOf(l), heat, heats, seated: seat ? { erg: seat.erg } : null, follow: followOf(l), director: l.hostId === me.id, set: await ergSetOf(l.id), screen: { tv: raceScreenPath(l.id, false), overlay: raceScreenPath(l.id, true) } };
+  const times = { optCloseAt: gun - OPT_CLOSE_MS, lockoutAt: gun - LOCKOUT_MS, capAt: gun + raceCapMs(meters) };
+  const extra = { ...times, code: codeOf(l), heat, heats, seated: seat ? { erg: seat.erg, ...("by" in seat ? { by: seat.by } : {}) } : null, follow: followOf(l), director: l.hostId === me.id, set: await ergSetOf(l.id), screen: { tv: raceScreenPath(l.id, false), overlay: raceScreenPath(l.id, true) } };
   /* THE SIMULATOR'S RACE: its field made up off its own gun, for everyone who may see it. */
   if (l.hostId === SIM_HOST && !q.get("sim")) {
     const k = q.get("k");
@@ -134,10 +142,15 @@ export async function POST(req: Request) {
   const at = l.startsAt.getTime();
   const heat = heatOf(l);
   if (Date.now() < at - 20 * 60_000 || Date.now() > at + openForMs(l.meters)) return no("That lobby is not on the water.", 409);
-  /* The director, for a rower on a monitor on the director's phone. */
-  const asNum = l.hostId === me.id && Number.isInteger(Number(body.asNum)) && body.asNum !== undefined ? Number(body.asNum) : null;
+  /* The director, for a rower on a monitor on the director's phone; any phone, for a rower it was put
+     on an erg of (12-16c). */
+  const asNum = Number.isInteger(Number(body.asNum)) && body.asNum !== undefined && body.asNum !== null ? Number(body.asNum) : null;
   const other = asNum !== null ? await db.rowParticipant.findFirst({ where: { rowerNumber: asNum, challenge: CHALLENGE }, select: { id: true, displayName: true } }) : null;
   if (asNum !== null && !other) return no("No such rower.", 404);
+  const book = await ergsOf(l.id).catch(() => ({ on: {} as Record<string, { by: string; byName: string; erg: number }> }));
+  if (other && other.id !== me.id && l.hostId !== me.id && book.on[other.id]?.by !== me.id) return no("They're not on an erg on this phone.", 403);
+  /* On an erg on another phone: that phone speaks for this rower, not their own. */
+  if (!other && book.on[me.id] && book.on[me.id].by !== me.id) return no(`You're on erg ${book.on[me.id].erg} on ${book.on[me.id].byName}'s phone.`, 409);
   const as = other ? other.id : me.id;
   const who = other ?? me;
   if (!who) return no("No such rower.", 404);
