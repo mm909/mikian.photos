@@ -193,9 +193,25 @@ ROW review sheet, 12-16 evening (real screenshots of the ROW Dev build, main fc0
 | 143 | 2 | Round 3, added · No slash, and which mountain is which | 1126's page |
 | 144 | 2 | Round 3, added · No slash, and which mountain is which | 1126's page, dark |
 
-## Fig. 145 to 157 · Reserved: the M2D tab, ten looks (drawn) · 2026-12-16 night
+## Fig. 145 to 157 · M2D, ten looks (drawn) · 2026-12-16 night
 
-Taken by the M2D session's sheet (branch `dec16-m2d-looks`, commit ce44d718, not yet on main); its own rows replace this line when it lands.
+`.claude/m2d-looks-2026-12-16.pdf` (sources `.claude/m2d-looks/index.html`). Drawn, not built. The app's M2D tab, with the live figures of Dec 16 ($22.82, 515,408 m, day 21 of 29), as rower 001. Round 1.
+
+| Fig. | Page | On the page | The screen |
+|---|---|---|---|
+| 145 | 1 | M2D, ten looks | Today's M2D tab |
+| 146 | 1 | M2D, ten looks | Today's M2D tab, scrolled |
+| 147 | 2 | Looks 1–4 | 1 · The till |
+| 148 | 2 | Looks 1–4 | 2 · The converter |
+| 149 | 2 | Looks 1–4 | 3 · The three |
+| 150 | 2 | Looks 1–4 | 4 · The calendar |
+| 151 | 3 | Looks 5–8 | 5 · The match |
+| 152 | 3 | Looks 5–8 | 6 · You first |
+| 153 | 3 | Looks 5–8 | 7 · The night |
+| 154 | 3 | Looks 5–8 | 8 · The board first |
+| 155 | 4 | Looks 9–10 | 9 · The countdown |
+| 156 | 4 | Looks 9–10 | 10 · My pick |
+| 157 | 4 | Looks 9–10 | 10 · My pick, scrolled |
 
 ## Fig. 158 to 166 · The month, each its own colours and season; M2D's presents; race day's flag · 2026-12-16 late
 

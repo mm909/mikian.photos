@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>M2D: ten looks (2026-12-16)</title>
+<link rel="stylesheet" href="../month-looks/base.css">
+<style>
+  .say { font-size: 16.5px; line-height: 22px; color: var(--soft); margin-top: 4px; }
+  .say b { font-family: "A7"; font-weight: normal; color: var(--ink); }
+  .ten { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 22px; margin-top: 20px; }
+  .ten div { font-size: 18px; line-height: 24px; color: var(--soft); }
+  .ten div b { font-family: "AB"; font-weight: normal; text-transform: uppercase; color: var(--ink); font-size: 17px; }
+  .ten div span { font-family: "SB"; font-size: 12px; letter-spacing: 0.12em; color: var(--gray); margin-right: 6px; }
+  .stand { background: var(--ink); color: #fff; border-radius: 16px; padding: 20px 24px; margin-top: 16px; }
+  .stand .k { font-family: "SB"; font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; color: #8fc9ea; }
+  .stand p { font-size: 22px; line-height: 30px; margin-top: 6px; }
+</style>
+</head>
+<body>
+<div id="sheet"></div>
+<script src="../month-looks/figs.js"></script>
+<script src="data.js"></script>
+<script src="kit.js"></script>
+<script src="looks.js"></script>
+<script>
+const OUT = [];
+/* A look, scrolled `top` px, its caption keyed for {{fig:…}}. */
+const L = (k, n, words, top = 0) => [LOOK[k](top).replace('<div class="cap">', `<div class="cap" data-fig="${k}${top ? "-low" : ""}">${n}`), words];
+const TEN = [
+  ["1", "The till", "The tab is one receipt. The sum first, then every rower a line."],
+  ["2", "The converter", "Meters in, dollars out, on flip tiles."],
+  ["3", "The three", "The Las Vegas charities up top, under the sum."],
+  ["4", "The calendar", "Nov 26 to Dec 24, each day the dollars its meters made."],
+  ["5", "The match", "Concept2 + ROWTEMBER, side by side, then together."],
+  ["6", "You first", "Your dollars big, 10,000 m from Concept2's start."],
+  ["7", "The night", "December's mountain, snowing, the sum over it."],
+  ["8", "The board first", "The rowers lead, each one's dollars big."],
+  ["9", "The countdown", "Nine days left, big."],
+  ["10", "My pick", "The night, you, the receipt, the board, where it goes."],
+];
+
+/* ---- 1 · cover: today, and the ten ---- */
+OUT.push(page({
+  name: "M2D, ten looks",
+  raw: `<div style="display:flex;gap:40px;margin-top:14px;align-items:flex-start">
+    <div style="flex:1"><p class="lede" style="font-size:23px;line-height:31px;margin-top:0">The M2D tab in the app, drawn ten ways with tonight's real figures (${usd(T.total)}, ${f(T.meters)} m, day ${T.day} of ${T.days}), as you, rower 001. Nothing is built. Today's tab is on the right.</p>
+    <div class="ten">${TEN.map(([k, t, d]) => `<div><span>${k}</span><b>${t}</b><br>${d}</div>`).join("")}</div>
+    <p class="lede" style="font-size:19px;line-height:27px;margin-top:22px"><b style="font-family:A7;font-weight:normal;color:var(--ink)">The same in all ten:</b> no cap, no goal. The match is ROWTEMBER's. No dollars by charity (off since Nov 27).</p></div>
+    <div style="width:337px">${L("today", "Today")[0]}</div>
+    <div style="width:337px">${L("today", "Today, scrolled", "", 560)[0]}</div>
+  </div>`,
+}));
+
+OUT.push(page({ n: "Looks 1–4", name: "Receipt, meters, charities, days", phones: [
+  L("till", "1 · The till", "Your “itemized receipt”, the whole tab. <b>The sum before the items</b>, so the money is seen first."),
+  L("converter", "2 · The converter", "M to D, said once: <b>515,408 m becomes $22.82</b>. The rates in two boxes, not sentences."),
+  L("three", "3 · The three", "Who the money is for, <b>right under the sum</b>. A tap opens their page. Your pick on the last line."),
+  L("calendar", "4 · The calendar", "Every day a square with <b>that day's dollars</b> (its meters at 4¢/km). Today outlined, Dec 24 a star."),
+] }));
+
+OUT.push(page({ n: "Looks 5–8", name: "Match, you, night, board", phones: [
+  L("match", "5 · The match", "<b>Concept2 + ROWTEMBER = $22.82.</b> The bar shows who gives most."),
+  L("you", "6 · You first", "Your <b>$3.60</b>, and what moves it: 10,000 m more and Concept2 pays for yours too."),
+  L("night", "7 · The night", "December's mountain (Shasta, the month's badge), <b>snowing</b>. Then today's receipt and board."),
+  L("boardfirst", "8 · The board first", "The rowers are the page. <b>Each one's dollars big</b>, the receipt below them."),
+] }));
+
+OUT.push(page({ n: "Looks 9–10", name: "The countdown, and my pick", phones: [
+  L("countdown", "9 · The countdown", "<b>9 days left</b>, then the sum. Urgency without asking for anything."),
+  L("pick", "10 · My pick", "The night up top (7), <b>you in one line</b> (6), today's receipt and board."),
+  L("pick", "10 · My pick, scrolled", "Under the board, <b>where it goes</b>: the three, no dollars. Your pick opens your profile.", 1060),
+  [`<div style="padding-top:6px"><div class="eyebrow">Why this one</div>
+     <p class="say" style="font-size:19px;line-height:26px;margin-top:8px">It keeps what you built and liked: the big centred sum, the receipt, the board.</p>
+     <p class="say" style="font-size:19px;line-height:26px;margin-top:12px">The love is the night: December's own mountain, snowing, over the money. It ties M2D to the month's card.</p>
+     <p class="say" style="font-size:19px;line-height:26px;margin-top:12px">You in one line gives every rower a reason to row today, without a word asking.</p>
+     <p class="say" style="font-size:19px;line-height:26px;margin-top:12px">The charities come back as names, so a rower sees who it's for.</p></div>`, ""],
+] }));
+
+OUT.push(page({ name: "Three questions, and where this stands", raw: `
+  <div class="q"><div class="k">1 · The look</div><p>Which one, or which parts, by figure? My pick is {{fig:pick}}.</p></div>
+  <div class="q"><div class="k">2 · The charities</div><p>Bring them back on the tab as names only ({{fig:three}}, {{fig:pick-low}}), or keep them on the profile and FAQ?</p><small>Dollars by charity stay off either way.</small></div>
+  <div class="q"><div class="k">3 · The site</div><p>Should rowtember.com/m2d take the same look, or stay as it is?</p></div>
+  <div class="stand"><div class="k">Where this stands · round 1 of 2</div>
+    <p>M2D ends Dec 24, in 9 days. So this is one short round: your pick, then I build it once in ROW Dev and send screenshots for your fixes. Then it goes to all four apps. It can be live by the weekend, with about a week of the challenge left.</p></div>` }));
+
+document.getElementById("sheet").innerHTML = OUT.join("");
+/* Figures 145 on (.claude/FIGURES.md). */
+numberFigures(145);
+</script>
+</body>
+</html>
