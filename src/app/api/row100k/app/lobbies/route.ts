@@ -40,6 +40,9 @@ const AHEAD_MS = 366 * 86_400_000;
  *   add     { id, rowerNumbers: number[] }               the director: puts them IN the race (owner,
  *                                                        2026-12-13: "similar to tagging someone on
  *                                                        Instagram"); lobbies.ts creditIn
+ *   remove  { id, rowerNumber }                          the director, or an admin: a rower out of the race
+ *                                                        before the gun, off their erg, as if never asked
+ *                                                        (they may opt in again); 12-17
  *   notme   { id }                                       out of a race someone put them in, result,
  *                                                        erg and all
  *   code    { code, peek? }                              join by the race's code: having it is being
@@ -309,6 +312,19 @@ export async function POST(req: Request) {
       await db.rowLobbySeat.deleteMany({ where: { lobbyId: l.id, participantId: me.id } });
       /* Off the erg on someone's phone too: it went on saying they were on it. */
       await offErg(l.id, me.id, "notme").catch(() => null);
+      return yes({ ok: true, removed: true });
+    }
+    case "remove": {
+      /* TAKEN OUT BY THE DIRECTOR (owner's review, 2026-12-17: the director must be able to remove people from the lobby). */
+      if (!host && !viewer.isAdmin) return no("Only the director removes a rower.", 403);
+      if (started) return no("The race has started.", 409);
+      const num = Math.round(Number(body.rowerNumber));
+      const p = Number.isInteger(num) ? ((await rowersByNum([num]))[0] ?? null) : null;
+      if (!p) return no("No such rower.", 404);
+      /* Off the erg first: a phone with them on it reads the race's list and lets them go. */
+      await offErg(l.id, p.id, "removed");
+      await db.rowLobbySeat.deleteMany({ where: { lobbyId: l.id, participantId: p.id, seconds: null } });
+      await db.rowLobbyMember.updateMany({ where: { lobbyId: l.id, participantId: p.id, seconds: null }, data: { joinedAt: null, invitedAt: null, invitedBy: null } });
       return yes({ ok: true, removed: true });
     }
     case "set": {

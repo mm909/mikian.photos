@@ -4,10 +4,7 @@ import { SITE, api, type Person } from "../api";
 import { copyLink, shareLink } from "../files";
 import { F } from "../theme";
 import { useLoad } from "../ui";
-import { loadHeat, useRoom } from "../erg/roomErgs";
-import { raceWords, type RaceWorkout } from "../erg/raceWorkout";
-import { OpenSheet, type LobbyList } from "./Lobbies";
-import { RoomErgs } from "./RoomErgs";
+import { loadHeat } from "../erg/roomErgs";
 
 /* THE RACE DIRECTOR'S, AND THE SHARE (owner, 2026-12-14). Drawn on the race screen (RaceLive.tsx,
  * one marked line: RaceBar) and from the races list (Lobbies.tsx). White on black, as races are.
@@ -47,119 +44,6 @@ export async function shareRace(title: string, follow: string): Promise<void> {
   /* The link alone (owner, 2026-12-11: "let's not have the text. Let's just have the link"). */
   void title;
   await shareLink("", followUrl(follow)).catch(() => null);
-}
-
-/* ---- the race's settings, its director's ---------------------------------- */
-
-/* THE RACE'S OWN SETTINGS (owner, 2026-12-16: "The managing of who's on what rower and connecting the 10
- * rowers ... should be on a separate screen from what I'm looking at ... I want to see exactly what the
- * users are seeing"; "When I get there, I go into the settings menu and connect erg 1, erg 2, erg 3, and
- * assign: I'm on erg 1, this person erg 2, this person erg 3. These 2 people are joining us remotely. The
- * race starts at that set time"). Reached from SETTINGS in the race room's head.
- *
- * 12-16c (owner, 2026-12-16, of Fig 105-110):
- *   CHANGE              the time (any minute) and the name, before the gun; the director's.
- *   ADD ERGS OR ROWERS  "ONE menu 'Add ergs or rowers'", open to every rower in the race, not only the
- *                       director or an admin ("Any user may add ergs to their phone for a race"): the ergs
- *                       on this phone, a rower on each (RoomErgs.tsx RaceErgs). Remote rowers join with
- *                       the code (the share); no separate ADD ROWERS.
- *   LINKS               "TV link, stream overlay link, follow link: no URLs shown, just buttons": each a
- *                       COPY (and OPEN for the two screens).
- *   CANCEL THE RACE     "CANCEL THE RACE: red". Two taps; the director's. No HEATS (12-16b). */
-type Race = LobbyList["open"][number];
-export function RaceSettings({ race, onChanged, onCancelled, onClose }: { race: { id: string; title: string; startsAt: number; meters: number; private: boolean; code?: string; state: string; director?: boolean; follow?: string; screen?: { tv: string; overlay: string }; /* The race's piece (12-16c). */ workout?: RaceWorkout | null }; onChanged: () => void; onCancelled: () => void; onClose: () => void }) {
-  const [open, setOpen] = useState<null | "change" | "ergs">(null);
-  const [sure, setSure] = useState(false);
-  const [said, setSaid] = useState("");
-  const [copied, setCopied] = useState("");
-  const room = useRoom();
-  const before = Date.now() < race.startsAt;
-  const director = race.director !== false;
-  /* N ergs · M free, this phone's, for this race. */
-  const mine = room.race?.id === race.id ? room.slots.filter((x) => x.state !== "empty") : [];
-  const free = mine.filter((x) => !x.racer).length;
-  const row = (label: string, sub: string, onPress: () => void) => (
-    <Pressable key={label} accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", minHeight: 64, paddingVertical: 12, borderBottomWidth: 1, borderColor: K.line, opacity: pressed ? 0.6 : 1 })}>
-      <View style={{ flex: 1 }}>
-        <Text style={{ fontFamily: F.black, fontSize: 18, color: K.ink, textTransform: "uppercase" }}>{label}</Text>
-        {sub ? <Text style={[kmono(10, K.gray, 0.08), { marginTop: 3 }]}>{sub}</Text> : null}
-      </View>
-      <Text style={{ fontFamily: F.black, fontSize: 20, color: K.gray }}>›</Text>
-    </Pressable>
-  );
-  /* A LINK IS A BUTTON (owner, 2026-12-16: "no URLs shown, just buttons"). */
-  const link = (label: string, path: string | undefined, openIt: boolean) =>
-    path ? (
-      <View key={label} style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 60, borderBottomWidth: 1, borderColor: K.line }}>
-        <Text style={{ flex: 1, fontFamily: F.bold, fontSize: 17, color: K.ink }}>{label}</Text>
-        <Chip label={copied === label ? "Copied" : "Copy"} fill onPress={() => void copyLink(`${SITE}${path}`).then(() => (setCopied(label), setTimeout(() => setCopied(""), 2000)))} />
-        {openIt ? <Chip label="Open" onPress={() => void Linking.openURL(`${SITE}${path}`).catch(() => null)} /> : null}
-      </View>
-    ) : null;
-  const cancel = async () => {
-    if (!sure) {
-      setSure(true);
-      setTimeout(() => setSure(false), 4000);
-      return;
-    }
-    try {
-      await api(PATH, { body: { action: "cancel", id: race.id } });
-      onCancelled();
-    } catch (e) {
-      setSaid(e instanceof Error ? e.message : "Not cancelled.");
-    }
-  };
-  const when = new Date(race.startsAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  return (
-    <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
-      <SafeAreaView style={{ flex: 1, backgroundColor: K.bg }}>
-        <View style={{ height: 56, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 12 }}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Back to the race" onPress={onClose} hitSlop={10} style={{ height: 44, justifyContent: "center", paddingHorizontal: 8 }}>
-            <Text style={kmono(12, K.ink, 0.16)}>← Race</Text>
-          </Pressable>
-          <Text style={kmono(11, K.gray, 0.16)}>Settings</Text>
-          <View style={{ width: 70 }} />
-        </View>
-        <ScrollView contentContainerStyle={{ paddingHorizontal: 22, paddingBottom: 60 }}>
-          <Text numberOfLines={2} style={{ fontFamily: F.black, fontSize: 30, lineHeight: 34, color: K.ink, textTransform: "uppercase" }}>{race.title}</Text>
-          <Text style={[kmono(10, K.gray, 0.12), { marginTop: 4, marginBottom: 14 }]}>{[raceWords(race), when, race.private ? "Private" : "Public", race.code ? `Code ${race.code}` : ""].filter(Boolean).join(" · ")}</Text>
-          <View style={{ borderTopWidth: 1, borderColor: K.line }}>
-            {director && before ? row("Change", "The time and the name", () => setOpen("change")) : null}
-            {race.state !== "done" ? row("Add ergs or rowers", mine.length ? `${mine.length} erg${mine.length === 1 ? "" : "s"} · ${free} free` : "The ergs on this phone", () => setOpen("ergs")) : null}
-          </View>
-          <Text style={[kmono(10, K.gray, 0.14), { marginTop: 26, marginBottom: 4 }]}>Links</Text>
-          <View style={{ borderTopWidth: 1, borderColor: K.line }}>
-            {link("Follow link", race.follow, false)}
-            {link("TV wall", race.screen?.tv, true)}
-            {link("Stream overlay", race.screen?.overlay, true)}
-          </View>
-          {director && race.state !== "done" ? (
-            <Pressable accessibilityRole="button" onPress={() => void cancel()} style={({ pressed }) => ({ marginTop: 30, height: 54, borderRadius: 14, borderWidth: 2, borderColor: K.red, backgroundColor: sure ? K.red : "transparent", alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
-              <Text style={{ fontFamily: F.black, fontSize: 16, color: sure ? "#FFFFFF" : K.red, textTransform: "uppercase" }}>{sure ? "Sure? Cancel it" : "Cancel the race"}</Text>
-            </Pressable>
-          ) : null}
-          {said ? <Text style={[kmono(10, K.warn, 0.08), { marginTop: 10 }]}>{said}</Text> : null}
-        </ScrollView>
-      </SafeAreaView>
-      {open === "change" ? (
-        <OpenSheet
-          move={{ id: race.id, title: race.title, startsAt: race.startsAt, meters: race.meters, private: race.private } as Race}
-          onClose={() => setOpen(null)}
-          onOpen={async (b) => {
-            try {
-              const r = await api<Record<string, unknown>>(PATH, { body: { action: "edit", id: race.id, startsAt: b.startsAt, title: b.title } });
-              onChanged();
-              return r;
-            } catch (e) {
-              setSaid(e instanceof Error ? e.message : "Not saved.");
-              return null;
-            }
-          }}
-        />
-      ) : null}
-      {open === "ergs" ? <RoomErgs race={{ id: race.id, title: race.title, meters: race.meters, startsAt: race.startsAt, code: race.code, follow: race.follow, director, workout: race.workout }} title={race.title} onClose={() => (setOpen(null), onChanged())} /> : null}
-    </Modal>
-  );
 }
 
 /* ---- the bar on the race screen ---------------------------------------- */
