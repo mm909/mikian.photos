@@ -274,12 +274,18 @@ export function ErgSetup({ erg, onRow }: { erg: Erg; /* The monitor, the workout
   const [w, setW] = useState<Workout>({ kind: "free" });
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<Sent | null>(null);
+  /* The workout the PM5 last said it took from this phone. */
+  const [took, setTook] = useState<Workout | null>(null);
   const said = erg.said();
   const key = pieceKey(w);
   const demo = erg.demo && !erg.dummy;
   const mine = sent && sent.key === key ? sent : null;
   const ready = !!said && (said.state === WorkoutState.WAITTOBEGIN || said.state === WorkoutState.REARM);
-  const already = !mine && ready && !!said && monitorMatches(w, said.type, said.duration, said.durationType);
+  /* SET FROM THE START only where the PM5's own status says the whole workout (12-16c BUG: "change the
+     workout after it was set (e.g. interval rest) → no new SEND TO ROWER"). An interval workout's status
+     carries one interval's work, not its rest or how many, so a change to those matched it; intervals
+     are always sent. */
+  const already = !mine && w.kind !== "intervals" && ready && !!said && monitorMatches(w, said.type, said.duration, said.durationType);
   const isSet = demo || already || (!!mine && mine.ok !== false);
   const send = async () => {
     keepLast(w);
@@ -296,7 +302,9 @@ export function ErgSetup({ erg, onRow }: { erg: Erg; /* The monitor, the workout
     setBusy(false);
     const s = erg.said();
     const heard = !!s && s.at >= from;
-    setSent({ key, ok: heard && s ? monitorMatches(w, s.type, s.duration, s.durationType) : null, words: heard && s ? pieceWords(pieceOfMonitor(s.type, s.duration, s.durationType)) : "" });
+    const ok = heard && s ? monitorMatches(w, s.type, s.duration, s.durationType) : null;
+    setSent({ key, ok, words: heard && s ? pieceWords(pieceOfMonitor(s.type, s.duration, s.durationType)) : "" });
+    setTook(ok === true ? w : null);
   };
 
   /* The strip: the PM5's workout, and where it is. */
@@ -318,7 +326,10 @@ export function ErgSetup({ erg, onRow }: { erg: Erg; /* The monitor, the workout
                 : OVER.has(said.state)
                   ? { word: "Piece over", tone: "plain" }
                   : { word: "Ready", tone: "plain" };
-  const value = mine?.ok === true || already ? wordsOf(w) : onIt || "—";
+  /* ON YOUR PM5 is what the PM5 has, never the pick (12-16c: "ON YOUR PM5 shows only what the PM5
+     says"): its own words, or the workout last sent while the PM5 still says it is on it (its status
+     cannot say an interval's rest). */
+  const value = took && said && monitorMatches(took, said.type, said.duration, said.durationType) ? wordsOf(took) : onIt || "—";
   const over = !!said && OVER.has(said.state) && !mine && erg.live.meters >= 1;
   const good = isDark() ? "#FFFFFF" : C.good;
   const tone = status.tone === "good" ? good : status.tone === "bad" ? (isDark() ? "#FF6B6B" : "#C62828") : C.gray;
