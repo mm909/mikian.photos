@@ -75,13 +75,20 @@ export async function GET(req: Request) {
   const blocked = await blockedIds(me.id).catch(() => [] as string[]);
   /* The simulator's races, an admin's alone. */
   const hidden = viewer.isAdmin ? blocked : [...blocked, SIM_HOST];
-  const [open, myRows] = await Promise.all([
+  /* RACES FAR AHEAD ARE LISTED TOO (owner, 2026-12-16 night: race day's waves, public, January 30, "should
+     show on the races page"; he did not see them). The open list was the soonest fifty and no more, so a
+     race weeks off fell off it once fifty sooner ones were listed (the simulator's among them, for an
+     admin). Now the soonest fifty, and beside them the next thirty starting a day or more from now (never
+     the simulator's): a race announced ahead is always on the list. */
+  const dayOut = new Date(Date.now() + 86_400_000);
+  const [open, far, myRows] = await Promise.all([
     db.rowLobby.findMany({ where: { cancelledAt: null, OR: [{ private: false }, { passHash: { not: null } }], startsAt: { gt: since }, hostId: { notIn: hidden } }, select: SEL, orderBy: { startsAt: "asc" }, take: 50 }),
+    db.rowLobby.findMany({ where: { cancelledAt: null, OR: [{ private: false }, { passHash: { not: null } }], startsAt: { gt: dayOut }, hostId: { notIn: [...hidden, SIM_HOST] } }, select: SEL, orderBy: { startsAt: "asc" }, take: 30 }),
     db.rowLobbyMember.findMany({ where: { participantId: me.id }, select: { lobbyId: true, joinedAt: true, invitedAt: true, declinedAt: true } }),
   ]);
   const hosted = await db.rowLobby.findMany({ where: { hostId: me.id, cancelledAt: null }, select: SEL, orderBy: { startsAt: "desc" }, take: 60 });
   const memberOf = await db.rowLobby.findMany({ where: { id: { in: myRows.map((m) => m.lobbyId) }, cancelledAt: null }, select: SEL, orderBy: { startsAt: "desc" }, take: 60 });
-  const all = new Map<string, LobbyRow>([...hosted, ...memberOf, ...open].map((l) => [l.id, l]));
+  const all = new Map<string, LobbyRow>([...hosted, ...memberOf, ...open, ...far].map((l) => [l.id, l]));
   /* A race past its time limit that nobody has read since: judged now, so its results are there. */
   const unsettled = (await resultsOf([...all.keys()]).catch(() => new Map())) as Map<string, unknown>;
   await Promise.all([...all.values()].filter((l) => !l.cancelledAt && !unsettled.has(l.id) && Date.now() >= l.startsAt.getTime() + raceCapMs(l.meters) && Date.now() < l.startsAt.getTime() + 2 * openForMs(l.meters)).slice(0, 5).map((l) => settle(l).catch(() => null)));
