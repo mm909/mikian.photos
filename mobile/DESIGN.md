@@ -2575,3 +2575,19 @@ RACE DAY 2
 Checked on the web build against the local sandbox (admin and a non-admin account; other agents were testing races in the same sandbox, so their races and the race bar of their Evening 2K show up): the head, the strip, the rules folding, the time and intervals races, January 30's rule, the one sheet's three pieces and its code side, a 20 min race started from the sheet (stored with its workout, its room opened), the three door looks, the three card looks, the three list looks, the events tab's same list and +, race day 2's card and page, the remote ticks, past results, dark. Not checked: a real PM5 being sent a time or intervals race (see below), a phone.
 
 LEFT FOR THE ROOM (ROOM's files, wt-race): the race room still says a time race as its `meters` ("5,000 M" for a 20 min race) and sets the racer's PM5 with `setPiece(meters)` (RaceRoom.tsx, the two `s.setPiece(meters)` calls); `erg/roomErgs.ts` arms and keeps the ergs on a director's phone with `{ kind: "distance", meters }`. Each should take `raceWorkout(lobby)` and `sendWorkout`, and read the PM5 back with `monitorMatches`. The racer's results for a time race show their meters (RaceRoom's board).
+
+## Round 12-17 · Races
+
+The owner, 12-17, on the races page, the events tab and race day. Code: `screens/RaceCards.tsx` (the card, its placeholder, `useLobbyList`, `useRaceExtras`), `screens/LiveRaces.tsx` (the list), `screens/Races.tsx`, `screens/Events.tsx`, `screens/EventArt.tsx`, `screens/RaceDay.tsx`, `raceday2/remote`.
+
+- **One race card, with a head.** "Too flat, the information is harder to parse because it's so flat ... some sort of detail or depth." The card is lifted off the page (a soft shadow in light, the lifted gray and its edge in dark) and has a solid band across the top: the piece big at the left, when at the right. The band is the state: gray, later; the blue (white in dark), within half an hour; black with the red dot, on the water. Then the name, who is in, and the fastest man and fastest woman on a panel of their own (Fig 227, his pick). Race day's card stays black. A race over has no band and no shadow: the piece and the day, the winner on a panel, the next two, then YOU.
+- **No OPT IN while browsing.** "Never more than one of the same call to action on a page." A card opens its race; opting in is in there. One he is in says ✓ You're in. Race day 2's card lost its "Opt in ›" too.
+- **At once.** Races "take a visible moment" and the circle "just pops in, pops out, doesn't look good". Every races screen opens on the last list (memory, then the phone's store) and asks the site behind it; the cards' faces and bests are kept by race and asked for while the log screen is up. The first time ever, three cards in the card's own shape, then a 180 ms fade; no circle. A first read that fails says "The races did not load", never "No races right now". The site's list, cards and past ask the database together now, not one after another.
+- **Pull to refresh** on the races page and both sides of the events tab, now and past.
+- **By time.** Live across the top (Fig 231), then the soonest first, in the races page's groups, the same on both screens.
+- **START** is one line in a box its own width (it broke, "STAR" over "T").
+- **Race from anywhere is live**, everyone's, on race day 2's page before and after an entry. A wave whose gun has gone reads Gone and cannot be picked, and the site refuses it. Opting in to a wave there opts in to that wave's race, and leaving it leaves it. The web's race wall stays the owner's.
+- **No M2D on race day.** "Those are separate events."
+- **The checkered flag** "is a little squished": its checks were 11 by 9, now 10 by 10. Everyone's.
+
+Gone: the races page's Tabs and One list, the card's other looks, the menu and code-at-the-foot doors, the live card's Meters and Ticker, the events tab's Sections and Strip, their pickers and `liveLook.ts` (git has them).
