@@ -42,17 +42,46 @@ const css = `
 button.rf-l{width:100%;background:none;border:0;border-bottom:1px solid #1a1a1a;padding:0;color:inherit;font:inherit;text-align:left;cursor:pointer}
 button.rf-l.on .rf-n{font-family:var(--row-archivo-black),sans-serif;text-transform:uppercase}
 button.rf-l.on .rf-hull{background:#2b9ad6}
-.rf-top{display:flex;justify-content:space-between;align-items:center;min-height:34px}
-.rf-tag{font-family:var(--row-archivo-black),sans-serif;font-size:13px;letter-spacing:.14em;background:#f5f5f5;color:#000;border-radius:8px;padding:7px 12px}
-.rf-who{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-top:18px}
-.rf-who b{font-family:var(--row-archivo-black),sans-serif;font-weight:400;font-size:28px;line-height:1.05;overflow-wrap:anywhere}
-.rf-box{margin-top:14px;border:2px solid #f5f5f5;border-radius:14px;overflow:hidden;display:grid;grid-template-columns:1fr 1fr;gap:2px;background:#f5f5f5}
-.rf-c{background:#000;padding:10px 12px 9px;min-width:0}
+.rf-top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;min-height:40px}
+.rf-back{justify-self:start;font-family:var(--row-mono),monospace;font-weight:700;font-size:12px;letter-spacing:.14em;color:#f5f5f5;border:1px solid #f5f5f5!important;border-radius:6px;padding:5px 10px}
+.rf-mark{display:inline-flex;align-items:center;gap:8px;border:1px solid #f5f5f5;border-radius:6px;padding:5px 12px;font-family:var(--row-mono),monospace;font-weight:700;font-size:12px;letter-spacing:.2em}
+.rf-share{justify-self:end;display:flex;align-items:center;min-height:32px}
+.rf-who{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-top:20px}
+.rf-who b{font-weight:800;font-size:24px;line-height:1.1;overflow-wrap:anywhere}
+.rf-live{font-family:var(--row-mono),monospace;font-weight:700;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#f5f5f5}
+.rf-who .rf-t{font-size:40px}
+.rf-box{margin-top:12px;border:2px solid #f5f5f5;border-radius:14px;overflow:hidden;display:grid;grid-template-columns:1fr 1fr;gap:2px;background:#f5f5f5}
+.rf-c{background:#000;padding:12px 12px 10px;min-width:0}
 .rf-c.w{grid-column:1/-1}
-.rf-c i{display:block;font-style:normal;font-family:var(--row-mono),monospace;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#8c8c8c}
-.rf-c b{display:block;font-family:var(--row-archivo-black),sans-serif;font-weight:400;font-size:clamp(30px,10vw,46px);line-height:1.1;font-variant-numeric:tabular-nums}
-.rf-c.s b{font-size:clamp(24px,8vw,34px)}
+.rf-c i{display:block;font-style:normal;font-family:var(--row-mono),monospace;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#cfcfcf}
+.rf-c b{display:block;font-family:var(--row-archivo-black),sans-serif;font-weight:400;font-size:clamp(30px,10vw,46px);line-height:1.15;font-variant-numeric:tabular-nums}
+.rf-u{font-family:var(--row-mono),monospace;font-size:14px;color:#cfcfcf}
 .rf-c svg{display:block;width:100%;height:110px;margin-top:6px}
+.rf-tabs{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:2px;background:#f5f5f5}
+.rf-tabs button{border:0;height:46px;background:#000;color:#f5f5f5;font-family:var(--row-mono),monospace;font-weight:700;font-size:12px;letter-spacing:.14em;text-transform:uppercase;cursor:pointer}
+.rf-tabs button.on{background:#f5f5f5;color:#000}
+.rf-mod{margin-top:16px;border:2px solid #f5f5f5;border-radius:14px;overflow:hidden}
+.rf-modh{padding:10px 14px;border-bottom:2px solid #f5f5f5}
+.rf-modh i{display:block;font-style:normal;font-family:var(--row-mono),monospace;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#8c8c8c}
+.rf-modh b{font-family:var(--row-archivo-black),sans-serif;font-weight:400;font-size:52px;line-height:1.1;font-variant-numeric:tabular-nums}
+.rf-modh small{font-size:24px}
+.rf-modh em{font-style:normal;font-family:var(--row-mono),monospace;font-size:18px;color:#8c8c8c}
+.rf-ml{display:block;width:100%;background:none;border:0;border-top:1px solid #8c8c8c;padding:8px 14px;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.rf-ml:first-of-type{border-top:0}
+.rf-ml.me{background:rgba(245,245,245,.07);cursor:default}
+.rf-mr{display:flex;align-items:center;gap:8px}
+.rf-mp{width:34px;font-family:var(--row-mono),monospace;font-size:12px;color:#8c8c8c;font-variant-numeric:tabular-nums}
+.rf-ml.me .rf-mp{color:#f5f5f5}
+.rf-mn{flex:1;min-width:0;font-weight:800;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rf-ml.me .rf-mn{font-family:var(--row-archivo-black),sans-serif;font-weight:400;text-transform:uppercase}
+.rf-mm{width:64px;text-align:right;font-weight:800;font-size:15px;font-variant-numeric:tabular-nums}
+.rf-mg{width:70px;text-align:right;font-family:var(--row-mono),monospace;font-size:11px;color:#8c8c8c;font-variant-numeric:tabular-nums}
+.rf-w{position:relative;height:14px;margin:5px 0 0 42px}
+.rf-wl{position:absolute;left:0;right:0;top:7px;height:1px;background:#8c8c8c;opacity:.6}
+.rf-wc{position:absolute;left:50%;top:0;width:1.5px;height:14px;background:#8c8c8c}
+.rf-wh{position:absolute;top:3.5px;width:24px;height:7px;border-radius:2px 7px 7px 2px;background:#f5f5f5}
+.rf-ml.me .rf-wh{background:#2b9ad6}
+.rf-mf{display:flex;justify-content:space-between;margin:2px 14px 8px 56px;font-family:var(--row-mono),monospace;font-size:9.5px;letter-spacing:.05em;text-transform:uppercase;color:#8c8c8c}
 .rf-near{margin-top:22px}
 .rf-none{color:#8c8c8c;padding:24px 0;font-size:15px}
 `;
@@ -117,33 +146,30 @@ export function Follow({ race, title, open, store, racer }: { race: RaceRef; tit
       <a className="rf-b" href={store}>Get ROW</a>
     </div>
   );
+  /* THE RACER'S OWN PAGE, AS THE APP DRAWS IT (owner, 2026-12-17, of Fig. 322 and 323: "I feel like they
+     should be the same. I like how figure 322 looks better"; "the share should also have like that share
+     button as well ... what if the person I shared it to wants to send it to someone?"): ← RACE, the
+     TELEMETRY mark and Share across the top; the name and the clock; the monitor's six boxes, MONITOR |
+     MORE STATS under them; the place box with two either side on their strips of water (the app's
+     RaceModule). No heart rate on a page anyone with the link can open: strokes a minute in its box. */
   if (who) {
     const i = boats.findIndex((b) => b.k === who || b.k === `l:${who}` || b.k === who.replace(/^dev:/, "sim:"));
     const b = boats[i];
-    const from = Math.max(0, Math.min(i - 2, boats.length - 5));
     return (
       <main className="rf">
         <style dangerouslySetInnerHTML={{ __html: css }} />
         <div className="rf-top">
-          <button type="button" className="rf-x rf-eye" style={{ color: "#f5f5f5" }} onClick={() => setWho("")}>← Race</button>
-          <span className="rf-tag">TELEMETRY</span>
+          <button type="button" className="rf-x rf-back" onClick={() => setWho("")}>← RACE</button>
+          <span className="rf-mark">
+            <svg viewBox="4 21 94 57" width="20" height="12" aria-hidden><path d="M12 70C13.28 44.31 20.07 28.57 29.94 28.57C41.31 28.57 59.69 70 90 70" fill="none" stroke="#fff" strokeWidth="15.5" strokeLinecap="round" /></svg>
+            TELEMETRY
+          </span>
+          <ShareBtn label={b ? `Share ${b.name}'s telemetry` : "Share"} title={b ? `${b.name} · ${snap?.title ?? title}` : snap?.title ?? title} />
         </div>
         {b ? (
           <>
             <Racer b={b} race={race} meters={meters} />
-            <div className="rf-near">
-              <div className="rf-clock" style={{ marginTop: 0 }}>
-                <div>
-                  <div className="rf-eye">Place</div>
-                  <div className="rf-t">
-                    {i + 1}
-                    <span className="rf-p" style={{ fontSize: 18 }}>{` / ${boats.length}`}</span>
-                  </div>
-                </div>
-                <div className="rf-eye">{snap?.title ?? title}</div>
-              </div>
-              {boats.slice(from, from + 5).map((x, j) => line(x, from + j, x.k === b.k))}
-            </div>
+            <Near boats={boats} i={i} onOpen={(k) => (setWho(k), window.scrollTo(0, 0))} />
           </>
         ) : (
           <div className="rf-none">{!snap ? "" : toGun > 0 ? `The race starts in ${whole(toGun)}.` : "Not on the water."}</div>
@@ -156,7 +182,10 @@ export function Follow({ race, title, open, store, racer }: { race: RaceRef; tit
     <main className="rf">
       <style dangerouslySetInnerHTML={{ __html: css }} />
       <div className="rf-eye">{`Race${snap?.heat && snap.heat > 1 ? ` · heat ${snap.heat}` : ""} · ${meters.toLocaleString("en-US")} m`}</div>
-      <div className="rf-h">{snap?.title ?? title}</div>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
+        <div className="rf-h">{snap?.title ?? title}</div>
+        <ShareBtn label="Share this race" title={snap?.title ?? title} />
+      </div>
       <div className="rf-code">{`Code ${race.code}`}</div>
       {btns}
       <div className="rf-clock">
@@ -172,10 +201,91 @@ export function Follow({ race, title, open, store, racer }: { race: RaceRef; tit
   );
 }
 
-/* One racer's figures, and the force curve of their last stroke (the line, read every two and a half
-   seconds while they row). */
+/* Share: the phone's own sheet where there is one, else the address copied. */
+function ShareBtn({ label, title }: { label: string; title: string }) {
+  const [said, setSaid] = useState(false);
+  const go = async () => {
+    const url = window.location.href;
+    try {
+      if (navigator.share) return void (await navigator.share({ title, url }));
+    } catch {
+      return;
+    }
+    await navigator.clipboard?.writeText(url).catch(() => null);
+    setSaid(true);
+    setTimeout(() => setSaid(false), 1800);
+  };
+  return (
+    <button type="button" className="rf-x rf-share" aria-label={label} onClick={() => void go()}>
+      {said ? <span className="rf-eye" style={{ color: "#f5f5f5" }}>Link copied</span> : (
+        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden fill="none" stroke="#f5f5f5" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 15 V3.5 M7.5 8 L12 3.5 L16.5 8" />
+          <path d="M5 12 V19 a1.5 1.5 0 0 0 1.5 1.5 H17.5 a1.5 1.5 0 0 0 1.5 -1.5 V12" />
+        </svg>
+      )}
+    </button>
+  );
+}
+
+const ordOf = (n: number) => (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th");
+
+/* THE PLACE BOX (mobile/src/live/RaceModule.tsx): the place big, then the two ahead, this racer, the two
+   behind, each on a strip of water as long as the furthest of them needs, this racer in its middle. */
+function Near({ boats, i, onOpen }: { boats: (Boat & { at: number })[]; i: number; onOpen: (k: string) => void }) {
+  const me = boats[i];
+  const from = Math.max(0, Math.min(i - 2, boats.length - 5));
+  const lines = boats.slice(from, from + 5);
+  const far = Math.max(0, ...lines.map((r) => Math.abs(r.at - me.at)));
+  const half = Math.max(25, Math.ceil((far * 1.15) / 25) * 25);
+  const gap = (r: Boat & { at: number }) => {
+    if (r.k === me.k) return "";
+    if (r.ended) return whole(r.t);
+    const d = Math.round(r.at - me.at);
+    return d === 0 ? "level" : `${d > 0 ? "+" : "−"}${Math.abs(d).toLocaleString("en-US")} m`;
+  };
+  return (
+    <div className="rf-mod">
+      <div className="rf-modh">
+        <i>Place</i>
+        <b>
+          {i + 1}
+          <small>{ordOf(i + 1)}</small>
+          <em>{` / ${boats.length}`}</em>
+        </b>
+      </div>
+      {lines.map((r) => {
+        const mine = r.k === me.k;
+        const d = r.at - me.at;
+        const u = (Math.max(-half, Math.min(half, d)) + half) / (half * 2);
+        return (
+          <button type="button" key={r.k} className={`rf-ml${mine ? " me" : ""}`} disabled={mine} onClick={() => onOpen(r.k)}>
+            <div className="rf-mr">
+              <span className="rf-mp">{boats.indexOf(r) + 1}</span>
+              <span className="rf-mn">{r.name}</span>
+              <span className="rf-mm">{Math.floor(r.at).toLocaleString("en-US")}</span>
+              <span className="rf-mg">{gap(r)}</span>
+            </div>
+            <div className="rf-w">
+              <div className="rf-wl" />
+              <div className="rf-wc" />
+              <div className="rf-wh" style={{ left: `calc(${u * 100}% - ${u * 24}px)`, opacity: Math.abs(d) > half ? 0.3 : 1 }} />
+            </div>
+          </button>
+        );
+      })}
+      <div className="rf-mf">
+        <span>{`${half.toLocaleString("en-US")} m behind`}</span>
+        <span>{`${half.toLocaleString("en-US")} m ahead`}</span>
+      </div>
+    </div>
+  );
+}
+
+/* One racer's figures as the app's monitor draws them, and under MORE STATS the force curve of their
+   last stroke and their watts (the line, read every two and a half seconds while they row). */
 function Racer({ b, race, meters }: { b: Boat & { at: number }; race: RaceRef; meters: number }) {
   const [got, setGot] = useState<{ watts: number | null; curve: number[] } | null>(null);
+  const [more, setMore] = useState(false);
   useEffect(() => {
     let alive = true;
     const read = async () => {
@@ -197,44 +307,56 @@ function Racer({ b, race, meters }: { b: Boat & { at: number }; race: RaceRef; m
   }, [race.id, race.key, b.k, b.ended]);
   const avg = b.m > 20 && b.t > 0 ? (b.t / b.m) * 500 : 0;
   const t = b.ended ? b.t : b.t + (Math.max(0, b.at - b.m) / 500) * b.pace;
-  const cells: [string, string, boolean][] = [
-    ["Meters rowed", Math.round(b.at).toLocaleString("en-US"), false],
-    [b.ended ? "Finished in" : "Expected finish", b.ended ? whole(b.t) : avg ? whole((meters / 500) * avg) : "—", false],
-    ["Pace /500m", b.pace > 0 ? whole(b.pace) : "—", true],
-    ["Avg /500m", avg ? whole(avg) : "—", true],
-    ["Strokes /min", b.spm ? String(Math.round(b.spm)) : "—", true],
-    ["Watts", got?.watts ? String(got.watts) : "—", true],
-  ];
   const curve = got?.curve ?? [];
   const peak = Math.max(0, ...curve);
+  const cells: [string, string, string][] = more
+    ? [
+        ["Watts", got?.watts ? String(got.watts) : "—", ""],
+        ["Strokes /min", b.spm ? String(Math.round(b.spm)) : "—", ""],
+      ]
+    : [
+        ["Meters rowed", Math.round(b.at).toLocaleString("en-US"), ""],
+        [b.ended ? "Finished in" : "Expected finish", b.ended ? whole(b.t) : avg ? whole((meters / 500) * avg) : "—", ""],
+        ["Pace /500m", b.pace > 0 ? whole(b.pace) : "—", ""],
+        ["Avg /500m", avg ? whole(avg) : "—", ""],
+        ["Peak force", peak > 0 ? String(Math.round(peak)) : "—", "lbf"],
+        ["Strokes /min", b.spm ? String(Math.round(b.spm)) : "—", ""],
+      ];
   return (
     <>
       <div className="rf-who">
         <b>{b.name}</b>
         <div style={{ textAlign: "right" }}>
-          <div className="rf-eye" style={{ color: b.ended ? undefined : "#2b9ad6" }}>{b.ended ? "Finished" : "● Live"}</div>
-          <div className="rf-t" style={{ fontSize: 34 }}>{whole(t)}</div>
+          <div className="rf-live">{b.ended ? "Finished" : "● Live"}</div>
+          <div className="rf-t">{whole(t)}</div>
         </div>
       </div>
       <div className="rf-box">
-        {cells.map(([k, v, small]) => (
-          <div className={`rf-c${small ? " s" : ""}`} key={k}>
+        {cells.map(([k, v, unit]) => (
+          <div className="rf-c" key={k}>
             <i>{k}</i>
-            <b>{v}</b>
+            <b>
+              {v}
+              {unit && v !== "—" ? <span className="rf-u">{` ${unit}`}</span> : null}
+            </b>
           </div>
         ))}
-        {curve.length > 2 && peak > 0 ? (
-          <div className="rf-c s w">
-            <i>Peak force</i>
-            <b>
-              {Math.round(peak)}
-              <span className="rf-p" style={{ fontSize: 14 }}> lbf</span>
-            </b>
-            <svg viewBox="0 0 300 110" preserveAspectRatio="none" aria-hidden>
-              <polyline points={curve.map((v, j) => `${((j / (curve.length - 1)) * 300).toFixed(1)},${(106 - (v / peak) * 100).toFixed(1)}`).join(" ")} fill="none" stroke="#f5f5f5" strokeWidth="3" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-            </svg>
+        {more ? (
+          <div className="rf-c w">
+            <i>Force curve · last stroke</i>
+            {curve.length > 2 && peak > 0 ? (
+              <svg viewBox="0 0 300 110" preserveAspectRatio="none" aria-hidden>
+                <polyline points={curve.map((v, j) => `${((j / (curve.length - 1)) * 300).toFixed(1)},${(106 - (v / peak) * 100).toFixed(1)}`).join(" ")} fill="none" stroke="#f5f5f5" strokeWidth="3" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+              </svg>
+            ) : (
+              <b>—</b>
+            )}
           </div>
         ) : null}
+        <div className="rf-tabs">
+          <button type="button" className={more ? "" : "on"} onClick={() => setMore(false)}>{more ? "○" : "●"} Monitor</button>
+          <button type="button" className={more ? "on" : ""} onClick={() => setMore(true)}>{more ? "●" : "○"} More stats</button>
+        </div>
       </div>
     </>
   );

@@ -506,11 +506,11 @@ function Small({ label, onPress }: { label: string; onPress: () => void }) {
 const whenOf = (ms: number) => `${new Date(ms).toDateString() === new Date().toDateString() ? "Today" : new Date(ms).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })} · ${clock(ms)}`;
 
 /* ONE OF THEM, AS A CARD: black, as race day's. The events tab's races side and the sheet below. */
-export function BackyardCard({ y }: { y: YardLine }) {
+export function BackyardCard({ y, width }: { y: YardLine; width?: number }) {
   const at = yardNow(y, Date.now());
   const on = at.state === "on";
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${y.title}, backyard row`} onPress={() => openBackyard(y.id)} style={({ pressed }) => ({ borderRadius: 16, backgroundColor: "#000", borderWidth: isDark() ? 1.5 : 0, borderColor: K.ink, padding: 16, marginBottom: 14, opacity: pressed ? 0.8 : 1 })}>
+    <Pressable accessibilityRole="button" accessibilityLabel={`${y.title}, backyard row`} onPress={() => openBackyard(y.id)} style={({ pressed }) => ({ width, borderRadius: 16, backgroundColor: "#000", borderWidth: isDark() ? 1.5 : 0, borderColor: K.ink, padding: 16, marginBottom: 14, opacity: pressed ? 0.8 : 1 })}>
       <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
         <Text style={mono(10, on ? K.red : K.gray, 0.16)}>{on ? "● Live" : "Backyard row"}</Text>
         <Text style={mono(10, K.ink, 0.1)}>{at.state === "over" ? "Finished" : on ? `Yard ${at.n} of ${y.yards}` : whenOf(y.startsAt)}</Text>

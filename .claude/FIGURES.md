@@ -412,4 +412,31 @@ ROW review sheet, 12-16 night (real screenshots of the ROW Dev build, main c6804
 | 322 | Next publish | NEXT | One racer, Share top right, the head clear of the camera |
 | 323 | Next publish | LIVE | What the share opens on the web |
 
-Next free number: **324**.
+### Decisions 12-17 (.claude/decisions-2026-12-17.pdf)
+
+| Fig | Topic | State | What |
+|---|---|---|---|
+| 324 | Decisions 12-17 | LIVE | The racer |
+| 325 | Decisions 12-17 | LIVE | More stats: watts, force curve |
+| 326 | Decisions 12-17 | LIVE | The race, with Share |
+| 327 | Decisions 12-17 | DEV | LIVE · 2 |
+| 328 | Decisions 12-17 | DEV | From the + |
+| 329 | Decisions 12-17 | ASK | Damper moved at 2,150 m |
+| 330 | Decisions 12-17 | ASK | Press to read it |
+| 331 | Decisions 12-17 | ASK | Steady: no chart |
+| 332 | Decisions 12-17 | ASK | On Stats |
+| 333 | Decisions 12-17 | ASK | One tap: the gallery |
+| 334 | Decisions 12-17 | ASK | Before you’re in |
+| 335 | Decisions 12-17 | ASK | Once in |
+| 336 | Decisions 12-17 | ASK | Your entry |
+| 337 | Decisions 12-17 | ASK | The night: waves 1–4 |
+| 338 | Decisions 12-17 | ASK | Wave 1 is a race |
+| 339 | Decisions 12-17 | ASK | The + menu |
+| 340 | Decisions 12-17 | ASK | Workout |
+| 341 | Decisions 12-17 | ASK | Races |
+| 342 | Decisions 12-17 | ASK | On now, first in the stories |
+| 343 | Decisions 12-17 | ASK | Search |
+| 344 | Decisions 12-17 | ASK | Further down |
+| 345 | Decisions 12-17 | ASK | A racer’s heart, in the app |
+
+Next free number: **346**.

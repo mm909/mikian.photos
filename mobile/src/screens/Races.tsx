@@ -7,7 +7,8 @@ import { MAX_W } from "../layout";
 import { C, F } from "../theme";
 import { devFor } from "../arcade/gate";
 import { useSession } from "../session";
-import { BACKYARD_PATH, openBackyard } from "../live/backyard";
+import { BACKYARD_PATH, openBackyard, useBackyard } from "../live/backyard";
+import { BackyardCard } from "./Backyard";
 import { LOBBIES_PATH, OpenSheet } from "./Lobbies";
 import { RaceList } from "./LiveRaces";
 import { RaceCardSkels, RaceCardTicking, Settle, Unread, raceLive, useLobbyList, useRaceExtras, useWhole, type Race } from "./RaceCards";
@@ -126,7 +127,10 @@ export function RacesPage({ connected, onRoom, onClose, roomOpen }: { /* A PM5 i
   const extras = useRaceExtras(ids, onWater.length > 0, again);
   const whole = useWhole(list ? ids : null);
   /* No race on the list is said once the site has said so, not off a kept list gone stale. */
-  const none = !every.length && read;
+  /* The backyard rows among the races, ROW Dev's (the list is empty for everybody else, live/backyard.ts). */
+  const yards = useBackyard().list.filter((y) => y.state !== "over");
+  const yardCards = yards.map((y) => ({ on: y.state === "on", card: (width?: number) => <BackyardCard key={y.id} y={y} width={width} /> }));
+  const none = !every.length && !yards.length && read;
   const ready = none || (every.length > 0 && whole);
   const [pulling, setPulling] = useState(false);
   const refresh = pulled(() => {
@@ -160,7 +164,7 @@ export function RacesPage({ connected, onRoom, onClose, roomOpen }: { /* A PM5 i
             <RaceCardSkels />
           </View>
         ) : (
-          <Settle waited={waited}>{none ? <Empty onStart={door.open} /> : <RaceList upcoming={upcoming} live={onWater} card={(r, width) => <RaceCardTicking key={r.id} r={r} x={extras[r.id]} width={width} onPress={() => open(r)} />} />}</Settle>
+          <Settle waited={waited}>{none ? <Empty onStart={door.open} /> : <RaceList yards={yardCards} upcoming={upcoming} live={onWater} card={(r, width) => <RaceCardTicking key={r.id} r={r} x={extras[r.id]} width={width} onPress={() => open(r)} />} />}</Settle>
         )}
       </ScrollView>
       {door.el}

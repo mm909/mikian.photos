@@ -263,6 +263,7 @@ export function EventsScreen({ onOpen, onScrollDir }: { onOpen: (e: EventKey) =>
      RaceList), and the + beside the switch opening start and a code as one (Races.tsx useRaceDoor). With no
      races, the empty side is the call to start one. */
   const noRaces = !e.races.length && e.racesRead;
+  const yardCards = yards.map((y) => ({ on: y.state === "on", card: (width?: number) => <BackyardCard key={y.id} y={y} width={width} /> }));
   const raceSide = e.racesOff ? (
     <Unread />
   ) : !(noRaces || (e.races.length > 0 && whole)) ? (
@@ -291,10 +292,7 @@ export function EventsScreen({ onOpen, onScrollDir }: { onOpen: (e: EventKey) =>
             <Text style={{ fontFamily: F.black, fontSize: 24, color: C.onAccent }}>›</Text>
           </Pressable>
         ) : null}
-        {yards.map((y) => (
-          <BackyardCard key={y.id} y={y} />
-        ))}
-        <RaceList upcoming={e.races.filter((r) => !raceLive(r))} live={e.races.filter((r) => raceLive(r))} card={(r, width) => <RaceCardTicking key={r.id} r={r} x={extras[r.id]} width={width} onPress={() => openRace(r.id)} />} />
+        <RaceList yards={yardCards} upcoming={e.races.filter((r) => !raceLive(r))} live={e.races.filter((r) => raceLive(r))} card={(r, width) => <RaceCardTicking key={r.id} r={r} x={extras[r.id]} width={width} onPress={() => openRace(r.id)} />} />
         </>
       )}
     </Settle>

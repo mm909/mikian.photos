@@ -159,23 +159,30 @@ function Grouped({ upcoming, card }: { upcoming: Race[]; card: (r: Race) => Reac
 
 /* `card(r, width)`: the race card, `width` for the strip's. The events tab's Races side draws this same list
    (owner: "the same cards, nearly identical screens"). */
-export function RaceList({ upcoming, live, card }: { upcoming: Race[]; live: Race[]; card: (r: Race, width?: number) => ReactNode }) {
+/* `yards`: the backyard rows, ROW Dev's (owner, 2026-12-17: "The backyard row can be just considered another one
+   of the races ... It can be listed there as well"): one on now is in the live strip with the races, counted
+   in LIVE · N; one to come stands first under it. */
+export function RaceList({ upcoming, live, card, yards = [] }: { upcoming: Race[]; live: Race[]; card: (r: Race, width?: number) => ReactNode; yards?: { on: boolean; card: (width?: number) => ReactNode }[] }) {
+  const yardsOn = yards.filter((y) => y.on);
+  const n = live.length + yardsOn.length;
   const page = Math.min(useWindowDimensions().width, MAX_W) - 40;
   /* Two or more: the next one's edge shows, so it is seen to slide. */
-  const w = live.length > 1 ? Math.min(292, page - 44) : page;
+  const w = n > 1 ? Math.min(292, page - 44) : page;
   return (
     <View style={{ marginTop: 4 }}>
-      {live.length ? (
+      {n ? (
         <>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4, marginBottom: 10 }}>
             <LiveDot />
-            <Text style={[mono(10, C.ink), { fontFamily: F.monoBold }]}>{`Live · ${live.length}`}</Text>
+            <Text style={[mono(10, C.ink), { fontFamily: F.monoBold }]}>{`Live · ${n}`}</Text>
           </View>
-          <ScrollView horizontal {...sideways} showsHorizontalScrollIndicator={false} snapToInterval={live.length > 1 ? w + 10 : undefined} decelerationRate="fast" style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingLeft: 20, paddingRight: 10, paddingBottom: 4 }}>
+          <ScrollView horizontal {...sideways} showsHorizontalScrollIndicator={false} snapToInterval={n > 1 ? w + 10 : undefined} decelerationRate="fast" style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingLeft: 20, paddingRight: 10, paddingBottom: 4 }}>
+            {yardsOn.map((y) => y.card(w))}
             {live.map((r) => card(r, w))}
           </ScrollView>
         </>
       ) : null}
+      {yards.filter((y) => !y.on).map((y) => y.card())}
       <Grouped upcoming={upcoming} card={card} />
     </View>
   );
