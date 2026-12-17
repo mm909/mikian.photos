@@ -12,7 +12,7 @@ import { MAX_W } from "../layout";
 import { WorkoutState } from "../pm5/pm5";
 import { C, F, fmtInt, isDark } from "../theme";
 import { Btn } from "../ui";
-import { useRaces } from "./Connected";
+import { dayWord, useRaces } from "./Connected";
 import { ErgLight, ErgSheet, SlideSheet, TelemetryBadge } from "./TelemetryBadge";
 import { WorkoutPicker, saidTime } from "./WorkoutPicker";
 
@@ -126,8 +126,10 @@ export function startsWords(at: number, now = Date.now()): string {
   const m = Math.ceil(ms / 60_000);
   if (m <= 60) return `starts in ${m} min`;
   const t = new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  return new Date(at).toDateString() === new Date(now).toDateString() ? `starts at ${t}` : `${new Date(at).toLocaleDateString([], { weekday: "short" })} ${t}`;
+  if (new Date(at).toDateString() === new Date(now).toDateString()) return `starts at ${t}`;
+  return `${dayWord(at, now)} ${t}`;
 }
+
 
 /* THE ONE DOOR TO THE RACES (12-16b: "That section becomes THE way to the race browser: 'N races open'
    / the next one. (Fig 4's race button takes this place.)"): the RACE bar's black, how many can still
