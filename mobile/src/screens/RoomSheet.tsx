@@ -162,6 +162,38 @@ export function RemoveRacer({ lobbyId, name, num, onDone, onClose }: { lobbyId: 
   );
 }
 
+/* A WAVE OF RACE DAY: WHERE ARE YOU RACING? (owner, 2026-12-17: "whenever we click this opt-in for the race on
+ * race day, it needs to have a prompt that's like race remotely or race in the room"; "what I don't want to
+ * have happen is someone go to this place ... click opt in, and think that they're signed up"). In the room
+ * is race day's own sign-up; from home is this race. */
+export function WhereRacing({ wave, when, onRoom, onHome, onClose }: { wave: number; /* "Sat, Jan 30 · 6:15 PM" */ when: string; onRoom: () => void; onHome: () => void; onClose: () => void }) {
+  return (
+    <RoomSheet onClose={onClose}>
+      {(close) => (
+        <>
+          <Text style={[kmono(11, K.gray, 0.12), { marginTop: 4 }]}>{`Race day · Wave ${wave} · ${when}`}</Text>
+          <Text style={{ fontFamily: F.black, fontSize: 24, color: K.ink, textTransform: "uppercase", marginTop: 6 }}>Where are you racing?</Text>
+          <View style={{ gap: 10, marginTop: 16 }}>
+            <Pick title="In the room" sub="At the gym. Sign up for race day." onPress={() => close(onRoom)} />
+            <Pick title="From home" sub="On your own PM5. Opt in to this race as a remote racer." onPress={() => close(onHome)} />
+          </View>
+        </>
+      )}
+    </RoomSheet>
+  );
+}
+function Pick({ title, sub, onPress }: { title: string; sub: string; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`${title}. ${sub}`} onPress={onPress} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, padding: 16, borderRadius: 14, borderWidth: 1.5, borderColor: K.ink, opacity: pressed ? 0.7 : 1 })}>
+      <View style={{ flex: 1 }}>
+        <Text style={{ fontFamily: F.black, fontSize: 18, color: K.ink, textTransform: "uppercase" }}>{title}</Text>
+        <Text style={{ fontFamily: F.sans, fontSize: 14, lineHeight: 19, color: K.gray, marginTop: 3 }}>{sub}</Text>
+      </View>
+      <Text style={{ fontFamily: F.black, fontSize: 22, color: K.ink }}>›</Text>
+    </Pressable>
+  );
+}
+
 /* OPT IN, WHILE IN ANOTHER RACE THEN (owner, 2026-12-17: nothing said until OPT IN is pressed; then an error,
  * and "Look at that race" or "Opt out of it"; opted out of it, OPT IN is there again). */
 export function CantJoin({ race, when, onLook, onOptedOut, onClose }: { race: { id: string; title: string }; /* "3:50 PM · 5,000 m" */ when: string; onLook: () => void; onOptedOut: () => void; onClose: () => void }) {

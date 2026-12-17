@@ -27,7 +27,6 @@ import { Axes, Box, BOX_PAD, Key, Lab, PAD, pathOf } from "./reviewBits";
 import { readingOf, readStrokesOf, type PastRec } from "../erg/reading";
 import { dragAlong } from "../erg/dragAlong";
 import { heartAlong } from "../erg/heartAlong";
-import { devFor } from "../arcade/gate";
 
 import { TelemetryBox } from "../TelemetryBox";
 
@@ -276,7 +275,8 @@ export function Review({
 
   /* THE DRAG FACTOR ALONG THE ROW, in ROW Dev (erg/dragAlong.ts): read off the whole recording,
    * so a split pressed in the table narrows the picture but never takes the card away. */
-  const dragLine = useMemo(() => (state && state !== "missing" && devFor(who) ? dragAlong(state.doc.samples) : null), [state, who]);
+  /* Everyone's (owner, 2026-12-17: "can go live"). */
+  const dragLine = useMemo(() => (state && state !== "missing" ? dragAlong(state.doc.samples) : null), [state]);
   const heart = useMemo(() => (state && state !== "missing" ? heartAlong(state.doc.samples) : null), [state]);
 
   if (state === null)

@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
-import { devFor } from "../arcade/gate";
 import { raceShort, raceWords, type HasWorkout } from "../erg/raceWorkout";
 import { openBackyard, useBackyard, yardNow, yardsNear, type YardLine } from "../live/backyard";
 import { openRaceRoom } from "../live/RaceBar";
@@ -8,6 +7,7 @@ import { useSession } from "../session";
 import { C, F, fmtInt } from "../theme";
 import { Avatar } from "../ui";
 import { dist } from "./Lobbies";
+import { RaceArt } from "./RaceArt";
 import { leaderNow, raceLive, raceSoon, raceWhen, rowersOf, useLobbyList, useRaceExtras, type Race, type RaceExtra } from "./RaceCards";
 
 /* RACES AMONG THE PICTURES (owner, 2026-12-17: "showing races in the search ... maybe that takes up 1 slot
@@ -33,7 +33,8 @@ const MOST = 8;
 /* What is on and to come, biggest first; nothing, and nothing asked, for anyone outside ROW Dev. */
 export function useHappening(): Happening[] {
   const { me } = useSession();
-  const dev = devFor(me) && !!me.me;
+  /* Everyone signed in (owner, 2026-12-17: "can go live"); the backyard rows are still only ROW Dev's (live/backyard.ts). */
+  const dev = !!me.me;
   const { list } = useLobbyList(dev);
   const yards = useBackyard().list;
   return useMemo(() => {
@@ -116,8 +117,10 @@ export function RaceTile({ h, x, w, height }: { h: Happening; x?: RaceExtra; w: 
       accessibilityRole="button"
       accessibilityLabel={`${live ? "Live now" : "Race"}: ${piece}, ${title}, ${when}, ${rowersOf(n)}`}
       onPress={() => (y ? openBackyard(y.id) : openRaceRoom(r!))}
-      style={({ pressed }) => ({ width: w, height, backgroundColor: live ? "#000000" : C.accent, padding: small ? 9 : 14, justifyContent: "space-between", opacity: pressed ? 0.85 : 1 })}
+      style={({ pressed }) => ({ width: w, height, backgroundColor: live ? "#000000" : C.accent, padding: small ? 9 : 14, justifyContent: "space-between", overflow: "hidden", opacity: pressed ? 0.85 : 1 })}
     >
+      {/* Its own picture behind the words (RaceArt.tsx): a race to come only; one on the water has its race. */}
+      {live ? null : <RaceArt id={h.key} w={w} h={height} ink={INK} opacity={0.22} />}
       <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}>
         <Text numberOfLines={small ? 2 : 1} style={[mono(small ? 9 : 11, INK), { flexShrink: 1 }]}>
           {live ? <Text style={{ color: RED }}>● </Text> : null}

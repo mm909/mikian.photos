@@ -448,7 +448,7 @@ export function RaceDayAd({ s, onClosed, onDismiss }: { s: State | null; onClose
   const [pick, setPick] = useState<Format | null>(null);
   /* ROW Dev: SEE YOUR ENTRY opens the one race day page, the events tab's (owner, 2026-12-15:
      "these 2 should be the same page"); the store app keeps the sign-up's own entry page. */
-  const onePage = devFor(useSession().me);
+  const onePage = true; /* everyone's (owner, 2026-12-17: "can go live") */
   if (!s || (!s.open && !s.mine.length)) return null;
   const r = s.race;
   const inKinds = s.mine.map((m) => m.format);

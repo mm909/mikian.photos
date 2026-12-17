@@ -1,7 +1,7 @@
 import { ConnectTest } from "./ConnectTest";
 import Constants from "expo-constants";
 import { IgFollowPage } from "./IgFollow";
-import { RaceDayAdmin, RaceDaySignup } from "./RaceDay";
+import { RaceDayAdmin } from "./RaceDay";
 import { RaceDayPageModal } from "./RaceDayEvent";
 import { M2dPlanner, M2dReturn } from "./M2D";
 import { AppUsage } from "./Usage";
@@ -130,7 +130,7 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
             it live"): the black sign-up, over the whole screen
             (screens/RaceDay.tsx). */}
         {/* ROW Dev: the one race day page (owner, 2026-12-15); the store app, the sign-up. */}
-        {raceDay && devFor(me) ? <RaceDayPageModal onClose={() => setRaceDay(false)} /> : raceDay ? <RaceDaySignup onClose={() => setRaceDay(false)} /> : null}
+        {raceDay ? <RaceDayPageModal onClose={() => setRaceDay(false)} /> : null}
         <Go label="Race day 2" sub="January 30 · The Strip Barbell · opt in" onPress={() => setRaceDay(true)} />
         <Go label="Account" sub="Name, photo, Instagram, bio, birthday, height, weight" onPress={() => onPage("account")} />
         <Go label="Privacy" sub={s ? (s.isPrivate ? "Private account" : "Public account") : ""} onPress={() => onPage("privacy")} />

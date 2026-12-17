@@ -11,7 +11,7 @@ import { useLiveRaceFeed } from "./src/erg/liveRace";
 import { useRaceDayFeed } from "./src/erg/raceDayLive";
 import * as Updates from "expo-updates";
 import { RaceDayEvent } from "./src/screens/RaceDayEvent";
-import { RaceDaySignup } from "./src/screens/RaceDay";
+import { setRaceDayDoor } from "./src/live/raceDayDoor";
 import { devFor, useArcadeOn } from "./src/arcade/gate";
 import { EventsScreen, PastEvents, monthName, type EventKey } from "./src/screens/Events";
 import { PastIcon, RaceHistory } from "./src/screens/RaceCards"; /* 12-15 events3: race history, Past in the bell's place */
@@ -698,6 +698,12 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
    * request or accept opens the notifications; the owner's M2D line opens
    * the M2D tab; the owner's sign-up line opens the new rower. */
   const pushTap = useRef<(d: Record<string, unknown>) => void>(() => undefined);
+  /* RACE DAY'S PAGE FROM ANYWHERE (owner, 2026-12-17: a wave's race asks "in the room or remote"; in the
+     room is race day's own sign-up): the events tab, race day open. */
+  setRaceDayDoor(() => {
+    setEvt({ kind: "rd2" });
+    goTab("board");
+  });
   pushTap.current = (d) => {
     const kind = typeof d.kind === "string" ? d.kind : "";
     if (kind === "m2d") {
@@ -805,7 +811,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
                 /* The one race day page is ROW Dev's until race day's next round (owner, 2026-12-15: "I
                    think race day needs another iteration, so let's not move anything live"); the store
                    app opens the sign-up and its entry page, as the feed's ad does. */
-                devFor(me) ? <RaceDayEvent onScrollDir={setAway} /> : <RaceDaySignup onClose={() => setEvt(null)} />
+                <RaceDayEvent onScrollDir={setAway} />
               ) : evt.kind === "rd1" ? (
                 <RaceDay1Results onScrollDir={setAway} />
               ) : evt.kind === "history" ? (

@@ -212,6 +212,8 @@ function RaceDayPage() {
           {s.open ? (
             <View style={{ marginTop: 10 }}>
               <Big label="Opt in" compact disabled={s.kinds[kind ?? "single"].places - s.kinds[kind ?? "single"].taken <= 0} onPress={() => setOpen({ signup: { start: kind ?? "single" } })} />
+              {/* Owner, 2026-12-17: "We should say start times assigned by that date." */}
+              <Text style={[kmono(10, K.gray, 0.1), { marginTop: 10, textAlign: "center" }]}>{`Start times assigned by ${s.race.wavesBy}`}</Text>
             </View>
           ) : null}
         </>

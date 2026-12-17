@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { rateLimit } from "@/lib/rateLimit";
 import { blockedIds } from "@/lib/rowSocial";
 import { notifyLobbyInvite } from "@/lib/rowNotify";
-import { LOBBY_SEL, OPEN_AFTER_MS, OPT_CLOSE_MS, SERIES_MAX, SIM_HOST, byCode, clashFor, codeOf, dropAtLockout, ergsOf, followOf, seriesNow, creditIn, ergSetOf, heatOf, heatsOut, putErgSet, inWithout, invitesOff, offErg, onErg, ownIn, passOf, putOut, healLeftIn, rowersByNum, lobbiesClosedTo, lobbiesOut, mayView, mineIn, metersOfWorkout, openForMs, raceWorkoutIn, resultsOf, settle, newCode, setInvitesOff, LOCKOUT_MS, type LobbyRow } from "@/app/row100k/lobbies";
+import { LOBBY_SEL, wavesHidden, wavesOfLobbies, OPEN_AFTER_MS, OPT_CLOSE_MS, SERIES_MAX, SIM_HOST, byCode, clashFor, codeOf, dropAtLockout, ergsOf, followOf, seriesNow, creditIn, ergSetOf, heatOf, heatsOut, putErgSet, inWithout, invitesOff, offErg, onErg, ownIn, passOf, putOut, healLeftIn, rowersByNum, lobbiesClosedTo, lobbiesOut, mayView, mineIn, metersOfWorkout, openForMs, raceWorkoutIn, resultsOf, settle, newCode, setInvitesOff, LOCKOUT_MS, type LobbyRow } from "@/app/row100k/lobbies";
 import { raceScreenPath } from "@/app/row100k/raceScreen";
 import { asRower, no, yes } from "../social";
 
@@ -116,6 +116,11 @@ export async function GET(req: Request) {
     db.rowLobby.findMany({ where: { id: { in: myRows.map((m) => m.lobbyId) }, ...(viewer.isAdmin ? {} : { hostId: { not: SIM_HOST } }), cancelledAt: null }, select: SEL, orderBy: { startsAt: "desc" }, take: 60 }),
   ]);
   const all = new Map<string, LobbyRow>([...hosted, ...memberOf, ...open, ...far].map((l) => [l.id, l]));
+  /* Race day's waves stay hidden till closer to the night (lobbies.ts wavesHidden), but to whoever is in one. */
+  if (wavesHidden(!!viewer.isAdmin)) {
+    const inIt = new Set(myRows.filter((m) => m.joinedAt).map((m) => m.lobbyId));
+    for (const id of (await wavesOfLobbies([...all.keys()]).catch(() => new Map<string, number>())).keys()) if (!inIt.has(id)) all.delete(id);
+  }
   await healLeftIn([...all.values()]).catch(() => null);
   /* THE LOCKOUT, as the lists read (12-16c: "Remote opt-in who never connects → dropped at the lockout"). */
   await Promise.all([...all.values()].filter((l) => Date.now() >= l.startsAt.getTime() - LOCKOUT_MS && Date.now() < l.startsAt.getTime() + 2 * 60_000).slice(0, 10).map((l) => dropAtLockout(l).catch(() => null)));

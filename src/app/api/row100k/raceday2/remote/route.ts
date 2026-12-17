@@ -4,7 +4,7 @@ import { rateLimit } from "@/lib/rateLimit";
 import { resolveViewer } from "@/lib/row100kViewer";
 import { RACE2, clock, isGender, signupOpen } from "@/app/row100k/raceday2";
 import { listRemote, remoteClosedTo, remoteWaves, tellOwnerRemote } from "@/app/row100k/raceday2Live";
-import { waveLobbiesOf } from "@/app/row100k/lobbies";
+import { waveLobbiesOf, wavesHidden } from "@/app/row100k/lobbies";
 import { TEST_WAVE, simState, testWaveOn } from "@/app/row100k/devSims";
 
 /* RACE DAY 2, RACE FROM ANYWHERE (raceday2Live.ts). Live for every signed-in rower (12-17).
@@ -62,7 +62,8 @@ async function answer(userId: string | null, isAdmin = false) {
   const test = isAdmin && testWaveOn(sims.test) ? sims.test : undefined;
   const mine = userId ? rows.find((x) => x.userId === userId && !x.withdrewAt) ?? null : null;
   /* 12-16b: a wave made a race (lobbies.ts waveLobbiesOf, scripts/raceday-waves.mjs) carries its race's id. */
-  const races = await waveLobbiesOf(RACE2.slug).catch(() => new Map<number, string>());
+  /* Hidden till closer to the night (lobbies.ts wavesHidden): no wave opens its race yet. */
+  const races = wavesHidden(isAdmin) ? new Map<number, string>() : await waveLobbiesOf(RACE2.slug).catch(() => new Map<number, string>());
   return NextResponse.json(
     {
       ok: true,

@@ -6,7 +6,7 @@ import Svg, { Line, Path, Rect } from "react-native-svg";
 import { api, edits, onRowsChanged, type Best, type Blocked, type Counts, type FiveK, type LogRow, type Person, type Profile, type Rel } from "../api";
 import { HourGrid, MonthGrid, PaceLine } from "../charts";
 import { ChevronIcon, M2dIcon, GridIcon, RingIcon, StatsIcon } from "../icons";
-import { arcadeFor, devFor } from "../arcade/gate";
+import { arcadeFor } from "../arcade/gate";
 import { M2dPanel } from "./M2D";
 import { useIsLive, useLiveNow } from "../live/watch";
 import { LiveTag } from "./Watch";
@@ -413,7 +413,7 @@ export function ProfileScreen({
   useEffect(() => {
     if (topAsk === topSeen.current) return;
     topSeen.current = topAsk;
-    if (!own || !devFor(me) || tabRef.current !== "stats") return;
+    if (!own || tabRef.current !== "stats") return; /* everyone's (owner, 2026-12-17: "can go live") */
     scrollY.current = 0;
     pickTab("rows");
     // eslint-disable-next-line react-hooks/exhaustive-deps

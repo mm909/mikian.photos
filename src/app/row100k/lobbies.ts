@@ -82,6 +82,19 @@ export async function raceDaysOf(ids: string[]): Promise<Set<string>> {
    sheet knows any of it. */
 export const waveLinkKey = (slug: string, n: number): string => `wave.${slug}.${n}`;
 export const waveOfKey = (lobbyId: string): string => `waveof.${lobbyId}`;
+/* HIDDEN TILL CLOSER (owner, 2026-12-17: "We can just close them until it's closer to time, because it's like
+   a whole month ... Let's just hide them. That way we don't have any confusion there"): race day's waves, as
+   races, are off the lists and the race day page until a week before the night (raceday2.ts WAVES_BY, the day
+   start times go out). An admin still sees them; so does anyone already in one, to opt out. Not cancelled:
+   scripts/raceday-waves.mjs would make new ones for a cancelled wave. */
+export const WAVES_SHOWN_FROM = Date.parse("2027-01-23T00:00:00-08:00");
+export const wavesHidden = (isAdmin: boolean): boolean => !isAdmin && Date.now() < WAVES_SHOWN_FROM;
+/* Which of these races are a wave of a race day, and which wave: race id → wave number. */
+export async function wavesOfLobbies(ids: string[]): Promise<Map<string, number>> {
+  if (!ids.length) return new Map();
+  const rows = await db.rowSetting.findMany({ where: { challenge: OFF_SPACE, key: { in: ids.map(waveOfKey) } }, select: { key: true, value: true } });
+  return new Map(rows.map((r) => [r.key.slice("waveof.".length), Number(r.value.split(".").pop())] as const).filter(([, n]) => Number.isInteger(n)));
+}
 /* The night's waves that are races: wave number → the race (not cancelled). */
 export async function waveLobbiesOf(slug: string): Promise<Map<number, string>> {
   const rows = await db.rowSetting.findMany({ where: { challenge: OFF_SPACE, key: { startsWith: `wave.${slug}.` } }, select: { key: true, value: true } });
@@ -310,6 +323,9 @@ export type LobbyOut = {
   series?: { n: number; of: number; everyMin: number } | null;
   /* Race day, as a race (markRaceDay): drawn in race day's white on black. */
   raceday?: boolean;
+  /* A wave of race day (scripts/raceday-waves.mjs), its number: whoever opts in to it races from home
+     (owner, 2026-12-17: "they're opting in as a remote racer specifically for race day"). */
+  wave?: number;
   /* The race's piece (raceWorkoutOf): a distance, a time or intervals (12-16c). */
   workout: RaceWorkout;
   results?: { name: string; numStr: string; meters: number | null; seconds: number | null; me: boolean }[];
@@ -328,7 +344,7 @@ const num3 = (n: number) => String(n).padStart(3, "0");
 export async function lobbiesOut(rows: LobbyRow[], meId: string, withResults = false, endsOf?: Promise<Map<string, RaceResult>>): Promise<LobbyOut[]> {
   if (!rows.length) return [];
   const rowIds = rows.map((r) => r.id);
-  const [allMembers, heatRows, mySeats, ends, fieldRows, series, racedays, bookRows, dropRows] = await Promise.all([
+  const [allMembers, heatRows, mySeats, ends, fieldRows, series, racedays, bookRows, dropRows, waveNs] = await Promise.all([
     db.rowLobbyMember.findMany({ where: { lobbyId: { in: rowIds } } }),
     db.rowLobbyHeat.findMany({ where: { lobbyId: { in: rowIds } }, select: { lobbyId: true, n: true } }),
     db.rowLobbySeat.findMany({ where: { lobbyId: { in: rowIds }, participantId: meId }, select: { lobbyId: true, heat: true, erg: true } }),
@@ -339,6 +355,7 @@ export async function lobbiesOut(rows: LobbyRow[], meId: string, withResults = f
     /* The ergs on each phone, with the one race read (12-16c). */
     withResults ? Promise.all(rows.map(async (r) => [r.id, await ergsOf(r.id).catch(() => ({ on: {}, log: [] }) as ErgBook)] as const)) : null,
     withResults ? Promise.all(rows.map(async (r) => [r.id, await droppedFrom(r.id, meId).catch(() => false)] as const)) : null,
+    wavesOfLobbies(rowIds).catch(() => new Map<string, number>()),
   ]);
   const strange = await strangersIn(allMembers.map((m) => m.participantId));
   const members = allMembers.filter((m) => !strange.has(m.participantId));
@@ -397,6 +414,7 @@ export async function lobbiesOut(rows: LobbyRow[], meId: string, withResults = f
       sim: r.hostId === SIM_HOST,
       series: series.get(r.id) ?? null,
       raceday: racedays.has(r.id),
+      ...(waveNs.has(r.id) ? { wave: waveNs.get(r.id) } : {}),
       ...(drops?.get(r.id) && !mineM?.joinedAt ? { dropped: true } : {}),
       workout: raceWorkoutOf(r),
     };

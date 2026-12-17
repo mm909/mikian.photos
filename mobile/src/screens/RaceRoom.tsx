@@ -16,7 +16,8 @@ import { RaceMonitor } from "./RowScreen";
 import { RacerSheet } from "./RaceLive";
 import { RaceSpectate } from "./RaceSpectate";
 import type { RaceExtra } from "./RaceDirector";
-import { CantJoin, RaceMenu, RemoveRacer } from "./RoomSheet";
+import { CantJoin, RaceMenu, RemoveRacer, WhereRacing } from "./RoomSheet";
+import { openRaceDayPage } from "../live/raceDayDoor";
 import { ErgSheet, TelemetryBadge } from "./TelemetryBadge";
 import { ProfileScreen } from "./Profile";
 import { toLog } from "../toLog";
@@ -101,7 +102,7 @@ type Joined = { name: string; numStr: string; me: boolean; num?: number; best?: 
 /* `early`: seconds this rower's PM5 was running before the gun (lobbies.ts boardOf). */
 type ResultRow = { k: string; name: string; place: number | null; t: number | null; m: number; status: "finished" | "dnf"; early?: number };
 type End = { at: number; why: "all" | "connected" | "time" | "empty" | "left"; cap: number; board?: ResultRow[] };
-type Info = { lobby: { id: string; title: string; startsAt: number; meters: number; mine: "host" | "joined" | "invited" | null; joined: Joined[]; state: string; private: boolean; code?: string; end?: End | null; board?: ResultRow[]; dropped?: boolean; /* The race's piece (12-16c): a distance, a time or intervals. */ workout?: RaceWorkout | null }; follow: string; screen?: { tv: string; overlay: string } };
+type Info = { lobby: { id: string; title: string; startsAt: number; /* A wave of race day, its number (lobbies.ts wavesOfLobbies). */ wave?: number; meters: number; mine: "host" | "joined" | "invited" | null; joined: Joined[]; state: string; private: boolean; code?: string; end?: End | null; board?: ResultRow[]; dropped?: boolean; /* The race's piece (12-16c): a distance, a time or intervals. */ workout?: RaceWorkout | null }; follow: string; screen?: { tv: string; overlay: string } };
 type RoomSnap = LiveSnap & RaceExtra & { end?: End | null; optCloseAt?: number; lockoutAt?: number; capAt?: number };
 type Boat = LiveBoat & { at: number };
 
@@ -138,6 +139,8 @@ function Room({ lobby, onClose, onGo, pushed }: { lobby: RoomOpen; onClose: () =
   const [menu, setMenu] = useState(false);
   const [stop, setStop] = useState<LobbyList["mine"][number] | null>(null);
   const [taking, setTaking] = useState<{ name: string; num: number } | null>(null);
+  /* A wave of race day: "where are you racing?" up (WhereRacing). */
+  const [where, setWhere] = useState(false);
   const [pm5, setPm5] = useState(false);
   const [profile, setProfile] = useState<number | null>(null);
   /* OFF THE MENU, each a page of its own (owner, 2026-12-16: "The managing of who's on what rower ...
@@ -352,7 +355,9 @@ function Room({ lobby, onClose, onGo, pushed }: { lobby: RoomOpen; onClose: () =
     return !!hit;
   };
   /* OPT IN: in the race, and the race's distance written to the PM5 (the write-back, 12-14). */
-  const optIn = async () => {
+  const optIn = async (home = false) => {
+    /* A wave of race day asks first: in the room, or from home (WhereRacing). */
+    if (L?.wave && !home && !inRace) return void setWhere(true);
     if (!(await act({ action: "join" }, overlap))) return;
     raceBarKick();
     if (erg && ergOn && !demo && !pieceOn && s.setPiece) await s.setPiece(piece).catch(() => setSaid("Your PM5 didn't take it. Set it on the monitor."));
@@ -588,6 +593,15 @@ function Room({ lobby, onClose, onGo, pushed }: { lobby: RoomOpen; onClose: () =
           onClose={() => setStop(null)}
         />
       ) : null}
+      {where && L?.wave ? (
+        <WhereRacing
+          wave={L.wave}
+          when={new Date(gun).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+          onRoom={() => (onClose(), openRaceDayPage())}
+          onHome={() => void optIn(true)}
+          onClose={() => setWhere(false)}
+        />
+      ) : null}
       {taking ? <RemoveRacer lobbyId={lobby.id} name={taking.name} num={taking.num} onDone={() => void read()} onClose={() => setTaking(null)} /> : null}
     </>
   );
@@ -673,7 +687,8 @@ function Room({ lobby, onClose, onGo, pushed }: { lobby: RoomOpen; onClose: () =
   );
   const listHead = (
     <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", marginTop: 18, marginBottom: 6 }}>
-      <Text style={kmono(10)}>Racers · best</Text>
+      {/* A wave of race day: whoever is in this race races from home (owner, 2026-12-17: "label these are remote racers"). */}
+      <Text style={kmono(10)}>{L?.wave ? "Remote racers · best" : "Racers · best"}</Text>
       <Text style={kmono(11, K.ink, 0.12)}>{`${joined.length} in`}</Text>
     </View>
   );
