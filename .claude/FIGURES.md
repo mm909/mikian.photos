@@ -376,4 +376,12 @@ ROW review sheet, 12-16 night (real screenshots of the ROW Dev build, main c6804
 | 298 | 4 | Store shot 8 · Row 100K a month. (the month's page in ROW Dev's look of 12-16, his line lifted out) |
 | 299 | 4 | Store shot 9 · Row with your friends. (the feed, a rower live, his row and photo) |
 
-Next free number: **300**.
+## Fig. 300 to 303 · Everything waiting on him, one sheet · 2026-12-16 night (scratchpad pdfall/waiting-on-you.pdf)
+| Fig | Section | Tag | What |
+|---|---|---|---|
+| 300 | M2D now | LIVE | The M2D tab as live (f84df951): your meters, Dollars, Time (stand-in), the total |
+| 301 | M2D now | LIVE | Scrolled: the receipt and the board |
+| 302 | M2D now | LIVE | Where it goes: the three charities |
+| 303 | Store 1.5 | — | The other photo for Fig 299: his Dec 15 row's own photo, a raw app capture |
+
+Next free number: **304**.
