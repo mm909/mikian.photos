@@ -352,9 +352,10 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   const evSide = useSide();
   /* 12-16b: the events tab on what is over (eventsLook.ts usePast), toggled by the head's clock. */
   const evPast = usePast();
-  /* 12-16, ROW Dev's: the month's page three ways (MonthLooks.tsx); the store app's is 0, as published. */
+  /* The month's page on its peak (MonthLooks.tsx), everyone's since 12-17 (owner, of the store sheet with it on
+     Fig. 298: "this is all a yes ... submit this as is"); ROW Dev can still look at the old one. */
   const monthLookPicked = useMonthLook();
-  const monthLook = devFor(me) ? monthLookPicked : 0;
+  const monthLook = devFor(me) ? monthLookPicked : 1;
   /* The month on the water, opened as its card would (a PASSED push, the notifications' board line). */
   const openMonthNow = () => {
     const k = boardMonth.months[boardMonth.months.length - 1]?.key;
