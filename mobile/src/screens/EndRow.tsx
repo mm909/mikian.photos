@@ -2,7 +2,8 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { Animated, Easing, Modal, Platform, Pressable, Text, View, useWindowDimensions } from "react-native";
 import { C, F, fmtClock, fmtInt, isDark } from "../theme";
 import { TelemetryMark, holdTouches, useModalHold } from "../ui";
-import { sheetLook } from "../layout";
+import { TABLET, sheetLook } from "../layout";
+import { holdUpright } from "../orient";
 
 /* THE END OF A ROW (owner, 2026-12-16: "The log / discard / keep rowing confirmation menu needs
  * another pass ... the UI for when the row is done as well is also a little ugly"). Two pieces of the
@@ -55,7 +56,11 @@ function Act({ a, k, h = 64, size, style }: { a: EndAct; k: number; h?: number; 
    (logging, not sent, not logged) under the card. */
 const LOGGED = "Logged";
 
-export function EndPage({ meters, seconds, demo, status, acts, w, h, wide, k = 1, padX }: { meters: number; seconds: number; demo: boolean; status: EndStatus | null; acts: EndAct[]; w: number; h: number; wide: boolean; k?: number; padX: number }) {
+export function EndPage({ meters, seconds, demo, status, acts, w, h, wide: turned, k = 1, padX }: { meters: number; seconds: number; demo: boolean; status: EndStatus | null; acts: EndAct[]; w: number; h: number; wide: boolean; k?: number; padX: number }) {
+  /* UPRIGHT ON A PHONE (owner, 2026-12-16 night, of Fig 131: "don't show; force portrait for the back
+     sheet and END"): RowScreen holds the phone upright while this page is in front (orient.ts
+     holdUpright); side by side is an iPad's alone, which turns everywhere. */
+  const wide = TABLET && turned;
   const m = fmtInt(meters);
   const t = fmtClock(seconds, false);
   const logged = status?.big === LOGGED;
@@ -133,8 +138,11 @@ export function EndPage({ meters, seconds, demo, status, acts, w, h, wide, k = 1
 /* `eyebrow`: the race's "Opt out" over the question; `busy` and `said` while a race's row is sent. */
 export function EndSheet({ meters, seconds, onLog, onDiscard, onKeep, eyebrow, busy, said, k = 1 }: { meters: number; seconds: number; onLog: () => void; onDiscard: () => void; onKeep: () => void; eyebrow?: string; busy?: boolean; said?: string; k?: number }) {
   useModalHold();
+  /* UPRIGHT (owner, 2026-12-16 night, of Fig 132: "force portrait for the back sheet and END"): the
+     phone is held upright while the sheet is up; an iPad on its side has it as a card in the middle. */
+  useEffect(() => holdUpright(), []);
   const win = useWindowDimensions();
-  const wide = win.width > win.height;
+  const wide = TABLET && win.width > win.height;
   /* The phone's foot (an iPhone's home bar): not safe-area-context, which the iPhone builds made
      before it was in the app do not carry (insets.tsx), so an update must not reach for it. */
   const foot = Platform.OS === "ios" ? 24 : Platform.OS === "android" ? 12 : 0;
@@ -164,7 +172,7 @@ export function EndSheet({ meters, seconds, onLog, onDiscard, onKeep, eyebrow, b
   const sheetBg = isDark() ? "#121212" : C.paper;
   const y = rise.interpolate({ inputRange: [0, 1], outputRange: [sl.rise + 60, 0] });
   return (
-    <Modal visible transparent animationType="none" supportedOrientations={["portrait", "landscape"]} onRequestClose={keep} statusBarTranslucent>
+    <Modal visible transparent animationType="none" supportedOrientations={TABLET ? ["portrait", "landscape"] : ["portrait"]} onRequestClose={keep} statusBarTranslucent>
       <View {...holdTouches} style={{ flex: 1 }}>
         <Animated.View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.55)", opacity: shade }}>
           <Pressable accessibilityLabel="Close" style={{ flex: 1 }} onPress={keep} />
