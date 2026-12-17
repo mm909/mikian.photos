@@ -1,6 +1,7 @@
 import { createHash, randomInt } from "node:crypto";
 import { db } from "@/lib/db";
 import { blockedIds } from "@/lib/rowSocial";
+import { CHALLENGE } from "@/lib/row100k";
 import { followKey, raceCode, raceFollowPath } from "./raceScreen";
 import { allBoatsOf, bestAt, simSnapshot } from "./raceday2Live";
 import { fmtRaceSeconds } from "./raceday2";
@@ -34,6 +35,18 @@ export const LOBBY_METERS = [1000, 2000, 5000, 6000, 10000];
 export const OPEN_AFTER_MS = 60 * 60_000;
 
 const OFF_SPACE = "lobby";
+
+/* A ROWER BY THEIR NUMBER, ON THIS BOARD (the bug, owner, 2026-12-17: race day 2's wave 1 showed Mikian
+   Musser in it while his phone offered OPT IN, after putting himself on an erg and taking himself off). A
+   number is a rower's only within one board: the sample board in the same database has its own rower 1,
+   under his name, and a lookup by the number alone put THAT one on the erg. He was never in; the sample
+   him was, and stayed. Every number a race is given is read here, and a member who is not a rower of this
+   board is nobody in a race (strangersIn). */
+export const rowersByNum = (nums: number[]) => db.rowParticipant.findMany({ where: { challenge: CHALLENGE, rowerNumber: { in: nums } }, select: { id: true, rowerNumber: true, displayName: true } });
+export async function strangersIn(pids: string[]): Promise<Set<string>> {
+  if (!pids.length) return new Set();
+  return new Set((await db.rowParticipant.findMany({ where: { id: { in: [...new Set(pids)] }, challenge: { not: CHALLENGE } }, select: { id: true } })).map((p) => p.id));
+}
 const offKey = (pid: string) => `invites-off.${pid}`;
 
 export async function invitesOff(pid: string): Promise<boolean> {
@@ -311,7 +324,9 @@ const num3 = (n: number) => String(n).padStart(3, "0");
 
 export async function lobbiesOut(rows: LobbyRow[], meId: string, withResults = false): Promise<LobbyOut[]> {
   if (!rows.length) return [];
-  const members = await db.rowLobbyMember.findMany({ where: { lobbyId: { in: rows.map((r) => r.id) } } });
+  const allMembers = await db.rowLobbyMember.findMany({ where: { lobbyId: { in: rows.map((r) => r.id) } } });
+  const strange = await strangersIn(allMembers.map((m) => m.participantId));
+  const members = allMembers.filter((m) => !strange.has(m.participantId));
   const [heatRows, mySeats] = await Promise.all([
     db.rowLobbyHeat.findMany({ where: { lobbyId: { in: rows.map((r) => r.id) } }, select: { lobbyId: true, n: true } }),
     db.rowLobbySeat.findMany({ where: { lobbyId: { in: rows.map((r) => r.id) }, participantId: meId }, select: { lobbyId: true, heat: true, erg: true } }),
@@ -409,7 +424,7 @@ export async function inWithout(l: LobbyRow, meId: string): Promise<boolean> {
    want them to get those meters"): the director's pick puts the rower in the race, told by a push
    the first time. Not across a block, not one who turned "Others can add me to races" off, and not
    one who already said "This wasn't me" to this race. Answers whether they are in. */
-export async function creditIn(l: { id: string; title: string; startsAt: Date }, director: { id: string; displayName: string }, participantId: string, notify: (pid: string) => Promise<void>): Promise<boolean> {
+export async function creditIn(l: { id: string; title: string; startsAt: Date }, director: { id: string; displayName: string }, participantId: string, notify: (pid: string) => Promise<void>, /* Put on an erg: in only as long as they are on one (putOut), unless they were in already. */ onAnErg = false): Promise<boolean> {
   if (participantId !== director.id) {
     const blocked = await blockedIds(director.id).catch(() => [] as string[]);
     if (blocked.includes(participantId) || (await invitesOff(participantId))) return false;
@@ -418,6 +433,7 @@ export async function creditIn(l: { id: string; title: string; startsAt: Date },
   const had = await db.rowLobbyMember.findUnique({ where: k });
   if (had?.declinedAt && had.invitedBy) return false;
   await db.rowLobbyMember.upsert({ where: k, create: { lobbyId: l.id, participantId, invitedBy: director.id, invitedAt: new Date(), joinedAt: new Date() }, update: { joinedAt: had?.joinedAt ?? new Date(), invitedBy: had?.joinedAt ? had.invitedBy : director.id, invitedAt: had?.invitedAt ?? new Date() } });
+  if (onAnErg && !had?.joinedAt) await withBook(l.id, (b) => void ((b.put ??= {})[participantId] = { at: Date.now(), asked: !!had?.invitedAt }));
   if (participantId !== director.id && !had?.joinedAt) await notify(participantId);
   return true;
 }
@@ -428,6 +444,7 @@ export async function heatsOut(l: { id: string; meters: number; startsAt: Date; 
   const [heats, seats] = await Promise.all([db.rowLobbyHeat.findMany({ where: { lobbyId: l.id }, orderBy: { n: "asc" } }), db.rowLobbySeat.findMany({ where: { lobbyId: l.id }, orderBy: [{ heat: "asc" }, { erg: "asc" }] })]);
   const people = await db.rowParticipant.findMany({ where: { id: { in: [...new Set(seats.map((s) => s.participantId))] } }, select: { id: true, displayName: true, rowerNumber: true } });
   const who = new Map(people.map((p) => [p.id, p]));
+  const strange = await strangersIn(seats.map((s) => s.participantId));
   const top = Math.max(heatOf(l), ...heats.map((h) => h.n), ...seats.map((s) => s.heat));
   return Array.from({ length: top }, (_, i) => {
     const n = i + 1;
@@ -437,7 +454,7 @@ export async function heatsOut(l: { id: string; meters: number; startsAt: Date; 
       meters: h?.meters ?? l.meters,
       startsAt: n === heatOf(l) ? l.startsAt.getTime() : (h?.startsAt?.getTime() ?? null),
       seats: seats
-        .filter((s) => s.heat === n)
+        .filter((s) => s.heat === n && !strange.has(s.participantId))
         .map((s) => ({ erg: s.erg, rowerNumber: who.get(s.participantId)?.rowerNumber ?? 0, name: who.get(s.participantId)?.displayName ?? "A rower", me: s.participantId === meId, meters: s.meters, seconds: s.seconds })),
     };
   });
@@ -550,6 +567,9 @@ export async function closeIfOver(l: { id: string; startsAt: Date; meters: numbe
   const had = await resultOf(l.id, heat);
   if (had) return had;
   const gun = l.startsAt.getTime();
+  /* Last heard before the gun: never in this race (a warm-up on an erg they came off, or opted out). */
+  const now = Date.now();
+  boats = boats.filter((b) => now - b.age * 1000 >= gun);
   const why = judge(gun, l.meters, boats, racers);
   if (!why) return null;
   const r: RaceResult = { at: Date.now(), why, cap: raceCapMs(l.meters), board: boardOf(boats, wonOnMeters(raceWorkoutOf(l))) };
@@ -645,43 +665,108 @@ export async function droppedFrom(lobbyId: string, pid: string): Promise<boolean
    person is kept after the race. While a rower is on an erg, that phone speaks for them (lobbies/live
    asNum) and their own phone does not race. */
 export type ErgSeat = { by: string; byName: string; erg: number; from: "remote" | "added"; at: number };
-type ErgBook = { on: Record<string, ErgSeat>; log: { pid: string; by: string; erg: number; from: "remote" | "added"; at: number; off?: string }[] };
+/* `put`: who is in the race only because they were put on an erg (creditIn), and whether they had been asked
+   to it before; gone once they opt in themselves (ownIn) or come off the erg (putOut). */
+type ErgBook = { on: Record<string, ErgSeat>; log: { pid: string; by: string; erg: number; from: "remote" | "added"; at: number; off?: string }[]; put?: Record<string, { at: number; asked: boolean }> };
 const ergsKey = (lobbyId: string) => `ergs.${lobbyId}`;
-export async function ergsOf(lobbyId: string): Promise<ErgBook> {
-  const r = await db.rowSetting.findUnique({ where: { challenge_key: { challenge: OFF_SPACE, key: ergsKey(lobbyId) } }, select: { value: true } });
+const bookIn = (value: string | undefined): ErgBook => {
   try {
-    const v = r ? (JSON.parse(r.value) as ErgBook) : null;
+    const v = value ? (JSON.parse(value) as ErgBook) : null;
     return v && v.on && Array.isArray(v.log) ? v : { on: {}, log: [] };
   } catch {
     return { on: {}, log: [] };
   }
+};
+export async function ergsOf(lobbyId: string): Promise<ErgBook> {
+  const r = await db.rowSetting.findUnique({ where: { challenge_key: { challenge: OFF_SPACE, key: ergsKey(lobbyId) } }, select: { value: true } });
+  return bookIn(r?.value);
 }
-async function putErgs(lobbyId: string, b: ErgBook): Promise<void> {
-  const value = JSON.stringify({ on: b.on, log: b.log.slice(-400) });
-  await db.rowSetting.upsert({ where: { challenge_key: { challenge: OFF_SPACE, key: ergsKey(lobbyId) } }, create: { challenge: OFF_SPACE, key: ergsKey(lobbyId), value, updatedBy: "ergs" }, update: { value, updatedBy: "ergs" } });
+/* A change to a race's ergs, one at a time: two phones putting rowers on at once would each write the
+   whole book back, and the second would lose the first's. */
+async function withBook<T>(lobbyId: string, change: (b: ErgBook) => T): Promise<T> {
+  const key = ergsKey(lobbyId);
+  return db.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
+    const r = await tx.rowSetting.findUnique({ where: { challenge_key: { challenge: OFF_SPACE, key } }, select: { value: true } });
+    const b = bookIn(r?.value);
+    const was = JSON.stringify(b);
+    const out = change(b);
+    if (JSON.stringify(b) !== was) {
+      const value = JSON.stringify({ on: b.on, log: b.log.slice(-400), ...(b.put && Object.keys(b.put).length ? { put: b.put } : {}) });
+      await tx.rowSetting.upsert({ where: { challenge_key: { challenge: OFF_SPACE, key } }, create: { challenge: OFF_SPACE, key, value, updatedBy: "ergs" }, update: { value, updatedBy: "ergs" } });
+    }
+    return out;
+  });
 }
-/* On erg `erg` of `phone`'s phone. Answers the seat, or why not. */
-export async function onErg(lobbyId: string, pid: string, phone: { id: string; displayName: string }, erg: number, isHost: boolean): Promise<ErgSeat | string> {
-  const b = await ergsOf(lobbyId);
-  const had = b.on[pid];
-  if (had && had.by !== phone.id && !isHost) return `On ${had.byName}'s phone`;
-  const m = await db.rowLobbyMember.findUnique({ where: { lobbyId_participantId: { lobbyId, participantId: pid } }, select: { invitedBy: true, joinedAt: true } });
+/* On erg `erg` of `phone`'s phone. Answers the seat, or why not. Whoever was on that erg comes off it, and
+   out of the race if the erg is all that had them in it (putOut). */
+export async function onErg(l: { id: string; startsAt: Date }, pid: string, phone: { id: string; displayName: string }, erg: number, isHost: boolean): Promise<ErgSeat | string> {
+  const m = await db.rowLobbyMember.findUnique({ where: { lobbyId_participantId: { lobbyId: l.id, participantId: pid } }, select: { joinedAt: true } });
   if (!m?.joinedAt) return "Not in the race";
-  /* Another rower on that erg of this phone comes off it. */
-  for (const [other, s] of Object.entries(b.on)) if (other !== pid && s.by === phone.id && s.erg === erg) (delete b.on[other], b.log.push({ pid: other, by: s.by, erg: s.erg, from: s.from, at: Date.now(), off: "replaced" }));
-  const seat: ErgSeat = { by: phone.id, byName: phone.displayName, erg, from: had?.from ?? (m.invitedBy && m.invitedBy !== pid ? "added" : "remote"), at: Date.now() };
-  b.on[pid] = seat;
-  b.log.push({ pid, by: seat.by, erg, from: seat.from, at: seat.at });
-  await putErgs(lobbyId, b);
+  const replaced: string[] = [];
+  const seat = await withBook(l.id, (b): ErgSeat | string => {
+    const had = b.on[pid];
+    if (had && had.by !== phone.id && !isHost) return `On ${had.byName}'s phone`;
+    for (const [other, s] of Object.entries(b.on)) if (other !== pid && s.by === phone.id && s.erg === erg) (delete b.on[other], replaced.push(other), b.log.push({ pid: other, by: s.by, erg: s.erg, from: s.from, at: Date.now(), off: "replaced" }));
+    const now: ErgSeat = { by: phone.id, byName: phone.displayName, erg, from: had?.from ?? (b.put?.[pid] ? "added" : "remote"), at: Date.now() };
+    b.on[pid] = now;
+    b.log.push({ pid, by: now.by, erg, from: now.from, at: now.at });
+    return now;
+  });
+  for (const other of replaced) await putOut(l, other);
   return seat;
 }
+/* Off their erg, if on one. They stay in the race or not by putOut. */
 export async function offErg(lobbyId: string, pid: string, why = "off"): Promise<void> {
-  const b = await ergsOf(lobbyId);
-  const s = b.on[pid];
-  if (!s) return;
-  delete b.on[pid];
-  b.log.push({ pid, by: s.by, erg: s.erg, from: s.from, at: Date.now(), off: why });
-  await putErgs(lobbyId, b);
+  await withBook(lobbyId, (b) => {
+    const s = b.on[pid];
+    /* Out of the race some other way (opted out, the lockout): nothing more to undo. */
+    if (why !== "off" && b.put) delete b.put[pid];
+    if (!s) return;
+    delete b.on[pid];
+    b.log.push({ pid, by: s.by, erg: s.erg, from: s.from, at: Date.now(), off: why });
+  });
+}
+/* IN ONLY BY AN ERG IS OUT WITH IT (owner, 2026-12-17: "Right state: no one in"): a rower who never opted
+   in, put in the race by being put on an erg, leaves it when they come off every erg: taken off, another
+   rower put on it, the PM5 let go, the heat's sheet saved without them. Back to what they were: asked to
+   the race, or nothing to it. One who opted in themselves stays. Only before the gun: after it a rower off
+   an erg has rowed, and their result stands. */
+export async function putOut(l: { id: string; startsAt: Date }, pid: string): Promise<boolean> {
+  if (Date.now() >= l.startsAt.getTime()) return false;
+  if (await db.rowLobbySeat.findFirst({ where: { lobbyId: l.id, participantId: pid }, select: { erg: true } })) return false;
+  const mark = await withBook(l.id, (b) => {
+    const m = b.put?.[pid];
+    if (!m || b.on[pid]) return null;
+    delete b.put![pid];
+    return m;
+  });
+  if (!mark) return false;
+  await db.rowLobbyMember.updateMany({ where: { lobbyId: l.id, participantId: pid, seconds: null }, data: { joinedAt: null, ...(mark.asked ? {} : { invitedAt: null, invitedBy: null }) } });
+  return true;
+}
+/* They opted in themselves, or the director added them to the race by name: in, erg or no erg. */
+export async function ownIn(lobbyId: string, pid: string): Promise<void> {
+  if ((await ergsOf(lobbyId)).put?.[pid]) await withBook(lobbyId, (b) => void (b.put && delete b.put[pid]));
+}
+/* LEFT IN FROM BEFORE 12-17, when coming off an erg left the rower in the race: before the gun, off every
+   erg, put in by someone within the three seconds before they were first put on one, and never since in by
+   themselves (that would have moved their joinedAt). Taken out, once a race a server. */
+const healMemo = new Set<string>();
+export async function healLeftIn(rows: { id: string; startsAt: Date }[]): Promise<void> {
+  const ls = rows.filter((l) => !healMemo.has(l.id) && Date.now() < l.startsAt.getTime());
+  if (!ls.length) return;
+  for (const l of ls) healMemo.add(l.id);
+  const books = await db.rowSetting.findMany({ where: { challenge: OFF_SPACE, key: { in: ls.map((l) => ergsKey(l.id)) } }, select: { key: true, value: true } });
+  for (const row of books) {
+    const id = row.key.slice("ergs.".length);
+    const b = bookIn(row.value);
+    const off = [...new Set(b.log.map((x) => x.pid))].filter((pid) => !b.on[pid] && !b.put?.[pid]);
+    if (!off.length) continue;
+    const [members, seats] = await Promise.all([db.rowLobbyMember.findMany({ where: { lobbyId: id, participantId: { in: off }, joinedAt: { not: null }, invitedBy: { not: null }, seconds: null }, select: { participantId: true, joinedAt: true } }), db.rowLobbySeat.findMany({ where: { lobbyId: id, participantId: { in: off } }, select: { participantId: true } })]);
+    const stuck = members.filter((m) => !seats.some((s) => s.participantId === m.participantId) && b.log.some((x) => x.pid === m.participantId && !x.off && x.at >= m.joinedAt!.getTime() && x.at - m.joinedAt!.getTime() < 3000)).map((m) => m.participantId);
+    if (stuck.length) await db.rowLobbyMember.updateMany({ where: { lobbyId: id, participantId: { in: stuck } }, data: { joinedAt: null } });
+  }
 }
 
 /* ONE RACE AT A TIME (owner, 2026-12-16: "Overlap: DON'T allow the opt-in ... Only one race at a time"):

@@ -11,7 +11,7 @@ import { LOBBIES_PATH, type LobbyList } from "./Lobbies";
 import { WorkoutPicker } from "./WorkoutPicker";
 import { pieceKey, workoutWords, type Workout } from "../erg/workout";
 import { raceWords, raceWorkout, type RaceWorkout } from "../erg/raceWorkout";
-import { armRace, assign, clearPractice, endScan, nextFree, pair, pairFake, practice, setAllPiece, setRoomRace, setRoomWave, setSending, startScan, unpair, useRoom, type Slot } from "../erg/roomErgs";
+import { armRace, assign, clearPractice, endScan, ergChanged, nextFree, pair, pairFake, practice, setAllPiece, setRoomRace, setRoomWave, setSending, startScan, syncRace, unpair, useRoom, type Slot } from "../erg/roomErgs";
 
 /* THE ROOM'S ERGS, THE SCREEN (erg/roomErgs.ts has the why). White on black, race day's look: the
  * wave, ten lines ERG 1 to ERG 10, and SEND TO THE RACE. A line: the erg's number, its monitor (PAIR
@@ -270,6 +270,8 @@ function WaveErgs({ onClose, wave: lock, title, race: raceLock }: { onClose: () 
  *   THE OTHERS     who races from their own phone, and who is on an erg on another phone.
  *   THE CODE       remote rowers opt in with it: COPY THE FOLLOW LINK.
  * Open to every rower in the race (the site: lobbies onerg); ROW Dev's fake PM5 stays the admin's. */
+/* Who the site has on an erg on this phone (lobbies.ts ergsOf). */
+export const hereOf = (joined: { name: string; numStr: string; erg?: { n: number; here: boolean } | null }[]) => joined.filter((j) => j.erg?.here && j.numStr).map((j) => ({ n: j.erg!.n, id: String(Number(j.numStr)), name: j.name }));
 type One = { lobby: { joined: { name: string; numStr: string; me: boolean; erg?: { n: number; by: string; here: boolean; from: "remote" | "added" } | null }[] } };
 function RaceErgs({ race, onClose }: { race: { id: string; title: string; meters?: number; startsAt?: number; code?: string; follow?: string; director?: boolean; workout?: RaceWorkout | null }; onClose: () => void }) {
   const room = useRoom();
@@ -292,11 +294,24 @@ function RaceErgs({ race, onClose }: { race: { id: string; title: string; meters
   const [assigning, setAssigning] = useState<number | null>(null);
   const [said, setSaid] = useState("");
   const [copied, setCopied] = useState(false);
-  const one = useLoad(() => api<One>(`${LOBBIES_PATH}?id=${encodeURIComponent(race.id)}`), [race.id], `${LOBBIES_PATH}?id=${race.id}`);
-  const joined = one.data?.lobby.joined ?? [];
+  /* The race's own list, every five seconds, and this phone's ergs kept to it (erg/roomErgs.ts syncRace). */
+  const [joined, setJoined] = useState<One["lobby"]["joined"]>([]);
+  const read = async () => {
+    const at = Date.now();
+    const r = await api<One>(`${LOBBIES_PATH}?id=${encodeURIComponent(race.id)}`).catch(() => null);
+    if (!r) return;
+    setJoined(r.lobby.joined);
+    syncRace(race.id, hereOf(r.lobby.joined), at);
+  };
+  useEffect(() => {
+    void read();
+    const t = setInterval(() => void read(), 5000);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [race.id]);
   const used = new Set(room.slots.map((s) => s.found?.id).filter(Boolean));
   const taken = new Set(room.slots.map((s) => s.racer?.id).filter(Boolean));
-  const ergs = room.slots.filter((s) => s.state !== "empty");
+  const ergs = room.slots.filter((s) => s.state !== "empty" || s.racer);
   const free = ergs.filter((s) => !s.racer).length;
   const m = race.meters ? raceWords({ meters: race.meters, workout: piece }) : "the race";
   /* Who is connected from their own phone: on the water in the race's live read. */
@@ -316,22 +331,23 @@ function RaceErgs({ race, onClose }: { race: { id: string; title: string; meters
       if (r) {
         const num = Number(r.id.startsWith("n:") ? r.id.slice(2) : r.id);
         await api(LOBBIES_PATH, { body: { action: "onerg", id: race.id, rowerNumber: num, erg: n } });
-        assign(n, { id: String(num), name: r.name });
+        assign(n, { id: String(num), name: r.name }, true);
       } else assign(n, null);
     } catch (e) {
       setSaid(e instanceof Error ? e.message : "Couldn't put them on.");
     }
-    void one.reload();
+    ergChanged();
+    void read();
   };
   /* DISCONNECT: the PM5 let go, and the rower on it off this phone. */
   const drop = (sl: Slot) => {
-    if (sl.racer) void api(LOBBIES_PATH, { body: { action: "offerg", id: race.id, rowerNumber: Number(sl.racer.id) } }).catch(() => null).then(() => void one.reload());
     unpair(sl.n);
-    assign(sl.n, null);
+    /* Off it on the site first; a failed call leaves them on the erg, said, to take off again. */
+    if (sl.racer) void putOn(sl.n, null);
   };
   const card = (sl: Slot) => {
     const v = sl.live;
-    const conn = sl.state === "on" ? "Connected" : sl.state === "connecting" ? "Connecting" : "Dropped";
+    const conn = sl.state === "on" ? "Connected" : sl.state === "connecting" ? "Connecting" : sl.state === "dropped" ? "Dropped" : "Not connected";
     const setWord = !sl.racer ? "" : sl.set === "set" ? `Set · ${m}` : sl.set === "sending" ? `Sending ${m}` : sl.set === "not set" ? `Not set · sending again` : `Sends ${m}`;
     return (
       <View key={sl.n} style={{ borderWidth: 1, borderColor: K.line, borderRadius: 16, padding: 16, marginTop: 12, backgroundColor: K.card }}>
@@ -344,7 +360,7 @@ function RaceErgs({ race, onClose }: { race: { id: string; title: string; meters
               <Text style={kmono(10, sl.state === "dropped" ? K.warn : K.ink)}>{conn}</Text>
             </View>
           </View>
-          {sl.state === "dropped" ? <SmallBtn label="Reconnect" onPress={() => (setPairing(sl.n), void startScan())} /> : <SmallBtn label="Disconnect" onPress={() => drop(sl)} />}
+          {sl.state === "dropped" || sl.state === "empty" ? <SmallBtn label={sl.state === "empty" ? "Connect" : "Reconnect"} onPress={() => (setPairing(sl.n), void startScan())} /> : <SmallBtn label="Disconnect" onPress={() => drop(sl)} />}
         </View>
         <View style={{ height: 1, backgroundColor: K.line, marginVertical: 12 }} />
         {sl.racer ? (

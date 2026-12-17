@@ -21,7 +21,8 @@ import { toLog } from "../toLog";
 import { LOBBIES_PATH, youIn, type LobbyList } from "./Lobbies";
 import { SwipeBack } from "../live/SwipeBack";
 import { raceBarKick } from "../live/RaceBar";
-import { armRace, useRoom } from "../erg/roomErgs";
+import { armRace, syncRace, useRoom } from "../erg/roomErgs";
+import { hereOf } from "./RoomErgs";
 import { EndSheet } from "./EndRow";
 import { raceWords, raceUnder, raceWorkout, wonOnMeters, type RaceWorkout } from "../erg/raceWorkout";
 import { monitorMatches, pieceKey } from "../erg/workout";
@@ -157,10 +158,12 @@ function Room({ lobby, onClose, onGo, pushed }: { lobby: RoomOpen; onClose: () =
      two at once (2:00 and 2:30 overlap must be clear)"). */
   const lists = useLoad(() => api<LobbyList>(LOBBIES_PATH), [lobby.id], LOBBIES_PATH);
 
-  const read = () =>
-    api<Info>(`${PATH}?id=${encodeURIComponent(lobby.id)}`)
-      .then((r) => (setInfo(r), setBad("")))
+  const read = () => {
+    const at = Date.now();
+    return api<Info>(`${PATH}?id=${encodeURIComponent(lobby.id)}`)
+      .then((r) => (setInfo(r), setBad(""), syncRace(lobby.id, hereOf(r.lobby.joined), at)))
       .catch((e) => setBad(e instanceof Error ? e.message : "No connection."));
+  };
   useEffect(() => {
     void read();
     setLobby(lobby.id);
@@ -212,7 +215,11 @@ function Room({ lobby, onClose, onGo, pushed }: { lobby: RoomOpen; onClose: () =
      not in it unless they opt in, 12-16c). */
   const inRace = !out && !!L && youIn(L);
   /* ON AN ERG ON SOMEONE'S PHONE (12-16c): that phone races for them; theirs does not, and needs no PM5. */
-  const seated = !!snap?.seated;
+  /* On an erg on THIS phone too (12-17): the site's live read says nothing of it, and the room warned a
+     director who had put himself on erg 1 that he was not connected, then put him out at the lockout. */
+  const myErg = L?.joined.find((j) => j.me)?.erg ?? null;
+  const seat: { erg: number; by?: string } | null = snap?.seated ?? (inRace && myErg ? { erg: myErg.n, by: myErg.here ? undefined : myErg.by } : null);
+  const seated = !!seat;
   const needsPm5 = inRace && !seated;
   const ergOn = erg?.phase === "live";
   const demo = !!erg?.demo;
@@ -492,8 +499,9 @@ function Room({ lobby, onClose, onGo, pushed }: { lobby: RoomOpen; onClose: () =
 
   /* ---- who is in, before the gun ---- */
   const onWater = new Set(boats.map((b) => b.name));
+  /* THE SITE'S LIST AND NOTHING ELSE (12-17): the button reads it too (youIn). A boat heard from a minute ago
+     was added to it, so a rower just taken off an erg, or just opted out, was still in over an OPT IN. */
   const joined: Joined[] = [...(L?.joined ?? [])];
-  for (const b of boats) if (!joined.some((j) => j.name === b.name || (j.me && b.k === snap?.me))) joined.push({ name: b.name, numStr: "", me: b.k === snap?.me, best: b.best ?? null });
   const secs = (v?: string | null) => (v ? v.split(":").map(Number).reduce((a, x) => a * 60 + x, 0) : Infinity);
   joined.sort((a, b) => (a.me !== b.me ? (a.me ? -1 : 1) : secs(a.best) - secs(b.best)));
   const connectedMe = inRace && ergOn;
@@ -531,7 +539,7 @@ function Room({ lobby, onClose, onGo, pushed }: { lobby: RoomOpen; onClose: () =
       </View>
       <Text numberOfLines={2} style={{ fontFamily: F.black, fontSize: 22, lineHeight: 26, color: K.ink, textTransform: "uppercase", marginTop: 2 }}>{title}</Text>
       {/* The erg the director put this rower on; the rest of the director's bar is in SETTINGS (12-16). */}
-      {snap?.seated ? <Text style={[kmono(10, "#2b9ad6", 0.12), { marginTop: 8 }]}>{`You're on erg ${snap.seated.erg}${snap.seated.by ? ` · ${snap.seated.by}'s phone` : ""}`}</Text> : null}
+      {seat ? <Text style={[kmono(10, "#2b9ad6", 0.12), { marginTop: 8 }]}>{`You're on erg ${seat.erg}${seat.by ? ` · ${seat.by}'s phone` : ""}`}</Text> : null}
     </View>
   );
 
@@ -559,7 +567,7 @@ function Room({ lobby, onClose, onGo, pushed }: { lobby: RoomOpen; onClose: () =
             {out && lockedOut && phase === "live" ? <Text style={[kmono(10, K.warn, 0.1), { marginTop: 6 }]}>Not connected in time · watching</Text> : null}
             {/* While it is on: no title, distance or start line (12-16b: "cut"); the course says the distance. */}
             {phase === "done" ? titleBlock : null}
-            {phase !== "done" && snap?.seated ? <Text style={[kmono(10, "#2b9ad6", 0.12), { marginTop: 6 }]}>{`You're on erg ${snap.seated.erg}`}</Text> : null}
+            {phase !== "done" && seat ? <Text style={[kmono(10, "#2b9ad6", 0.12), { marginTop: 6 }]}>{`You're on erg ${seat.erg}`}</Text> : null}
             {phase === "done" ? (
               <Results res={res} end={end} me={snap?.me} meters={meters} byClock={byClock} onPick={(k) => (boats.some((b) => b.k === k) ? setPick(k) : null)} />
             ) : (
@@ -795,7 +803,7 @@ function Room({ lobby, onClose, onGo, pushed }: { lobby: RoomOpen; onClose: () =
           <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, alignItems: "center", justifyContent: "center" }}>
             <Text style={kmono(12, K.gray, 0.3)}>{`${title} · ${pieceWords}`}</Text>
             <Text style={{ fontFamily: F.black, fontSize: wide ? 150 : 180, lineHeight: wide ? 160 : 190, color: K.ink, fontVariant: ["tabular-nums"] }}>{Math.ceil(toGun)}</Text>
-            {ergOn && !seated ? <Text style={kmono(12, K.gray, 0.3)}>{demo ? "Demo rower" : erg?.name || "PM5"}</Text> : seated ? <Text style={kmono(12, "#2b9ad6", 0.3)}>{`Erg ${snap?.seated?.erg ?? ""}`}</Text> : null}
+            {ergOn && !seated ? <Text style={kmono(12, K.gray, 0.3)}>{demo ? "Demo rower" : erg?.name || "PM5"}</Text> : seated ? <Text style={kmono(12, "#2b9ad6", 0.3)}>{`Erg ${seat?.erg ?? ""}`}</Text> : null}
           </View>
         ) : null}
         {beat !== null ? <Beat beat={beat} /> : null}

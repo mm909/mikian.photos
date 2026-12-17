@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { avatarsFor, blockedIds } from "@/lib/rowSocial";
-import { LOBBY_SEL, OPEN_AFTER_MS, SIM_HOST, heatKey, heatOf, lobbiesClosedTo, mayView, raceDaysOf, raceWorkoutOf, resultsOf, settle, wonOnMeters, type LobbyRow } from "@/app/row100k/lobbies";
+import { LOBBY_SEL, OPEN_AFTER_MS, SIM_HOST, heatKey, heatOf, lobbiesClosedTo, mayView, raceDaysOf, raceWorkoutOf, resultsOf, settle, strangersIn, wonOnMeters, type LobbyRow } from "@/app/row100k/lobbies";
 import { bestAt, simSnapshot, snapOf, type LiveBoat } from "@/app/row100k/raceday2Live";
 import { fmtRaceSeconds } from "@/app/row100k/raceday2";
 import { simFieldOf } from "@/app/row100k/devSims";
@@ -86,7 +86,9 @@ export async function GET(req: Request) {
       db.rowLobby.findMany({ where: { cancelledAt: null, OR: [{ private: false }, { passHash: { not: null } }], hostId: { notIn: hidden }, startsAt: { lte: new Date(now), gt: new Date(now - 14 * 86_400_000) } }, select: LOBBY_SEL, orderBy: { startsAt: "desc" }, take: 60 }),
     ]);
     const lobbies = new Map<string, LobbyRow>([...mineL, ...allL].map((l) => [l.id, l]));
-    const members = await db.rowLobbyMember.findMany({ where: { lobbyId: { in: [...lobbies.keys()] }, joinedAt: { not: null } }, select: { lobbyId: true, participantId: true, meters: true, seconds: true } });
+    const inAll = await db.rowLobbyMember.findMany({ where: { lobbyId: { in: [...lobbies.keys()] }, joinedAt: { not: null } }, select: { lobbyId: true, participantId: true, meters: true, seconds: true } });
+    const strange = await strangersIn(inAll.map((m) => m.participantId));
+    const members = inAll.filter((m) => !strange.has(m.participantId));
     const people = await db.rowParticipant.findMany({ where: { id: { in: [...new Set(members.map((m) => m.participantId))] } }, select: { id: true, displayName: true, rowerNumber: true } });
     const who = new Map(people.map((p) => [p.id, { name: p.displayName, numStr: num3(p.rowerNumber) }]));
     /* A race the site has called (lobbies.ts closeIfOver: everyone home, everyone left, the limit) is
@@ -147,7 +149,9 @@ export async function GET(req: Request) {
   const ids = (q.get("ids") ?? "").split(",").map((s) => s.trim()).filter((s) => /^[a-z0-9]{1,40}$/i.test(s)).slice(0, 30);
   if (!ids.length) return yes({ cards: {} });
   const ls = await db.rowLobby.findMany({ where: { id: { in: ids }, cancelledAt: null }, select: LOBBY_SEL });
-  const members = await db.rowLobbyMember.findMany({ where: { lobbyId: { in: ls.map((l) => l.id) }, joinedAt: { not: null } }, select: { lobbyId: true, participantId: true, meters: true, seconds: true, joinedAt: true }, orderBy: { joinedAt: "asc" } });
+  const inAll = await db.rowLobbyMember.findMany({ where: { lobbyId: { in: ls.map((l) => l.id) }, joinedAt: { not: null } }, select: { lobbyId: true, participantId: true, meters: true, seconds: true, joinedAt: true }, orderBy: { joinedAt: "asc" } });
+  const strange = await strangersIn(inAll.map((m) => m.participantId));
+  const members = inAll.filter((m) => !strange.has(m.participantId));
   const pids = [...new Set(members.map((m) => m.participantId))];
   const [people, faces] = await Promise.all([db.rowParticipant.findMany({ where: { id: { in: pids } }, select: { id: true, displayName: true, rowerNumber: true } }), avatarsFor(pids)]);
   const who = new Map(people.map((p) => [p.id, { name: p.displayName, numStr: num3(p.rowerNumber) }]));

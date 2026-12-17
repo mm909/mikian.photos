@@ -27,7 +27,7 @@ import { raceWorkout, type RaceWorkout } from "./raceWorkout";
 export const SLOTS = 10;
 /* `set`: the race's workout on this erg, read back off the monitor (keepSet, 12-16b): "" not tried,
    "sending", "set", "not set" (sent, and the monitor does not say it yet). */
-export type Slot = { n: number; found: Found | null; link: ErgLink | null; live: Live | null; racer: { id: string; name: string } | null; state: "empty" | "connecting" | "on" | "dropped"; practice: boolean; error: string; set?: "" | "sending" | "set" | "not set"; sentAt?: number; mark?: number; /* What the monitor last said it is set to (model.ts said), for the read-back of any workout (12-16c). */ said?: () => MonitorSaid | null; /* A fake erg: the piece it took (pieceKey). */ took?: string };
+export type Slot = { n: number; found: Found | null; link: ErgLink | null; live: Live | null; racer: { id: string; name: string } | null; /* Put on by the race's own list (syncRace): off the list, off this phone. */ site?: boolean; state: "empty" | "connecting" | "on" | "dropped"; practice: boolean; error: string; set?: "" | "sending" | "set" | "not set"; sentAt?: number; mark?: number; /* What the monitor last said it is set to (model.ts said), for the read-back of any workout (12-16c). */ said?: () => MonitorSaid | null; /* A fake erg: the piece it took (pieceKey). */ took?: string };
 
 type Store = { slots: Slot[]; wave: number; /* A race this phone directs, in place of race day 2's wave (owner, 2026-12-13: "Ergs on this phone ... assign a rower"). */ race: { id: string; title: string } | null; sending: boolean; found: Found[]; scanning: boolean; sent: number; error: string };
 let st: Store = { slots: Array.from({ length: SLOTS }, (_, i) => ({ n: i + 1, found: null, link: null, live: null, racer: null, state: "empty", practice: false, error: "" })), wave: 1, race: null, sending: false, found: [], scanning: false, sent: 0, error: "" };
@@ -45,7 +45,7 @@ const listen = (f: () => void) => {
 };
 export const useRoom = (): Store => useSyncExternalStore(listen, () => st, () => st);
 export const setRoomWave = (w: number) => put({ wave: w, race: null, slots: st.slots.map((x) => ({ ...x, racer: null })) });
-export const setRoomRace = (r: { id: string; title: string }) => put({ race: r, slots: st.slots.map((x) => ({ ...x, racer: null, set: "" })) });
+export const setRoomRace = (r: { id: string; title: string }) => put({ race: r, slots: st.slots.map((x) => ({ ...x, racer: null, site: false, set: "" })) });
 
 /* THE RACE'S WORKOUT, KEPT ON EVERY ERG (owner, 2026-12-16: "add erg → assign a rower → the race's
  * workout is sent to that erg automatically → read back at ~30 s and ~15 s before the start and re-set
@@ -145,7 +145,26 @@ export function pairFake(n: number): void {
   putSlot(n, { found: { id: `fake-${n}`, name: `Fake PM5 ${n}` }, link, live: model.get(), state: "on", practice: true, set: "", sentAt: 0, mark: 0, error: "" });
 }
 /* The first erg with nothing on it (ADD AN ERG). */
-export const nextFree = (): number | null => st.slots.find((x) => x.state === "empty")?.n ?? null;
+export const nextFree = (): number | null => (st.slots.find((x) => x.state === "empty" && !x.racer) ?? st.slots.find((x) => x.state === "empty"))?.n ?? null;
+
+/* THE RACE'S LIST IS WHO IS ON THIS PHONE'S ERGS (12-17, the bug: a rower off an erg was still in, and a
+   phone that was gone kept a rower nobody could take off). Read off the site (lobbies.ts ergsOf): a rower
+   it has on an erg here that this phone does not (the app was closed) comes back on that erg, its PM5 to
+   connect again; one it no longer has here (opted out, the lockout, the director moved them) comes off.
+   `readAt`: when the read was asked; one from before this phone's own last change says nothing. */
+let changedAt = 0;
+export const ergChanged = () => {
+  changedAt = Date.now();
+};
+export function syncRace(raceId: string, here: { n: number; id: string; name: string }[], readAt: number): void {
+  if (st.race?.id !== raceId || readAt <= changedAt) return;
+  for (const s of st.slots) {
+    const want = here.find((h) => h.n === s.n);
+    if (want && s.racer?.id !== want.id && (!s.racer || s.site)) putSlot(s.n, { racer: { id: want.id, name: want.name }, site: true, set: "", sentAt: 0, mark: 0 });
+    else if (!want && s.racer && s.site) putSlot(s.n, { racer: null, site: false, set: "", sentAt: 0, mark: 0 });
+    else if (want && s.racer && !s.site) putSlot(s.n, { site: true });
+  }
+}
 
 /* A HEAT ONTO THE ERGS (owner, 2026-12-14: "load up that like config sheet"): the race's config
    sheet for one heat (screens/RaceDirector.tsx), each rower onto the erg of the same number; an erg
@@ -270,7 +289,7 @@ export function unpair(n: number): void {
   s?.link?.stop();
   putSlot(n, { found: null, link: null, live: null, state: "empty", practice: false, error: "", set: "", sentAt: 0, mark: 0 });
 }
-export const assign = (n: number, racer: { id: string; name: string } | null) => (putSlot(n, { racer, set: "", sentAt: 0, mark: 0 }), keepSet());
+export const assign = (n: number, racer: { id: string; name: string } | null, site = false) => (putSlot(n, { racer, site: !!racer && site, set: "", sentAt: 0, mark: 0 }), keepSet());
 /* Who a wave's erg speaks as (12-15): a room entry's id as it always was ("e:" put on it), or
    "n:<rower number>" (anyone on ROW, found by the search) or "t:<name>" (a name typed in), as the
    lobby's ADD ERG puts them on. */
