@@ -157,7 +157,7 @@ export function RacesPage({ connected, onRoom, onClose, roomOpen }: { /* A PM5 i
             <BackIcon size={26} />
           </Pressable>
           <Text style={{ flex: 1, textAlign: "center", fontFamily: F.black, fontSize: 30, lineHeight: 34, color: C.ink, textTransform: "uppercase" }}>Races</Text>
-          <View style={{ width: 64, alignItems: "flex-end" }}>
+          <View style={{ minWidth: 64, alignItems: "flex-end" }}>
             <StartButton onPress={door.open} />
           </View>
         </View>
@@ -178,12 +178,14 @@ export function RacesPage({ connected, onRoom, onClose, roomOpen }: { /* A PM5 i
   );
 }
 
-/* START at the head's right: blue, the one thing on the page that makes something. */
+/* START at the head's right: blue, the one thing on the page that makes something. ONE LINE, always (owner,
+   2026-12-17: it wrapped, "STAR" over "T"): it keeps its own width and its word never breaks, whatever box or
+   type size it is in. */
 export function StartButton({ onPress }: { onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel="Start a race or enter a code" onPress={onPress} hitSlop={8} style={({ pressed }) => ({ height: 36, paddingHorizontal: 12, borderRadius: 18, backgroundColor: C.accent, flexDirection: "row", alignItems: "center", gap: 4, opacity: pressed ? 0.8 : 1 })}>
-      <Text style={{ fontFamily: F.black, fontSize: 18, lineHeight: 20, color: C.onAccent }}>+</Text>
-      <Text style={{ fontFamily: F.black, fontSize: 13, color: C.onAccent, textTransform: "uppercase" }}>Start</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel="Start a race or enter a code" onPress={onPress} hitSlop={8} style={({ pressed }) => ({ flexShrink: 0, height: 34, minWidth: 84, paddingHorizontal: 12, borderRadius: 17, backgroundColor: C.accent, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, opacity: pressed ? 0.8 : 1 })}>
+      <Text maxFontSizeMultiplier={1} style={{ flexShrink: 0, fontFamily: F.black, fontSize: 17, lineHeight: 19, color: C.onAccent }}>+</Text>
+      <Text numberOfLines={1} ellipsizeMode="clip" maxFontSizeMultiplier={1} style={{ flexShrink: 0, fontFamily: F.black, fontSize: 13, lineHeight: 17, color: C.onAccent, textTransform: "uppercase" }}>Start</Text>
     </Pressable>
   );
 }
