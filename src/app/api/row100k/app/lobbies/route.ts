@@ -122,11 +122,16 @@ export async function GET(req: Request) {
   }
   const outs = outs0.filter((o) => !o.series || done(o) || o.mine === "joined" || nowOf.get(`${o.host.name}|${o.code}`) === o.id);
   const byStart = (a: { startsAt: number }, b: { startsAt: number }) => a.startsAt - b.startsAt;
+  /* NO PAST RACE NOBODY FINISHED (owner, 2026-12-16 night: "if no one completed it, then we can probably
+     drop it"), as the races route's history: someone home on its results, or on a membership. */
+  const doneIds = outs.filter(done).map((o) => o.id);
+  const homeAt = new Set((await db.rowLobbyMember.findMany({ where: { lobbyId: { in: doneIds }, seconds: { not: null } }, select: { lobbyId: true } })).map((m) => m.lobbyId));
+  for (const [id, r] of unsettled as Map<string, { board?: { status: string }[] }>) if (r?.board?.some((b) => b.status === "finished")) homeAt.add(id);
   return yes({
     open: outs.filter((o) => !done(o) && (!o.private || o.locked) && o.mine === null).sort(byStart),
     invites: outs.filter((o) => !done(o) && o.mine === "invited" && o.startsAt > Date.now()).sort(byStart),
     mine: outs.filter((o) => !done(o) && (o.mine === "host" || o.mine === "joined")).sort(byStart),
-    history: outs.filter((o) => done(o) && (o.mine === "host" || o.mine === "joined")).sort((a, b) => b.startsAt - a.startsAt),
+    history: outs.filter((o) => done(o) && (o.mine === "host" || o.mine === "joined") && (homeAt.has(o.id) || (o.sim && !!o.end))).sort((a, b) => b.startsAt - a.startsAt),
     invitesOff: await invitesOff(me.id),
   });
 }

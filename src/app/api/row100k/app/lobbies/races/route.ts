@@ -38,6 +38,8 @@ type HistoryRow = {
   mine: { meters: number | null; time: string | null } | null;
   winner: { name: string; time: string | null; meters: number | null } | null;
   sim: boolean;
+  /* How many came home: a race over that nobody finished is not listed (homeN 0, below). */
+  homeN?: number;
   /* Race day's black card on the past side too (12-16b). */
   raceday?: boolean;
 };
@@ -108,12 +110,18 @@ export async function GET(req: Request) {
         mine: meAt >= 0 ? { meters: st[meAt].meters, time: st[meAt].seconds !== null ? fmtRaceSeconds(st[meAt].seconds as number) : null } : null,
         winner: first ? { name: first.name, time: first.seconds !== null ? fmtRaceSeconds(first.seconds) : null, meters: first.meters } : null,
         sim: l.hostId === SIM_HOST,
+        homeN: st.filter((x) => x.seconds !== null).length,
         raceday: racedays.has(l.id),
       });
     }
     const inIds = new Set(mineL.map((l) => l.id));
     const byStart = (a: HistoryRow, b: HistoryRow) => b.startsAt - a.startsAt;
-    return yes({ mine: [...rows.values()].filter((r) => inIds.has(r.id)).sort(byStart), all: allL.map((l) => rows.get(l.id)!).filter((r) => r && (r.state === "live" || r.winner)).sort((a, b) => (a.state === b.state ? b.startsAt - a.startsAt : a.state === "live" ? -1 : 1)) });
+    /* NO PAST RACE NOBODY FINISHED (owner, 2026-12-16 night: "I can probably drop past races where no one
+       rowed. Like if no one completed it, then we can probably drop it"): a race over with nobody home
+       (emptied, everyone left, nobody finished; a cancelled one was never read) is left off the past,
+       mine and everyone's alike. Nothing is deleted; it is not listed. One on the water stays. */
+    const listed = (r: HistoryRow) => r.state === "live" || (r.homeN ?? 0) > 0;
+    return yes({ mine: [...rows.values()].filter((r) => inIds.has(r.id) && listed(r)).sort(byStart), all: allL.map((l) => rows.get(l.id)!).filter((r) => r && listed(r) && (r.state === "live" || r.winner)).sort((a, b) => (a.state === b.state ? b.startsAt - a.startsAt : a.state === "live" ? -1 : 1)) });
   }
 
   /* THE CARDS' EXTRAS for the races the list already shows. */
