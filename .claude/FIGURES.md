@@ -176,4 +176,17 @@ ROW review sheet, 12-16 evening (real screenshots of the ROW Dev build, main fc0
 | 137 | End of a row, and watching a race | Settings › Developer › Live races (ROW Dev, admin only): the live card three ways, the rac |
 | 138 | End of a row, and watching a race | The picker, dark. |
 
-Next free number: **139**.
+## Fig. 139 to 144 · The month, every month a mountain; no slash · 2026-12-16 night
+
+`.claude/100k-month-looks-round3b-2026-12-16.pdf` (sources `.claude/month-looks/round3b.html`). Screenshots of the ROW Dev build. Added to round 3. Fig. 142 replaces Fig. 53 (the same page, 1226 where it said 12/26).
+
+| Fig. | Page | On the page | The screen |
+|---|---|---|---|
+| 139 | 1 | Round 3, added · Every month a mountain | Events tab, the past side |
+| 140 | 1 | Round 3, added · Every month a mountain | The same, dark |
+| 141 | 1 | Round 3, added · Every month a mountain | 1026's page |
+| 142 | 2 | Round 3, added · No slash, and which mountain is which | 1226's page, no slash |
+| 143 | 2 | Round 3, added · No slash, and which mountain is which | 1126's page |
+| 144 | 2 | Round 3, added · No slash, and which mountain is which | 1126's page, dark |
+
+Next free number: **145**.

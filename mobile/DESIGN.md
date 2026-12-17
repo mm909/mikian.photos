@@ -2316,7 +2316,12 @@ BUILT (`screens/MonthLooks.tsx`, one look; App.tsx `topBg`):
 
 Checked on the web build against the read-only stand-in (the live site's public board and stats, the viewer as rower 001): the events tab, December's page and September's, light and dark, the whole page to its foot, the store app's page beside it (figures 52 to 60). Not checked: a phone (the top strip over the head on a real notch, the pull down), a signed-out rower.
 
-OPEN, his: "16 days left" or "Day 16 of 31" on the rule; then his fixes, and live.
+ADDED THE SAME NIGHT (he was testing ROW Dev; said in the main ROW session and passed here)
+- **Every month a mountain.** "The events are now for the like 12/26, they're now mountains. Also, I want the other events, the other like 11/26, 10/26, and 09/26 — I want those to also be redone as mountains, different ones, and we should have the intention that we select the mountain for this to be modeled after." Built: on the events tab's past side a month that is over wears the same card as the live one (its number, FINAL, his meters, everyone's) over its own peak. The peak is the one its 100K badge already wears (`badges.tsx` PEAKS, his own idea of 11-29, fixed for good): 0926 Denali, 1026 Rainier, 1126 Whitney, 1226 Shasta, then Grand Teton, Half Dome, Hood, Longs Peak, Mount Washington, Pikes Peak, Mount Mitchell, Mauna Kea. One blue for all; the ridge tells them apart. Past 100K the card says his meters alone ("180,000 m"), as the page's head does. The ridges were not redrawn: they are the live badges' own.
+- **No slash on the page.** "When we do 12/26, we don't want that slash there. We just want the numbers, so no slash on this page." The rule over the squares says 1226, the heads 1226 ATHLETE and 1226 PARTICIPANT. The app's own head already said 1226, so the page says it twice, 90 points apart: asked.
+- Figures 139 to 144 (`.claude/100k-month-looks-round3b-2026-12-16.pdf`). Checked on the web build, light and dark; not on a phone.
+
+OPEN, his: "16 days left" or "Day 16 of 31" on the rule; 1226 on the rule under the 1226 in the head, or the days left alone; whether the twelve peaks are the ones he wants; then his fixes, and live.
 
 ## Round 12-16b · PM5 proof
 

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The month · every month a mountain, no slash · ROW Dev · Dec 16, 2026</title>
+<link rel="stylesheet" href="base.css">
+<style>
+/* Round 3, added the same night (2026-12-16): the months that are over wear their own mountains, and the
+   page says 1226, not 12/26. Screenshots of the app's web build, fed the live site's own public boards
+   with the viewer marked as rower 001. */
+.shot { width: 310px; flex: none; }
+.shot .f { width: 310px; height: 657px; border-radius: 34px; border: 7px solid #15171a; overflow: hidden; background: #fff; position: relative; }
+.shot .f img { width: 296px; display: block; }
+.shot .f.dark { background: #000; }
+.shot .cap { font-size: 14px; color: var(--ink); margin-top: 9px; }
+.cols { gap: 36px; }
+.notes { width: 400px; }
+.notes p { font-size: 20px; line-height: 27px; }
+.notes p b { font-family: "A7"; font-weight: normal; }
+.peaks { margin-top: 6px; font-size: 19px; line-height: 28px; }
+.peaks b { font-family: "A7"; font-weight: normal; display: inline-block; width: 64px; }
+</style>
+</head>
+<body>
+<div id="sheet"></div>
+<script src="figs.js"></script>
+<script>
+/* .claude/FIGURES.md: the run stood at 138. */
+const FIG_START = 139;
+let pageNo = 0;
+const page = ({ n = "", name, idea = "", raw }) => {
+  pageNo++;
+  return `<section class="page"><div class="ph">${n ? `<span class="n">${n}</span>` : ""}<h1>${name}</h1></div>${idea ? `<p class="idea">${idea}</p>` : ""}${raw}
+  <div class="foot"><span>The month · added to round 3, in ROW Dev · Dec 16, 2026 · screenshots of the app · the site's real numbers</span><span>${pageNo}</span></div></section>`;
+};
+const shot = (key, cap, src, { dark = false } = {}) => `<div class="shot"><div class="f${dark ? " dark" : ""}"><img src="round3b/${src}"></div><div class="cap" data-fig="${key}">${cap}</div></div>`;
+const note = (h, p) => `<h3>${h}</h3><p>${p}</p>`;
+const OUT = [];
+
+OUT.push(page({
+  n: "Round 3, added", name: "Every month a mountain",
+  idea: "What you said testing ROW Dev tonight, built: 1126, 1026 and 0926 are mountains too, each its own.",
+  raw: `<div class="cols"><div class="notes">
+      ${note("The months that are over", "On the events tab's past side, each month is the same card as 1226: its number, FINAL, your meters, everyone's ({{fig:past}}).")}
+      ${note("A different mountain each", "One blue for all of them. The ridge tells them apart, on the card and bigger on the month's own page ({{fig:oct}}).")}
+      ${note("Past 100K", "The card says your meters alone: 180,000 m. Under 100K it stays 15,000 / 100K.")}
+      ${note("Race day 1", "Untouched, black, between 1026 and 0926 where it fell.")}
+    </div>
+    ${shot("past", "Events tab, the past side", "past.png")}${shot("pastdark", "The same, dark", "dpast.png", { dark: true })}${shot("oct", "1026's page", "oct.png")}</div>`,
+}));
+
+OUT.push(page({
+  n: "Round 3, added", name: "No slash, and which mountain is which",
+  idea: "The page says 1226 everywhere now. And each month's mountain is a real one, picked ahead.",
+  raw: `<div class="cols"><div class="notes">
+      ${note("No slash", "12/26 is 1226 on the rule over the squares and on the heads: 1226 Athlete, 1226 Participant ({{fig:dec}}). It replaces Fig. 53.")}
+      ${note("Modeled after", "Each month takes the peak its 100K badge already wears, in the order set on Nov 29:")}
+      <div class="peaks"><b>0926</b>Denali<br><b>1026</b>Rainier<br><b>1126</b>Whitney ({{fig:nov}})<br><b>1226</b>Shasta<br><b>0127</b>Grand Teton<br><b>0227</b>Half Dome<br><b>0327</b>Hood<br><b>0427</b>Longs Peak</div>
+      <p style="margin-top:10px">Then Mount Washington, Pikes Peak, Mount Mitchell and Mauna Kea through August.</p>
+    </div>
+    ${shot("dec", "1226's page, no slash", "mo.png")}${shot("nov", "1126's page", "nov.png")}${shot("novdark", "1126's page, dark", "dnov.png", { dark: true })}</div>`,
+}));
+
+document.getElementById("sheet").innerHTML = OUT.join("");
+numberFigures(FIG_START);
+</script>
+</body>
+</html>

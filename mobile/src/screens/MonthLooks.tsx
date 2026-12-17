@@ -34,9 +34,10 @@ import { MONTH_LOOKS, setMonthLook, type MonthLook } from "./eventsLook";
 export type MonthFigs = {
   /* "2026-12". */
   key: string;
-  /* "1226", the card's name; and "12/26", the page's dateline. */
+  /* "1226": the card's name, the page's dateline and the named rungs' number. NO SLASH (owner,
+     2026-12-16 night, of the built page: "When we do 12/26, we don't want that slash there. We just
+     want the numbers, so no slash on this page"). */
   title: string;
-  mark: string;
   /* The rower's meters, null when nobody is signed in or theirs are hidden. */
   mine: number | null;
   /* Everyone's, null while the blackout hides anyone's. */
@@ -105,28 +106,38 @@ function PeakScene({ month, w, h, shore, rise, moon, uid }: { month: string; w: 
 const everyone = (f: MonthFigs) => (f.all !== null ? `Everyone · ${fmtInt(f.all)} m` : `${f.rowers} rowers`);
 
 /* THE MONTH'S CARD ON THE EVENTS TAB: 1226 and the days left over the month's mountain, the rower's meters
-   out of 100K and everyone's on the water. */
+   out of 100K and everyone's on the water.
+
+   EVERY MONTH ITS OWN MOUNTAIN (owner, 2026-12-16 night, testing ROW Dev: "the events are now for the
+   like 12/26, they're now mountains. Also, I want the other events, the other like 11/26, 10/26, and
+   09/26 — I want those to also be redone as mountains, different ones, and we should have the intention
+   that we select the mountain for this to be modeled after"). A month that is over wears the same card,
+   "Final" where the days left were, over its own peak: the one its 100K badge is drawn from (badges.tsx
+   PEAKS, chosen 2026-11-29 and fixed for good): 0926 Denali, 1026 Rainier, 1126 Whitney, 1226 Shasta,
+   then Grand Teton, Half Dome, Hood, Longs Peak, Mount Washington, Pikes Peak, Mount Mitchell and Mauna
+   Kea through 2027. One blue for all of them; the ridge is what tells them apart. Past 100K the rower's
+   line is their meters alone, as the page's head has it. */
 export function MonthCard({ f, onPress }: { f: MonthFigs; onPress: () => void }) {
   const [box, onLayout] = useBox();
   const k = peak();
-  const label = `${f.title}. ${f.mine !== null ? `${fmtInt(f.mine)} of 100,000 meters. ` : ""}${f.all !== null ? `Everyone, ${fmtInt(f.all)} meters. ` : ""}${f.left}.`;
+  const label = `${f.title}. ${f.mine !== null ? (f.mine < 100_000 ? `${fmtInt(f.mine)} of 100,000 meters. ` : `${fmtInt(f.mine)} meters. `) : ""}${f.all !== null ? `Everyone, ${fmtInt(f.all)} meters. ` : ""}${f.left}.`;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} onLayout={onLayout} style={({ pressed }) => ({ marginBottom: 10, borderRadius: 16, overflow: "hidden", opacity: pressed ? 0.85 : 1, backgroundColor: k.water, borderWidth: isDark() ? 1.5 : 0, borderColor: "#F5F5F5" })}>
-      <PeakScene month={f.key} w={box.w} h={box.h} shore={Math.max(0, box.h - 70)} rise={58} moon={[box.w - 30, 52]} uid="c" />
+      <PeakScene month={f.key} w={box.w} h={box.h} shore={Math.max(0, box.h - 70)} rise={58} moon={[box.w - 30, 52]} uid={`c${f.key}`} />
       <View style={{ padding: 16 }}>
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
           <Text style={{ fontFamily: F.black, fontSize: 30, lineHeight: 32, color: k.ink }}>{f.title}</Text>
           <Text style={[mono(10, k.ink, true), { marginTop: 4 }]}>{f.left}</Text>
         </View>
         <View style={{ height: 50 }} />
-        {f.mine !== null ? <Text style={{ fontFamily: F.bold, fontSize: 17, color: k.ink, fontVariant: ["tabular-nums"] }}>{`${fmtInt(f.mine)} / 100K`}</Text> : null}
+        {f.mine !== null ? <Text style={{ fontFamily: F.bold, fontSize: 17, color: k.ink, fontVariant: ["tabular-nums"] }}>{f.mine < 100_000 ? `${fmtInt(f.mine)} / 100K` : `${fmtInt(f.mine)} m`}</Text> : null}
         <Text numberOfLines={1} adjustsFontSizeToFit style={[mono(10, k.soft), { marginTop: 8 }]}>{everyone(f)}</Text>
       </View>
     </Pressable>
   );
 }
 
-/* THE HEAD OF THE MONTH'S PAGE. In the sky: 12/26 and the days left on a rule, a square a day with the
+/* THE HEAD OF THE MONTH'S PAGE. In the sky: 1226 and the days left on a rule, a square a day with the
    days gone filled, the rower's meters big, "of 100,000 meters"; the mountain; a strip of water. Then
    out of the blue, on the page: everyone's meters, the rowers, the rows, ruled apart. Nobody signed in,
    or theirs hidden: everyone's is the big one and the strip is the rowers and the rows. */
@@ -147,7 +158,7 @@ export function MonthHead({ f }: { f: MonthFigs }) {
         <PeakScene month={f.key} w={box.w} h={box.h} shore={Math.max(0, box.h - 30)} rise={84} moon={[box.w - 38, 132]} uid="h" />
         <View style={{ paddingHorizontal: 20, paddingTop: 12 }}>
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", borderBottomWidth: 2, borderColor: k.ink, paddingBottom: 8 }}>
-            <Text style={mono(11, k.ink, true)}>{f.mark}</Text>
+            <Text style={mono(11, k.ink, true)}>{f.title}</Text>
             <Text style={mono(11, k.ink, true)}>{f.left}</Text>
           </View>
           <View accessibilityLabel={`Day ${gone} of ${f.days}`} style={{ flexDirection: "row", gap: 3, marginTop: 8 }}>
@@ -193,7 +204,8 @@ export const tierInk = (key: string): string => {
    million"). Named by the number alone (the same day: "let's default to 0.25m, 0.5m, and then 1m ... I
    don't have any lore for what those should be"), written as the site wrote its own, ".25M". */
 /* THE NAMED RUNGS WEAR THE MONTH'S NUMBER (owner, 2026-12-16: "let's not do December athlete ... It's that
-   12/26. 12/26 participant, 12/26 athlete"). */
+   12/26. 12/26 participant, 12/26 athlete"), and without its slash since that night ("no slash on this
+   page"): 1226 Athlete, 1226 Participant. */
 export const rungTitle = (key: string, mark: string, title: string): string => (key === "athlete" ? `${mark} Athlete` : key === "participant" ? `${mark} Participant` : title);
 export const TOP_TIERS: { key: string; title: string; floor: number }[] = [
   { key: "t1m", title: "1M", floor: 1_000_000 },

@@ -257,7 +257,7 @@ export function BoardScreen({ onRower, onScrollDir, onShareables, look = "bars",
 
   return (
     <ScrollView {...dir} contentContainerStyle={{ paddingTop: 16, paddingBottom: 132 }} refreshControl={<RefreshControl refreshing={loading} onRefresh={pulled(reload)} tintColor={C.ink} />}>
-      {monthLook ? <View style={{ marginTop: -16 }}><MonthHead f={{ key: data.month.key, title: monthMark(data.month.key).replace("/", ""), mark: monthMark(data.month.key), days: data.month.days, day: data.month.day, mine: myMeters, all: typeof data.meters === "number" ? data.meters : null, rowers: data.rows.length, rows: st ? st.community.sessions : null, left: leftWords(data.month.days, data.month.day, live) }} /></View> : null}
+      {monthLook ? <View style={{ marginTop: -16 }}><MonthHead f={{ key: data.month.key, title: monthMark(data.month.key).replace("/", ""), days: data.month.days, day: data.month.day, mine: myMeters, all: typeof data.meters === "number" ? data.meters : null, rowers: data.rows.length, rows: st ? st.community.sessions : null, left: leftWords(data.month.days, data.month.day, live) }} /></View> : null}
       <View style={{ paddingHorizontal: 20, display: monthLook ? "none" : "flex" }}>
         <Dateline left={head ?? data.month.label} right={live ? `Day ${data.month.day} of ${data.month.days}` : "Final standings"} days={data.month.days} day={data.month.day} />
         {/* THE MONTH'S METERS, big, over the board (owner, 2026-11-28: "I
@@ -331,7 +331,7 @@ export function BoardScreen({ onRower, onScrollDir, onShareables, look = "bars",
         return (
           <View key={t.key}>
             <View style={{ marginHorizontal: 20, paddingTop: 26, paddingBottom: 9, borderBottomWidth: 1, borderColor: headInk(t.key), flexDirection: "row", alignItems: "center" }}>
-              <Text style={{ flex: 1, fontFamily: F.black, fontSize: 17, lineHeight: 18, letterSpacing: 0.2, color: headInk(t.key), textTransform: "uppercase" }}>{monthLook ? rungTitle(t.key, monthMark(data.month.key), title0) : title0}</Text>
+              <Text style={{ flex: 1, fontFamily: F.black, fontSize: 17, lineHeight: 18, letterSpacing: 0.2, color: headInk(t.key), textTransform: "uppercase" }}>{monthLook ? rungTitle(t.key, monthMark(data.month.key).replace("/", ""), title0) : title0}</Text>
               {share(t.key)}
             </View>
             {rows.map(({ r, place: n }, i) => (

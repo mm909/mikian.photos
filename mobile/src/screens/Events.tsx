@@ -150,7 +150,9 @@ function useEvents() {
       mine: b?.me ? (dev ? `${fmtInt(meters)} / 100K` : `You: ${fmtInt(meters)} m`) : "",
       bar: b?.me ? Math.min(1, meters / 100_000) : undefined,
       all: b ? (dev ? (b.meters ? `Everyone · ${fmtInt(b.meters)} m` : `${b.rows.length} rowers`) : `${b.meters ? `${fmtInt(b.meters)} m · ` : ""}${b.rows.length} rowers`) : "",
-      figs: b && isLive ? { key: k, title: monthName(k), mark: monthMark(k), days: b.month.days, day: b.month.day, mine: b.me && b.me.blocks === undefined && b.me.shape === undefined ? meters : null, all: typeof b.meters === "number" ? b.meters : null, rowers: b.rows.length, left: leftWords(b.month.days, b.month.day, true) } : undefined,
+      /* Every month, the ones over too (owner, 2026-12-16 night: "the other like 11/26, 10/26, and 09/26 —
+         I want those to also be redone as mountains, different ones"). */
+      figs: b ? { key: k, title: monthName(k), days: b.month.days, day: b.month.day, mine: b.me && b.me.blocks === undefined && b.me.shape === undefined ? meters : null, all: typeof b.meters === "number" ? b.meters : null, rowers: b.rows.length, left: leftWords(b.month.days, b.month.day, isLive) } : undefined,
     };
   };
 
@@ -295,7 +297,7 @@ export function EventsScreen({ onOpen, onScrollDir }: { onOpen: (e: EventKey) =>
   const none = startBig;
   /* THE PAST, IN THE SAME CARDS: the races over with their result, the events over as event cards. */
   const pastRaceCards = pastRaces.races === null ? <Text style={[mono(10), { paddingVertical: 14, paddingHorizontal: 4 }]}>…</Text> : pastRaces.races.length ? pastRaces.races.map(({ r, result }) => <RaceCard key={r.id} r={r} x={extras[r.id]} look={1} result={result} onPress={() => openRace(r.id)} />) : <Text style={[mono(10), { paddingVertical: 14, paddingHorizontal: 4 }]}>No races yet</Text>;
-  const pastEventCards = e.past.map((c) => <EventCard key={JSON.stringify(c.key)} c={c} dev onPress={() => onOpen(c.key)} />);
+  const pastEventCards = e.past.map((c) => (c.figs && monthLook ? <MonthCard key={JSON.stringify(c.key)} f={c.figs} onPress={() => onOpen(c.key)} /> : <EventCard key={JSON.stringify(c.key)} c={c} dev onPress={() => onOpen(c.key)} />));
   if (past)
     return (
       <ScrollView {...dir} refreshControl={pull} style={[{ flex: 1, backgroundColor: C.paper }, underStyle]} contentContainerStyle={{ padding: 20, paddingBottom: 140 }}>
