@@ -2,12 +2,14 @@ import { db } from "@/lib/db";
 import { rateLimit } from "@/lib/rateLimit";
 import { blockedIds } from "@/lib/rowSocial";
 import { notifyLobbyInvite } from "@/lib/rowNotify";
-import { LOBBY_SEL, OPEN_AFTER_MS, OPT_CLOSE_MS, SERIES_MAX, SIM_HOST, byCode, clashFor, codeOf, dropAtLockout, ergsOf, followOf, seriesNow, creditIn, ergSetOf, heatOf, heatsOut, putErgSet, inWithout, invitesOff, offErg, onErg, passOf, lobbiesClosedTo, lobbiesOut, mayView, openForMs, raceCapMs, resultsOf, settle, newCode, setInvitesOff, LOCKOUT_MS, type LobbyRow } from "@/app/row100k/lobbies";
+import { LOBBY_SEL, OPEN_AFTER_MS, OPT_CLOSE_MS, SERIES_MAX, SIM_HOST, byCode, clashFor, codeOf, dropAtLockout, ergsOf, followOf, seriesNow, creditIn, ergSetOf, heatOf, heatsOut, putErgSet, inWithout, invitesOff, offErg, onErg, passOf, lobbiesClosedTo, lobbiesOut, mayView, metersOfWorkout, openForMs, raceWorkoutIn, raceCapMs, resultsOf, settle, newCode, setInvitesOff, LOCKOUT_MS, type LobbyRow } from "@/app/row100k/lobbies";
 import { raceScreenPath } from "@/app/row100k/raceScreen";
 import { asRower, no, yes } from "../social";
 
 /* Races a director may start in a day (see the open action). */
 const RACES_A_DAY = 10;
+/* How far ahead a race may be started or moved: a year (12-16c; it was two weeks). */
+const AHEAD_MS = 366 * 86_400_000;
 
 /* LOBBIES (row100k/lobbies.ts). Live for every rower (12-16).
  *
@@ -18,7 +20,9 @@ const RACES_A_DAY = 10;
  *                  heats and who is on which erg, the link to follow it, and (its director) the
  *                  TV board's and the stream overlay's
  * POST { action }
- *   open    { title, startsAt (ms), meters, private }    a new race; startsAt any minute (12-16);
+ *   open    { title, startsAt (ms), meters, private,     a new race (+ workout: a time or intervals race,
+ *             workout? }                                 12-16c, row100k/lobbies.ts raceWorkoutIn); startsAt any minute (12-16), any day
+ *                                                        up to a year ahead (12-16c);
  *                                                        nothing of race day (12-16b: its waves are
  *                                                        made ahead, scripts/raceday-waves.mjs);
  *                                                        its director in it, its code
@@ -87,13 +91,20 @@ export async function GET(req: Request) {
   const blocked = await blockedIds(me.id).catch(() => [] as string[]);
   /* The simulator's races, an admin's alone. */
   const hidden = viewer.isAdmin ? blocked : [...blocked, SIM_HOST];
-  const [open, myRows] = await Promise.all([
+  /* RACES FAR AHEAD ARE LISTED TOO (owner, 2026-12-16 night: race day's waves, public, January 30, "should
+     show on the races page"; he did not see them). The open list was the soonest fifty and no more, so a
+     race weeks off fell off it once fifty sooner ones were listed (the simulator's among them, for an
+     admin). Now the soonest fifty, and beside them the next thirty starting a day or more from now (never
+     the simulator's): a race announced ahead is always on the list. */
+  const dayOut = new Date(Date.now() + 86_400_000);
+  const [open, far, myRows] = await Promise.all([
     db.rowLobby.findMany({ where: { cancelledAt: null, OR: [{ private: false }, { passHash: { not: null } }], startsAt: { gt: since }, hostId: { notIn: hidden } }, select: SEL, orderBy: { startsAt: "asc" }, take: 50 }),
+    db.rowLobby.findMany({ where: { cancelledAt: null, OR: [{ private: false }, { passHash: { not: null } }], startsAt: { gt: dayOut }, hostId: { notIn: [...hidden, SIM_HOST] } }, select: SEL, orderBy: { startsAt: "asc" }, take: 30 }),
     db.rowLobbyMember.findMany({ where: { participantId: me.id }, select: { lobbyId: true, joinedAt: true, invitedAt: true, declinedAt: true } }),
   ]);
   const hosted = await db.rowLobby.findMany({ where: { hostId: me.id, cancelledAt: null }, select: SEL, orderBy: { startsAt: "desc" }, take: 60 });
   const memberOf = await db.rowLobby.findMany({ where: { id: { in: myRows.map((m) => m.lobbyId) }, cancelledAt: null }, select: SEL, orderBy: { startsAt: "desc" }, take: 60 });
-  const all = new Map<string, LobbyRow>([...hosted, ...memberOf, ...open].map((l) => [l.id, l]));
+  const all = new Map<string, LobbyRow>([...hosted, ...memberOf, ...open, ...far].map((l) => [l.id, l]));
   /* THE LOCKOUT, as the lists read (12-16c: "Remote opt-in who never connects → dropped at the lockout"). */
   await Promise.all([...all.values()].filter((l) => Date.now() >= l.startsAt.getTime() - LOCKOUT_MS && Date.now() < l.startsAt.getTime() + 2 * 60_000).slice(0, 10).map((l) => dropAtLockout(l).catch(() => null)));
   /* A race past its time limit that nobody has read since: judged now, so its results are there. */
@@ -128,11 +139,16 @@ export async function GET(req: Request) {
   }
   const outs = outs0.filter((o) => !o.series || done(o) || o.mine === "joined" || nowOf.get(`${o.host.name}|${o.code}`) === o.id);
   const byStart = (a: { startsAt: number }, b: { startsAt: number }) => a.startsAt - b.startsAt;
+  /* NO PAST RACE NOBODY FINISHED (owner, 2026-12-16 night: "if no one completed it, then we can probably
+     drop it"), as the races route's history: someone home on its results, or on a membership. */
+  const doneIds = outs.filter(done).map((o) => o.id);
+  const homeAt = new Set((await db.rowLobbyMember.findMany({ where: { lobbyId: { in: doneIds }, seconds: { not: null } }, select: { lobbyId: true } })).map((m) => m.lobbyId));
+  for (const [id, r] of unsettled as Map<string, { board?: { status: string }[] }>) if (r?.board?.some((b) => b.status === "finished")) homeAt.add(id);
   return yes({
     open: outs.filter((o) => !done(o) && (!o.private || o.locked) && o.mine === null).sort(byStart),
     invites: outs.filter((o) => !done(o) && o.mine === "invited" && o.startsAt > Date.now()).sort(byStart),
     mine: outs.filter((o) => !done(o) && (o.mine === "host" || o.mine === "joined")).sort(byStart),
-    history: outs.filter((o) => done(o) && (o.mine === "host" || o.mine === "joined")).sort((a, b) => b.startsAt - a.startsAt),
+    history: outs.filter((o) => done(o) && (o.mine === "host" || o.mine === "joined") && (homeAt.has(o.id) || (o.sim && !!o.end))).sort((a, b) => b.startsAt - a.startsAt),
     invitesOff: await invitesOff(me.id),
   });
 }
@@ -171,17 +187,24 @@ export async function POST(req: Request) {
     }
     const title = str(body.title, 40) || "Race";
     const startsAt = Number(body.startsAt);
-    if (!Number.isFinite(startsAt) || startsAt < Date.now() - 60_000 || startsAt > Date.now() + 14 * 86_400_000) return no("Pick a start in the next two weeks.", 400);
-    const meters = distOf(body.meters);
+    /* ANY DAY AHEAD (owner, 2026-12-16 night: "Start a race: why only 2 weeks ahead? Allow any date"): up to a
+       year out, a guard on a slipped wheel, not on the rower (ten races a day is the guard on cost). */
+    if (!Number.isFinite(startsAt) || startsAt < Date.now() - 60_000 || startsAt > Date.now() + AHEAD_MS) return no("Pick a start in the next year.", 400);
+    /* A RACE'S PIECE (12-16c): a distance, a time or intervals, off the app's workout picker; `meters`
+       alone is a distance race, as the app sent before. */
+    const wk = body.workout !== undefined ? raceWorkoutIn(body.workout) : null;
+    if (body.workout !== undefined && !wk) return no("Pick a distance, a time or intervals.", 400);
+    const meters = wk ? metersOfWorkout(wk) : distOf(body.meters);
     if (!meters) return no("Pick a distance, 100 m to 50 km.", 400);
+    const workout = wk && wk.kind !== "distance" ? wk : undefined;
     const priv = body.private === true;
     const pw = priv ? str(body.password, 40) : "";
-    if (startsAt + (times - 1) * everyMin * 60_000 > Date.now() + 15 * 86_400_000) return no("Pick a start in the next two weeks.", 400);
+    if (startsAt + (times - 1) * everyMin * 60_000 > Date.now() + AHEAD_MS + 86_400_000) return no("Pick a start in the next year.", 400);
     const code = await newCode();
     let first: { id: string; num: number; code: string | null } | null = null;
     for (let i = 0; i < times; i++) {
       const at = new Date(startsAt + i * everyMin * 60_000);
-      const l = await db.rowLobby.create({ data: { hostId: me.id, title: titles[i] || title, startsAt: at, meters, private: priv, code } });
+      const l = await db.rowLobby.create({ data: { hostId: me.id, title: titles[i] || title, startsAt: at, meters, private: priv, code, ...(workout ? { workout } : {}) } });
       if (pw) await db.rowLobby.update({ where: { id: l.id }, data: { passHash: passOf(l.id, pw) } });
       await db.rowLobbyMember.create({ data: { lobbyId: l.id, participantId: me.id, joinedAt: new Date() } });
       await db.rowLobbyHeat.create({ data: { lobbyId: l.id, n: 1, meters, startsAt: at } });
@@ -229,7 +252,7 @@ export async function POST(req: Request) {
       const data: { startsAt?: Date; title?: string; private?: boolean } = {};
       if (body.startsAt !== undefined) {
         const at = Number(body.startsAt);
-        if (!Number.isFinite(at) || at < Date.now()) return no("Pick a time still to come.", 400);
+        if (!Number.isFinite(at) || at < Date.now() || at > Date.now() + AHEAD_MS) return no("Pick a time still to come.", 400);
         data.startsAt = new Date(at);
       }
       if (typeof body.title === "string") data.title = str(body.title, 40) || l.title;

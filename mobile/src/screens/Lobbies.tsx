@@ -1,10 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ActivityIndicator, Modal, Pressable, SafeAreaView, ScrollView, Switch, Text, TextInput, View } from "react-native";
 import { api, type Person } from "../api";
 import { C, F } from "../theme";
 import { useLoad } from "../ui";
 import { Wheel } from "../pickers";
 import { RaceLive } from "./RaceLive";
+import { WorkoutPicker } from "./WorkoutPicker";
+import { raceShort, raceWorkout, type RaceWorkout } from "../erg/raceWorkout";
 import { HeatSheet, shareRace } from "./RaceDirector";
 
 /* LOBBIES, UNDER THE PLUS (owner, 2026-12-12: "I open a lobby, make it public, and say, like, 6:15
@@ -58,6 +60,8 @@ type LobbyOut = {
   series?: { n: number; of: number; everyMin: number } | null;
   /* Race day, as a race (lobbies.ts markRaceDay, 12-16): race day's white on black. */
   raceday?: boolean;
+  /* The race's piece (12-16c, erg/raceWorkout.ts): a time or intervals race; none is a distance race. */
+  workout?: RaceWorkout | null;
   results?: { name: string; numStr: string; meters: number | null; seconds: number | null; me: boolean }[];
 };
 type List = { ok: boolean; open: LobbyOut[]; invites: LobbyOut[]; mine: LobbyOut[]; history: LobbyOut[]; invitesOff: boolean };
@@ -381,18 +385,27 @@ function LockedJoin({ onJoin, onWatch }: { onJoin: (password: string) => Promise
    this white on black"): ink on the page, blue on what acts. */
 const lightD = () => ({ paper: C.paper, ink: C.ink, gray: C.gray, line: C.line, pale: C.pale, accent: C.accent });
 
-/* Day, hour, minute, AM/PM. Two weeks ahead at most, as the site takes.
+/* Day, hour, minute, AM/PM. A year ahead at most, as the site takes (owner, 2026-12-16 night: "why only 2
+   weeks ahead? Allow any date"). The days are built by the calendar (a day each, not 24 hours each), so a
+   day past a change of the clocks is still that day.
    ANY MINUTE (owner, 2026-12-16: "we should be able to put in races in non just 5-minute increments ...
    It's fine if it defaults to a rounded 5 number, but if I want to start something in the next 1 minute,
    then let me do that"): the minute wheel has all sixty.
    ONE PICKER (owner's review, 2026-12-16 evening: "Drop the 'in 1 / 5 / 15 min' chips — just a
    date-time"): the quick picks are gone; the wheels are the one way to say when. */
+const DAYS_AHEAD = 366;
+/* "Sat, Jan 30", and the year's two digits once it is another year ("Thu, Dec 16 ’27"). */
+const wheelDay = (t: number, year: number) => {
+  const d = new Date(t);
+  const w = d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+  return d.getFullYear() === year ? w : `${w} ’${String(d.getFullYear()).slice(2)}`;
+};
 function StartWheels({ at, onAt }: { at: number; onAt: (ms: number) => void }) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  const days = Array.from({ length: 14 }, (_, i) => today.getTime() + i * 86_400_000);
+  const days = Array.from({ length: DAYS_AHEAD }, (_, i) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + i).getTime());
   const d = new Date(at);
-  const dayIx = Math.max(0, Math.min(13, Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - today.getTime()) / 86_400_000)));
+  const dayIx = Math.max(0, Math.min(DAYS_AHEAD - 1, Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - today.getTime()) / 86_400_000)));
   const h12 = d.getHours() % 12 === 0 ? 12 : d.getHours() % 12;
   const pm = d.getHours() >= 12;
   const minIx = d.getMinutes();
@@ -404,7 +417,7 @@ function StartWheels({ at, onAt }: { at: number; onAt: (ms: number) => void }) {
   return (
     <View>
       <View style={{ flexDirection: "row", gap: 6 }}>
-        <Wheel label="Start, day" items={days.map((t, i) => (i === 0 ? "Today" : i === 1 ? "Tomorrow" : new Date(t).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })))} index={dayIx} onIndex={(i) => put(i, h12, minIx, pm)} flex={1.7} />
+        <Wheel label="Start, day" items={days.map((t, i) => (i === 0 ? "Today" : i === 1 ? "Tomorrow" : wheelDay(t, today.getFullYear())))} index={dayIx} onIndex={(i) => put(i, h12, minIx, pm)} flex={1.7} />
         <Wheel label="Start, hour" items={Array.from({ length: 12 }, (_, i) => String(i + 1))} index={h12 - 1} onIndex={(i) => put(dayIx, i + 1, minIx, pm)} flex={0.7} />
         <Wheel label="Start, minute" items={Array.from({ length: 60 }, (_, i) => String(i).padStart(2, "0"))} index={minIx} onIndex={(i) => put(dayIx, h12, i, pm)} flex={0.7} />
         <Wheel label="Start, AM or PM" items={["AM", "PM"]} index={pm ? 1 : 0} onIndex={(i) => put(dayIx, h12, minIx, i === 1)} flex={0.7} />
@@ -437,98 +450,110 @@ const startsIn = (at: number) => {
   const d = Math.round(h / 24);
   return `Starts in ${d} day${d === 1 ? "" : "s"}`;
 };
-export function OpenSheet({ move, onOpen, onClose, onMade }: { /* Moving this one: its time and name only. */ move?: LobbyOut; onOpen: (b: { title: string; startsAt: number; meters: number; private: boolean }) => Promise<Record<string, unknown> | null>; onClose: () => void; /* The race made: its room opens (the sheet has closed). */ onMade?: (r: { id: string; title: string; meters: number; startsAt: number }) => void }) {
+export type OpenBody = { title: string; startsAt: number; meters: number; private: boolean; /* A race more than a distance (12-16c). */ workout?: RaceWorkout };
+export function OpenSheet({ move, onOpen, onClose, onMade, code }: { /* Moving this one: its time and name only. */ move?: LobbyOut; onOpen: (b: OpenBody) => Promise<Record<string, unknown> | null>; onClose: () => void; /* The race made: its room opens (the sheet has closed). */ onMade?: (r: { id: string; title: string; meters: number; startsAt: number; workout?: RaceWorkout }) => void; /* ONE SHEET, START OR A CODE (12-16c, Races.tsx RaceDoor look 1): the code's side, drawn when picked. */ code?: ReactNode }) {
   const D = lightD();
+  const [side, setSide] = useState<"start" | "code">("start");
   const first = move ? move.startsAt : Math.ceil((Date.now() + 5 * 60_000) / 300_000) * 300_000;
   /* THE START, ON WHEELS (owner, 2026-12-14: "we need a better date/time picker when we are setting
      what time the race starts"): day · hour · minute · AM/PM. */
   const [at, setAt] = useState<number>(first);
   const [title, setTitle] = useState(move ? move.title : "");
-  const [metersText, setMetersText] = useState(String(move?.meters ?? 5000));
   const [priv, setPriv] = useState(move?.private ?? false);
   const [busy, setBusy] = useState(false);
   const [bad, setBad] = useState("");
+  /* THE RACE'S PIECE, AS THE LOG SCREEN PICKS ONE (owner, 2026-12-16 night: "this menu should be something
+     similar to the menu that I have on this main telemetry page ... my time, my distance, my interval"):
+     the log screen's own WorkoutPicker, Free left out (a race is a piece), its button START THE RACE. */
+  const [piece, setPiece] = useState<RaceWorkout>({ kind: "distance", meters: 5000 });
   /* "Starts in" moves with the clock. */
   const [, tick] = useState(0);
   useEffect(() => {
     const t = setInterval(() => tick((n) => n + 1), 15_000);
     return () => clearInterval(t);
   }, []);
-  const meters = Math.round(Number(metersText));
-  const okM = Number.isFinite(meters) && meters >= 100 && meters <= 50_000;
-  const auto = at && okM ? `${dist(meters)} at ${clock(at)}` : okM ? `${dist(meters)} row` : "Race";
+  const auto = `${raceShort({ meters: 0, workout: piece })} at ${clock(at)}`;
   const input = { height: 50, borderRadius: 12, borderWidth: 1, borderColor: D.line, paddingHorizontal: 14, fontFamily: F.bold, fontSize: 18, color: D.ink } as const;
   const past = at < Date.now() - 60_000;
+  const go = async (w: RaceWorkout) => {
+    if (past) return setBad("That time has passed.");
+    if (w.kind === "intervals" && !w.count) return setBad("Pick how many rounds.");
+    setBusy(true);
+    setBad("");
+    const name = title.trim() || (move ? move.title : `${raceShort({ meters: 0, workout: w })} at ${clock(at)}`);
+    const meters = w.kind === "distance" ? w.meters : move?.meters ?? 5000;
+    /* The site's own words when it says no (the ten-a-day limit, a time gone by); else the plain line. */
+    let r: Record<string, unknown> | null = null;
+    try {
+      r = await onOpen({ title: name, startsAt: at, meters, private: priv, ...(move ? {} : { workout: w }) });
+    } catch (e) {
+      setBusy(false);
+      return setBad(e instanceof Error && e.message ? e.message : "That didn't work. Try again.");
+    }
+    setBusy(false);
+    if (!r) return setBad("That didn't work. Try again.");
+    onClose();
+    /* STRAIGHT INTO THE ROOM (12-16b): no code page between; the room shares the code and link. */
+    if (!move && onMade && r.id) onMade({ id: String(r.id), title: name, meters: typeof r.meters === "number" ? r.meters : meters, startsAt: at, workout: w });
+  };
+  const nameAndWho = (
+    <>
+      <Text style={[mono(10, D.gray), { marginBottom: 6 }]}>Name</Text>
+      <TextInput value={title} onChangeText={(v) => setTitle(v.slice(0, 40))} placeholder={move ? move.title : auto} placeholderTextColor={D.gray} autoComplete="off" style={input} />
+      {move ? null : (
+        <>
+          <Text style={[mono(10, D.gray), { marginTop: 22, marginBottom: 6 }]}>Who can join</Text>
+          <Seg options={[{ v: false, label: "Public" }, { v: true, label: "Private" }]} value={priv} onPick={setPriv} />
+          <Text style={[mono(10, D.gray), { marginTop: 8 }]}>{priv ? "With its code or link" : "Anyone on ROW"}</Text>
+        </>
+      )}
+      {bad ? <Text style={[mono(10, D.accent), { marginTop: 12 }]}>{bad}</Text> : null}
+    </>
+  );
   return (
     <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <SafeAreaView style={{ flex: 1, backgroundColor: D.paper }}>
         <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-            <Text style={{ fontFamily: F.black, fontSize: 26, color: D.ink, textTransform: "uppercase" }}>{move ? "Change the race" : "Start a race"}</Text>
+            <Text style={{ fontFamily: F.black, fontSize: 26, color: D.ink, textTransform: "uppercase" }}>{move ? "Change the race" : code ? "Races" : "Start a race"}</Text>
             <Pressable onPress={onClose} hitSlop={10}>
               <Text style={mono(11, D.ink)}>Cancel</Text>
             </Pressable>
           </View>
+          {code && !move ? (
+            <View style={{ marginTop: 18 }}>
+              <Seg options={[{ v: "start" as const, label: "Start a race" }, { v: "code" as const, label: "Enter a code" }]} value={side} onPick={setSide} />
+            </View>
+          ) : null}
+          {code && !move && side === "code" ? <View style={{ marginTop: 24 }}>{code}</View> : (
+          <>
 
           {/* "STARTS IN X", ONCE: over the wheels, where "Starts at" was. */}
           <Text style={{ fontFamily: F.black, fontSize: 22, color: past ? D.accent : D.ink, marginTop: 24, marginBottom: 6 }}>{past ? "That time has passed" : startsIn(at)}</Text>
           <StartWheels at={at} onAt={setAt} />
 
-          {move ? null : (
+          {move ? (
             <>
-              <Text style={[mono(10, D.gray), { marginTop: 22, marginBottom: 6 }]}>Distance</Text>
-              <View style={{ justifyContent: "center" }}>
-                <TextInput value={metersText} onChangeText={(v) => setMetersText(v.replace(/\D/g, "").slice(0, 5))} selectTextOnFocus keyboardType="number-pad" inputMode="numeric" autoComplete="off" style={[input, { width: "100%", minWidth: 0, fontFamily: F.black, fontSize: 30, height: 62, color: okM ? D.ink : D.accent }]} />
-                <Text pointerEvents="none" style={[mono(12, D.gray), { position: "absolute", right: 16 }]}>m</Text>
-              </View>
-              <View style={{ flexDirection: "row", gap: 6, marginTop: 8 }}>
-                {METERS.map((m) => (
-                  <Pressable key={m} accessibilityRole="button" onPress={() => setMetersText(String(m))} style={{ flex: 1, height: 34, borderRadius: 9, borderWidth: 1, borderColor: meters === m ? D.ink : D.line, backgroundColor: meters === m ? D.ink : "transparent", alignItems: "center", justifyContent: "center" }}>
-                    <Text style={mono(10, meters === m ? D.paper : D.ink)}>{dist(m)}</Text>
-                  </Pressable>
-                ))}
-              </View>
+              <View style={{ marginTop: 22 }}>{nameAndWho}</View>
+              <Pressable accessibilityRole="button" disabled={past || busy} onPress={() => void go(raceWorkout(move))} style={({ pressed }) => ({ marginTop: 28, height: 56, borderRadius: 14, backgroundColor: D.accent, alignItems: "center", justifyContent: "center", opacity: past || busy ? 0.4 : pressed ? 0.8 : 1 })}>
+                <Text style={{ fontFamily: F.black, fontSize: 18, color: C.onAccent, textTransform: "uppercase" }}>{busy ? "One moment" : "Save"}</Text>
+              </Pressable>
             </>
+          ) : (
+            <View style={{ marginTop: 26 }}>
+              <WorkoutPicker
+                only={["distance", "time", "intervals"]}
+                start={{ kind: "distance" }}
+                cta="Start the race"
+                busy={busy}
+                onChange={(w) => w.kind !== "free" && setPiece(w)}
+                onGo={(w) => w.kind !== "free" && void go(w)}
+                note={nameAndWho}
+              />
+            </View>
           )}
-
-          <Text style={[mono(10, D.gray), { marginTop: 22, marginBottom: 6 }]}>Name</Text>
-          <TextInput value={title} onChangeText={(v) => setTitle(v.slice(0, 40))} placeholder={auto} placeholderTextColor={D.gray} autoComplete="off" style={input} />
-
-          {move ? null : (
-            <>
-              <Text style={[mono(10, D.gray), { marginTop: 22, marginBottom: 6 }]}>Who can join</Text>
-              <Seg options={[{ v: false, label: "Public" }, { v: true, label: "Private" }]} value={priv} onPick={setPriv} />
-              <Text style={[mono(10, D.gray), { marginTop: 8 }]}>{priv ? "With its code or link" : "Anyone on ROW"}</Text>
-            </>
+          </>
           )}
-
-          <Pressable
-            accessibilityRole="button"
-            disabled={past || !okM || busy}
-            onPress={async () => {
-              if (past || !okM) return;
-              setBusy(true);
-              setBad("");
-              const name = title.trim() || auto;
-              /* The site's own words when it says no (the ten-a-day limit, a time gone by); else the plain line. */
-              let r: Record<string, unknown> | null = null;
-              try {
-                r = await onOpen({ title: name, startsAt: at, meters, private: priv });
-              } catch (e) {
-                setBusy(false);
-                return setBad(e instanceof Error && e.message ? e.message : "That didn't work. Try again.");
-              }
-              setBusy(false);
-              if (!r) return setBad("That didn't work. Try again.");
-              onClose();
-              /* STRAIGHT INTO THE ROOM (12-16b): no code page between; the room shares the code and link. */
-              if (!move && onMade && r.id) onMade({ id: String(r.id), title: name, meters, startsAt: at });
-            }}
-            style={({ pressed }) => ({ marginTop: 28, height: 56, borderRadius: 14, backgroundColor: D.accent, alignItems: "center", justifyContent: "center", opacity: past || !okM || busy ? 0.4 : pressed ? 0.8 : 1 })}
-          >
-            <Text style={{ fontFamily: F.black, fontSize: 18, color: C.onAccent, textTransform: "uppercase" }}>{busy ? "One moment" : move ? "Save" : "Start the race"}</Text>
-          </Pressable>
-          {bad ? <Text style={[mono(10, D.accent), { marginTop: 8 }]}>{bad}</Text> : null}
         </ScrollView>
       </SafeAreaView>
     </Modal>

@@ -195,8 +195,64 @@ export const heatKey = (num: number, heat: number): number => (heat <= 1 ? LOBBY
 export const SIM_HOST = "devsim";
 export const SIM_FIELD = 12; /* the race about to start; the 300 is devSims.ts simFieldOf */
 
-export type LobbyRow = { id: string; num: number; hostId: string; title: string; startsAt: Date; meters: number; private: boolean; passHash: string | null; cancelledAt: Date | null; code?: string | null; heat?: number | null };
-export const LOBBY_SEL = { id: true, num: true, hostId: true, title: true, startsAt: true, meters: true, private: true, passHash: true, cancelledAt: true, code: true, heat: true } as const;
+export type LobbyRow = { id: string; num: number; hostId: string; title: string; startsAt: Date; meters: number; private: boolean; passHash: string | null; cancelledAt: Date | null; code?: string | null; heat?: number | null; workout?: unknown };
+export const LOBBY_SEL = { id: true, num: true, hostId: true, title: true, startsAt: true, meters: true, private: true, passHash: true, cancelledAt: true, code: true, heat: true, workout: true } as const;
+
+/* A RACE IS MORE THAN A DISTANCE (owner, 2026-12-16 night: "when I'm starting a race, I feel like this menu
+ * should be something similar to the menu that I have on this main telemetry page ... my time, my distance,
+ * my interval, because race can be something more than just distance. It can be time"). A race's piece, as
+ * the app's erg/workout.ts Workout (free is not a race). Kept on RowLobby.workout; a distance race keeps
+ * null there and its `meters`, as every race before.
+ *
+ *   distance            first home wins (as ever)
+ *   time                the most meters when the time is up wins (the PM5 ends the piece; boardOf ranks
+ *                       the boats home by meters)
+ *   intervals, time     work by the clock: the most meters over the rounds wins, as a time race
+ *   intervals, meters   work by the meter: first through the last round wins, as a distance race
+ *
+ * `meters` on a time or intervals race is what a 2:00/500 m rower covers in it (rest counted as rowing time
+ * for the clock), so the time limit (raceCapMs, a 3:00/500 m pace over it) and the time on the water come
+ * out a little over the piece itself. */
+export type RaceWorkout = { kind: "distance"; meters: number } | { kind: "time"; seconds: number } | { kind: "intervals"; unit: "time" | "distance"; work: number; rest: number; count: number };
+const intIn = (v: unknown, lo: number, hi: number): number | null => {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) && n >= lo && n <= hi ? n : null;
+};
+/* A workout sent by the app, checked; null when it is not one a race can be. */
+export function raceWorkoutIn(v: unknown): RaceWorkout | null {
+  if (!v || typeof v !== "object") return null;
+  const w = v as Record<string, unknown>;
+  if (w.kind === "distance") {
+    const meters = intIn(w.meters, 100, 50_000);
+    return meters ? { kind: "distance", meters } : null;
+  }
+  if (w.kind === "time") {
+    const seconds = intIn(w.seconds, 60, 4 * 3600);
+    return seconds ? { kind: "time", seconds } : null;
+  }
+  if (w.kind === "intervals") {
+    const unit = w.unit === "distance" ? "distance" : w.unit === "time" ? "time" : null;
+    const work = unit === "distance" ? intIn(w.work, 100, 10_000) : intIn(w.work, 10, 3600);
+    const rest = intIn(w.rest, 0, 1800);
+    const count = intIn(w.count, 1, 30);
+    return unit && work && rest !== null && count ? { kind: "intervals", unit, work, rest, count } : null;
+  }
+  return null;
+}
+/* The race's piece off its row: its workout, else a distance race of its meters. */
+export function raceWorkoutOf(l: { meters: number; workout?: unknown }): RaceWorkout {
+  return raceWorkoutIn(l.workout) ?? { kind: "distance", meters: l.meters };
+}
+/* The meters a race is kept as: the distance, or what a 2:00/500 m rower covers in the piece. */
+export function metersOfWorkout(w: RaceWorkout): number {
+  const at2 = (s: number) => Math.round((s / 120) * 500);
+  if (w.kind === "distance") return w.meters;
+  if (w.kind === "time") return at2(w.seconds);
+  if (w.unit === "distance") return w.work * w.count;
+  return at2(w.work * w.count + w.rest * Math.max(0, w.count - 1));
+}
+/* Won on meters (time, intervals by the clock) rather than on time. */
+export const wonOnMeters = (w: RaceWorkout): boolean => w.kind === "time" || (w.kind === "intervals" && w.unit === "time");
 
 /* A password, hashed with the lobby and the site's secret; case and spaces at the ends do not count. */
 export const passOf = (lobbyId: string, pw: string): string => createHash("sha256").update(`${process.env.NEXTAUTH_SECRET ?? ""}|lobby|${lobbyId}|${pw.trim().toLowerCase()}`).digest("hex");
@@ -237,6 +293,8 @@ export type LobbyOut = {
   series?: { n: number; of: number; everyMin: number } | null;
   /* Race day, as a race (markRaceDay): drawn in race day's white on black. */
   raceday?: boolean;
+  /* The race's piece (raceWorkoutOf): a distance, a time or intervals (12-16c). */
+  workout: RaceWorkout;
   results?: { name: string; numStr: string; meters: number | null; seconds: number | null; me: boolean }[];
   /* THE END (closeIfOver): when and why, the time limit, and the rower's own place; the whole board
      with the one race read. Null while it runs. */
@@ -310,6 +368,7 @@ export async function lobbiesOut(rows: LobbyRow[], meId: string, withResults = f
       series: series.get(r.id) ?? null,
       raceday: racedays.has(r.id),
       ...(drops?.get(r.id) && !mineM?.joinedAt ? { dropped: true } : {}),
+      workout: raceWorkoutOf(r),
     };
     /* The simulator's race: who has come onto the water so far, off its made-up field. */
     /* The race about to start (the 12, not the 300) takes real rowers too: theirs first. */
@@ -318,7 +377,7 @@ export async function lobbiesOut(rows: LobbyRow[], meId: string, withResults = f
       out.results = ms
         .filter((m) => m.joinedAt)
         .map((m) => ({ ...(who.get(m.participantId) ?? { name: "A rower", numStr: "" }), meters: m.meters, seconds: m.seconds, me: m.participantId === meId }))
-        .sort((a, b) => (a.seconds !== null && b.seconds !== null ? a.seconds - b.seconds : a.seconds !== null ? -1 : b.seconds !== null ? 1 : (b.meters ?? 0) - (a.meters ?? 0)));
+        .sort((a, b) => (wonOnMeters(raceWorkoutOf(r)) ? (b.meters ?? 0) - (a.meters ?? 0) : a.seconds !== null && b.seconds !== null ? a.seconds - b.seconds : a.seconds !== null ? -1 : b.seconds !== null ? 1 : (b.meters ?? 0) - (a.meters ?? 0)));
     return out;
   });
 }
@@ -441,8 +500,8 @@ export function judge(gun: number, meters: number, boats: JudgeBoat[], racers: s
 
 /* The board at the end: home by their time, then the rest by their meters, DNF. Racers in the race who
    never came onto the water are left off (they did not start). */
-export function boardOf(boats: JudgeBoat[]): ResultRow[] {
-  const home = boats.filter((b) => b.ended).sort((a, b) => a.t - b.t);
+export function boardOf(boats: JudgeBoat[], /* A time race (wonOnMeters): home by their meters. */ byMeters = false): ResultRow[] {
+  const home = boats.filter((b) => b.ended).sort((a, b) => (byMeters ? b.m - a.m || a.t - b.t : a.t - b.t));
   const out = boats.filter((b) => !b.ended && b.m > 0).sort((a, b) => b.m - a.m);
   const early = (b: JudgeBoat) => (b.earlyS && b.earlyS >= 1 ? { early: Math.round(b.earlyS) } : {});
   return [...home.map((b, i) => ({ k: b.k, name: b.name, place: i + 1, t: b.t, m: Math.round(b.m), status: "finished" as const, ...early(b) })), ...out.map((b) => ({ k: b.k, name: b.name, place: null, t: null, m: Math.round(b.m), status: "dnf" as const, ...early(b) }))];
@@ -482,14 +541,14 @@ export async function resultsOf(lobbyIds: string[]): Promise<Map<string, RaceRes
 /* Judge the race and, ended, write its results once: the board, and each member's place on their
    membership's result (meters, seconds) where they were home. Answers the result, or null while it
    runs. */
-export async function closeIfOver(l: { id: string; startsAt: Date; meters: number; heat?: number | null }, boats: JudgeBoat[], racers: string[]): Promise<RaceResult | null> {
+export async function closeIfOver(l: { id: string; startsAt: Date; meters: number; heat?: number | null; workout?: unknown }, boats: JudgeBoat[], racers: string[]): Promise<RaceResult | null> {
   const heat = heatOf(l);
   const had = await resultOf(l.id, heat);
   if (had) return had;
   const gun = l.startsAt.getTime();
   const why = judge(gun, l.meters, boats, racers);
   if (!why) return null;
-  const r: RaceResult = { at: Date.now(), why, cap: raceCapMs(l.meters), board: boardOf(boats) };
+  const r: RaceResult = { at: Date.now(), why, cap: raceCapMs(l.meters), board: boardOf(boats, wonOnMeters(raceWorkoutOf(l))) };
   try {
     await db.rowSetting.create({ data: { challenge: OFF_SPACE, key: resultKey(l.id, heat), value: JSON.stringify(r) } });
   } catch {

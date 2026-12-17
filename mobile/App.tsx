@@ -17,7 +17,7 @@ import { EventsScreen, PastEvents, monthName, type EventKey } from "./src/screen
 import { PastIcon, RaceHistory } from "./src/screens/RaceCards"; /* 12-15 events3: race history, Past in the bell's place */
 import { setPast, useMonthLook, usePast, useSide, useSplit } from "./src/screens/eventsLook";
 import { monthTop } from "./src/screens/MonthLooks";
-import { racesBack } from "./src/screens/Races"; /* 12-16b: the app's ← closes the races page first */
+import { racesBack, StartButton, useRacesHead } from "./src/screens/Races"; /* 12-16b: the app's ← closes the races page first; 12-16c: its head reads RACES, START at the right */
 import { EventRace } from "./src/screens/EventRace";
 import { RaceDay1Results } from "./src/screens/RaceDay1";
 import { useLiveBeat } from "./src/live/watch";
@@ -917,9 +917,11 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
     if (t === "board") return { mark: monthMark(boardMonth.shown) || "100K", kind: monthMark(boardMonth.shown) ? "month" : "meters" };
     return { mark: "ROW", kind: "word" };
   };
+  const racesHead = useRacesHead();
   let mark: string | null = null;
   let markIs: MarkKind = "word";
-  if (logOn) mark = "LOG";
+  /* THE RACES PAGE'S HEAD (owner, 2026-12-16 night: "RACES at the top (not ← LOG), START top right"). */
+  if (logOn) mark = racesHead.on ? "RACES" : "LOG";
   else if (!top) ({ mark, kind: markIs } = markFor(tab));
   else if (top.kind === "rower") mark = num3(top.num);
   else if (top.kind === "row") mark = rowOf ? num3(rowOf) : "ROW";
@@ -927,7 +929,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
   /* Every screen's name is set in the mark's own face with one letter in
    * the blue (owner, 2026-11-22: "let's try and have that always have one
    * item blue in it ... and we should also retain that same font"). */
-  if (top && !mark) mark = (top.kind === "news" ? "Notifications" : top.kind === "settings" ? (top.page === "planner" ? "Exposure" : top.page === "return" ? "M2D return" : top.page === "m2d" ? "M2D" : top.page === "usage" ? "App usage" : top.page === "analytics" ? "Analytics" : top.page === "costs" ? "Costs" : top.page === "churn" ? "Churn" : top.page === "igfollow" ? "Instagram" : top.page === "raceday" ? "Race day" : top.page === "concept2" ? "Concept2" : top.page === "plan" ? "Planner" : top.page === "tuning" ? "Game tuning" : top.page === "telemetry" ? "Telemetry" : top.page === "eventslook" ? "Events tab" : top.page === "lobbylook" ? "Connected" : top.page === "livelook" ? "Live races" : top.page === "watchlook" ? "Watching" : (top.page ?? "Settings")) : top.kind === "stories" || top.kind === "story" || top.kind === "metric" ? "FAQs" : top.kind === "people" ? PEOPLE[top.list] : top.kind === "rankings" ? "Rankings" : top.kind === "erg" || top.kind === "demo" || top.kind === "telemetrylog" || top.kind === "dragfactor" ? "Telemetry" : top.kind === "bests" ? "Bests" : top.kind === "club" ? "Row Club" : top.kind === "watch" ? "Telemetry" /* drawn as the telemetry mark, below; live 12-16 (was ROW Dev's) */ : top.kind === "wiki" ? "Wiki" : top.kind === "locker" ? "Locker" : top.kind === "m2dfaq" ? "M2D" : "Row").toUpperCase();
+  if (top && !mark) mark = (top.kind === "news" ? "Notifications" : top.kind === "settings" ? (top.page === "planner" ? "Exposure" : top.page === "return" ? "M2D return" : top.page === "m2d" ? "M2D" : top.page === "usage" ? "App usage" : top.page === "analytics" ? "Analytics" : top.page === "costs" ? "Costs" : top.page === "churn" ? "Churn" : top.page === "igfollow" ? "Instagram" : top.page === "raceday" ? "Race day" : top.page === "concept2" ? "Concept2" : top.page === "plan" ? "Planner" : top.page === "tuning" ? "Game tuning" : top.page === "telemetry" ? "Telemetry" : top.page === "eventslook" ? "Events tab" : top.page === "lobbylook" ? "Connected" : top.page === "livelook" ? "Races" : top.page === "watchlook" ? "Watching" : (top.page ?? "Settings")) : top.kind === "stories" || top.kind === "story" || top.kind === "metric" ? "FAQs" : top.kind === "people" ? PEOPLE[top.list] : top.kind === "rankings" ? "Rankings" : top.kind === "erg" || top.kind === "demo" || top.kind === "telemetrylog" || top.kind === "dragfactor" ? "Telemetry" : top.kind === "bests" ? "Bests" : top.kind === "club" ? "Row Club" : top.kind === "watch" ? "Telemetry" /* drawn as the telemetry mark, below; live 12-16 (was ROW Dev's) */ : top.kind === "wiki" ? "Wiki" : top.kind === "locker" ? "Locker" : top.kind === "m2dfaq" ? "M2D" : "Row").toUpperCase();
   /* The shared bar is up over an opened page, and while its mark rolls home;
    * otherwise the tabs' own heads are (above, `returning`). The search tab's
    * head is its field, which no mark rolls into. */
@@ -1327,6 +1329,10 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
                   <Pressable accessibilityRole="button" accessibilityLabel="More" onPress={() => setMenu(true)} hitSlop={8} style={press}>
                     <DotsIcon />
                   </Pressable>
+                ) : logOn && racesHead.on && racesHead.start ? (
+                  <View style={{ width: 120, alignItems: "flex-end", marginLeft: -56 }}>
+                    <StartButton onPress={racesHead.start} />
+                  </View>
                 ) : over ? null : (
                   rightFor(tab)
                 )}

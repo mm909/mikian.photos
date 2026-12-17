@@ -8,6 +8,7 @@ import { devFor } from "../arcade/gate";
 import { Wordmark } from "../wordmark";
 import { Big, Ghost, Kinds, Mark, RaceBoard, RaceDaySignup, Waiver, useRaceDay, type Format } from "./RaceDay";
 import { RaceLive, RemoteSignup, currentWave } from "./RaceLive";
+import { M2D_PATH, type M2dView } from "./M2D";
 
 /* ONE RACE DAY PAGE (owner, 2026-12-15: "there's 2 different race days viewing screens ... one
  * that I can access when I click the events page and then the event. And there's another that I
@@ -80,6 +81,7 @@ export function RaceDayPageModal({ onClose }: { onClose: () => void }) {
 function RaceDayPage() {
   const { s, reload } = useRaceDay();
   const remote = useLoad(() => api<Remote>(REMOTE), [], REMOTE);
+  const m2d = useLoad(() => api<M2dView>(M2D_PATH), [], M2D_PATH);
   const dev = devFor(useSession().me);
   const [open, setOpen] = useState<Open>(null);
   /* THE KIND BEING LOOKED AT, not in yet (owner, 2026-12-13): the tap, else singles. */
@@ -157,6 +159,23 @@ function RaceDayPage() {
         <Mark format={mine[0]?.format ?? "single"} name={mine[0]?.me.name ?? ""} size={112} />
       </View>
       <Text style={[kmono(11, K.ink, 0.1), { marginTop: 12 }]}>{s ? `${s.race.venue} · ${s.race.hours} · ${s.race.meters.toLocaleString("en-US")} m` : ""}</Text>
+
+      {/* M2D, EVERYONE'S (owner, 2026-12-16 night: "show M2D meters rowed for everyone and the dollars"). */}
+      {m2d.data?.totals ? (
+        <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 18, marginTop: 18, paddingTop: 14, borderTopWidth: 1, borderColor: K.line }}>
+          <Text style={[kmono(11), { marginBottom: 4 }]}>
+            M<Text style={{ color: K.room }}>2</Text>D
+          </Text>
+          <View>
+            <Text style={{ fontFamily: F.black, fontSize: 26, color: K.ink, fontVariant: ["tabular-nums"] }}>{`${Math.round(m2d.data.totals.meters).toLocaleString("en-US")} m`}</Text>
+            <Text style={kmono(9)}>Rowed</Text>
+          </View>
+          <View>
+            <Text style={{ fontFamily: F.black, fontSize: 26, color: K.ink, fontVariant: ["tabular-nums"] }}>{`$${Math.round(m2d.data.totals.total ?? m2d.data.totals.raised).toLocaleString("en-US")}`}</Text>
+            <Text style={kmono(9)}>Raised</Text>
+          </View>
+        </View>
+      ) : null}
 
       {/* LIVE NOW, at the top while a wave is on the water. */}
       {live ? (

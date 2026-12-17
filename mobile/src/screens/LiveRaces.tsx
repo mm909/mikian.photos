@@ -6,8 +6,9 @@ import { useSession } from "../session";
 import { Eye } from "../site";
 import { C, F, fmtInt, isDark } from "../theme";
 import { Avatar, TelemetryMark } from "../ui";
-import { CARD_LOOKS, LIST_LOOKS, setCardLook, setListLook, useCardLook, useListLook, type LiveLook } from "./liveLook";
+import { CARD_LOOKS, DOOR_LOOKS, LIST_LOOKS, UP_LOOKS, setCardLook, setDoorLook, setListLook, setUpLook, useCardLook, useDoorLook, useListLook, useUpLook, type LiveLook } from "./liveLook";
 import type { Race, RaceExtra, Skin } from "./RaceCards";
+import { raceSeconds, raceWords } from "../erg/raceWorkout";
 
 /* LIVE RACES (owner, 2026-12-16 evening, of the races page: "Fig 34 (on the water / live list): needs
  * iterations"; "Fig 41 needs a better live interface; maybe tabs Live / Upcoming"; and of watching a
@@ -125,14 +126,16 @@ function CourseLine({ frac, label, end, under, k, h = 36 }: { frac: number | nul
 }
 
 /* The card's body once its gun has gone; `at` the leader's meters now (RaceCards.tsx leaderNow). */
-export function LiveCardBody({ r, x, k, at, youIn }: { r: Race; x?: RaceExtra; k: Skin; at: number | null; youIn: boolean }) {
+export function LiveCardBody({ r, x, k, at, youIn, inStrip }: { r: Race; x?: RaceExtra; k: Skin; at: number | null; youIn: boolean; /* Under the races list's LIVE (12-16c): no LIVE of its own, and taller. */ inStrip?: boolean }) {
   const { me } = useSession();
   const look: LiveLook = useCardLook(devFor(me));
   const n = r.joined.length;
   const lead = x?.leader ?? null;
   const first = lead ? lead.name.split(" ")[0] : "";
   const home = !!lead?.ended;
-  const frac = lead && at !== null && r.meters > 0 ? at / r.meters : null;
+  /* A race by the clock (12-16c, erg/raceWorkout.ts): its course is the race clock, not the meters. */
+  const clockS = raceSeconds(r);
+  const frac = clockS ? Math.min(1, Math.max(0, (Date.now() - r.startsAt) / 1000 / clockS)) : lead && at !== null && r.meters > 0 ? at / r.meters : null;
   const leadText = lead && at !== null ? (home && lead.time ? `${first} · ${lead.time}` : `${first} · ${fmtInt(at)} m`) : "";
   const rowers = <Count glyph={<RowersGlyph color={k.gray} />} n={n} color={k.gray} />;
   const youTag = youIn ? <Text style={mono(10, k.ink)}>You're in</Text> : null;
@@ -180,19 +183,31 @@ export function LiveCardBody({ r, x, k, at, youIn }: { r: Race; x?: RaceExtra; k
     );
   }
 
-  /* COURSE, look 1: LIVE and the name; the course; who is in (faces, the count) under it at the left. */
+  /* COURSE, look 1: LIVE and the name; the course; who is in (faces, the count) under it at the left.
+     In the strip (12-16c): no LIVE (the strip's head says it), and taller: the leader and their meters big
+     over the course ("the course bar filling", Fig 119, kept). */
   return (
     <>
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
-        <TelemetryMark word="LIVE" />
+        {inStrip ? null : <TelemetryMark word="LIVE" />}
         <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.black, fontSize: 17, color: k.ink }}>{r.title}</Text>
         {youTag}
       </View>
+      {inStrip ? (
+        <View style={{ marginTop: 12, minHeight: 58 }}>
+          <Text style={mono(10, k.gray)}>{lead ? (home ? "Won" : "Leading") : "On the water"}</Text>
+          <View style={{ flexDirection: "row", alignItems: "baseline", gap: 10, marginTop: 2 }}>
+            <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: 30, lineHeight: 34, color: k.ink, fontVariant: ["tabular-nums"] }}>{lead && at !== null ? (home && lead.time && !clockS ? lead.time : `${fmtInt(at)} m`) : raceWords(r)}</Text>
+            {lead ? <Text numberOfLines={1} style={{ flexShrink: 1, fontFamily: F.bold, fontSize: 16, color: k.ink }}>{lead.name.split(" ")[0]}</Text> : null}
+          </View>
+        </View>
+      ) : null}
       <View style={{ marginTop: 8 }}>
         <CourseLine
           frac={frac}
-          label={leadText}
-          end={`${fmtInt(r.meters)} m`}
+          label={inStrip ? "" : leadText}
+          h={inStrip ? 18 : undefined}
+          end={clockS ? raceWords(r) : `${fmtInt(r.meters)} m`}
           k={k}
           under={
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -221,51 +236,115 @@ function Tab({ on, label, n, live, onPress }: { on: boolean; label: string; n: n
   );
 }
 
-/* `card(r, width)`: the page's race card; `width` for the strip's. */
-export function RaceList({ upcoming, live, card }: { upcoming: Race[]; live: Race[]; card: (r: Race, width?: number) => ReactNode }) {
+/* UPCOMING, BY WHEN (owner, 2026-12-16 night: "No 1K/2K/5K pills, no In 5 / In 30 chips. Time as horizontal
+   dividers (starting in 5 min / 30 min / later), maybe collapsible"): a rule with its words and how many,
+   the races under it; a press on the rule folds it. Within five and thirty minutes the best first
+   (rankJoinable's order, as handed in); later today, then each day after, by the clock. */
+type Group = { key: string; label: string; races: Race[] };
+const dayKey = (ms: number) => new Date(ms).toDateString();
+export function groupsOf(upcoming: Race[], now = Date.now()): Group[] {
+  const g5: Race[] = [];
+  const g30: Race[] = [];
+  const today: Race[] = [];
+  const days = new Map<string, Race[]>();
+  for (const r of upcoming) {
+    const left = r.startsAt - now;
+    if (left <= 5 * 60_000) g5.push(r);
+    else if (left <= 30 * 60_000) g30.push(r);
+    else if (dayKey(r.startsAt) === dayKey(now)) today.push(r);
+    else days.set(dayKey(r.startsAt), [...(days.get(dayKey(r.startsAt)) ?? []), r]);
+  }
+  const byClock = (a: Race, b: Race) => a.startsAt - b.startsAt;
+  const tomorrow = dayKey(now + 86_400_000);
+  const out: Group[] = [];
+  if (g5.length) out.push({ key: "5", label: "Starting in 5 min", races: g5 });
+  if (g30.length) out.push({ key: "30", label: "In 30 min", races: g30 });
+  if (today.length) out.push({ key: "today", label: "Later today", races: today.sort(byClock) });
+  for (const [k, rs] of [...days.entries()].sort((a, b) => a[1][0].startsAt - b[1][0].startsAt)) {
+    const d = new Date(rs[0].startsAt);
+    const far = rs[0].startsAt - now >= 6 * 86_400_000;
+    out.push({ key: k, label: k === tomorrow ? "Tomorrow" : d.toLocaleDateString([], far ? { weekday: "short", month: "short", day: "numeric" } : { weekday: "long" }), races: rs.sort(byClock) });
+  }
+  return out;
+}
+function Divider({ label, n, open, onPress, first }: { label: string; n: number; open: boolean; onPress: () => void; first?: boolean }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${label}, ${n} race${n === 1 ? "" : "s"}`} onPress={onPress} hitSlop={6} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 10, marginTop: first ? 4 : 16, marginBottom: 10, opacity: pressed ? 0.6 : 1 })}>
+      <Text style={[mono(10, C.ink), { fontFamily: F.monoBold }]}>{label}</Text>
+      <View style={{ flex: 1, height: 1, backgroundColor: C.line }} />
+      <Text style={mono(10, C.gray)}>{`${n}  ${open ? "−" : "+"}`}</Text>
+    </Pressable>
+  );
+}
+function Grouped({ upcoming, card, empty }: { upcoming: Race[]; card: (r: Race, width?: number) => ReactNode; empty?: string }) {
+  const [shut, setShut] = useState<Record<string, boolean>>({});
+  const groups = groupsOf(upcoming);
+  if (!groups.length) return empty ? <Text style={[mono(10, C.gray), { paddingVertical: 24, textAlign: "center" }]}>{empty}</Text> : null;
+  return (
+    <>
+      {groups.map((g, i) => (
+        <View key={g.key}>
+          <Divider label={g.label} n={g.races.length} open={!shut[g.key]} first={i === 0} onPress={() => setShut((x) => ({ ...x, [g.key]: !x[g.key] }))} />
+          {shut[g.key] ? null : g.races.map((r) => card(r))}
+        </View>
+      ))}
+    </>
+  );
+}
+
+/* `card(r, width, inStrip)`: the page's race card; `width` for the strip's, `inStrip` for a live card under
+   the strip's LIVE (no LIVE of its own: "Don't put LIVE on every live card ... the section says it"). The
+   events tab's Races side draws this same list (owner: "the same cards, nearly identical screens"). */
+export function RaceList({ upcoming, live, card, foot }: { upcoming: Race[]; live: Race[]; card: (r: Race, width?: number, inStrip?: boolean) => ReactNode; /* Under the list (look 3 of the start door: Have a code?). */ foot?: ReactNode }) {
   const { me } = useSession();
   const look = useListLook(devFor(me));
   const [tab, setTab] = useState<"live" | "up" | null>(null);
-  const eyebrow = (t: string) => <Text style={[mono(10, C.gray), { marginTop: 14, marginBottom: 8 }]}>{t}</Text>;
+  const eyebrow = (t: string, dot?: boolean) => (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4, marginBottom: 10 }}>
+      {dot ? <LiveDot /> : null}
+      <Text style={[mono(10, C.ink), { fontFamily: F.monoBold }]}>{t}</Text>
+    </View>
+  );
   const none = (t: string) => <Text style={[mono(10, C.gray), { paddingVertical: 24, textAlign: "center" }]}>{t}</Text>;
 
-  if (look === 2) {
+  if (look === 1) {
+    /* STRIP, look 1 (his pick, Fig 122): the live races across the top, taller; upcoming by when under. */
     return (
-      <View style={{ marginTop: 18 }}>
+      <View style={{ marginTop: 6 }}>
         {live.length ? (
           <>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 }}>
-              <LiveDot />
-              <Text style={mono(10, C.ink)}>{`Live · ${live.length}`}</Text>
-            </View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 4 }}>
-              {live.map((r) => card(r, 290))}
+            {eyebrow(`Live · ${live.length}`, true)}
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={live.length > 1 ? 302 : undefined} decelerationRate="fast" style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 4 }}>
+              {live.map((r) => card(r, live.length === 1 ? 350 : 292, true))}
             </ScrollView>
-            {upcoming.length ? eyebrow("Upcoming") : null}
+            <View style={{ height: 14 }} />
           </>
         ) : null}
-        {upcoming.map((r) => card(r))}
+        <Grouped upcoming={upcoming} card={card} />
+        {foot}
       </View>
     );
   }
   if (look === 3) {
     return (
-      <View style={{ marginTop: 18 }}>
-        {upcoming.map((r) => card(r))}
-        {live.length ? eyebrow("On the water") : null}
-        {live.map((r) => card(r))}
+      <View style={{ marginTop: 6 }}>
+        <Grouped upcoming={upcoming} card={card} />
+        {live.length ? <View style={{ marginTop: 16 }}>{eyebrow("On the water", true)}</View> : null}
+        {live.map((r) => card(r, undefined, true))}
+        {foot}
       </View>
     );
   }
-  /* TABS, look 1: Upcoming first when there is a race to opt into (it is what the page is for), else Live. */
+  /* TABS, look 2: Upcoming first when there is a race to opt into, else Live. */
   const on = tab ?? (upcoming.length || !live.length ? "up" : "live");
   return (
-    <View style={{ marginTop: 16 }}>
+    <View style={{ marginTop: 6 }}>
       <View accessibilityRole="tablist" style={{ flexDirection: "row", gap: 6, padding: 4, borderRadius: 13, borderWidth: 1, borderColor: C.line, marginBottom: 14 }}>
         <Tab on={on === "live"} label="Live" n={live.length} live onPress={() => setTab("live")} />
         <Tab on={on === "up"} label="Upcoming" n={upcoming.length} onPress={() => setTab("up")} />
       </View>
-      {on === "live" ? (live.length ? live.map((r) => card(r)) : none("Nobody racing right now")) : upcoming.length ? upcoming.map((r) => card(r)) : none("No races coming up")}
+      {on === "live" ? (live.length ? live.map((r) => card(r, undefined, true)) : none("Nobody racing right now")) : <Grouped upcoming={upcoming} card={card} empty="No races coming up" />}
+      {foot}
     </View>
   );
 }
@@ -296,10 +375,14 @@ function Picker({ title, looks, on, set }: { title: string; looks: { n: LiveLook
 export function LiveLookPicker() {
   const cardLook = useCardLook(true);
   const listLook = useListLook(true);
+  const upLook = useUpLook(true);
+  const doorLook = useDoorLook(true);
   return (
     <View>
+      <Picker title="The races page (and the events tab's races)" looks={LIST_LOOKS} on={listLook} set={setListLook} />
+      <Picker title="A race before its gun (its card)" looks={UP_LOOKS} on={upLook} set={setUpLook} />
+      <Picker title="Start a race, enter a code" looks={DOOR_LOOKS} on={doorLook} set={setDoorLook} />
       <Picker title="A race on the water (its card)" looks={CARD_LOOKS} on={cardLook} set={setCardLook} />
-      <Picker title="The races page" looks={LIST_LOOKS} on={listLook} set={setListLook} />
     </View>
   );
 }

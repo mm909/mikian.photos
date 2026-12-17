@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { avatarsFor, blockedIds } from "@/lib/rowSocial";
-import { LOBBY_SEL, OPEN_AFTER_MS, SIM_HOST, heatKey, heatOf, lobbiesClosedTo, mayView, raceDaysOf, resultsOf, settle, type LobbyRow } from "@/app/row100k/lobbies";
+import { LOBBY_SEL, OPEN_AFTER_MS, SIM_HOST, heatKey, heatOf, lobbiesClosedTo, mayView, raceDaysOf, raceWorkoutOf, resultsOf, settle, wonOnMeters, type LobbyRow } from "@/app/row100k/lobbies";
 import { bestAt, simSnapshot, snapOf, type LiveBoat } from "@/app/row100k/raceday2Live";
 import { fmtRaceSeconds } from "@/app/row100k/raceday2";
 import { simFieldOf } from "@/app/row100k/devSims";
@@ -38,11 +38,18 @@ type HistoryRow = {
   mine: { meters: number | null; time: string | null } | null;
   winner: { name: string; time: string | null; meters: number | null } | null;
   sim: boolean;
+  /* How many came home: a race over that nobody finished is not listed (homeN 0, below). */
+  homeN?: number;
   /* Race day's black card on the past side too (12-16b). */
   raceday?: boolean;
+  /* THE FIRST THREE (12-16c: past cards "show results"): name, number, and their time, or meters where
+     the race is won on meters or they were not home. */
+  podium?: { name: string; num: string; time: string | null; meters: number | null }[];
+  workout?: ReturnType<typeof raceWorkoutOf>;
 };
 
 const num3 = (n: number) => String(n).padStart(3, "0");
+const byMeters = (a: Standing, b: Standing) => (b.meters ?? 0) - (a.meters ?? 0);
 const byResult = (a: Standing, b: Standing) => (a.seconds !== null && b.seconds !== null ? a.seconds - b.seconds : a.seconds !== null ? -1 : b.seconds !== null ? 1 : (b.meters ?? 0) - (a.meters ?? 0));
 const boatsAsStandings = (boats: LiveBoat[], meK: string | null): Standing[] => boats.map((b) => ({ name: b.name, numStr: "", meters: Math.round(b.m), seconds: b.ended ? b.t : null, me: !!meK && b.k === meK }));
 
@@ -59,7 +66,7 @@ async function standingsOf(l: LobbyRow, meId: string, members: { participantId: 
     const snap = await snapOf(heatKey(l.num, heatOf(l)), { format: "single", title: l.title, startsAt: at, meters: l.meters }).catch(() => null);
     if (snap?.boats.length) return boatsAsStandings(snap.boats, `l:${meId}`);
   }
-  return members.map((m) => ({ ...(who.get(m.participantId) ?? { name: "A rower", numStr: "" }), meters: m.meters, seconds: m.seconds, me: m.participantId === meId })).sort(byResult);
+  return members.map((m) => ({ ...(who.get(m.participantId) ?? { name: "A rower", numStr: "" }), meters: m.meters, seconds: m.seconds, me: m.participantId === meId })).sort(wonOnMeters(raceWorkoutOf(l)) ? byMeters : byResult);
 }
 
 export async function GET(req: Request) {
@@ -120,12 +127,20 @@ export async function GET(req: Request) {
         mine: meAt >= 0 ? { meters: st[meAt].meters, time: st[meAt].seconds !== null ? fmtRaceSeconds(st[meAt].seconds as number) : null } : null,
         winner: first ? { name: first.name, time: first.seconds !== null ? fmtRaceSeconds(first.seconds) : null, meters: first.meters } : null,
         sim: l.hostId === SIM_HOST,
+        homeN: st.filter((x) => x.seconds !== null).length,
         raceday: racedays.has(l.id),
+        podium: st.filter(rowed).slice(0, 3).map((x) => ({ name: x.name, num: x.numStr, time: x.seconds !== null && !wonOnMeters(raceWorkoutOf(l)) ? fmtRaceSeconds(x.seconds) : null, meters: x.meters })),
+        workout: raceWorkoutOf(l),
       });
     }
     const inIds = new Set(mineL.map((l) => l.id));
     const byStart = (a: HistoryRow, b: HistoryRow) => b.startsAt - a.startsAt;
-    return yes({ mine: [...rows.values()].filter((r) => inIds.has(r.id)).sort(byStart), all: allL.map((l) => rows.get(l.id)!).filter((r) => r && (r.state === "live" || r.winner)).sort((a, b) => (a.state === b.state ? b.startsAt - a.startsAt : a.state === "live" ? -1 : 1)) });
+    /* NO PAST RACE NOBODY FINISHED (owner, 2026-12-16 night: "I can probably drop past races where no one
+       rowed. Like if no one completed it, then we can probably drop it"): a race over with nobody home
+       (emptied, everyone left, nobody finished; a cancelled one was never read) is left off the past,
+       mine and everyone's alike. Nothing is deleted; it is not listed. One on the water stays. */
+    const listed = (r: HistoryRow) => r.state === "live" || (r.homeN ?? 0) > 0;
+    return yes({ mine: [...rows.values()].filter((r) => inIds.has(r.id) && listed(r)).sort(byStart), all: allL.map((l) => rows.get(l.id)!).filter((r) => r && listed(r) && (r.state === "live" || r.winner)).sort((a, b) => (a.state === b.state ? b.startsAt - a.startsAt : a.state === "live" ? -1 : 1)) });
   }
 
   /* THE CARDS' EXTRAS for the races the list already shows. */
@@ -136,7 +151,13 @@ export async function GET(req: Request) {
   const pids = [...new Set(members.map((m) => m.participantId))];
   const [people, faces] = await Promise.all([db.rowParticipant.findMany({ where: { id: { in: pids } }, select: { id: true, displayName: true, rowerNumber: true } }), avatarsFor(pids)]);
   const who = new Map(people.map((p) => [p.id, { name: p.displayName, numStr: num3(p.rowerNumber) }]));
-  const cards: Record<string, { faces: { name: string; num: string; avatar: string | null }[]; fastest: { name: string; time: string } | null; leader: { name: string; meters: number; time: string | null; pace: number; ended: boolean } | null }> = {};
+  /* THE FIELD (owner, 2026-12-16 night: cards need "more MEAT"; "upcoming could show the fastest in the field
+     (top 3, or fastest man and woman)"): of who is in, the three best at the race's distance on ROW, and the
+     fastest man and woman (the rower's division, M or F). A race by the clock has no best to read: none. */
+  type Fast = { name: string; num: string; avatar: string | null; time: string; div: string };
+  const divs = new Map((await db.rowParticipant.findMany({ where: { id: { in: pids } }, select: { id: true, division: true } })).map((p) => [p.id, p.division]));
+  const cards: Record<string, { faces: { name: string; num: string; avatar: string | null }[]; fastest: { name: string; time: string } | null; leader: { name: string; meters: number; time: string | null; pace: number; ended: boolean } | null; field?: Fast[]; man?: Fast | null; woman?: Fast | null }> = {};
+  const extra: Record<string, { field: Fast[]; man: Fast | null; woman: Fast | null }> = {};
   for (const l of ls) {
     if ((l.hostId === SIM_HOST && !viewer.isAdmin) || !(await mayView(l, me.id))) continue;
     const at = l.startsAt.getTime();
@@ -152,20 +173,29 @@ export async function GET(req: Request) {
       const boats = snap?.boats ?? [];
       fs = boats.slice(0, 5).map((b) => ({ name: b.name, num: "", avatar: null }));
       const bests = boats.map((b) => b.best).filter((b): b is string => !!b);
-      if (bests.length) fastest = { name: "", time: bests.sort()[0] };
+      if (bests.length) fastest = { name: "", time: [...bests].sort((a, b) => a.split(":").reduce((x, y) => x * 60 + Number(y), 0) - b.split(":").reduce((x, y) => x * 60 + Number(y), 0))[0] };
+      /* The simulator's field: its made-up bests, a division off the name's place in it. */
+      const secs = (t: unknown) => String(t).split(":").reduce((acc, x) => acc * 60 + Number(x), 0);
+      const sb = boats.filter((b) => !!b.best).sort((a, b) => secs(a.best) - secs(b.best));
+      const sf = (b: (typeof boats)[number], i: number): Fast => ({ name: b.name, num: "", avatar: null, time: String(b.best), div: i % 2 ? "F" : "M" });
+      extra[l.id] = { field: sb.slice(0, 3).map(sf), man: sb[0] ? sf(sb[0], 0) : null, woman: sb[1] ? sf(sb[1], 1) : null };
       if (onWater && boats[0] && boats[0].m > 0) leader = { name: boats[0].name, meters: Math.round(boats[0].m), time: boats[0].ended ? fmtRaceSeconds(boats[0].t) : null, pace: boats[0].pace, ended: boats[0].ended };
     } else {
       fs = ms.slice(0, 5).map((m) => ({ name: who.get(m.participantId)?.name ?? "A rower", num: who.get(m.participantId)?.numStr ?? "", avatar: faces.get(m.participantId) ?? null }));
-      const bests = await Promise.all(ms.slice(0, 40).map(async (m) => ({ pid: m.participantId, s: await bestAt(m.participantId, l.meters) })));
-      const top = bests.filter((b): b is { pid: string; s: number } => b.s !== null).sort((a, b) => a.s - b.s)[0];
+      const byDistance = raceWorkoutOf(l).kind === "distance";
+      const bests = byDistance ? await Promise.all(ms.slice(0, 40).map(async (m) => ({ pid: m.participantId, s: await bestAt(m.participantId, l.meters) }))) : [];
+      const ranked = bests.filter((b): b is { pid: string; s: number } => b.s !== null).sort((a, b) => a.s - b.s);
+      const top = ranked[0];
       if (top) fastest = { name: who.get(top.pid)?.name ?? "", time: fmtRaceSeconds(top.s) };
+      const fast = (b: { pid: string; s: number }): Fast => ({ name: who.get(b.pid)?.name ?? "A rower", num: who.get(b.pid)?.numStr ?? "", avatar: faces.get(b.pid) ?? null, time: fmtRaceSeconds(b.s), div: divs.get(b.pid) ?? "X" });
+      extra[l.id] = { field: ranked.slice(0, 3).map(fast), man: ranked.find((b) => divs.get(b.pid) === "M") ? fast(ranked.find((b) => divs.get(b.pid) === "M")!) : null, woman: ranked.find((b) => divs.get(b.pid) === "F") ? fast(ranked.find((b) => divs.get(b.pid) === "F")!) : null };
       if (onWater) {
         const snap = await snapOf(heatKey(l.num, heatOf(l)), { format: "single", title: l.title, startsAt: at, meters: l.meters }).catch(() => null);
         const b = snap?.boats[0];
         if (b && b.m > 0) leader = { name: b.name, meters: Math.round(b.m), time: b.ended ? fmtRaceSeconds(b.t) : null, pace: b.pace, ended: b.ended };
       }
     }
-    cards[l.id] = { faces: fs, fastest, leader };
+    cards[l.id] = { faces: fs, fastest, leader, ...(extra[l.id] ?? {}) };
   }
   return yes({ cards, now: Date.now() });
 }
