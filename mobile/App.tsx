@@ -1492,7 +1492,8 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
         </Padded>
         </View>
       ) : null}
-      {setupOpen ? <SetupSheet onClose={() => setSetupOpen(false)} /> : null}    </SafeAreaView>
+      {setupOpen ? <SetupSheet onClose={() => setSetupOpen(false)} /> : null}
+    </SafeAreaView>
     {monitor || Platform.OS === "ios" ? <BleedProbe /> : null}
     </>
   );
