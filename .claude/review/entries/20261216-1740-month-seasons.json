@@ -122,6 +122,15 @@
         "All eight now"
       ],
       "pick": 0
+    },
+    {
+      "n": 4,
+      "text": "You said race day is checkered flag plus the iris. Race day 2's card now has the iris and no flag; race day 1's past card (Fig. 159) has the flag and no iris. Which is it?",
+      "options": [
+        "Iris only, drop the flag",
+        "Flag and iris together on both"
+      ],
+      "pick": 0
     }
   ]
 }

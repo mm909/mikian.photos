@@ -1,5 +1,5 @@
 {
- "built": "2026-12-17T17:09:31.954Z",
+ "built": "2026-12-17T17:13:42.806Z",
  "entries": [
   {
    "id": "20261216-1745-review-feed",
@@ -29,6 +29,18 @@
      "n": 18,
      "text": "You are told when screens go live.",
      "quote": "Being told when, hey, this feature, these screens are going live, is good."
+    }
+   ],
+   "questions": [
+    {
+     "n": 5,
+     "text": "Is this feed the one place every chat posts to, or do you want to keep getting the waiting-on-you PDF?",
+     "options": [
+      "Both: feed for the timeline, PDF for the Friday sheet",
+      "Feed only",
+      "PDF only"
+     ],
+     "pick": 0
     }
    ]
   },
@@ -166,6 +178,15 @@
      "options": [
       "Each one as its month comes",
       "All eight now"
+     ],
+     "pick": 0
+    },
+    {
+     "n": 4,
+     "text": "You said race day is checkered flag plus the iris. Race day 2's card now has the iris and no flag; race day 1's past card (Fig. 159) has the flag and no iris. Which is it?",
+     "options": [
+      "Iris only, drop the flag",
+      "Flag and iris together on both"
      ],
      "pick": 0
     }

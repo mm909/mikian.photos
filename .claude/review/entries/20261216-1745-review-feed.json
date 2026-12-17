@@ -12,8 +12,32 @@
     "Only this chat's month work is in it so far. The other chats add theirs as they next report."
   ],
   "decisions": [
-    { "n": 16, "text": "One review feed that every chat writes to: screens to look at, your decisions, open questions, and what went live.", "quote": "I just need a place to review a bunch of these screens that all get dev'd, and for all of these chats to be throwing stuff there." },
-    { "n": 17, "text": "You are the decision maker. A question comes with two or three options to pick from, and picking one is enough to move on.", "quote": "I just need to be a decision maker ... giving me 2 or 3 options that I just choose from." },
-    { "n": 18, "text": "You are told when screens go live.", "quote": "Being told when, hey, this feature, these screens are going live, is good." }
+    {
+      "n": 16,
+      "text": "One review feed that every chat writes to: screens to look at, your decisions, open questions, and what went live.",
+      "quote": "I just need a place to review a bunch of these screens that all get dev'd, and for all of these chats to be throwing stuff there."
+    },
+    {
+      "n": 17,
+      "text": "You are the decision maker. A question comes with two or three options to pick from, and picking one is enough to move on.",
+      "quote": "I just need to be a decision maker ... giving me 2 or 3 options that I just choose from."
+    },
+    {
+      "n": 18,
+      "text": "You are told when screens go live.",
+      "quote": "Being told when, hey, this feature, these screens are going live, is good."
+    }
+  ],
+  "questions": [
+    {
+      "n": 5,
+      "text": "Is this feed the one place every chat posts to, or do you want to keep getting the waiting-on-you PDF?",
+      "options": [
+        "Both: feed for the timeline, PDF for the Friday sheet",
+        "Feed only",
+        "PDF only"
+      ],
+      "pick": 0
+    }
   ]
 }
