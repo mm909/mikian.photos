@@ -2,6 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Animated, Easing, Modal, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { pulled } from "../buzz";
+import { devFor } from "../arcade/gate";
 import { api, type BoardData, type BoardRow } from "../api";
 import { useSession } from "../session";
 import { Ctl, Dateline, WordMenu, mono } from "../site";
@@ -341,7 +342,7 @@ export function BoardScreen({ onRower, onScrollDir, onShareables, look = "bars",
         );
       })}
       {monthLook ? <MonthFoot s={st} onRower={onRower} /> : null}
-      {monthLook ? <LookStrip look={monthLook} /> : null}
+      {monthLook && devFor(me) ? <LookStrip look={monthLook} /> : null}
     </ScrollView>
   );
 }

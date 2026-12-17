@@ -2,7 +2,7 @@
   "expo": {
     "name": "ROW",
     "slug": "rowtember",
-    "version": "1.4.0",
+    "version": "1.5.0",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -79,9 +79,7 @@
         "projectId": "85598694-322d-4c29-b2ca-2233f86b1058"
       }
     },
-    "runtimeVersion": {
-      "policy": "appVersion"
-    },
+    "runtimeVersion": "1.4.0",
     "updates": {
       "url": "https://u.expo.dev/85598694-322d-4c29-b2ca-2233f86b1058"
     }

@@ -233,9 +233,9 @@ export function EventsScreen({ onOpen, onScrollDir }: { onOpen: (e: EventKey) =>
   const lookPicked = useCardLook();
   const split = devApp ? splitPicked : 1;
   const look = devApp ? lookPicked : 1;
-  /* 12-16, ROW Dev's: the month's card on its peak (MonthLooks.tsx); the store app's is the card as published. */
+  /* The month's card on its peak (MonthLooks.tsx), everyone's since 12-17; ROW Dev can still look at the old one. */
   const monthLookPicked = useMonthLook();
-  const monthLook = devApp ? monthLookPicked : 0;
+  const monthLook = devApp ? monthLookPicked : 1;
   const pick = useSide();
   /* NOW OR PAST (eventsLook.ts usePast): the head's clock turns this same page to what is over and back. */
   const past = usePast();
