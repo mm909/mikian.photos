@@ -1019,22 +1019,23 @@ export function RemoteSignup({ onClose, wave: from }: { onClose: () => void; wav
                 <Chip label="Doubles" on={k === "double"} onPress={() => setKind("double")} />
               </View>
               <Text style={{ fontFamily: F.sans, fontSize: 14, color: K.gray }}>{k === "double" ? "Two of you on one erg, taking turns." : "Just you."}</Text>
-              {/* ONE WAVE, OR BOTH (owner, 2026-12-12: "you can select either this wave, or both"). */}
-              <Text style={kmono(11)}>Your wave</Text>
+              {/* EITHER WAVE OR BOTH, TICKED (owner, 2026-12-16 night: "REMOTE can join either wave or both:
+                  checkboxes, not a radio; then opt in"). Each wave of the kind a box of its own; OPT IN
+                  saves the ones ticked. In person is as it was (a wave is given later). */}
+              <Text style={kmono(11)}>Your waves</Text>
               {(() => {
                 const mineW = mine?.waves ?? [];
                 const ofKind = data.waves.filter((x) => x.format === k && !x.test);
-                const ok = ofKind.filter((x) => !x.full || mineW.includes(x.n));
-                const opts: { label: string; sub: string; ws: number[] }[] = ofKind.map((x) => ({ label: `Wave ${x.n} · ${x.time}`, sub: x.full && !mineW.includes(x.n) ? "Full" : `${new Date(x.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} your time`, ws: [x.n] }));
-                if (ok.length > 1) opts.push({ label: "Both", sub: "Row each one", ws: ok.map((x) => x.n) });
-                const same = (a: number[], b: number[]) => a.length === b.length && a.every((v) => b.includes(v));
-                return opts.map((o) => {
-                  const on = same(w, o.ws);
-                  const off = o.sub === "Full";
+                return ofKind.map((x) => {
+                  const on = w.includes(x.n);
+                  const off = x.full && !mineW.includes(x.n);
                   return (
-                    <Pressable key={o.label} accessibilityRole="radio" accessibilityState={{ checked: on, disabled: off }} disabled={off} onPress={() => setWaves(o.ws)} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: 14, borderRadius: 12, borderWidth: 1, borderColor: on ? K.ink : K.line, backgroundColor: on ? K.ink : K.card, opacity: off ? 0.4 : 1 }}>
-                      <Text style={{ fontFamily: F.black, fontSize: 15, color: on ? K.bg : K.ink, textTransform: "uppercase" }}>{o.label}</Text>
-                      <Text style={kmono(10, on ? "#3a3a3a" : K.gray, 0.1)}>{o.sub}</Text>
+                    <Pressable key={x.n} accessibilityRole="checkbox" accessibilityState={{ checked: on, disabled: off }} disabled={off} onPress={() => setWaves(on ? w.filter((n) => n !== x.n) : [...w, x.n].sort())} style={{ flexDirection: "row", alignItems: "center", gap: 14, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: on ? K.ink : K.line, backgroundColor: K.card, opacity: off ? 0.4 : 1 }}>
+                      <View style={{ width: 26, height: 26, borderRadius: 6, borderWidth: 2, borderColor: K.ink, backgroundColor: on ? K.ink : "transparent", alignItems: "center", justifyContent: "center" }}>
+                        {on ? <Text style={{ fontFamily: F.black, fontSize: 16, lineHeight: 18, color: K.bg }}>✓</Text> : null}
+                      </View>
+                      <Text style={{ flex: 1, fontFamily: F.black, fontSize: 15, color: K.ink, textTransform: "uppercase" }}>{`Wave ${x.n} · ${x.time}`}</Text>
+                      <Text style={kmono(10, K.gray, 0.1)}>{off ? "Full" : `${new Date(x.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} your time`}</Text>
                     </Pressable>
                   );
                 });
