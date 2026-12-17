@@ -26,6 +26,7 @@ import { Pages } from "./Pages";
 import { Axes, Box, BOX_PAD, Key, Lab, PAD, pathOf } from "./reviewBits";
 import { readingOf, readStrokesOf, type PastRec } from "../erg/reading";
 import { dragAlong } from "../erg/dragAlong";
+import { heartAlong } from "../erg/heartAlong";
 import { devFor } from "../arcade/gate";
 
 import { TelemetryBox } from "../TelemetryBox";
@@ -64,8 +65,8 @@ import { TelemetryBox } from "../TelemetryBox";
  * EVERYONE, and its last line opens the card's questions through
  * `onMetric`. The second cards and the questions are Field.tsx.
  *
- * NO HEART RATE, as on the site: the document carries it and nothing here
- * reads it. */
+ * A HEART RATE, when a strap was on the monitor (2026-12-17): its line along
+ * the piece, after the pace. No strap, no card. */
 
 const num = (v: number | null | undefined): v is number => typeof v === "number" && Number.isFinite(v);
 const PLAN_SAVED = "/api/row100k/app/plan?saved=1";
@@ -276,6 +277,7 @@ export function Review({
   /* THE DRAG FACTOR ALONG THE ROW, in ROW Dev (erg/dragAlong.ts): read off the whole recording,
    * so a split pressed in the table narrows the picture but never takes the card away. */
   const dragLine = useMemo(() => (state && state !== "missing" && devFor(who) ? dragAlong(state.doc.samples) : null), [state, who]);
+  const heart = useMemo(() => (state && state !== "missing" ? heartAlong(state.doc.samples) : null), [state]);
 
   if (state === null)
     return (
@@ -579,6 +581,15 @@ export function Review({
           other={versus("pace") && stats ? <PaceField m={mine} f={stats} w={cw} foot={ask("pace")} /> : null}
         />
       ) : null}
+      {w > 0 && heart ? (() => {
+        const part = range ? heart.pts.filter((p) => p.x > range.from && p.x <= range.to + 0.5) : heart.pts;
+        const pts = thinPoints(part);
+        return pts.length >= 3 ? (
+          <Box title="Heart rate" note={only || `${heart.avg} average · ${heart.hi} high`}>
+            <Along pts={pts} avg={Math.round(part.reduce((a, p) => a + p.y, 0) / part.length)} w={cw} head="BEATS A MINUTE" unit="BPM" name="Heart rate" />
+          </Box>
+        ) : null;
+      })() : null}
       {w > 0 && has.rate
         ? deck(
             "rate and length",
@@ -635,7 +646,7 @@ export function Review({
         const pts = thinPoints(range ? dragLine.pts.filter((p) => p.x > range.from && p.x <= range.to + 0.5) : dragLine.pts);
         return pts.length >= 3 ? (
           <Box title="Drag factor" note={only || `${fmtInt(dragLine.lo)} to ${fmtInt(dragLine.hi)}`}>
-            <DragAlong pts={pts} avg={num(a.dragFactor) ? a.dragFactor : null} w={cw} />
+            <Along pts={pts} avg={num(a.dragFactor) ? a.dragFactor : null} w={cw} head="DRAG FACTOR" unit="DRAG" name="Drag factor" />
           </Box>
         ) : null;
       })() : null}
@@ -1282,7 +1293,7 @@ function WorkPerStroke({ pts: all, avg, trend, usual, w }: { pts: XY[]; avg: XY[
 
 /* THE DRAG FACTOR ALONG THE ROW (erg/dragAlong.ts): the monitor's own figure, smoothed, by the
  * meter; the dashed rule is the row's average. A finger across it reads the drag at that meter. */
-function DragAlong({ pts, avg, w }: { pts: XY[]; avg: number | null; w: number }) {
+function Along({ pts, avg, w, head, unit, name }: { pts: XY[]; avg: number | null; w: number; head: string; unit: string; name: string }) {
   const [at, setAt] = useState<number | null>(null);
   const H = 190;
   const pw = w - PAD.l - PAD.r;
@@ -1294,7 +1305,7 @@ function DragAlong({ pts, avg, w }: { pts: XY[]; avg: number | null; w: number }
   const ys = pts.map((p) => p.y);
   let lo = Math.min(...ys, ...(avg !== null ? [avg] : []));
   let hi = Math.max(...ys, ...(avg !== null ? [avg] : []));
-  /* Never less than ten drag tall: a three-point move is not drawn as a cliff. */
+  /* Never less than ten tall: a three-point move is not drawn as a cliff. */
   if (hi - lo < 10) {
     const mid = (hi + lo) / 2;
     lo = mid - 5;
@@ -1325,13 +1336,13 @@ function DragAlong({ pts, avg, w }: { pts: XY[]; avg: number | null; w: number }
           </Lab>
         ))}
         <Lab x={PAD.l} y={PAD.t - 5} size={8} color={held ? C.ink : undefined} bold={!!held}>
-          {held ? `${fmtInt(Math.round(held.x))} M · DRAG ${Math.round(held.y)}` : "DRAG FACTOR"}
+          {held ? `${fmtInt(Math.round(held.x))} M · ${unit} ${Math.round(held.y)}` : head}
         </Lab>
         <Lab x={w - PAD.r} y={H - 2} anchor="end" size={8}>
           METERS
         </Lab>
       </Svg>
-      <Hit drag={drag} label="Drag factor along the row. Drag across the chart to read it." />
+      <Hit drag={drag} label={`${name} along the row. Drag across the chart to read it.`} />
     </View>
   );
 }

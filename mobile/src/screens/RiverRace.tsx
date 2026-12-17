@@ -1001,6 +1001,12 @@ export function RiverRace({ erg, width, height, active, race, k = 1 }: { erg: Er
         <View>
           <Text style={num}>{fmtClock(clockS, false)}</Text>
           <Text style={lab}>TIME</Text>
+          {live.hr ? (
+            <>
+              <Text style={[num, { marginTop: 6 * k }]}>{live.hr}</Text>
+              <Text style={lab}>HEART</Text>
+            </>
+          ) : null}
         </View>
         <View style={{ alignItems: "flex-end" }}>
           <Text numberOfLines={1} style={[num, { fontSize: toGoSize, lineHeight: big * 1.1 }]}>

@@ -96,17 +96,22 @@ export function RacePace({ live, field, me, onOpen }: { live: Live; field: Near[
   const finish = ms ? fmtClock(ms.projected, false) : pm ? `${fmtInt(pm)} m` : null;
   const col = wide ? (box.w - 24 * k) / 2 : box.w;
   const avgSize = Math.max(40, Math.min(110 * k, Math.floor(col / 4.05)));
-  const cellSize = Math.min(44 * k, Math.floor((col / 2 - 12 * k) / 3.3));
+  /* Two to a line; a heart rate makes it three on its side, and a third line upright (12-17). */
+  const per = live.hr && wide ? 3 : 2;
+  const cellSize = Math.min(44 * k, Math.floor((col / per - 12 * k) / 3.3));
   const cells: [string, string][] = [
     ["On pace for", finish ?? "-:--"],
     ["Current pace", live.pace > 0 && live.pace < 600 ? fmtClock(live.pace, false) : "-:--"],
+    ...(live.hr && wide ? [["Heart", String(live.hr)] as [string, string]] : []),
     ["Meters", fmtInt(Math.floor(live.meters))],
     ["Time", fmtClock(live.elapsedS, false)],
+    ...(live.hr && !wide ? [["Heart", String(live.hr)] as [string, string]] : []),
   ];
+  const lines = Math.ceil(cells.length / per);
   /* The figures' height, worked out, so the boats get the rest. */
   const avgH = 18 * k + Math.round(avgSize * 1.08);
   const cellH = 20 * k + Math.round(cellSize * 1.12) + 10 * k;
-  const figsH = avgH + 12 * k + cellH * 2;
+  const figsH = avgH + 12 * k + cellH * lines;
   const room = wide ? box.h - 8 * k : box.h - figsH - 18 * k;
   const n = Math.max(2, Math.min(4, Math.floor((room - MINE * k - 4) / (LINE * k))));
   const figs = (
@@ -115,7 +120,7 @@ export function RacePace({ live, field, me, onOpen }: { live: Live; field: Near[
       <Text numberOfLines={1} style={[big(avgSize, C.accent), { lineHeight: Math.round(avgSize * 1.08), letterSpacing: -2 }]}>{fmtPace(live.avgPace)}</Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: 12 * k, borderTopWidth: 2, borderColor: C.ink }}>
         {cells.map(([name, v], i) => (
-          <View key={name} style={{ width: "50%", height: cellH, paddingTop: 8 * k, paddingLeft: i % 2 ? 12 * k : 0, borderLeftWidth: i % 2 ? 1 : 0, borderBottomWidth: i < 2 ? 1 : 0, borderColor: C.line }}>
+          <View key={name} style={{ width: `${100 / per}%`, height: cellH, paddingTop: 8 * k, paddingLeft: i % per ? 12 * k : 0, borderLeftWidth: i % per ? 1 : 0, borderBottomWidth: i < per * (lines - 1) ? 1 : 0, borderColor: C.line }}>
             <Text numberOfLines={1} style={lab(11 * k)}>{name}</Text>
             <Text numberOfLines={1} style={[big(cellSize), { letterSpacing: -1 }]}>{v}</Text>
           </View>
@@ -147,20 +152,22 @@ export function RacePace({ live, field, me, onOpen }: { live: Live; field: Near[
 /* ---- RACE ---- */
 
 const ROW = 50;
-export function RaceField({ field, me, title, meters, avg, pace, onOpen }: { field: Near[]; me?: string; title: string; meters: number; avg: number; pace: number; onOpen?: (id: string) => void }) {
+export function RaceField({ field, me, title, meters, avg, pace, hr, onOpen }: { field: Near[]; me?: string; title: string; meters: number; avg: number; pace: number; hr?: number | null; onOpen?: (id: string) => void }) {
   const win = useWindowDimensions();
   const wide = win.width > win.height;
   const k = monitorScale(win.width, win.height);
   const [box, onLayout] = useBox();
   const i = me ? field.findIndex((r) => r.id === me) : -1;
-  const paceSize = Math.min(52 * k, Math.floor(((wide ? box.w * 0.38 : box.w / 2) - 8) / 4.2));
+  const paceSize = Math.min((wide && hr ? 40 : 52) * k, Math.floor(wide ? (box.w * 0.38 - 8) / 4.2 : hr ? (box.w - 16) / 11 : (box.w / 2 - 8) / 4.2));
+  const rows: [string, string, string][] = [["Avg /500m", fmtPace(avg), C.accent], ["Pace /500m", fmtPace(pace), C.ink]];
+  if (hr) rows.push(["Heart", String(hr), C.ink]);
   const meta = <Text numberOfLines={1} style={[lab(11 * k), { marginTop: wide ? 14 * k : 6 * k }]}>{`${title} · ${fmtInt(meters)} m`}</Text>;
   const paces = (
-    <View style={wide ? { width: "38%", justifyContent: "center", paddingRight: 24 * k } : { flexDirection: "row" }}>
-      {([["Avg /500m", avg, C.accent], ["Pace /500m", pace, C.ink]] as const).map(([name, v, color], j) => (
-        <View key={name} style={wide ? { marginTop: j ? 14 * k : 0 } : { flex: 1, alignItems: j ? "flex-end" : "flex-start" }}>
+    <View style={wide ? { width: "38%", justifyContent: "center", paddingRight: 24 * k } : { flexDirection: "row", justifyContent: "space-between" }}>
+      {rows.map(([name, v, color], j) => (
+        <View key={name} style={wide ? { marginTop: j ? 14 * k : 0 } : { alignItems: j === rows.length - 1 ? "flex-end" : "flex-start" }}>
           <Text style={lab(11 * k)}>{name}</Text>
-          <Text numberOfLines={1} style={[big(paceSize, color), { letterSpacing: -1 }]}>{fmtPace(v)}</Text>
+          <Text numberOfLines={1} style={[big(paceSize, color), { letterSpacing: -1 }]}>{v}</Text>
         </View>
       ))}
       {wide ? meta : null}

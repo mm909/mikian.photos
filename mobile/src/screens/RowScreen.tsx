@@ -1599,10 +1599,13 @@ function Main({ erg, wide, width, k = 1 }: { erg: Erg; wide: boolean; width: num
   const finish = ms ? fmtClock(ms.projected, false) : pm ? `${fmtInt(pm)} m` : null;
   /* One figure to a line, the word on the left and the number on the right,
    * so each can be as big as the line is tall. */
+  /* A heart rate, when a strap is on the monitor, is one more line (12-17): the lines close up for it. */
+  const hr = live.hr;
+  const size = wide ? (hr ? 38 : finish ? 40 : 44) : hr ? 46 : 52;
   const cell = (key: string, v: string, lead = false) => (
-    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderTopWidth: lead ? 2 : 1, borderColor: lead ? C.ink : C.line, paddingVertical: (wide ? (finish ? 2 : 4) : 10) * k }}>
+    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderTopWidth: lead ? 2 : 1, borderColor: lead ? C.ink : C.line, paddingVertical: (wide ? (finish || hr ? 2 : 4) : hr ? 6 : 10) * k }}>
       <Eyebrow style={[lead ? { color: C.ink } : undefined, eye]}>{key}</Eyebrow>
-      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ fontFamily: F.black, fontSize: (wide ? (finish ? 40 : 44) : 52) * k, lineHeight: (wide ? (finish ? 45 : 50) : 58) * k, color: C.ink, fontVariant: ["tabular-nums"], letterSpacing: -1 }}>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ fontFamily: F.black, fontSize: size * k, lineHeight: Math.round(size * 1.13) * k, color: C.ink, fontVariant: ["tabular-nums"], letterSpacing: -1 }}>
         {v}
       </Text>
     </View>
@@ -1614,6 +1617,7 @@ function Main({ erg, wide, width, k = 1 }: { erg: Erg; wide: boolean; width: num
       {cell("Current pace", live.pace > 0 && live.pace < 600 ? fmtClock(live.pace, false) : "-:--")}
       {cell("Meters", fmtInt(Math.floor(live.meters)))}
       {cell(iv ? "Work time" : "Time", fmtClock(live.elapsedS, false))}
+      {hr ? cell("Heart", String(hr)) : null}
     </View>
   );
   const body = (

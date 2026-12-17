@@ -493,7 +493,7 @@ function Room({ lobby, onClose, onGo, pushed }: { lobby: RoomOpen; onClose: () =
             /* Mid-race the pause page's LOG and DISCARD are the opt out; home, the row logs as any row. */
             onLog={myDone ? undefined : () => setLeaving(true)}
             onDrop={myDone ? undefined : () => setLeaving(true)}
-            page={<RaceField field={field} me={snap?.me} title={title} meters={meters} avg={erg.live.avgPace} pace={erg.live.pace} onOpen={setPick} />}
+            page={<RaceField field={field} me={snap?.me} title={title} meters={meters} avg={erg.live.avgPace} pace={erg.live.pace} hr={erg.live.hr} onOpen={setPick} />}
           />
           {beat === 0 ? <Beat beat={0} /> : null}
           {pick && snap ? <RacerSheet wave={snap.wave} lobbyId={lobby.id} boat={boats.find((b) => b.k === pick) ?? null} boats={boats} me={snap.me} meters={meters} onClose={() => setPick(null)} onPick={setPick} /> : null}

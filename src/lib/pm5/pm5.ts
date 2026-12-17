@@ -163,6 +163,8 @@ export const DurationType = { TIME: 0x00, CALORIES: 0x40, DISTANCE: 0x80, WATTS:
 
 /* Heart rate byte: 255 means no belt / invalid. */
 export const HR_INVALID = 255;
+/* No heart: 255, and a 0, which no rower has (2026-12-17). */
+const hrOrNull = (v: number) => (v === HR_INVALID || v === 0 ? null : v);
 
 /* ---- byte helpers ----------------------------------------------------- */
 
@@ -237,7 +239,7 @@ export function parseAdditionalStatus1(dv: DataView, o = 0, multiplexed = false)
     elapsedS: u24(dv, o) / 100,
     speedMps: u16(dv, o + 3) / 1000,
     strokeRate: u8(dv, o + 5),
-    heartRate: hr === HR_INVALID ? null : hr,
+    heartRate: hrOrNull(hr),
     currentPaceS: u16(dv, o + 7) / 100,
     averagePaceS: u16(dv, o + 9) / 100,
     restDistanceM: u16(dv, o + 11),
@@ -303,7 +305,6 @@ export type WorkoutSummary = {
   avgPaceS: number | null;
 };
 
-const hrOrNull = (v: number) => (v === HR_INVALID ? null : v);
 
 export function parseWorkoutSummary(dv: DataView, o = 0, multiplexed = false): WorkoutSummary | null {
   if (!fits(dv, o, multiplexed ? 18 : 20)) return null;
