@@ -30,7 +30,7 @@ const RACES_A_DAY = 10;
  *   cancel  { id, all? }                                 all: the series' races still to come too
  *   edit    { id, startsAt?, title?, private? }          the host: move it, rename it
  *   cancel  { id }                                       the host: gone, and its invites with it
- *   join    { id, password? }   leave { id }   decline { id }
+ *   join    { id, password? }   leave { id }   decline { id }   (leave: the director too, 12-16b)
  *   invite  { id, rowerNumbers: number[] }               anyone in the lobby; not across a block,
  *                                                        not one who turned invites off
  *   add     { id, rowerNumbers: number[] }               the director: puts them IN the race (owner,
@@ -238,9 +238,10 @@ export async function POST(req: Request) {
     }
     case "leave":
     case "decline": {
-      /* The director may leave their own race once it has started (their row discarded or opted out
-         of, RaceRoom.tsx): out of the racing, still its director. Before the gun they cancel. */
-      if (host && !(action === "leave" && started)) return no("The host cancels instead.", 409);
+      /* The director may leave their own race (owner, 2026-12-16: "Opt out = its own explicit button"):
+         out of the racing, still its director, the race still on; JOIN puts them back. They decline
+         nothing: they cancel instead. */
+      if (host && action !== "leave") return no("The host cancels instead.", 409);
       await db.rowLobbyMember.updateMany({ where: { lobbyId: l.id, participantId: me.id }, data: action === "leave" ? { joinedAt: null } : { declinedAt: new Date() } });
       return yes({ ok: true });
     }

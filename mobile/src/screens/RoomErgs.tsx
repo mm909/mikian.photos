@@ -4,10 +4,11 @@ import { api, type Person } from "../api";
 import { C, F } from "../theme";
 import { useLoad } from "../ui";
 import { useSession } from "../session";
+import { devFor } from "../arcade/gate";
 import { LOBBIES_PATH, type LobbyList } from "./Lobbies";
 import { WorkoutPicker } from "./WorkoutPicker";
 import { workoutWords, type Workout } from "../erg/workout";
-import { assign, clearPractice, endScan, pair, practice, setAllPiece, setRoomRace, setRoomWave, setSending, startScan, unpair, useRoom, type Slot } from "../erg/roomErgs";
+import { armRace, assign, clearPractice, endScan, nextFree, pair, pairFake, practice, setAllPiece, setRoomRace, setRoomWave, setSending, startScan, unpair, useRoom, type Slot } from "../erg/roomErgs";
 
 /* THE ROOM'S ERGS, THE SCREEN (erg/roomErgs.ts has the why). White on black, race day's look: the
  * wave, ten lines ERG 1 to ERG 10, and SEND TO THE RACE. A line: the erg's number, its monitor (PAIR
@@ -31,7 +32,12 @@ type Board = { waves: { n: number; format: string; time?: string; lines: Line[] 
    a race ... one of those things should be connecting multiple ergs through your phone, and you can assign
    the rowers to those ergs ... set a workout"): the same ten ergs, locked to that race and sending to it;
    who is on an erg is one of the race's rowers or anyone on ROW, put in the race as they are picked. */
-export function RoomErgs({ onClose, wave: lock, title, race: raceLock }: { onClose: () => void; wave?: number; title?: string; race?: { id: string; title: string } }) {
+export function RoomErgs(props: { onClose: () => void; wave?: number; title?: string; race?: { id: string; title: string; meters?: number; startsAt?: number } }) {
+  /* A race's ergs are their own screen, erg by erg (RaceErgs, 12-16b); race day's waves keep this one. */
+  return props.race ? <RaceErgs race={props.race} onClose={props.onClose} /> : <WaveErgs {...props} />;
+}
+
+function WaveErgs({ onClose, wave: lock, title, race: raceLock }: { onClose: () => void; wave?: number; title?: string; race?: { id: string; title: string } }) {
   const room = useRoom();
   useEffect(() => {
     if (raceLock) {
@@ -236,6 +242,174 @@ export function RoomErgs({ onClose, wave: lock, title, race: raceLock }: { onClo
         />
       ) : null}
     </Modal>
+  );
+}
+
+/* A RACE'S ERGS ON THIS PHONE, ONE FLOW, ERG BY ERG (owner, 2026-12-16: "Settings › Ergs on this phone +
+ * add rowers → one flow, erg by erg: 'N ergs with nobody on them / add an erg' → add erg → assign a
+ * rower → the race's workout is sent to that erg automatically → read back at ~30 s and ~15 s before the
+ * start and re-set (reset) if needed. Drop 'show on the race' (a connected erg always shows). Drop
+ * Heats ... No 'remove fake rowers' link. No multiple opt-in buttons").
+ *
+ *   ADD AN ERG     the next free erg: the PM5s in reach to tap (ROW Dev: a fake one at the foot of the
+ *                  list), then straight on to who rows on it.
+ *   EACH ERG       its number, its PM5 and whether it is connected, the rower on it (CHANGE), and the
+ *                  race's piece on it as the monitor reads it back: SET, SENDING, NOT SET (sent again).
+ *                  A rower picked who is not in the race yet is put in it (lobbies add).
+ *   ALWAYS ON      every erg with a rower on it is on the race (setSending), nothing to switch. */
+function RaceErgs({ race, onClose }: { race: { id: string; title: string; meters?: number; startsAt?: number }; onClose: () => void }) {
+  const room = useRoom();
+  const me = useSession().me;
+  const admin = !!me.isAdmin;
+  useEffect(() => {
+    if (room.race?.id !== race.id) setRoomRace({ id: race.id, title: race.title });
+    if (!room.sending) setSending(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [race.id]);
+  useEffect(() => {
+    armRace(race.meters ?? 0, race.startsAt ?? 0);
+  }, [race.meters, race.startsAt]);
+  useEffect(() => () => endScan(), []);
+  const [pairing, setPairing] = useState<number | null>(null);
+  const [assigning, setAssigning] = useState<number | null>(null);
+  const [said, setSaid] = useState("");
+  const one = useLoad(() => api<{ lobby: { joined: { name: string; numStr: string }[] } }>(`${LOBBIES_PATH}?id=${encodeURIComponent(race.id)}`), [race.id], `${LOBBIES_PATH}?id=${race.id}`);
+  const entries = (one.data?.lobby.joined ?? []).map((j) => ({ id: String(Number(j.numStr)), name: j.name }));
+  const used = new Set(room.slots.map((s) => s.found?.id).filter(Boolean));
+  const taken = new Set(room.slots.map((s) => s.racer?.id).filter(Boolean));
+  const ergs = room.slots.filter((s) => s.state !== "empty");
+  const nobody = ergs.filter((s) => !s.racer).length;
+  const m = race.meters ? `${race.meters.toLocaleString("en-US")} m` : "the race";
+  const add = () => {
+    const n = nextFree();
+    if (n === null) return;
+    setPairing(n);
+    void startScan();
+  };
+  const putOn = async (n: number, r: { id: string; name: string } | null) => {
+    setSaid("");
+    if (r && r.id.startsWith("n:")) {
+      const num = Number(r.id.slice(2));
+      try {
+        await api(LOBBIES_PATH, { body: { action: "add", id: race.id, rowerNumbers: [num] } });
+        void one.reload();
+      } catch (e) {
+        setSaid(e instanceof Error ? e.message : "Couldn't add them.");
+        return;
+      }
+      return assign(n, { id: String(num), name: r.name });
+    }
+    assign(n, r);
+  };
+  const card = (s: Slot) => {
+    const v = s.live;
+    const conn = s.state === "on" ? "Connected" : s.state === "connecting" ? "Connecting" : "Dropped";
+    const setWord = !s.racer ? "" : s.set === "set" ? `Set · ${m}` : s.set === "sending" ? `Sending ${m}` : s.set === "not set" ? `Not set · sending again` : `Sends ${m}`;
+    return (
+      <View key={s.n} style={{ borderWidth: 1, borderColor: K.line, borderRadius: 16, padding: 16, marginTop: 12, backgroundColor: K.card }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <Text style={{ fontFamily: F.black, fontSize: 30, lineHeight: 34, color: K.ink, minWidth: 40 }}>{s.n}</Text>
+          <View style={{ flex: 1 }}>
+            <Text numberOfLines={1} style={{ fontFamily: F.bold, fontSize: 15, color: K.ink }}>{s.found?.name ?? "PM5"}</Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 }}>
+              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: s.state === "on" ? GREEN : s.state === "dropped" ? K.warn : K.gray }} />
+              <Text style={kmono(10, s.state === "dropped" ? K.warn : K.ink)}>{conn}</Text>
+            </View>
+          </View>
+          {s.state === "dropped" ? <SmallBtn label="Reconnect" onPress={() => (setPairing(s.n), void startScan())} /> : null}
+          <SmallBtn label="Remove" onPress={() => unpair(s.n)} />
+        </View>
+        <View style={{ height: 1, backgroundColor: K.line, marginVertical: 12 }} />
+        {s.racer ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+            <View style={{ flex: 1 }}>
+              <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: 20, color: K.ink }}>{s.racer.name}</Text>
+              <Text style={[kmono(10, s.set === "set" ? GREEN : s.set === "not set" ? K.warn : K.gray), { marginTop: 3 }]}>{setWord}</Text>
+            </View>
+            {v && v.meters > 0 ? <Text style={{ fontFamily: F.black, fontSize: 18, color: K.ink, fontVariant: ["tabular-nums"] }}>{`${Math.round(v.meters).toLocaleString("en-US")} m`}</Text> : <SmallBtn label="Change" onPress={() => setAssigning(s.n)} />}
+          </View>
+        ) : (
+          <Pressable accessibilityRole="button" onPress={() => setAssigning(s.n)} style={({ pressed }) => ({ height: 50, borderRadius: 12, backgroundColor: K.ink, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.75 : 1 })}>
+            <Text style={{ fontFamily: F.black, fontSize: 16, color: K.bg, textTransform: "uppercase" }}>Who rows on it</Text>
+          </Pressable>
+        )}
+        {s.error ? <Text style={[kmono(10, K.warn), { marginTop: 8 }]}>{s.error}</Text> : null}
+      </View>
+    );
+  };
+  if (!admin) return null;
+  return (
+    <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: K.bg }}>
+        <View style={{ height: 56, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 12 }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Back to the race's settings" onPress={onClose} hitSlop={10} style={{ height: 44, justifyContent: "center", paddingHorizontal: 8 }}>
+            <Text style={kmono(12, K.ink)}>← Settings</Text>
+          </Pressable>
+          <Text style={kmono(11, K.gray)}>Ergs</Text>
+          <View style={{ width: 90 }} />
+        </View>
+        <ScrollView contentContainerStyle={{ paddingHorizontal: 22, paddingBottom: 48 }}>
+          <Text numberOfLines={2} style={{ fontFamily: F.black, fontSize: 30, lineHeight: 34, color: K.ink, textTransform: "uppercase" }}>Ergs on this phone</Text>
+          <Text style={[kmono(10, nobody ? K.warn : K.gray), { marginTop: 6 }]}>
+            {ergs.length ? `${ergs.length} erg${ergs.length === 1 ? "" : "s"}${nobody ? ` · ${nobody} with nobody on ${nobody === 1 ? "it" : "them"}` : ""}` : "None yet"}
+          </Text>
+          {ergs.map(card)}
+          {nextFree() !== null ? (
+            <Pressable accessibilityRole="button" onPress={add} style={({ pressed }) => ({ marginTop: 16, height: 58, borderRadius: 14, borderWidth: 2, borderColor: K.ink, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
+              <Text style={{ fontFamily: F.black, fontSize: 18, color: K.ink, textTransform: "uppercase" }}>+ Add an erg</Text>
+            </Pressable>
+          ) : null}
+          {said || room.error ? <Text style={[kmono(10, K.warn), { marginTop: 10 }]}>{said || room.error}</Text> : null}
+        </ScrollView>
+      </SafeAreaView>
+      {pairing !== null ? (
+        <Sheet
+          title={`Erg ${pairing}: tap its PM5`}
+          sub={room.scanning ? "Looking. Wake a PM5 to make it show." : room.error}
+          items={[...room.found.filter((d) => !used.has(d.id)).map((d) => ({ key: d.id, label: d.name })), ...(devFor(me) ? [{ key: "fake", label: "Fake PM5 (no erg in reach)" }] : [])]}
+          onPick={(k) => {
+            const n = pairing;
+            setPairing(null);
+            if (k === "fake") pairFake(n);
+            else {
+              const d = room.found.find((x) => x.id === k);
+              if (!d) return;
+              void pair(n, d);
+            }
+            /* Straight on to who rows on it. */
+            if (!room.slots.find((x) => x.n === n)?.racer) setAssigning(n);
+          }}
+          onClose={() => {
+            setPairing(null);
+            endScan();
+          }}
+        />
+      ) : null}
+      {assigning !== null ? (
+        <PickRacer
+          title={`Who rows on erg ${assigning}`}
+          entries={entries.filter((e) => !taken.has(e.id))}
+          taken={taken}
+          has={!!room.slots.find((x) => x.n === assigning)?.racer}
+          race
+          onPick={(r) => {
+            const n = assigning;
+            setAssigning(null);
+            void putOn(n, r);
+          }}
+          onClose={() => setAssigning(null)}
+        />
+      ) : null}
+    </Modal>
+  );
+}
+
+const GREEN = "#7CE38B";
+function SmallBtn({ label, onPress }: { label: string; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} hitSlop={6} style={({ pressed }) => ({ height: 36, paddingHorizontal: 12, borderRadius: 9, borderWidth: 1, borderColor: "#5c5c5c", justifyContent: "center", opacity: pressed ? 0.6 : 1 })}>
+      <Text style={kmono(10, K.ink)}>{label}</Text>
+    </Pressable>
   );
 }
 

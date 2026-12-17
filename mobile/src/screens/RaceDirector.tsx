@@ -60,17 +60,16 @@ export async function shareRace(title: string, follow: string): Promise<void> {
  *
  *   CHANGE          the time (any minute) and the name, before the gun.
  *   ADD ROWERS      puts them in the race (lobbies add: assigned is credited).
- *   ERGS ON THIS PHONE  ROW Dev's until the owner has tried it in the room: the room's ten ergs
- *                   (RoomErgs.tsx, erg/roomErgs.ts, race day's), locked to this race: pair a PM5 on each,
- *                   who is on it (the race's rowers, or anyone on ROW, put in the race as they are
- *                   picked), SEND A WORKOUT to every paired erg. Remote rowers join as ever.
- *   HEATS           ROW Dev's: the config sheet (HeatSheet).
+ *   ERGS ON THIS PHONE  ROW Dev's until the owner has tried it in the room: one flow, erg by erg
+ *                   (RoomErgs.tsx RaceErgs, 12-16b): add an erg, who rows on it, the race's piece sent to
+ *                   it and read back. Remote rowers join as ever.
  *   SCREENS         the TV wall's and the stream overlay's links (DirectorSettings).
- *   CANCEL          two taps. */
+ *   CANCEL          a button (owner, 2026-12-16: "Cancel the race: a button, not a text link"), two
+ *                   taps. No HEATS here (12-16b: "Drop Heats"). */
 type Race = LobbyList["open"][number];
 export function RaceSettings({ race, onChanged, onCancelled, onClose }: { race: { id: string; title: string; startsAt: number; meters: number; private: boolean; code?: string; state: string }; onChanged: () => void; onCancelled: () => void; onClose: () => void }) {
   const dev = devFor(useSession().me);
-  const [open, setOpen] = useState<null | "change" | "add" | "ergs" | "heats" | "screens">(null);
+  const [open, setOpen] = useState<null | "change" | "add" | "ergs" | "screens">(null);
   const [sure, setSure] = useState(false);
   const [said, setSaid] = useState("");
   const before = Date.now() < race.startsAt;
@@ -114,13 +113,12 @@ export function RaceSettings({ race, onChanged, onCancelled, onClose }: { race: 
           <View style={{ borderTopWidth: 1, borderColor: K.line }}>
             {before ? row("Change", "The time and the name", () => setOpen("change")) : null}
             {row("Add rowers", "Put them in the race", () => setOpen("add"))}
-            {dev ? row("Ergs on this phone", "Connect ergs, who's on each, a workout to all", () => setOpen("ergs"), "Dev") : null}
-            {dev ? row("Heats", "Who's on which erg, heat by heat", () => setOpen("heats"), "Dev") : null}
+            {dev ? row("Ergs on this phone", "Add an erg · who rows on it", () => setOpen("ergs"), "Dev") : null}
             {row("Screens", "TV wall · Stream overlay", () => setOpen("screens"))}
           </View>
           {race.state !== "done" ? (
-            <Pressable accessibilityRole="button" onPress={() => void cancel()} hitSlop={8} style={{ marginTop: 26, alignSelf: "flex-start" }}>
-              <Text style={[kmono(11, sure ? K.warn : K.gray, 0.12), { textDecorationLine: "underline" }]}>{sure ? "Sure? Tap again" : "Cancel the race"}</Text>
+            <Pressable accessibilityRole="button" onPress={() => void cancel()} style={({ pressed }) => ({ marginTop: 28, height: 54, borderRadius: 14, borderWidth: 2, borderColor: sure ? K.warn : "#5c5c5c", backgroundColor: sure ? K.warn : "transparent", alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
+              <Text style={{ fontFamily: F.black, fontSize: 16, color: sure ? K.bg : K.ink, textTransform: "uppercase" }}>{sure ? "Sure? Cancel it" : "Cancel the race"}</Text>
             </Pressable>
           ) : null}
           {said ? <Text style={[kmono(10, K.warn, 0.08), { marginTop: 10 }]}>{said}</Text> : null}
@@ -143,8 +141,7 @@ export function RaceSettings({ race, onChanged, onCancelled, onClose }: { race: 
         />
       ) : null}
       {open === "add" ? <InviteSheet lobby={{ id: race.id, title: race.title, mine: "host" }} onClose={() => setOpen(null)} onSent={onChanged} /> : null}
-      {open === "ergs" ? <RoomErgs race={{ id: race.id, title: race.title }} title={race.title} onClose={() => (setOpen(null), onChanged())} /> : null}
-      {open === "heats" ? <HeatSheet lobbyId={race.id} onClose={() => (setOpen(null), onChanged())} /> : null}
+      {open === "ergs" ? <RoomErgs race={{ id: race.id, title: race.title, meters: race.meters, startsAt: race.startsAt }} title={race.title} onClose={() => (setOpen(null), onChanged())} /> : null}
       {open === "screens" ? <DirectorSettings lobbyId={race.id} onClose={() => setOpen(null)} /> : null}
     </Modal>
   );

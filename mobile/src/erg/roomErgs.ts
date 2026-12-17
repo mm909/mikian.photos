@@ -24,7 +24,9 @@ import { sendWorkout, type Workout } from "./workout";
  * where the room finds out. */
 
 export const SLOTS = 10;
-export type Slot = { n: number; found: Found | null; link: ErgLink | null; live: Live | null; racer: { id: string; name: string } | null; state: "empty" | "connecting" | "on" | "dropped"; practice: boolean; error: string };
+/* `set`: the race's workout on this erg, read back off the monitor (keepSet, 12-16b): "" not tried,
+   "sending", "set", "not set" (sent, and the monitor does not say it yet). */
+export type Slot = { n: number; found: Found | null; link: ErgLink | null; live: Live | null; racer: { id: string; name: string } | null; state: "empty" | "connecting" | "on" | "dropped"; practice: boolean; error: string; set?: "" | "sending" | "set" | "not set"; sentAt?: number; mark?: number };
 
 type Store = { slots: Slot[]; wave: number; /* A race this phone directs, in place of race day 2's wave (owner, 2026-12-13: "Ergs on this phone ... assign a rower"). */ race: { id: string; title: string } | null; sending: boolean; found: Found[]; scanning: boolean; sent: number; error: string };
 let st: Store = { slots: Array.from({ length: SLOTS }, (_, i) => ({ n: i + 1, found: null, link: null, live: null, racer: null, state: "empty", practice: false, error: "" })), wave: 1, race: null, sending: false, found: [], scanning: false, sent: 0, error: "" };
@@ -42,7 +44,97 @@ const listen = (f: () => void) => {
 };
 export const useRoom = (): Store => useSyncExternalStore(listen, () => st, () => st);
 export const setRoomWave = (w: number) => put({ wave: w, race: null, slots: st.slots.map((x) => ({ ...x, racer: null })) });
-export const setRoomRace = (r: { id: string; title: string }) => put({ race: r, slots: st.slots.map((x) => ({ ...x, racer: null })) });
+export const setRoomRace = (r: { id: string; title: string }) => put({ race: r, slots: st.slots.map((x) => ({ ...x, racer: null, set: "" })) });
+
+/* THE RACE'S WORKOUT, KEPT ON EVERY ERG (owner, 2026-12-16: "add erg → assign a rower → the race's
+ * workout is sent to that erg automatically → read back at ~30 s and ~15 s before the start and re-set
+ * if needed"). Armed by the race's ergs screen with the race's distance and gun; a second's clock,
+ * here, so it goes on with the screen closed (the director back in the room). Each erg with a monitor
+ * and a rower on it: the monitor's own word on its piece (model.ts targetM, off the PM5's general
+ * status) is the read-back; not the race's distance, the piece is sent (a stop, then the distance,
+ * pm5/csafe.ts), and again ten seconds on while it still is not; at thirty and at fifteen seconds out,
+ * read again and sent again if it is not set. Nothing is sent in the last five seconds, or after the
+ * gun. A fake erg (ROW Dev) takes it at once and rows from the gun. */
+let armed: { meters: number; gun: number } | null = null;
+let keeper: ReturnType<typeof setInterval> | null = null;
+export function armRace(meters: number, gun: number): void {
+  armed = meters > 0 && gun > 0 ? { meters, gun } : null;
+  if (!armed) {
+    if (keeper) clearInterval(keeper);
+    keeper = null;
+    return;
+  }
+  if (!keeper) keeper = setInterval(keepSet, 1000);
+  keepSet();
+}
+const RESEND_MS = 10_000;
+function keepSet(): void {
+  if (!armed || !st.race) return;
+  const { meters, gun } = armed;
+  const toGun = gun - Date.now();
+  if (toGun <= 0) {
+    for (const s of st.slots) if (s.practice && s.racer && s.link && "setSpeed" in s.link && s.mark !== 9) (putSlot(s.n, { mark: 9 }), (s.link as { setSpeed: (n: number) => void }).setSpeed(1));
+    if (toGun < -60 * 60_000 && keeper) (clearInterval(keeper), (keeper = null));
+    return;
+  }
+  if (toGun < 5000) return;
+  /* 0 until thirty seconds out, 1 to fifteen, 2 after: a mark crossed is a read-back owed. */
+  const mark = toGun <= 15_000 ? 2 : toGun <= 30_000 ? 1 : 0;
+  for (const s of st.slots) {
+    if (s.state !== "on" || !s.racer || !s.live) continue;
+    if (s.live.targetM === meters) {
+      if (s.set !== "set" || (s.mark ?? 0) < mark) putSlot(s.n, { set: "set", mark });
+      continue;
+    }
+    if (s.set === "sending") continue;
+    const owed = (s.mark ?? 0) < mark || !s.sentAt || Date.now() - s.sentAt >= RESEND_MS;
+    if (!owed) {
+      if (s.set !== "not set") putSlot(s.n, { set: "not set" });
+      continue;
+    }
+    putSlot(s.n, { set: "sending", sentAt: Date.now(), mark });
+    if (s.practice) {
+      setTimeout(() => {
+        const now = st.slots.find((x) => x.n === s.n);
+        if (now?.live) putSlot(s.n, { live: { ...now.live, targetM: meters }, set: "set" });
+      }, 600);
+      continue;
+    }
+    if (!s.link?.send) {
+      putSlot(s.n, { set: "not set", error: "This monitor can't be set from the phone." });
+      continue;
+    }
+    sendWorkout(s.link.send, { kind: "distance", meters })
+      .then(() => putSlot(s.n, { set: "not set" }))
+      .catch((e) => putSlot(s.n, { set: "not set", error: e instanceof Error ? e.message : "The monitor said no." }));
+  }
+}
+
+/* A FAKE ERG (ROW Dev, the admin's): a monitor on one erg with no PM5 in reach, still at the line
+   until the gun (keepSet starts it), to try the race's ergs on a laptop. Not a link on the screen: an
+   entry in the monitors to pick from (owner, 2026-12-16: "No 'remove fake rowers' link"). */
+export function pairFake(n: number): void {
+  endScan();
+  const model = createLive();
+  let shown = 0;
+  const link = simulate(
+    {
+      onPacket: (p) => {
+        model.feed(p);
+        logOf(n).feed(model.get());
+        if (Date.now() - shown > 250) {
+          shown = Date.now();
+          putSlot(n, { live: { ...model.get(), targetM: armed?.meters ?? model.get().targetM } });
+        }
+      },
+      onDrop: () => null,
+    },
+    { distanceM: armed?.meters ?? 2000, speed: 0 },
+  );
+  putSlot(n, { found: { id: `fake-${n}`, name: `Fake PM5 ${n}` }, link, live: model.get(), state: "on", practice: true, set: "", sentAt: 0, mark: 0, error: "" });
+}
+/* The first erg with nothing on it (ADD AN ERG). */
+export const nextFree = (): number | null => st.slots.find((x) => x.state === "empty")?.n ?? null;
 
 /* A HEAT ONTO THE ERGS (owner, 2026-12-14: "load up that like config sheet"): the race's config
    sheet for one heat (screens/RaceDirector.tsx), each rower onto the erg of the same number; an erg
@@ -165,9 +257,9 @@ export function clearPractice(): void {
 export function unpair(n: number): void {
   const s = st.slots.find((x) => x.n === n);
   s?.link?.stop();
-  putSlot(n, { found: null, link: null, live: null, state: "empty", practice: false, error: "" });
+  putSlot(n, { found: null, link: null, live: null, state: "empty", practice: false, error: "", set: "", sentAt: 0, mark: 0 });
 }
-export const assign = (n: number, racer: { id: string; name: string } | null) => putSlot(n, { racer });
+export const assign = (n: number, racer: { id: string; name: string } | null) => (putSlot(n, { racer, set: "", sentAt: 0, mark: 0 }), keepSet());
 /* Who a wave's erg speaks as (12-15): a room entry's id as it always was ("e:" put on it), or
    "n:<rower number>" (anyone on ROW, found by the search) or "t:<name>" (a name typed in), as the
    lobby's ADD ERG puts them on. */
