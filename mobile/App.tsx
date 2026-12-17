@@ -961,7 +961,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
      "I need that blue to stretch through the entire top"; of the drawing he liked, "the blue extended the
      whole way up the top"): the head and the strip over it take the sky of the month's peak, white on it
      (MonthLooks.tsx monthTop). `topBg` is the colour of whichever page owns the top, or null. */
-  const topBg = blackTop ? "#000" : evt?.kind === "month" && monthLook ? monthTop() : null;
+  const topBg = blackTop ? "#000" : evt?.kind === "month" && monthLook ? monthTop(evt.key) : null;
   const plusFor = (t: Tab) => (t === "board" && topBg ? plusBlack : plusButton);
   const plusButton = (
     <Pressable accessibilityRole="button" accessibilityLabel={rowing ? "Back to the row in progress" : clubOpen ? "Row Club is open" : "Log a row"} onPress={tapPlus} hitSlop={8} style={raceDayLook ? (st) => [typeof press === "function" ? press(st) : press, { backgroundColor: "#000", borderRadius: 9, padding: 3 }] : press}>
@@ -1074,7 +1074,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
               {/* No arrow by the title (owner, 2026-12-14: "we have like a little arrow that goes to the
                   left on the center item where it says like M2D. Let's remove that"): the title, the
                   tab and a swipe still go back. */}
-              {topBg ? <Text accessibilityRole="header" style={{ fontFamily: F.black, fontSize: 22, letterSpacing: 0.5, color: "#F5F5F5" }}>{m.mark}</Text> : <Mark label={m.mark} kind={m.kind} />}
+              {topBg ? <Text accessibilityRole="header" style={{ fontFamily: F.black, fontSize: 22, letterSpacing: 0.5, color: "#F5F5F5" }}>{evt?.kind === "month" ? "ROWTEMBER" : m.mark}</Text> : <Mark label={m.mark} kind={m.kind} />}
             </Pressable>
           ) : (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>

@@ -2321,7 +2321,17 @@ ADDED THE SAME NIGHT (he was testing ROW Dev; said in the main ROW session and p
 - **No slash on the page.** "When we do 12/26, we don't want that slash there. We just want the numbers, so no slash on this page." The rule over the squares says 1226, the heads 1226 ATHLETE and 1226 PARTICIPANT. The app's own head already said 1226, so the page says it twice, 90 points apart: asked.
 - Figures 139 to 144 (`.claude/100k-month-looks-round3b-2026-12-16.pdf`). Checked on the web build, light and dark; not on a phone.
 
-OPEN, his: "16 days left" or "Day 16 of 31" on the rule; 1226 on the rule under the 1226 in the head, or the days left alone; whether the twelve peaks are the ones he wants; then his fixes, and live.
+HE READ FIGURES 139 TO 144 (12-16, late) AND ANSWERED
+- **Every month its own colours and its own season.** "For 0926, 1026, and 1126, they're all blue. They're all blue in like the same mountain. Like the mountain that I'm looking at for 1226, I need that specific to December. And then I need like a different color scheme, a different vibe ... Maybe the October one is ... more of like a fall color with some trees, with some leaves falling ... Maybe this one gets changed, instead of a moon, maybe it's a sleigh comes through, or a Christmas tree, or, whatever, right? We want it themed to that month." This lifts "one blue for every month" for the app's month art (the site's rule in CLAUDE.md stands for the site). Built (`screens/EventArt.tsx`, `MonthScene`): September the last of summer in the Rowtember blue (gold sun, green pines); October fall (burnt orange, turning trees, leaves coming down); November dusk (plum to rose, bare trees, geese going south); December a winter night (navy, the moon, stars, snow, a lit tree among the pines; no sleigh drawn). January to August have a light each and no season drawn yet. The app's head over a month's page takes that month's sky. The dark look stays black and white, the season in grays.
+- **The names on the board:** "I like Rowtember participants, 1226 athletes, the 100k club, 0.25M, 0.5M, 1M." Built as ROWTEMBER PARTICIPANTS and 1226 ATHLETES (he said both in the plural this time; the singular was his word the round before).
+- **The head says ROWTEMBER, the rule keeps 1226.** "If one gets replaced, it's the top, and that gets replaced to Rowtember ... Let's try it."
+- **"I like the 16 days left."** Settled.
+- **M2D gets art:** "something Christmassy ... something with presents ... There should be some sort of graphic there." Three presents at the foot of its card (`Presents`), the tall one in the blue of its 2.
+- **Race day:** "the theme is like checkered flag plus ... that white on black." A checkered flag on the black card (`CheckeredFlag`), race day 2 and race day 1.
+- **When it goes live:** "these new month challenge cards can go live once we again go through them and add art for the old ones." So: one more look from him at the four months, then the gate lifts.
+- Figures 158 to 166, in the review feed (`.claude/review/`). Checked on the web build, light and dark; not on a phone.
+
+OPEN, his: the four months' art (go, or what to change); whether January to August wait for their month or get drawn now.
 
 ## Round 12-16b · PM5 proof
 

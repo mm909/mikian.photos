@@ -1,12 +1,11 @@
 import { useState } from "react";
 import { Pressable, Text, View, type LayoutChangeEvent } from "react-native";
-import Svg, { Circle, Defs, LinearGradient, Polygon, Rect, Stop } from "react-native-svg";
 import { api, type RecordRow, type Stats } from "../api";
 import { HourGrid, MonthGrid } from "../charts";
 import { Eye } from "../site";
 import { C, F, fmtClock, fmtInt, isDark } from "../theme";
 import { useLoad } from "../ui";
-import { peakOf } from "./badges";
+import { MonthScene, monthPal } from "./EventArt";
 import { MONTH_LOOKS, setMonthLook, type MonthLook } from "./eventsLook";
 
 /* THE MONTH, ROW DEV'S (owner, 2026-12-16). Ten looks were drawn and three built that day (Blue, Peak,
@@ -24,7 +23,7 @@ import { MONTH_LOOKS, setMonthLook, type MonthLook } from "./eventsLook";
  *     on the peak: "the blue extended the whole way up the top, and then the stats for everyone, rowers
  *     and sessions, were not in the blue. And we still had the December 2026. We could remove the
  *     December 2026 and make that 12/26, but we had the dots up above." So: the app's own head in the
- *     peak's sky (App.tsx topBg), 12/26 and the days left over a square a day, the rower's meters big,
+ *     peak's sky (App.tsx topBg), 1226 and the days left over a square a day, the rower's meters big,
  *     the mountain; then, on the page's white, everyone's meters, the rowers and the rows.
  *   then the board, and under it "a bunch of stats for the month ... the same sort of stats that we have
  *     ... on that stat page."
@@ -61,11 +60,8 @@ export const leftWords = (days: number, day: number, live: boolean): string => {
 
 const mono = (size: number, color: string, bold = false) => ({ fontFamily: bold ? F.monoBold : F.mono, fontSize: size, letterSpacing: size * 0.12, color, textTransform: "uppercase" as const });
 
-/* The peak's colours: the month's own ridge (badges.tsx peakOf), every month in the one blue. */
-const peak = () => (isDark() ? { sky: ["#000000", "#2E2E2E"], rock: "#0B0B0B", water: "#000000", moon: "#F5F5F5", ink: "#F5F5F5", soft: "rgba(245,245,245,0.72)", rule: "rgba(245,245,245,0.25)" } : { sky: ["#00669E", "#49A9DE"], rock: "#00456C", water: "#00527F", moon: "#FFFFFF", ink: "#FFFFFF", soft: "rgba(255,255,255,0.82)", rule: "rgba(255,255,255,0.3)" });
-
-/* The colour of the month's page at its very top, for the app's head over it (App.tsx topBg). */
-export const monthTop = (): string => peak().sky[0];
+/* The colour of a month's page at its very top, for the app's head over it (App.tsx topBg): its sky. */
+export const monthTop = (key: string): string => monthPal(key).sky[0];
 
 function useBox(): [{ w: number; h: number }, (e: LayoutChangeEvent) => void] {
   const [box, setBox] = useState({ w: 0, h: 0 });
@@ -74,33 +70,6 @@ function useBox(): [{ w: number; h: number }, (e: LayoutChangeEvent) => void] {
     const w = Math.round(width), h = Math.round(height);
     if (w !== box.w || h !== box.h) setBox({ w, h });
   }];
-}
-
-/* The month's mountain over still water: the peak with its snow, and the moon. `shore` is where the
-   water starts, from the top; `rise` how tall the peak stands; `moon` where the moon hangs, clear of
-   the words. Nobody is on it (owner, 2026-12-16: "I don't know if I like the graphic of like someone
-   summiting this peak"). */
-function PeakScene({ month, w, h, shore, rise, moon, uid }: { month: string; w: number; h: number; shore: number; rise: number; moon: [number, number]; uid: string }) {
-  if (!w || !h) return null;
-  const p = peakOf(month);
-  const k = peak();
-  const y = (v: number, dv = 0) => shore - (Math.max(0, 0.78 - Math.min(0.78, v + dv)) / 0.64) * rise;
-  const ridge = (dv: number) => [`0,${shore}`, ...p.ridge.map(([u, v]) => `${(u * w).toFixed(1)},${y(v, dv).toFixed(1)}`), `${w},${shore}`].join(" ");
-  return (
-    <Svg width={w} height={h} style={{ position: "absolute", left: 0, top: 0 }}>
-      <Defs>
-        <LinearGradient id={`sky${uid}`} x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor={k.sky[0]} />
-          <Stop offset="1" stopColor={k.sky[1]} />
-        </LinearGradient>
-      </Defs>
-      <Rect x={0} y={0} width={w} height={shore} fill={`url(#sky${uid})`} />
-      <Circle cx={moon[0]} cy={moon[1]} r={7} fill={k.moon} opacity={0.95} />
-      {p.snow ? <Polygon points={ridge(0)} fill="#FFFFFF" /> : null}
-      <Polygon points={ridge(p.snow ? 0.07 : 0)} fill={k.rock} />
-      <Rect x={0} y={shore} width={w} height={Math.max(0, h - shore)} fill={k.water} />
-    </Svg>
-  );
 }
 
 const everyone = (f: MonthFigs) => (f.all !== null ? `Everyone · ${fmtInt(f.all)} m` : `${f.rowers} rowers`);
@@ -119,11 +88,11 @@ const everyone = (f: MonthFigs) => (f.all !== null ? `Everyone · ${fmtInt(f.all
    line is their meters alone, as the page's head has it. */
 export function MonthCard({ f, onPress }: { f: MonthFigs; onPress: () => void }) {
   const [box, onLayout] = useBox();
-  const k = peak();
+  const k = monthPal(f.key);
   const label = `${f.title}. ${f.mine !== null ? (f.mine < 100_000 ? `${fmtInt(f.mine)} of 100,000 meters. ` : `${fmtInt(f.mine)} meters. `) : ""}${f.all !== null ? `Everyone, ${fmtInt(f.all)} meters. ` : ""}${f.left}.`;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} onLayout={onLayout} style={({ pressed }) => ({ marginBottom: 10, borderRadius: 16, overflow: "hidden", opacity: pressed ? 0.85 : 1, backgroundColor: k.water, borderWidth: isDark() ? 1.5 : 0, borderColor: "#F5F5F5" })}>
-      <PeakScene month={f.key} w={box.w} h={box.h} shore={Math.max(0, box.h - 70)} rise={58} moon={[box.w - 30, 52]} uid={`c${f.key}`} />
+      <MonthScene month={f.key} w={box.w} h={box.h} shore={Math.max(0, box.h - 70)} rise={58} orb={[box.w - 30, 52]} keep={[[0, 0, box.w * 0.4, 56], [box.w - 110, 0, box.w, 40]]} uid={`c${f.key}`} />
       <View style={{ padding: 16 }}>
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
           <Text style={{ fontFamily: F.black, fontSize: 30, lineHeight: 32, color: k.ink }}>{f.title}</Text>
@@ -143,7 +112,7 @@ export function MonthCard({ f, onPress }: { f: MonthFigs; onPress: () => void })
    or theirs hidden: everyone's is the big one and the strip is the rowers and the rows. */
 export function MonthHead({ f }: { f: MonthFigs }) {
   const [box, onLayout] = useBox();
-  const k = peak();
+  const k = monthPal(f.key);
   const big = f.mine !== null ? f.mine : f.all;
   const cells: [string, string][] = [];
   if (f.mine !== null && f.all !== null) cells.push(["Everyone", fmtInt(f.all)]);
@@ -155,7 +124,7 @@ export function MonthHead({ f }: { f: MonthFigs }) {
       {/* A pull down shows more sky, not the page's white. */}
       <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: -600, height: 601, backgroundColor: k.sky[0] }} />
       <View onLayout={onLayout} style={{ backgroundColor: k.water, overflow: "hidden", borderBottomWidth: isDark() ? 1.5 : 0, borderColor: "#F5F5F5" }}>
-        <PeakScene month={f.key} w={box.w} h={box.h} shore={Math.max(0, box.h - 30)} rise={84} moon={[box.w - 38, 132]} uid="h" />
+        <MonthScene month={f.key} w={box.w} h={box.h} shore={Math.max(0, box.h - 30)} rise={84} orb={[box.w - 38, 132]} keep={[[0, 0, box.w, 64], [0, 64, box.w * 0.8, 180]]} uid="h" />
         <View style={{ paddingHorizontal: 20, paddingTop: 12 }}>
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", borderBottomWidth: 2, borderColor: k.ink, paddingBottom: 8 }}>
             <Text style={mono(11, k.ink, true)}>{f.title}</Text>
@@ -205,8 +174,9 @@ export const tierInk = (key: string): string => {
    don't have any lore for what those should be"), written as the site wrote its own, ".25M". */
 /* THE NAMED RUNGS WEAR THE MONTH'S NUMBER (owner, 2026-12-16: "let's not do December athlete ... It's that
    12/26. 12/26 participant, 12/26 athlete"), and without its slash since that night ("no slash on this
-   page"): 1226 Athlete, 1226 Participant. */
-export const rungTitle = (key: string, mark: string, title: string): string => (key === "athlete" ? `${mark} Athlete` : key === "participant" ? `${mark} Participant` : title);
+   page"). THE NAMES, as he read them off the built board that night: "I like Rowtember participants, 1226
+   athletes, the 100k club, 0.25M, 0.5M, 1M." The participants are Rowtember's, whatever the month. */
+export const rungTitle = (key: string, mark: string, title: string): string => (key === "athlete" ? `${mark} Athletes` : key === "participant" ? "Rowtember Participants" : title);
 export const TOP_TIERS: { key: string; title: string; floor: number }[] = [
   { key: "t1m", title: "1M", floor: 1_000_000 },
   { key: "t500", title: ".5M", floor: 500_000 },

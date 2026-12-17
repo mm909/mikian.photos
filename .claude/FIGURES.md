@@ -197,4 +197,20 @@ ROW review sheet, 12-16 evening (real screenshots of the ROW Dev build, main fc0
 
 Taken by the M2D session's sheet (branch `dec16-m2d-looks`, commit ce44d718, not yet on main); its own rows replace this line when it lands.
 
-Next free number: **158**.
+## Fig. 158 to 166 · The month, each its own colours and season; M2D's presents; race day's flag · 2026-12-16 late
+
+In the review feed (`.claude/review/`, entry `20261216-2345-month-seasons`), images `.claude/review/img/158.png` to `166.png`. Screenshots of the ROW Dev build. Fig. 159 replaces Fig. 139, Fig. 160 replaces Fig. 142.
+
+| Fig. | The screen |
+|---|---|
+| 158 | Events tab: race day 2 with its flag, 1226 a winter night, M2D with its presents |
+| 159 | Events tab, the past side: 1126 dusk, 1026 fall, race day 1, 0926 summer |
+| 160 | 1226's page: ROWTEMBER in the head, 1226 ATHLETES, ROWTEMBER PARTICIPANTS |
+| 161 | 1126's page |
+| 162 | 1026's page |
+| 163 | 0926's page |
+| 164 | Events tab, dark |
+| 165 | The past side, dark |
+| 166 | 1226's page, dark |
+
+Next free number: **167**.

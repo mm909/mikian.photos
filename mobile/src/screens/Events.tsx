@@ -13,6 +13,7 @@ import { useRaceDay, type RaceState } from "./RaceDay";
 import { RD1_PATH, type Rd1Board } from "./RaceDay1";
 import { cardBox, raceLive, raceSoon, rankJoinable, RaceCard, RaceCardTicking, skin, usePastRaces, useRaceExtras, type Race } from "./RaceCards";
 import { setPast, setSide, useCardLook, useMonthLook, usePast, useSide, useSplit, type Side } from "./eventsLook";
+import { CheckeredFlag, Presents } from "./EventArt";
 import { MonthCard, leftWords, type MonthFigs } from "./MonthLooks";
 
 /* THE EVENTS TAB, OPT IN (owner, 2026-12-12: "cards for each of these events that have like a
@@ -264,7 +265,7 @@ export function EventsScreen({ onOpen, onScrollDir }: { onOpen: (e: EventKey) =>
       </ScrollView>
     );
   const events = [e.race, e.now, e.m2d].filter((c): c is Card => !!c);
-  const eventCards = events.map((c) => (c.figs && monthLook ? <MonthCard key={JSON.stringify(c.key)} f={c.figs} onPress={() => onOpen(c.key)} /> : <EventCard key={JSON.stringify(c.key)} c={c} dev onPress={() => onOpen(c.key)} />));
+  const eventCards = events.map((c) => (c.figs && monthLook ? <MonthCard key={JSON.stringify(c.key)} f={c.figs} onPress={() => onOpen(c.key)} /> : <EventCard key={JSON.stringify(c.key)} c={c} dev art={devApp} onPress={() => onOpen(c.key)} />));
   const openRace = (id: string) => onOpen({ kind: "race", id });
   const start = making ? (
     <OpenSheet
@@ -297,7 +298,7 @@ export function EventsScreen({ onOpen, onScrollDir }: { onOpen: (e: EventKey) =>
   const none = startBig;
   /* THE PAST, IN THE SAME CARDS: the races over with their result, the events over as event cards. */
   const pastRaceCards = pastRaces.races === null ? <Text style={[mono(10), { paddingVertical: 14, paddingHorizontal: 4 }]}>…</Text> : pastRaces.races.length ? pastRaces.races.map(({ r, result }) => <RaceCard key={r.id} r={r} x={extras[r.id]} look={1} result={result} onPress={() => openRace(r.id)} />) : <Text style={[mono(10), { paddingVertical: 14, paddingHorizontal: 4 }]}>No races yet</Text>;
-  const pastEventCards = e.past.map((c) => (c.figs && monthLook ? <MonthCard key={JSON.stringify(c.key)} f={c.figs} onPress={() => onOpen(c.key)} /> : <EventCard key={JSON.stringify(c.key)} c={c} dev onPress={() => onOpen(c.key)} />));
+  const pastEventCards = e.past.map((c) => (c.figs && monthLook ? <MonthCard key={JSON.stringify(c.key)} f={c.figs} onPress={() => onOpen(c.key)} /> : <EventCard key={JSON.stringify(c.key)} c={c} dev art={devApp} onPress={() => onOpen(c.key)} />));
   if (past)
     return (
       <ScrollView {...dir} refreshControl={pull} style={[{ flex: 1, backgroundColor: C.paper }, underStyle]} contentContainerStyle={{ padding: 20, paddingBottom: 140 }}>
@@ -445,24 +446,28 @@ function Title({ c, dev, style }: { c: Card; dev?: boolean; style: TextStyle }) 
   return <Text style={style}>{c.title}</Text>;
 }
 
-function EventCard({ c, onPress, dev }: { c: Card; onPress: () => void; dev?: boolean }) {
+function EventCard({ c, onPress, dev, art }: { c: Card; onPress: () => void; dev?: boolean; /* ROW Dev's: the card's own art at its foot (EventArt.tsx), presents for M2D, the checkered flag for a race day. */ art?: boolean }) {
   const special = c.key.kind === "rd2" || c.key.kind === "rd1";
   /* The edge kept in the dark look, ROW Dev's (RaceCards.tsx skin); the store app's as published. */
   const k = skin(special, !!dev);
+  const drawn = !art ? null : c.key.kind === "m2d" ? <Presents /> : special ? <CheckeredFlag ink={k.ink} ground={k.bg} /> : null;
+  /* The words keep clear of the art. */
+  const room = drawn ? { marginRight: 96 } : null;
   return (
     <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [cardBox(k, pressed), { marginBottom: 10 }]}>
+      {drawn ? <View pointerEvents="none" style={{ position: "absolute", right: 12, bottom: 12 }}>{drawn}</View> : null}
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
         <Text style={mono(10, k.gray)}>{c.when}</Text>
         {c.flag ? <Text style={[mono(c.live ? 12 : 11, special && dev && isDark() ? k.ink : C.accent), { fontFamily: F.monoBold }]}>{c.flag}</Text> : c.live ? <Text style={mono(10, C.accent)}>Live</Text> : null}
       </View>
       <Title c={c} dev={dev} style={{ fontFamily: F.black, fontSize: 24, lineHeight: 26, color: k.ink, textTransform: "uppercase", marginTop: 6 }} />
-      {c.mine ? <Text style={{ fontFamily: F.bold, fontSize: 16, color: k.ink, marginTop: 8 }}>{c.mine}</Text> : null}
+      {c.mine ? <Text style={[{ fontFamily: F.bold, fontSize: 16, color: k.ink, marginTop: 8 }, room]}>{c.mine}</Text> : null}
       {c.bar !== undefined ? (
         <View style={{ height: 6, borderRadius: 3, backgroundColor: k.track, marginTop: 8, overflow: "hidden" }}>
           <View style={{ width: `${Math.round(c.bar * 100)}%`, height: 6, backgroundColor: k.ink }} />
         </View>
       ) : null}
-      {c.all ? <Text numberOfLines={1} adjustsFontSizeToFit style={[mono(10, k.gray), { marginTop: 8 }]}>{c.all}</Text> : null}
+      {c.all ? <Text numberOfLines={1} adjustsFontSizeToFit style={[mono(10, k.gray), { marginTop: 8 }, room]}>{c.all}</Text> : null}
     </Pressable>
   );
 }

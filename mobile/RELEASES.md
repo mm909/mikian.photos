@@ -23,7 +23,7 @@ How the app changes (owner, 2026-12-13; CLAUDE.md "Fixes now, features on Saturd
 | Row readings: two sentences atop a row's analytics | `devFor` in Review.tsx | 12-14 | Built; ten kinds checked by scripts/reading-check.ts |
 | Replay the end of a row (Developer › End of a row) | `devFor` in Settings.tsx | 12-14 | Built; admin tool, stays in ROW Dev |
 | Race director 12-14: start sheet (typed distance, public/private, code + share link), random digit codes, heats on one code with the ergs config sheet, This wasn't me, follow link /race/CODE, TV + overlay links in the director's settings; dev Simulations and Ergs | `devFor`; site `LOBBIES_LIVE` | 12-14 | Built (wt-director) |
-| The month: the peak card and page (sky to the top, 1226 and the day squares, stats on white), the months over as the same card on their own mountains, heads by the month's number, cuts .25M / .5M / 1M, the split as the tag from 250K, the month's stats under its board | `devFor` in App.tsx and Events.tsx (`monthLook`) | 12-16 | Final build, round 3 of 4: his fixes, then live with Saturday's update |
+| The month: the peak card and page (sky to the top, 1226 and the day squares, stats on white), the months over as the same card on their own mountains, each month its own colours and season; presents on M2D's card, a checkered flag on race day's, heads by the month's number, cuts .25M / .5M / 1M, the split as the tag from 250K, the month's stats under its board | `devFor` in App.tsx and Events.tsx (`monthLook`) | 12-16 | Final build, round 3 of 4: his fixes, then live with Saturday's update |
 | Arcade | `arcadeFor` | 11-24 | Held until January or later |
 
 ## Shipped
