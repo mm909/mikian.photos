@@ -85,7 +85,7 @@ const toGo = (s: number) => {
 
 const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
 /* Where a boat finishes at the pace it is rowing now. */
-const projOf = (b: LiveBoat & { at: number }, meters: number): number => (b.ended ? b.t : b.pace > 0 && b.at > 0 ? b.t + ((meters - b.at) / 500) * b.pace : 0);
+const projOf = (b: LiveBoat & { at: number }, meters: number): number => (b.ended ? b.t : b.pace > 0 && b.m > 0 ? b.t + ((meters - b.m) / 500) * b.pace : 0);
 /* "18:44" or "1:02:03" (a best as the site writes it) in seconds. */
 const secondsOf = (v: string | null | undefined): number => {
   if (!v) return 0;
@@ -703,7 +703,9 @@ export function RacerSheet({ wave, lobbyId, sim, boat, boats, meters, me, onClos
       <Text numberOfLines={1} style={kmono(9)}>{l}</Text>
     </View>
   );
-  const avg = boat.at > 0 && boat.t > 0 ? (boat.t / boat.at) * 500 : 0;
+  const avg = boat.m > 0 && boat.t > 0 ? (boat.t / boat.m) * 500 : 0;
+  /* The clock run on as the meters are between beats, so the two are of one moment (12-17). */
+  const clockT = boat.ended ? boat.t : boat.t + (Math.max(0, boat.at - boat.m) / 500) * boat.pace;
   const speed = boat.pace > 0 ? 500 / boat.pace : 0;
   const near = (b: Boat | null, side: "Ahead" | "Behind") => {
     if (!b) return <View style={{ flex: 1 }} />;
@@ -762,7 +764,7 @@ export function RacerSheet({ wave, lobbyId, sim, boat, boats, meters, me, onClos
                 </View>
               }
               live={!boat.ended}
-              now={{ t: boat.t, m: boat.at, pace: boat.pace, avgPace: avg, spm: boat.spm, watts: line?.watts ?? (st.length ? st[st.length - 1].watts : null), hr: line?.hr ?? null, ended: boat.ended }}
+              now={{ t: clockT, m: boat.at, pace: boat.pace, avgPace: avg, spm: boat.spm, watts: line?.watts ?? (st.length ? st[st.length - 1].watts : null), hr: line?.hr ?? null, ended: boat.ended }}
               piece={pieceOf(`dist:${meters}`)}
               finish={!boat.ended && proj ? { label: "Finish ≈", value: whole(proj) } : null}
               beats={deep}
@@ -805,7 +807,7 @@ export function RacerSheet({ wave, lobbyId, sim, boat, boats, meters, me, onClos
               is the board's own (projOf: the pace now), so it agrees with the order and with the best. */}
           <View style={{ marginHorizontal: -18 }}>
             <OneRower
-              now={{ t: boat.t, m: boat.at, pace: boat.pace, avgPace: avg, spm: boat.spm, watts: line?.watts ?? (st.length ? st[st.length - 1].watts : null), hr: line?.hr ?? null, ended: boat.ended }}
+              now={{ t: clockT, m: boat.at, pace: boat.pace, avgPace: avg, spm: boat.spm, watts: line?.watts ?? (st.length ? st[st.length - 1].watts : null), hr: line?.hr ?? null, ended: boat.ended }}
               piece={pieceOf(`dist:${meters}`)}
               finish={!boat.ended && proj ? { label: "Finish ≈", value: whole(proj) } : null}
               beats={beats}

@@ -35,10 +35,12 @@ const PAGE = 50;
 type Boat = LiveBoat & { at: number };
 
 /* A boat's average /500 m so far (none before it has gone 20 m). */
-const avgOf = (b: Boat) => (b.at > 20 && b.t > 0 ? (b.t / b.at) * 500 : 0);
+/* Its time over its meters as last heard: `at` runs on between beats and the time does not, which
+   made every average and finish read seconds fast (12-17). */
+const avgOf = (b: Boat) => (b.m > 20 && b.t > 0 ? (b.t / b.m) * 500 : 0);
 /* Where a boat finishes at its average so far, as the monitor's EXPECTED FINISH reckons it
    (OneRower.tsx finishOf); its time once home. */
-const finishAt = (b: Boat, meters: number) => (b.ended ? b.t : avgOf(b) > 0 && meters > 0 ? b.t + ((meters - b.at) / 500) * avgOf(b) : 0);
+const finishAt = (b: Boat, meters: number) => (b.ended ? b.t : avgOf(b) > 0 && meters > 0 ? (meters / 500) * avgOf(b) : 0);
 
 export function RaceSpectate({ boats, meters, me, width, lead, all, onAll, onPick, clock, head = true }: { boats: Boat[]; meters: number; me?: string; width: number; /* Lines shown before ALL. */ lead: number; all: boolean; onAll: () => void; onPick: (k: string) => void; /* The race clock, seconds from the gun (12-16c: a box of the block). */ clock?: number; /* Before 12-15 the race screen said who had just passed; the field keeps its own now. */ passed?: (k: string) => boolean; /* The block over the field (12-16c); race day's finished wave has its own head (RaceLive.tsx). */ head?: boolean }) {
   const leader = boats[0];
@@ -218,7 +220,7 @@ export function LeaderHead({ boats, me, meters }: { boats: Boat[]; me?: string; 
   const lead = boats[0];
   if (!lead) return null;
   const second = boats[1];
-  const finish = lead.ended ? lead.t : lead.pace > 0 && meters > 0 ? lead.t + ((meters - lead.at) / 500) * lead.pace : 0;
+  const finish = lead.ended ? lead.t : lead.pace > 0 && meters > 0 ? lead.t + ((meters - lead.m) / 500) * lead.pace : 0;
   const aheadM = second ? Math.max(0, Math.round(lead.at - second.at)) : 0;
   /* At the leader's speed, as the field's GAP column reckons it, so the two say the same. */
   const v = lead.pace > 0 ? 500 / lead.pace : 0;
