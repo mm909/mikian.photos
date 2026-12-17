@@ -10,7 +10,7 @@ import { monthMark, useBoardMonth } from "./Board";
 import { M2D_PATH, type M2dView } from "./M2D";
 import { Mark, useRaceDay, type RaceState } from "./RaceDay";
 import { RD1_PATH, type Rd1Board } from "./RaceDay1";
-import { cardBox, raceLive, raceSoon, RaceCard, RaceCardSkels, RaceCardTicking, Settle, skin, useLobbyList, usePastRaces, useRaceExtras, useWhole, type Race } from "./RaceCards";
+import { cardBox, raceLive, raceSoon, RaceCard, RaceCardSkels, RaceCardTicking, Settle, skin, Unread, useLobbyList, usePastRaces, useRaceExtras, useWhole, type Race } from "./RaceCards";
 import { RaceList } from "./LiveRaces";
 import { Empty, useRaceDoor } from "./Races";
 import { setSide, useMonthLook, usePast, useSide, type Side } from "./eventsLook";
@@ -209,7 +209,7 @@ function useEvents() {
   /* PULL TO REFRESH (owner's review, 2026-12-16 evening: "a new race only popped in after waiting"): every
      read the tab makes, again, at once. */
   const reload = () => Promise.all([lobbies.reload(), boards.reload(), m2d.reload(), rd1.reload(), rd2Reload(), remote.reload()]).then(() => undefined);
-  return { dev, now: live ? month(live, true) : null, m2d: m2dCard && !v?.window.over ? m2dCard : null, race: rd2Card, past, races: list, /* The site has said which races there are. */ racesRead: !races || lobbies.read, racesHad: !!l, reload };
+  return { dev, now: live ? month(live, true) : null, m2d: m2dCard && !v?.window.over ? m2dCard : null, race: rd2Card, past, races: list, /* The site has said which races there are. */ racesRead: !races || lobbies.read, racesHad: !!l, racesOff: races && lobbies.off && !l, reload };
 }
 /* THE BOUNCE (owner, 2026-12-15: "it still bounces a little bit"): the list told the head to go
    at 40 points down on every scroll event, so on a list a little taller than the screen the head
@@ -248,7 +248,8 @@ export function EventsScreen({ onOpen, onScrollDir }: { onOpen: (e: EventKey) =>
     if (pick === null && e.races.length) setSide(side);
   }, [pick, side, e.races.length]);
   const waited = useRef(!e.racesHad).current;
-  const pastWaited = useRef(pastRaces.races === null).current;
+  const pastWaited = useRef(false);
+  if (past && pastRaces.races === null) pastWaited.current = true;
   const whole = useWhole(e.racesHad ? e.races.map((r) => r.id) : null);
   const events = [e.race, e.now, e.m2d].filter((c): c is Card => !!c);
   const eventCards = events.map((c) => (c.figs && monthLook ? <MonthCard key={JSON.stringify(c.key)} f={c.figs} onPress={() => onOpen(c.key)} /> : <EventCard key={JSON.stringify(c.key)} c={c} dev art={devApp} onPress={() => onOpen(c.key)} />));
@@ -259,7 +260,9 @@ export function EventsScreen({ onOpen, onScrollDir }: { onOpen: (e: EventKey) =>
      RaceList), and the + beside the switch opening start and a code as one (Races.tsx useRaceDoor). With no
      races, the empty side is the call to start one. */
   const noRaces = !e.races.length && e.racesRead;
-  const raceSide = !(noRaces || (e.races.length > 0 && whole)) ? (
+  const raceSide = e.racesOff ? (
+    <Unread />
+  ) : !(noRaces || (e.races.length > 0 && whole)) ? (
     <View style={{ marginTop: 34 }}>
       <RaceCardSkels />
     </View>
@@ -274,10 +277,12 @@ export function EventsScreen({ onOpen, onScrollDir }: { onOpen: (e: EventKey) =>
   );
   /* THE PAST, IN THE SAME CARDS: the races over with their result, the events over as event cards. */
   const pastRaceCards =
-    pastRaces.races === null ? (
+    pastRaces.races === null && pastRaces.off ? (
+      <Unread />
+    ) : pastRaces.races === null ? (
       <RaceCardSkels />
     ) : (
-      <Settle waited={pastWaited}>{pastRaces.races.length ? pastRaces.races.map(({ r, result }) => <RaceCard key={r.id} r={r} x={extras[r.id]} result={result} onPress={() => openRace(r.id)} />) : <Text style={[mono(10), { paddingVertical: 14, paddingHorizontal: 4 }]}>No races yet</Text>}</Settle>
+      <Settle waited={pastWaited.current}>{pastRaces.races.length ? pastRaces.races.map(({ r, result }) => <RaceCard key={r.id} r={r} x={extras[r.id]} result={result} onPress={() => openRace(r.id)} />) : <Text style={[mono(10), { paddingVertical: 14, paddingHorizontal: 4 }]}>No races yet</Text>}</Settle>
     );
   const pastEventCards = e.past.map((c) => (c.figs && monthLook ? <MonthCard key={JSON.stringify(c.key)} f={c.figs} onPress={() => onOpen(c.key)} /> : <EventCard key={JSON.stringify(c.key)} c={c} dev art={devApp} onPress={() => onOpen(c.key)} />));
   /* EVENTS | RACES, one side at a time (owner, 2026-12-15: "Maybe there's an events and then a races tab or

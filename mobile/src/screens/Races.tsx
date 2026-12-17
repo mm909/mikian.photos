@@ -7,7 +7,7 @@ import { MAX_W } from "../layout";
 import { C, F } from "../theme";
 import { LOBBIES_PATH, OpenSheet } from "./Lobbies";
 import { RaceList } from "./LiveRaces";
-import { RaceCardSkels, RaceCardTicking, Settle, raceLive, useLobbyList, useRaceExtras, useWhole, type Race } from "./RaceCards";
+import { RaceCardSkels, RaceCardTicking, Settle, Unread, raceLive, useLobbyList, useRaceExtras, useWhole, type Race } from "./RaceCards";
 
 /* THE RACES PAGE (owner, 2026-12-16: "I need a place where I can browse races that are going to happen,
  * and find and start and have an option to start a race. We're already making sure this is going to be a
@@ -70,7 +70,7 @@ export function useRacesHead(): Head {
 }
 
 export function RacesPage({ connected, onRoom, onClose, roomOpen }: { /* A PM5 is on and the app's head is down: the page draws its own. */ connected: boolean; /* A race room is over the page: read the list again as it closes (in, out, started). */ roomOpen?: boolean; /* Kept for the caller; the page asks for no PM5 any more (12-16b). */ onConnect?: () => void; onRoom: (r: RoomOpen) => void; onClose: () => void }) {
-  const { list, read, reload } = useLobbyList();
+  const { list, read, off, reload } = useLobbyList();
   const waited = useRef(!list).current;
   /* The app's ← closes this page while it is up (and not under a race room). */
   useEffect(() => {
@@ -150,7 +150,9 @@ export function RacesPage({ connected, onRoom, onClose, roomOpen }: { /* A PM5 i
         </View>
       ) : null}
       <ScrollView style={{ flex: 1 }} refreshControl={<RefreshControl refreshing={pulling} onRefresh={refresh} tintColor={C.ink} />} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 120, width: "100%", maxWidth: MAX_W, alignSelf: "center" }}>
-        {!ready ? (
+        {off && !list ? (
+          <Unread />
+        ) : !ready ? (
           <View style={{ marginTop: 38 }}>
             <RaceCardSkels />
           </View>

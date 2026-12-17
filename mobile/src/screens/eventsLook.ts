@@ -70,7 +70,6 @@ export const setSide = side.set;
 export const useSide = side.use;
 export const setPast = past.set;
 export const usePast = past.use;
-export const pastNow = past.get;
 
 /* Development in a browser: the screenshots switch the looks from outside. */
 if (typeof __DEV__ !== "undefined" && __DEV__ && typeof window !== "undefined") {

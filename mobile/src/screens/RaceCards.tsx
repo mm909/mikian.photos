@@ -147,7 +147,7 @@ function bandOf(s: State, k: Skin): Band {
   return black || isDark() ? { bg: "#2a2a2a", ink: "#F5F5F5", soft: "#A8A8A8" } : { bg: "#E9EAEC", ink: C.ink, soft: "#5c5f63" };
 }
 /* The panel inside a card. */
-export const panelOf = (k: Skin): string => (k.bg === "#000000" ? "#161616" : isDark() ? "#1f1f1f" : C.tint);
+const panelOf = (k: Skin): string => (k.bg === "#000000" ? "#161616" : isDark() ? "#1f1f1f" : C.tint);
 const R = 16;
 /* Off the page: a soft shadow in the light look; the dark look has the lifted grey and its edge. */
 const lift: ViewStyle = { shadowColor: "#000000", shadowOpacity: 0.12, shadowRadius: 9, shadowOffset: { width: 0, height: 3 }, elevation: 3 };
@@ -319,6 +319,11 @@ export function RaceCardSkels({ n = 3 }: { n?: number }) {
     </View>
   );
 }
+/* Nothing kept and the site not answering: said, and tried again (the list by itself each half minute, or a
+   pull). Never "no races". */
+export function Unread() {
+  return <Text style={[mono(10, C.gray), { paddingVertical: 30, textAlign: "center" }]}>The races did not load</Text>;
+}
 /* What was waited for, faded in; what was there already is simply there. */
 export function Settle({ waited, children }: { waited: boolean; children: ReactNode }) {
   const a = useRef(new Animated.Value(waited ? 0 : 1)).current;
@@ -354,11 +359,11 @@ export function useLobbyList(/* Signed in: the site answers a rower only. */ ask
       if (!alive.current || mine !== turn.current) return;
       setList(l);
       setOff(false);
+      setRead(true);
       void warmExtras([...l.invites, ...l.mine, ...l.open].filter((r) => r.state !== "done").map((r) => r.id));
     } catch {
       if (alive.current && mine === turn.current) setOff(true);
     }
-    if (alive.current && mine === turn.current) setRead(true);
   }, []);
   useEffect(() => {
     alive.current = true;
@@ -395,7 +400,7 @@ function warmExtras(ids: string[]): Promise<void> {
   warmed = { key, at: Date.now() };
   return readExtras(ids).catch(() => undefined);
 }
-export const extrasKnown = (ids: string[]): boolean => ids.slice(0, MOST).every((id) => known.has(id));
+const extrasKnown = (ids: string[]): boolean => ids.slice(0, MOST).every((id) => known.has(id));
 export function useRaceExtras(ids: string[], fast = false, /* A pull to refresh: read again now. */ again = 0): Record<string, RaceExtra> {
   const key = ids.join(",");
   const [, drawn] = useState(0);
@@ -454,16 +459,16 @@ const HISTORY_PATH = `${RACES_PATH}?view=history`;
 
 /* THE PAST SIDE'S RACES (12-16b): every race over that the rower was in or could see, newest first, each a
    Race for the one card and its result line. Read when the tab turns to the past, and on a pull. */
-export function usePastRaces(on: boolean): { races: { r: Race; result: RaceResultLine }[] | null; reload: () => Promise<void> } {
-  const { data, reload } = useLoad(() => (on ? api<History>(HISTORY_PATH) : Promise.resolve(null)), [on], on ? HISTORY_PATH : null);
-  if (!data) return { races: null, reload };
+export function usePastRaces(on: boolean): { races: { r: Race; result: RaceResultLine }[] | null; off: boolean; reload: () => Promise<void> } {
+  const { data, error, reload } = useLoad(() => (on ? api<History>(HISTORY_PATH) : Promise.resolve(null)), [on], on ? HISTORY_PATH : null);
+  if (!data) return { races: null, off: !!error, reload };
   const seen = new Set<string>();
   const rows = [...data.mine, ...data.all].filter((h) => h.state === "done" && !seen.has(h.id) && !!seen.add(h.id)).sort((a, b) => b.startsAt - a.startsAt);
   const races = rows.map((h) => ({
     r: { id: h.id, title: h.title, startsAt: h.startsAt, meters: h.meters, private: false, host: { name: "", numStr: "" }, mine: h.mine ? ("joined" as const) : null, joined: Array.from({ length: h.rowers }, () => ({ name: "", numStr: "", me: false })), invited: 0, state: "done" as const, heat: 1, heats: 1, seat: null, sim: h.sim, raceday: h.raceday, workout: h.workout },
     result: { place: h.place, of: h.of, time: h.mine?.time ?? null, winner: h.winner, podium: h.podium, meters: h.mine?.meters ?? null },
   }));
-  return { races, reload };
+  return { races, off: false, reload };
 }
 
 /* RACE HISTORY (owner, 2026-12-15): the races the rower was in, their place big ("3rd of 10"); then every
