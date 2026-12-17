@@ -36,15 +36,17 @@ function EventRoom({ id, onClose }: { id: string; onClose: () => void }) {
   const path = `${LOBBIES_PATH}?id=${encodeURIComponent(id)}`;
   const { data, error } = useLoad(() => api<{ lobby: Race }>(path), [id], path);
   const r = data?.lobby ?? null;
-  if (!r)
+  if (error && !r)
     return (
       <View style={{ flex: 1, backgroundColor: K.bg, padding: 22 }}>
-        {error ? <Text style={{ fontFamily: F.sans, fontSize: 15, color: K.gray }}>{error}</Text> : <ActivityIndicator color={K.ink} style={{ marginTop: 40 }} />}
+        <Text style={{ fontFamily: F.sans, fontSize: 15, color: K.gray }}>{error}</Text>
       </View>
     );
+  /* THE ROOM AT ONCE (12-16c: "slide in from the RIGHT"): it slides in as the page does, and reads the
+     race itself; not a black page with a spinner first. */
   return (
-    <View style={{ flex: 1, backgroundColor: K.bg }}>
-      <RaceLive lobby={{ id: r.id, title: r.title, meters: r.meters, startsAt: r.startsAt }} onClose={onClose} />
+    <View style={{ flex: 1 }}>
+      <RaceLive lobby={{ id, title: r?.title ?? "", meters: r?.meters, startsAt: r?.startsAt }} onClose={onClose} />
     </View>
   );
 }

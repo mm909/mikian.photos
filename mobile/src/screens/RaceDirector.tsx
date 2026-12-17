@@ -4,10 +4,8 @@ import { SITE, api, type Person } from "../api";
 import { copyLink, shareLink } from "../files";
 import { F } from "../theme";
 import { useLoad } from "../ui";
-import { loadHeat } from "../erg/roomErgs";
-import { devFor } from "../arcade/gate";
-import { useSession } from "../session";
-import { InviteSheet, OpenSheet, type LobbyList } from "./Lobbies";
+import { loadHeat, useRoom } from "../erg/roomErgs";
+import { OpenSheet, type LobbyList } from "./Lobbies";
 import { RoomErgs } from "./RoomErgs";
 
 /* THE RACE DIRECTOR'S, AND THE SHARE (owner, 2026-12-14). Drawn on the race screen (RaceLive.tsx,
@@ -28,7 +26,7 @@ import { RoomErgs } from "./RoomErgs";
  *               stream overlay's, each to copy or open, and the follow link.
  *   EARLIER     each heat that has rowed, its board (owner: "can see past heats' results"). */
 
-const K = { bg: "#000000", ink: "#F5F5F5", gray: "#8C8C8C", dim: "#5c5c5c", line: "#262626", card: "#0d0d0d", room: "#2b9ad6", warn: "#ff8a80" };
+const K = { bg: "#000000", ink: "#F5F5F5", gray: "#8C8C8C", dim: "#5c5c5c", line: "#262626", card: "#0d0d0d", room: "#2b9ad6", warn: "#ff8a80", red: "#ff3b30" };
 const kmono = (size: number, color = K.gray, track = 0.14) => ({ fontFamily: F.mono, fontSize: size, letterSpacing: size * track, color, textTransform: "uppercase" as const });
 const PATH = "/api/row100k/app/lobbies";
 export const ERGS = 10;
@@ -38,7 +36,7 @@ const whole = (s: number) => {
 };
 
 /* What the race's live read carries for this file (api/row100k/app/lobbies/live). */
-export type RaceExtra = { code?: string; heat?: number; heats?: number; seated?: { erg: number } | null; follow?: string; director?: boolean; screen?: { tv: string; overlay: string } };
+export type RaceExtra = { code?: string; heat?: number; heats?: number; seated?: { erg: number; /* On an erg on someone's phone (12-16c): whose. */ by?: string } | null; follow?: string; director?: boolean; screen?: { tv: string; overlay: string } };
 type Seat = { erg: number; rowerNumber: number; name: string; me: boolean; meters: number | null; seconds: number | null };
 type Heat = { n: number; meters: number; startsAt: number | null; seats: Seat[] };
 type One = { lobby: { id: string; title: string; meters: number; heat: number; joined: { name: string; numStr: string; me: boolean }[]; mine: string | null; code?: string }; heats: Heat[]; follow: string; screen?: { tv: string; overlay: string } };
@@ -56,33 +54,47 @@ export async function shareRace(title: string, follow: string): Promise<void> {
  * rowers ... should be on a separate screen from what I'm looking at ... I want to see exactly what the
  * users are seeing"; "When I get there, I go into the settings menu and connect erg 1, erg 2, erg 3, and
  * assign: I'm on erg 1, this person erg 2, this person erg 3. These 2 people are joining us remotely. The
- * race starts at that set time"). Reached from SETTINGS in the race room's head, its director's alone.
+ * race starts at that set time"). Reached from SETTINGS in the race room's head.
  *
- *   CHANGE          the time (any minute) and the name, before the gun.
- *   ADD ROWERS      puts them in the race (lobbies add: assigned is credited).
- *   ERGS ON THIS PHONE  ROW Dev's until the owner has tried it in the room: one flow, erg by erg
- *                   (RoomErgs.tsx RaceErgs, 12-16b): add an erg, who rows on it, the race's piece sent to
- *                   it and read back. Remote rowers join as ever.
- *   SCREENS         the TV wall's and the stream overlay's links (DirectorSettings).
- *   CANCEL          a button (owner, 2026-12-16: "Cancel the race: a button, not a text link"), two
- *                   taps. No HEATS here (12-16b: "Drop Heats"). */
+ * 12-16c (owner, 2026-12-16, of Fig 105-110):
+ *   CHANGE              the time (any minute) and the name, before the gun; the director's.
+ *   ADD ERGS OR ROWERS  "ONE menu 'Add ergs or rowers'", open to every rower in the race, not only the
+ *                       director or an admin ("Any user may add ergs to their phone for a race"): the ergs
+ *                       on this phone, a rower on each (RoomErgs.tsx RaceErgs). Remote rowers join with
+ *                       the code (the share); no separate ADD ROWERS.
+ *   LINKS               "TV link, stream overlay link, follow link: no URLs shown, just buttons": each a
+ *                       COPY (and OPEN for the two screens).
+ *   CANCEL THE RACE     "CANCEL THE RACE: red". Two taps; the director's. No HEATS (12-16b). */
 type Race = LobbyList["open"][number];
-export function RaceSettings({ race, onChanged, onCancelled, onClose }: { race: { id: string; title: string; startsAt: number; meters: number; private: boolean; code?: string; state: string }; onChanged: () => void; onCancelled: () => void; onClose: () => void }) {
-  const dev = devFor(useSession().me);
-  const [open, setOpen] = useState<null | "change" | "add" | "ergs" | "screens">(null);
+export function RaceSettings({ race, onChanged, onCancelled, onClose }: { race: { id: string; title: string; startsAt: number; meters: number; private: boolean; code?: string; state: string; director?: boolean; follow?: string; screen?: { tv: string; overlay: string } }; onChanged: () => void; onCancelled: () => void; onClose: () => void }) {
+  const [open, setOpen] = useState<null | "change" | "ergs">(null);
   const [sure, setSure] = useState(false);
   const [said, setSaid] = useState("");
+  const [copied, setCopied] = useState("");
+  const room = useRoom();
   const before = Date.now() < race.startsAt;
-  const row = (label: string, sub: string, onPress: () => void, tag?: string) => (
+  const director = race.director !== false;
+  /* N ergs · M free, this phone's, for this race. */
+  const mine = room.race?.id === race.id ? room.slots.filter((x) => x.state !== "empty") : [];
+  const free = mine.filter((x) => !x.racer).length;
+  const row = (label: string, sub: string, onPress: () => void) => (
     <Pressable key={label} accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", minHeight: 64, paddingVertical: 12, borderBottomWidth: 1, borderColor: K.line, opacity: pressed ? 0.6 : 1 })}>
       <View style={{ flex: 1 }}>
         <Text style={{ fontFamily: F.black, fontSize: 18, color: K.ink, textTransform: "uppercase" }}>{label}</Text>
         {sub ? <Text style={[kmono(10, K.gray, 0.08), { marginTop: 3 }]}>{sub}</Text> : null}
       </View>
-      {tag ? <Text style={[kmono(9, K.room, 0.12), { marginRight: 10 }]}>{tag}</Text> : null}
       <Text style={{ fontFamily: F.black, fontSize: 20, color: K.gray }}>›</Text>
     </Pressable>
   );
+  /* A LINK IS A BUTTON (owner, 2026-12-16: "no URLs shown, just buttons"). */
+  const link = (label: string, path: string | undefined, openIt: boolean) =>
+    path ? (
+      <View key={label} style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 60, borderBottomWidth: 1, borderColor: K.line }}>
+        <Text style={{ flex: 1, fontFamily: F.bold, fontSize: 17, color: K.ink }}>{label}</Text>
+        <Chip label={copied === label ? "Copied" : "Copy"} fill onPress={() => void copyLink(`${SITE}${path}`).then(() => (setCopied(label), setTimeout(() => setCopied(""), 2000)))} />
+        {openIt ? <Chip label="Open" onPress={() => void Linking.openURL(`${SITE}${path}`).catch(() => null)} /> : null}
+      </View>
+    ) : null;
   const cancel = async () => {
     if (!sure) {
       setSure(true);
@@ -111,14 +123,18 @@ export function RaceSettings({ race, onChanged, onCancelled, onClose }: { race: 
           <Text numberOfLines={2} style={{ fontFamily: F.black, fontSize: 30, lineHeight: 34, color: K.ink, textTransform: "uppercase" }}>{race.title}</Text>
           <Text style={[kmono(10, K.gray, 0.12), { marginTop: 4, marginBottom: 14 }]}>{[`${race.meters.toLocaleString("en-US")} m`, when, race.private ? "Private" : "Public", race.code ? `Code ${race.code}` : ""].filter(Boolean).join(" · ")}</Text>
           <View style={{ borderTopWidth: 1, borderColor: K.line }}>
-            {before ? row("Change", "The time and the name", () => setOpen("change")) : null}
-            {row("Add rowers", "Put them in the race", () => setOpen("add"))}
-            {dev ? row("Ergs on this phone", "Add an erg · who rows on it", () => setOpen("ergs"), "Dev") : null}
-            {row("Screens", "TV wall · Stream overlay", () => setOpen("screens"))}
+            {director && before ? row("Change", "The time and the name", () => setOpen("change")) : null}
+            {race.state !== "done" ? row("Add ergs or rowers", mine.length ? `${mine.length} erg${mine.length === 1 ? "" : "s"} · ${free} free` : "The ergs on this phone", () => setOpen("ergs")) : null}
           </View>
-          {race.state !== "done" ? (
-            <Pressable accessibilityRole="button" onPress={() => void cancel()} style={({ pressed }) => ({ marginTop: 28, height: 54, borderRadius: 14, borderWidth: 2, borderColor: sure ? K.warn : "#5c5c5c", backgroundColor: sure ? K.warn : "transparent", alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
-              <Text style={{ fontFamily: F.black, fontSize: 16, color: sure ? K.bg : K.ink, textTransform: "uppercase" }}>{sure ? "Sure? Cancel it" : "Cancel the race"}</Text>
+          <Text style={[kmono(10, K.gray, 0.14), { marginTop: 26, marginBottom: 4 }]}>Links</Text>
+          <View style={{ borderTopWidth: 1, borderColor: K.line }}>
+            {link("Follow link", race.follow, false)}
+            {link("TV wall", race.screen?.tv, true)}
+            {link("Stream overlay", race.screen?.overlay, true)}
+          </View>
+          {director && race.state !== "done" ? (
+            <Pressable accessibilityRole="button" onPress={() => void cancel()} style={({ pressed }) => ({ marginTop: 30, height: 54, borderRadius: 14, borderWidth: 2, borderColor: K.red, backgroundColor: sure ? K.red : "transparent", alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
+              <Text style={{ fontFamily: F.black, fontSize: 16, color: sure ? "#FFFFFF" : K.red, textTransform: "uppercase" }}>{sure ? "Sure? Cancel it" : "Cancel the race"}</Text>
             </Pressable>
           ) : null}
           {said ? <Text style={[kmono(10, K.warn, 0.08), { marginTop: 10 }]}>{said}</Text> : null}
@@ -140,9 +156,7 @@ export function RaceSettings({ race, onChanged, onCancelled, onClose }: { race: 
           }}
         />
       ) : null}
-      {open === "add" ? <InviteSheet lobby={{ id: race.id, title: race.title, mine: "host" }} onClose={() => setOpen(null)} onSent={onChanged} /> : null}
-      {open === "ergs" ? <RoomErgs race={{ id: race.id, title: race.title, meters: race.meters, startsAt: race.startsAt }} title={race.title} onClose={() => (setOpen(null), onChanged())} /> : null}
-      {open === "screens" ? <DirectorSettings lobbyId={race.id} onClose={() => setOpen(null)} /> : null}
+      {open === "ergs" ? <RoomErgs race={{ id: race.id, title: race.title, meters: race.meters, startsAt: race.startsAt, code: race.code, follow: race.follow, director }} title={race.title} onClose={() => (setOpen(null), onChanged())} /> : null}
     </Modal>
   );
 }
@@ -347,8 +361,8 @@ export function DirectorSettings({ lobbyId, onClose }: { lobbyId: string; onClos
   const link = (label: string, path: string | undefined) =>
     path ? (
       <View key={label} style={{ paddingVertical: 14, borderBottomWidth: 1, borderColor: K.line }}>
+        {/* A button, no address shown (owner, 2026-12-16, 12-16c). */}
         <Text style={{ fontFamily: F.bold, fontSize: 16, color: K.ink }}>{label}</Text>
-        <Text numberOfLines={1} style={[kmono(9, K.gray, 0.04), { marginTop: 4, textTransform: "none" }]}>{`${SITE}${path}`.replace(/^https?:\/\//, "")}</Text>
         <View style={{ flexDirection: "row", gap: 6, marginTop: 10 }}>
           <Chip label={copied === label ? "Copied" : "Copy"} fill onPress={() => void copyLink(`${SITE}${path}`).then(() => (setCopied(label), setTimeout(() => setCopied(""), 2000)))} />
           <Chip label="Open" onPress={() => void Linking.openURL(`${SITE}${path}`).catch(() => null)} />

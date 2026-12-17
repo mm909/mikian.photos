@@ -18,7 +18,8 @@ import { RaceSpectate } from "./RaceSpectate";
 import { RaceSettings, type RaceExtra } from "./RaceDirector";
 import { ProfileScreen } from "./Profile";
 import { toLog } from "../toLog";
-import { LOBBIES_PATH, type LobbyList } from "./Lobbies";
+import { LOBBIES_PATH, youIn, type LobbyList } from "./Lobbies";
+import { SwipeBack } from "../live/SwipeBack";
 import { raceBarKick } from "../live/RaceBar";
 import { armRace, useRoom } from "../erg/roomErgs";
 import { EndSheet } from "./EndRow";
@@ -46,9 +47,27 @@ import { EndSheet } from "./EndRow";
  *                   home, it is the field (RaceSpectate) and the results.
  *   WATCHING        not in it: the same room before the gun, then the field (RaceSpectate.tsx).
  *   THE END         the site calls it (lobbies.ts judge: all home, everyone connected home, or the time
- *                   limit) and keeps the board; RESULTS, places, DNF under them. */
+ *                   limit) and keeps the board; RESULTS, places, DNF under them.
+ *
+ * 12-16c (owner, 2026-12-16, of Fig 101-115):
+ *   A PUSHED SCREEN  "slide in from the RIGHT, swipe to go back (not from the bottom)": live/SwipeBack.tsx,
+ *                   × slides it out the same way. A race opened from the room (the overlap's banner) is
+ *                   pushed over it; × or a swipe is back to the first.
+ *   NO SEARCH        "Entering a room not connected: don't start searching for the PM5": a look for PM5s
+ *                   the room did not start (the + screen's, under it) is not shown; CONNECT starts one.
+ *   OPT IN FIRST     "OPT IN WITHOUT A ROWER CONNECTED must work (race day: opt in now, show up and
+ *                   connect later; a row at night). Connected by the start or you don't race." OPT IN
+ *                   with no PM5; connected later, the race's piece goes to the PM5 by itself.
+ *   THE LOCKOUT      fifteen seconds before the gun (lobbies.ts LOCKOUT_MS: the room goes quiet then, and
+ *                   the piece has ten seconds to go and be read back before the last five). A minute
+ *                   out, not connected: the box, the seconds to the lockout in red, CONNECT and OPT OUT.
+ *                   At the lockout, still not connected: out, watching (the site drops them too, so a
+ *                   remote rower who never opened the app is out as well).
+ *   ONE AT A TIME    another race this rower is in on the water then: no OPT IN; "You're in LUNCH 5K at
+ *                   3:50 · 5,000 m", a banner that opens it, where they can opt out. The site refuses
+ *                   the join too (lobbies.ts clashFor). */
 
-const K = { bg: "#000000", ink: "#F5F5F5", gray: "#8C8C8C", dim: "#5c5c5c", line: "#262626", card: "#0d0d0d", red: "#ff3b30", green: "#7CE38B", warn: "#ff8a80" };
+const K = { bg: "#000000", ink: "#F5F5F5", gray: "#8C8C8C", dim: "#5c5c5c", line: "#262626", card: "#0d0d0d", red: "#ff3b30", green: "#7CE38B", warn: "#ff8a80", room: "#2b9ad6" };
 const kmono = (size: number, color = K.gray, track = 0.14) => ({ fontFamily: F.mono, fontSize: size, letterSpacing: size * track, color, textTransform: "uppercase" as const });
 const PATH = "/api/row100k/app/lobbies";
 const ORIENT = ["portrait", "landscape-left", "landscape-right"] as ("portrait" | "landscape-left" | "landscape-right")[];
@@ -73,19 +92,32 @@ export const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "t
 const dist = (m: number) => `${m.toLocaleString("en-US")} m`;
 const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
-type Joined = { name: string; numStr: string; me: boolean; num?: number; best?: string | null };
+type Joined = { name: string; numStr: string; me: boolean; num?: number; best?: string | null; /* On an erg on a phone (lobbies.ts ergsOf, 12-16c). */ erg?: { n: number; by: string; here: boolean; from: "remote" | "added" } | null };
 /* `early`: seconds this rower's PM5 was running before the gun (lobbies.ts boardOf). */
 type ResultRow = { k: string; name: string; place: number | null; t: number | null; m: number; status: "finished" | "dnf"; early?: number };
 type End = { at: number; why: "all" | "connected" | "time" | "empty" | "left"; cap: number; board?: ResultRow[] };
-type Info = { lobby: { id: string; title: string; startsAt: number; meters: number; mine: "host" | "joined" | "invited" | null; joined: Joined[]; state: string; private: boolean; code?: string; end?: End | null; board?: ResultRow[] }; follow: string; screen?: { tv: string; overlay: string } };
-type RoomSnap = LiveSnap & RaceExtra & { end?: End | null; optCloseAt?: number; capAt?: number };
+type Info = { lobby: { id: string; title: string; startsAt: number; meters: number; mine: "host" | "joined" | "invited" | null; joined: Joined[]; state: string; private: boolean; code?: string; end?: End | null; board?: ResultRow[]; dropped?: boolean }; follow: string; screen?: { tv: string; overlay: string } };
+type RoomSnap = LiveSnap & RaceExtra & { end?: End | null; optCloseAt?: number; lockoutAt?: number; capAt?: number };
 type Boat = LiveBoat & { at: number };
 
 /* `meters` and `startsAt` from the card that opened it (owner, 2026-12-16: "the values kind of defaulted
    at a 5K and then got filled in at 1K"): the race's own distance from the first frame, never a 5K
    stand-in; nothing at all until it is known. `optIn`: OPT IN pressed on a card with a PM5 on (the
    races page), done as the room opens. */
-export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: string; meters?: number; startsAt?: number; optIn?: boolean }; onClose: () => void }) {
+type RoomOpen = { id: string; title: string; meters?: number; startsAt?: number; optIn?: boolean };
+/* THE ROOM, AND A RACE OPENED FROM IT (the overlap's banner, 12-16c): pushed over it, × back to it. */
+export function RaceRoom({ lobby, onClose }: { lobby: RoomOpen; onClose: () => void }) {
+  const [stack, setStack] = useState<RoomOpen[]>([lobby]);
+  useEffect(() => setStack([lobby]), [lobby.id]);
+  const top = stack[stack.length - 1] ?? lobby;
+  return <Room key={top.id} lobby={top} pushed={stack.length > 1} onClose={() => (stack.length > 1 ? setStack(stack.slice(0, -1)) : onClose())} onGo={(r) => setStack([...stack.filter((x) => x.id !== r.id), r])} />;
+}
+/* THE LOCKOUT AND THE WARNING (12-16c): out at fifteen seconds if not connected (lobbies.ts LOCKOUT_MS),
+   told a minute before the gun. */
+const LOCKOUT_MS = 15_000;
+const WARN_S = 60;
+
+function Room({ lobby, onClose, onGo, pushed }: { lobby: RoomOpen; onClose: () => void; onGo: (r: RoomOpen) => void; pushed: boolean }) {
   const s = useRaceLive();
   const erg = useErgNow();
   const { me } = useSession();
@@ -102,6 +134,8 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
      connecting the 10 rowers ... should be on a separate screen from what I'm looking at ... I want to
      see exactly what the users are seeing"): off the watching screen, a page of its own. */
   const [settings, setSettings] = useState(false);
+  /* CONNECT pressed in this room (12-16c): only then is a look for PM5s shown here. */
+  const [asked, setAsked] = useState(false);
   const [pick, setPick] = useState<string | null>(null);
   const [all, setAll] = useState(false);
   /* ← RACE from the monitor: the field, until YOUR MONITOR. */
@@ -153,13 +187,25 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
   const meters = snap?.meters ?? L?.meters ?? lobby.meters ?? 0;
   const toGun = gun ? (gun - siteNow) / 1000 : Infinity;
   const optCloseAt = snap?.optCloseAt ?? gun - 30_000;
-  const closed = siteNow >= optCloseAt;
-  /* In it: joined, or its director still in (a director may opt out of racing and still direct, 12-16b). */
-  const inRace = !out && (L?.mine === "joined" || (L?.mine === "host" && (L.joined ?? []).some((j) => j.me)));
+  /* Not until the race is read: no gun yet is not "closed" (12-16c: the room opens before the read). */
+  const closed = !!gun && siteNow >= optCloseAt;
+  const lockoutAt = snap?.lockoutAt ?? gun - LOCKOUT_MS;
+  const toLockout = gun ? (lockoutAt - siteNow) / 1000 : Infinity;
+  /* In it: joined, or its director still in (a director may opt out of racing and still direct, 12-16b;
+     not in it unless they opt in, 12-16c). */
+  const inRace = !out && !!L && youIn(L);
+  /* ON AN ERG ON SOMEONE'S PHONE (12-16c): that phone races for them; theirs does not, and needs no PM5. */
+  const seated = !!snap?.seated;
+  const needsPm5 = inRace && !seated;
   const ergOn = erg?.phase === "live";
   const demo = !!erg?.demo;
   const end: End | null = snap?.end ?? L?.end ?? null;
   const phase: "pre" | "live" | "done" = !gun || toGun > 0 ? "pre" : end ? "done" : "live";
+  /* AN OVERLAP (owner, 2026-12-16: "can't race two at once"): another race this rower is in that would
+     still be on the water (at 2:30 /500 m) when this one starts, or the other way round (lobbies.ts
+     raceEstMs, clashFor: the same rule). */
+  const est = (m: number) => Math.max(5 * 60_000, (m / 500) * 150_000);
+  const clash = gun ? (lists.data?.mine ?? []).find((r) => r.id !== lobby.id && r.state !== "done" && youIn(r) && r.startsAt < gun + est(meters) && gun < r.startsAt + est(r.meters)) : undefined;
   useEffect(() => {
     setTickMs(phase === "pre" ? 200 : 1000);
   }, [phase]);
@@ -174,7 +220,7 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
   /* RACING: in the race with a PM5 on (not the demo, which nobody else sees) is racing; the race's
      word goes out a stroke at a time (erg/raceDayLive.ts), before the gun too, so the room sees who is
      connected. */
-  const racing = inRace && ergOn && !demo && !end;
+  const racing = inRace && ergOn && !demo && !end && !seated;
   useEffect(() => {
     if (s.racing !== racing) setRacing(racing);
   }, [racing, s.racing]);
@@ -184,7 +230,7 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
   const since = (Date.now() - s.got) / 1000;
   const boats: Boat[] = (snap?.boats ?? []).map((b) => ({ ...b, at: carried(b, since, meters) }));
   /* From the gun, at nothing rowed too: the place and OPT OUT are on the monitor before the first stroke. */
-  if (inRace && ergOn && erg && toGun <= 0 && snap?.me) {
+  if (needsPm5 && ergOn && erg && toGun <= 0 && snap?.me) {
     const v = erg.live;
     const mine: Boat = { k: snap.me, name: me.me?.displayName ?? "You", room: false, m: v.meters, t: v.elapsedS, spm: v.spm, pace: v.pace, ended: v.ended || v.meters >= meters, age: 0, at: Math.min(meters, v.meters) };
     const i = boats.findIndex((b) => b.k === snap.me);
@@ -201,7 +247,7 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
      PM5's clock at the gun is how early it went; it goes with this rower's lines (erg/raceDayLive.ts)
      and the race keeps it on the results (lobbies.ts boardOf). The meters stand. */
   const earlyAt = useRef<string | null>(null);
-  if (earlyAt.current !== lobby.id && inRace && ergOn && erg && !demo && gun && toGun <= 0 && toGun > -5) {
+  if (earlyAt.current !== lobby.id && needsPm5 && ergOn && erg && !demo && gun && toGun <= 0 && toGun > -5) {
     earlyAt.current = lobby.id;
     const e = erg.live.meters > 0 ? erg.live.elapsedS + toGun : 0;
     setEarly(e >= 1 ? Math.round(e * 10) / 10 : 0);
@@ -210,7 +256,7 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
   /* THE MONITOR, for the racer once the gun has gone, until they ask for the field or the race is
      over and their piece with it. */
   const myDone = !!erg && (erg.live.ended || erg.live.meters >= meters);
-  const showMonitor = inRace && ergOn && !!erg && phase !== "pre" && !board && !(phase === "done" && (myDone || erg.live.meters < 1));
+  const showMonitor = needsPm5 && ergOn && !!erg && phase !== "pre" && !board && !(phase === "done" && (myDone || erg.live.meters < 1));
   useEffect(() => {
     setRoomMonitor(showMonitor);
   }, [showMonitor]);
@@ -274,11 +320,12 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
     raceBarKick();
     if (erg && ergOn && !demo && erg.live.targetM !== meters && s.setPiece) await s.setPiece(meters).catch(() => setSaid("Your PM5 didn't take it. Set it on the monitor."));
   };
-  /* OPT IN FROM THE CARD (the races page): once the race is read, the PM5 on, opting in still open. */
+  /* OPT IN FROM THE CARD (the races page): once the race is read, opting in still open; a PM5 on or
+     not (12-16c: "OPT IN WITHOUT A ROWER CONNECTED must work"). */
   const autoIn = useRef(!!lobby.optIn);
   useEffect(() => {
     if (!autoIn.current || !L || busy) return;
-    if (inRace || closed || !ergOn) {
+    if (inRace || closed || clash) {
       autoIn.current = false;
       return;
     }
@@ -286,6 +333,25 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
     void optIn();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [L, ergOn, inRace, closed]);
+  /* CONNECTED AFTER OPTING IN (12-16c): the race's piece goes to the PM5 by itself, once a connection,
+     while there is time to read it back (not in the last five seconds). */
+  const autoSet = useRef("");
+  useEffect(() => {
+    if (!needsPm5 || !ergOn || demo || !erg || !meters || !s.setPiece || toGun <= 5 || phase !== "pre") return;
+    const k = `${lobby.id}|${erg.name}|${meters}`;
+    if (erg.live.targetM === meters || autoSet.current === k) return;
+    autoSet.current = k;
+    void s.setPiece(meters).catch(() => setSaid("Your PM5 didn't take it. Set it on the monitor."));
+  });
+  /* THE LOCKOUT (12-16c: "not connected by then → automatically opted out → spectator"): out, once,
+     and the room is a watcher's. The site puts them out too (lobbies.ts dropAtLockout). */
+  const [lockedOut, setLockedOut] = useState(false);
+  useEffect(() => {
+    if (lockedOut || !needsPm5 || ergOn || toLockout > 0 || toGun <= -5 || !gun) return;
+    setLockedOut(true);
+    setOut(true);
+    void api(PATH, { body: { id: lobby.id, action: "leave" } }).then(() => (raceBarKick(), read()), () => null);
+  });
   const setIt = () => {
     if (!s.setPiece) return;
     setBusy(true);
@@ -297,7 +363,18 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
      the room"): still in the race; the race bar brings it back. A racer on the water looking at the
      field goes back to their monitor instead: the room is where their PM5 races. */
   const close = () => {
-    if (inRace && ergOn && phase === "live" && board) return setBoard(false);
+    if (needsPm5 && ergOn && phase === "live" && board) return setBoard(false);
+    raceBarKick();
+    /* Out the way it came, to the right (12-16c). */
+    if (slideOut.current) slideOut.current();
+    else onClose();
+  };
+  const slideOut = useRef<(() => void) | null>(null);
+  /* Slid in once; back from the monitor, it is just there. */
+  const entered = useRef(false);
+  const enter = !entered.current;
+  entered.current = true;
+  const gone = () => {
     raceBarKick();
     onClose();
   };
@@ -335,7 +412,7 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
         if (erg.demo && !erg.dummy) erg.discard();
         else erg.drop();
         setRacing(false);
-        if (L?.mine === "joined") void api(PATH, { body: { id: lobby.id, action: "leave" } }).catch(() => null);
+        if (L && youIn(L)) void api(PATH, { body: { id: lobby.id, action: "leave" } }).catch(() => null);
         onClose();
         toLog();
         return;
@@ -359,8 +436,8 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
      CHANGE): erg/roomErgs.ts keepSet. */
   const ergRoom = useRoom();
   useEffect(() => {
-    if (director && ergRoom.race?.id === lobby.id && meters && gun) armRace(meters, gun);
-  }, [director, ergRoom.race?.id, lobby.id, meters, gun]);
+    if (ergRoom.race?.id === lobby.id && meters && gun) armRace(meters, gun);
+  }, [ergRoom.race?.id, lobby.id, meters, gun]);
 
   /* ---- the racer's monitor ---- */
   /* THE RACER'S PAGES (owner, 2026-12-16; live/RacerPages.tsx): PACE, the place said once on this
@@ -409,8 +486,9 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
       </Pressable>
       <Text style={kmono(10, phase === "live" ? K.red : K.gray, 0.2)}>{phase === "live" ? "● Live" : phase === "done" ? "Finished" : inRace ? "You're in" : ""}</Text>
       <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
-        {/* SETTINGS, the director's alone: the race's own page (the TV and overlay links are in SHARE). */}
-        {director ? (
+        {/* SETTINGS: the race's own page; the director's, and (12-16c, "Any user may add ergs to their phone
+            for a race") anyone in the race, for the ergs on their phone. */}
+        {director || inRace ? (
           <Pressable accessibilityRole="button" accessibilityLabel="Race settings" onPress={() => setSettings(true)} hitSlop={10} style={({ pressed }) => ({ height: 34, paddingHorizontal: 12, borderRadius: 17, borderWidth: 1, borderColor: K.line, justifyContent: "center", opacity: pressed ? 0.6 : 1 })}>
             <Text style={kmono(10, K.ink, 0.12)}>Settings</Text>
           </Pressable>
@@ -433,14 +511,14 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
       </View>
       <Text numberOfLines={2} style={{ fontFamily: F.black, fontSize: 22, lineHeight: 26, color: K.ink, textTransform: "uppercase", marginTop: 2 }}>{title}</Text>
       {/* The erg the director put this rower on; the rest of the director's bar is in SETTINGS (12-16). */}
-      {snap?.seated ? <Text style={[kmono(10, "#2b9ad6", 0.12), { marginTop: 8 }]}>{`You're on erg ${snap.seated.erg}`}</Text> : null}
+      {snap?.seated ? <Text style={[kmono(10, "#2b9ad6", 0.12), { marginTop: 8 }]}>{`You're on erg ${snap.seated.erg}${snap.seated.by ? ` · ${snap.seated.by}'s phone` : ""}`}</Text> : null}
     </View>
   );
 
   /* THE RACE'S SETTINGS (RaceDirector.tsx RaceSettings): over the room, the room's own. */
   const settingsEl = settings && L ? (
     <RaceSettings
-      race={{ id: lobby.id, title, startsAt: gun, meters, private: L.private, code: L.code, state: L.state }}
+      race={{ id: lobby.id, title, startsAt: gun, meters, private: L.private, code: L.code, state: L.state, director, follow: snap?.follow ?? info?.follow, screen: info?.screen }}
       onChanged={() => void read()}
       onCancelled={() => (setSettings(false), onClose())}
       onClose={() => setSettings(false)}
@@ -452,11 +530,13 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
     const home = boats.filter((b) => b.ended).length;
     const res: ResultRow[] = end?.board ?? L?.board ?? [];
     return (
-      <Modal visible animationType="slide" presentationStyle="fullScreen" supportedOrientations={ORIENT} onRequestClose={close}>
+      <Modal visible transparent animationType="none" supportedOrientations={ORIENT} onRequestClose={close}>
         <StatusBar barStyle="light-content" />
+        <SwipeBack enter={enter} goRef={slideOut} onGone={gone} bg={K.bg}>
         <SafeAreaView {...holdTouches} style={{ flex: 1, backgroundColor: K.bg }}>
           {head}
           <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40, width: "100%", maxWidth: 760, alignSelf: "center" }}>
+            {out && lockedOut && phase === "live" ? <Text style={[kmono(10, K.warn, 0.1), { marginTop: 6 }]}>Not connected in time · watching</Text> : null}
             {/* While it is on: no title, distance or start line (12-16b: "cut"); the course says the distance. */}
             {phase === "done" ? titleBlock : null}
             {phase !== "done" && snap?.seated ? <Text style={[kmono(10, "#2b9ad6", 0.12), { marginTop: 6 }]}>{`You're on erg ${snap.seated.erg}`}</Text> : null}
@@ -477,13 +557,14 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
               </>
             )}
           </ScrollView>
-          {inRace && ergOn && board && phase === "live" ? (
+          {needsPm5 && ergOn && board && phase === "live" ? (
             <View style={{ padding: 16, borderTopWidth: 1, borderColor: K.line, backgroundColor: K.bg }}>
               <Big label="Monitor" onPress={() => setBoard(false)} />
             </View>
           ) : null}
           {beat !== null ? <Beat beat={beat} /> : null}
         </SafeAreaView>
+        </SwipeBack>
         {pick && snap ? <RacerSheet wave={snap.wave} lobbyId={lobby.id} boat={boats.find((b) => b.k === pick) ?? null} boats={boats} me={snap.me} meters={meters} onClose={() => setPick(null)} onPick={setPick} /> : null}
         {share ? <ShareSheet code={snap?.code ?? L?.code} follow={snap?.follow ?? info?.follow} onClose={() => setShare(false)} /> : null}
         {settingsEl}
@@ -498,7 +579,7 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
   const clockBlock = (
     <View style={{ marginBottom: 14 }}>
       <Text style={kmono(11)}>{gun && !titled ? `Starts in · ${clock(gun)}` : "Starts in"}</Text>
-      <Text style={{ fontFamily: F.black, fontSize: wide ? 72 : 92, lineHeight: wide ? 78 : 98, color: K.ink, fontVariant: ["tabular-nums"] }}>{gun ? toGo(toGun) : "—"}</Text>
+      <Text style={{ fontFamily: F.black, fontSize: wide ? 72 : 92, lineHeight: wide ? 78 : 98, color: K.ink, fontVariant: ["tabular-nums"] }}>{gun ? toGo(toGun) : " "}</Text>
     </View>
   );
   const listHead = (
@@ -520,7 +601,12 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
           <Pressable key={`${j.name}-${i}`} accessibilityRole={can ? "button" : undefined} accessibilityLabel={can ? `${j.name}. Their profile.` : undefined} disabled={!can} onPress={() => pickRower(j)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", minHeight: 54, paddingHorizontal: 16, borderBottomWidth: 1, borderColor: K.line, backgroundColor: pressed ? "#161616" : j.me ? "#111a22" : "transparent" })}>
             {/* A dot: their PM5 is on and talking to the race. */}
             <View style={{ width: 8, height: 8, borderRadius: 4, marginRight: 12, backgroundColor: on ? K.green : K.line }} />
-            <Text numberOfLines={1} style={{ flex: 1, fontFamily: j.me ? F.black : F.bold, fontSize: 17, color: K.ink }}>{j.name}</Text>
+            <View style={{ flex: 1 }}>
+              <Text numberOfLines={1} style={{ fontFamily: j.me ? F.black : F.bold, fontSize: 17, color: K.ink }}>{j.name}</Text>
+              {/* WHOSE PHONE (owner, 2026-12-16: "see which rowers are on my phone vs someone else's"): an erg
+                  on this phone, an erg on someone's; nothing is their own phone. */}
+              {j.erg ? <Text numberOfLines={1} style={[kmono(9.5, K.room, 0.1), { marginTop: 2 }]}>{`Erg ${j.erg.n} · ${j.erg.here ? "this phone" : `${j.erg.by}'s phone`}`}</Text> : null}
+            </View>
             <Text style={[kmono(12, j.best ? K.ink : K.dim, 0.04), { fontVariant: ["tabular-nums"] }]}>{j.best ?? "—"}</Text>
             {can ? <Text style={[kmono(14, K.dim, 0), { marginLeft: 10 }]}>›</Text> : null}
           </Pressable>
@@ -546,9 +632,16 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
       <Small label="Disconnect" onPress={() => erg.discard()} />
     </View>
   ) : null;
+  /* A LOOK THE ROOM STARTED (12-16c: "Entering a room not connected: don't start searching for the
+     PM5"): the + screen under the room may be looking; the room shows CONNECT until it is pressed here. */
+  const looking = asked && s.phase === "scanning";
+  const startLook = () => {
+    setAsked(true);
+    if (s.phase !== "scanning" && s.phase !== "connecting") s.connect?.();
+  };
   const connect = (
     <View style={{ gap: 10 }}>
-      {s.phase === "scanning" ? (
+      {looking ? (
         <>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
             <ActivityIndicator color={K.ink} />
@@ -566,62 +659,90 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
           <Text style={{ fontFamily: F.sans, fontSize: 15, color: K.ink }}>Connecting</Text>
         </View>
       ) : (
-        <Big label="Connect your rower" onPress={() => s.connect?.()} />
+        <Big label="Connect your rower" ghost={!inRace && !closed && !clash} onPress={startLook} />
       )}
       {s.error2 ? <Text style={kmono(10, K.warn, 0.06)}>{s.error2}</Text> : null}
       {/* THE DEMO ROWER (ROW Dev): the app's demo row, held at the line until the gun. */}
       {admin && erg && s.phase !== "live" ? <Small label="Demo rower" onPress={() => (s.phase !== "idle" ? erg.discard() : null, erg.startDemo(meters, 1))} center /> : null}
     </View>
   );
-  /* NOT CONNECTED AT THIRTY SECONDS (owner, 2026-12-16: "Bigger warning at 30 s if not connected: 'not
-     connected by the start = you don't race'"). */
-  const warn = inRace && !ergOn && toGun > 0 && toGun <= 30 ? (
-    <View style={{ borderWidth: 2, borderColor: K.red, borderRadius: 14, padding: 16 }}>
-      <Text style={{ fontFamily: F.black, fontSize: 32, lineHeight: 36, color: K.red, textTransform: "uppercase" }}>Not connected</Text>
-      <Text style={[kmono(12, K.ink, 0.1), { marginTop: 6, lineHeight: 18 }]}>Not connected at the start = not racing</Text>
+  /* NOT CONNECTED, A MINUTE OUT (owner, 2026-12-16, 12-16c: "Not-connected warning: when (1 min out?).
+     Show the countdown timer in red in the not-connected box. Two actions: CONNECT or OPT OUT"): the
+     seconds are to the lockout, when they are out (fifteen seconds before the gun). */
+  const warning = needsPm5 && !ergOn && toGun <= WARN_S && toLockout > 0;
+  const warn = warning ? (
+    <View style={{ borderWidth: 2, borderColor: K.red, borderRadius: 16, padding: 16, gap: 12 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontFamily: F.black, fontSize: 24, lineHeight: 27, color: K.red, textTransform: "uppercase" }}>{"Not\nconnected"}</Text>
+          <Text style={[kmono(10, K.ink, 0.1), { marginTop: 4 }]}>Out in</Text>
+        </View>
+        <Text accessibilityLabel={`${Math.ceil(toLockout)} seconds`} style={{ fontFamily: F.black, fontSize: 50, lineHeight: 54, color: K.red, fontVariant: ["tabular-nums"] }}>{whole(Math.ceil(toLockout))}</Text>
+      </View>
+      {looking || s.phase === "connecting" ? connect : null}
+      <View style={{ flexDirection: "row", gap: 10 }}>
+        {looking || s.phase === "connecting" ? null : <Big label="Connect" onPress={startLook} flex />}
+        <Big label={busy ? "Opting out" : "Opt out"} ghost flex onPress={() => void optOutNow()} />
+      </View>
     </View>
   ) : null;
-  /* AN OVERLAP, SAID (owner, 2026-12-16: "can't race two at once (2:00 and 2:30 overlap must be
-     clear)"): another race this rower is in that would still be on the water (at 2:30 /500 m) when this
-     one starts, or the other way round. The phone races the one whose room it is in at the gun. */
-  const est = (m: number) => Math.max(5 * 60_000, (m / 500) * 150_000);
-  const clash = gun ? (lists.data?.mine ?? []).find((r) => r.id !== lobby.id && r.state !== "done" && (r.mine === "joined" || (r.mine === "host" && r.joined.some((j) => j.me))) && r.startsAt < gun + est(meters) && gun < r.startsAt + est(r.meters)) : undefined;
-  const clashLine = clash ? <Text style={[kmono(10, K.warn, 0.1), { lineHeight: 16 }]}>{`Overlaps your ${clock(clash.startsAt)} race (${clash.title}). You can row one.`}</Text> : null;
+  /* ONE RACE AT A TIME (owner, 2026-12-16, 12-16c: "Overlap: DON'T allow the opt-in. Say: you're already
+     in <race> at 3:50 · 5K — a banner that opens that race, where you can opt out"): the banner, in
+     place of OPT IN; pressed, that race's room over this one. */
+  const clashLine = clash ? (
+    <Pressable accessibilityRole="button" accessibilityLabel={`You're in ${clash.title}. Open it.`} onPress={() => onGo({ id: clash.id, title: clash.title, meters: clash.meters, startsAt: clash.startsAt })} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 60, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 14, borderWidth: 1, borderColor: K.warn, backgroundColor: pressed ? "#1a0f0e" : "transparent" })}>
+      <View style={{ flex: 1 }}>
+        <Text style={kmono(10, K.warn, 0.12)}>You're in</Text>
+        <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: 17, color: K.ink, textTransform: "uppercase", marginTop: 2 }}>{clash.title}</Text>
+        <Text style={[kmono(11, K.ink, 0.08), { marginTop: 2 }]}>{`${clock(clash.startsAt)} · ${dist(clash.meters)}`}</Text>
+      </View>
+      <Text style={{ fontFamily: F.black, fontSize: 22, color: K.ink }}>›</Text>
+    </Pressable>
+  ) : null;
   const foot = (
     <View style={{ gap: 12 }}>
-      {inRace ? (
+      {inRace && warn ? (
+        warn
+      ) : inRace ? (
         <>
-          {warn}
-          {ergOn ? pm5Line : connect}
-          {ergOn && !demo && erg && erg.live.targetM !== meters ? <Big label={busy ? "Setting" : `Set it to ${meters.toLocaleString("en-US")} m`} onPress={setIt} /> : null}
+          {/* On an erg on someone's phone: that phone has it; nothing to connect here. */}
+          {seated ? null : ergOn ? pm5Line : connect}
+          {needsPm5 && ergOn && !demo && erg && erg.live.targetM !== meters ? <Big label={busy ? "Setting" : `Set it to ${meters.toLocaleString("en-US")} m`} onPress={setIt} /> : null}
           {quiet ? null : clashLine}
           {/* OPT OUT, ITS OWN BUTTON (owner, 2026-12-16: "Opt out = its own explicit button"). Not in the
-              last fifteen seconds: then the warning and CONNECT are all the foot says. */}
+              last fifteen seconds. */}
           {toGun > 0 && !quiet ? <Small label={busy ? "Opting out" : "Opt out"} onPress={() => void optOutNow()} wide /> : null}
         </>
+      ) : !L ? (
+        /* Until the race is read: nothing to press yet (12-16c, the room opens before the read). */
+        <ActivityIndicator color={K.ink} />
       ) : closed ? (
-        /* Said as the owner put it (2026-12-16): "the race is about to start, opting in has closed". */
-        <Text style={[kmono(11, K.gray, 0.12), { textAlign: "center", paddingVertical: 6, lineHeight: 18 }]}>{"The race is about to start.\nOpting in has closed."}</Text>
-      ) : ergOn ? (
-        <>
-          {pm5Line}
-          {clashLine}
-          <Big label={busy ? "Opting in" : "Opt in"} onPress={() => void optIn()} />
-        </>
+        /* Said as the owner put it (2026-12-16): "the race is about to start, opting in has closed". Put
+           out at the lockout, not connected: said so (12-16c). */
+        <Text style={[kmono(11, lockedOut || L?.dropped ? K.warn : K.gray, 0.12), { textAlign: "center", paddingVertical: 6, lineHeight: 18 }]}>{lockedOut || L?.dropped ? "Not connected in time.\nYou're watching." : "The race is about to start.\nOpting in has closed."}</Text>
+      ) : clash ? (
+        /* In another race then: no OPT IN, the banner to it (12-16c). */
+        clashLine
       ) : (
-        connect
+        <>
+          {ergOn ? pm5Line : null}
+          {/* OPT IN, CONNECTED OR NOT (12-16c: "OPT IN WITHOUT A ROWER CONNECTED must work"). */}
+          <Big label={busy ? "Opting in" : "Opt in"} onPress={() => void optIn()} />
+          {ergOn ? null : connect}
+        </>
       )}
       {said ? <Text style={kmono(10, K.warn, 0.06)}>{said}</Text> : null}
       {bad && !info ? <Text style={kmono(10, K.warn, 0.06)}>{bad}</Text> : null}
     </View>
   );
-  /* The foot stays up through the last fifteen seconds for a rower not connected: the warning and
-     CONNECT are what they need. */
-  const footFade = inRace && !ergOn ? 1 : fade;
+  /* The foot fades with the room in the last fifteen seconds: everyone still in is connected by then
+     (the lockout, 12-16c). */
+  const footFade = fade;
 
   return (
-    <Modal visible animationType="slide" presentationStyle="fullScreen" supportedOrientations={ORIENT} onRequestClose={close}>
+    <Modal visible transparent animationType="none" supportedOrientations={ORIENT} onRequestClose={close}>
       <StatusBar barStyle="light-content" />
+      <SwipeBack enter={enter} goRef={slideOut} onGone={gone} bg={K.bg}>
       <SafeAreaView {...holdTouches} style={{ flex: 1, backgroundColor: K.bg }}>
         <Animated.View style={{ opacity: fade }}>{head}</Animated.View>
         {wide ? (
@@ -651,15 +772,15 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
         )}
         {/* THE LAST FIFTEEN SECONDS: the seconds alone, then the red 3, 2, 1. */}
         {quiet && beat === null ? (
-          /* Not connected, the foot stays up with the warning: the seconds sit above it. */
-          <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, alignItems: "center", justifyContent: ergOn || wide ? "center" : "flex-start", paddingTop: ergOn || wide ? 0 : 90 }}>
+          <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, alignItems: "center", justifyContent: "center" }}>
             <Text style={kmono(12, K.gray, 0.3)}>{`${title} · ${dist(meters)}`}</Text>
             <Text style={{ fontFamily: F.black, fontSize: wide ? 150 : 180, lineHeight: wide ? 160 : 190, color: K.ink, fontVariant: ["tabular-nums"] }}>{Math.ceil(toGun)}</Text>
-            {ergOn ? <Text style={kmono(12, K.gray, 0.3)}>{demo ? "Demo rower" : erg?.name || "PM5"}</Text> : null}
+            {ergOn && !seated ? <Text style={kmono(12, K.gray, 0.3)}>{demo ? "Demo rower" : erg?.name || "PM5"}</Text> : seated ? <Text style={kmono(12, "#2b9ad6", 0.3)}>{`Erg ${snap?.seated?.erg ?? ""}`}</Text> : null}
           </View>
         ) : null}
         {beat !== null ? <Beat beat={beat} /> : null}
       </SafeAreaView>
+      </SwipeBack>
       {pick && snap ? <RacerSheet wave={snap.wave} lobbyId={lobby.id} boat={boats.find((b) => b.k === pick) ?? null} boats={boats} me={snap.me} meters={meters} onClose={() => setPick(null)} onPick={setPick} /> : null}
       {share ? <ShareSheet code={snap?.code ?? L?.code} follow={snap?.follow ?? info?.follow} onClose={() => setShare(false)} /> : null}
       {settingsEl}
@@ -688,10 +809,10 @@ export function Beat({ beat }: { beat: number }) {
   );
 }
 
-function Big({ label, onPress }: { label: string; onPress: () => void }) {
+function Big({ label, onPress, ghost, flex }: { label: string; onPress: () => void; /* Second to another big one: an outline. */ ghost?: boolean; flex?: boolean }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ height: 54, borderRadius: 14, backgroundColor: K.ink, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.8 : 1 })}>
-      <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 18, color: K.bg, textTransform: "uppercase" }}>{label}</Text>
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ height: 54, borderRadius: 14, borderWidth: ghost ? 1.5 : 0, borderColor: K.ink, backgroundColor: ghost ? "transparent" : K.ink, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.8 : 1, ...(flex ? { flex: 1 } : {}) })}>
+      <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 18, color: ghost ? K.ink : K.bg, textTransform: "uppercase" }}>{label}</Text>
     </Pressable>
   );
 }

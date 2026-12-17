@@ -789,7 +789,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
             }}
           />
           {evt ? (
-            <EventPop key={`${JSON.stringify(evt)}-${stamp}`} dark={evt.kind === "rd2" || evt.kind === "rd1" || evt.kind === "race"} onGone={() => setEvt(null)}>
+            <EventPop key={`${JSON.stringify(evt)}-${stamp}`} dark={evt.kind === "rd2" || evt.kind === "rd1" || evt.kind === "race"} bare={evt.kind === "race"} onGone={() => setEvt(null)}>
               {evt.kind === "race" ? (
                 <EventRace id={evt.id} onScrollDir={setAway} onClose={() => setEvt(null)} /* 12-15 raceflow: the race room at once */ />
               ) : evt.kind === "rd2" ? (
@@ -1529,7 +1529,7 @@ function BleedProbe() {
  * and at once, the head's colour from the first frame; only what is on it grows in, from 98%, and
  * stops without going past. Its ground goes on down the strip under the home line, as a page
  * opened over a tab does (Slide, bleed.ts). */
-function EventPop({ children, onGone, dark }: { children: ReactNode; onGone: () => void; /* A white on black page: its ground black too. */ dark?: boolean }) {
+function EventPop({ children, onGone, dark, bare }: { children: ReactNode; onGone: () => void; /* A white on black page: its ground black too. */ dark?: boolean; /* A race: the room is its own pushed screen (RaceRoom.tsx, 12-16c), so the page under it is nothing, and the list shows as it slides. */ bare?: boolean }) {
   const width = useWindowDimensions().width;
   const foot = useFoot();
   const native = Platform.OS !== "web";
@@ -1556,8 +1556,8 @@ function EventPop({ children, onGone, dark }: { children: ReactNode; onGone: () 
     }),
   ).current;
   return (
-    <Animated.View {...pan.panHandlers} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: dark ? "#000" : C.paper, transform: [{ translateX: x }] }}>
-      {foot ? <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height: foot, backgroundColor: dark ? "#000" : C.paper }} /> : null}
+    <Animated.View {...pan.panHandlers} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: bare ? "transparent" : dark ? "#000" : C.paper, transform: [{ translateX: x }] }}>
+      {foot && !bare ? <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height: foot, backgroundColor: dark ? "#000" : C.paper }} /> : null}
       <Animated.View style={{ flex: 1, opacity: pop, transform: [{ scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.98, 1] }) }] }}>{children}</Animated.View>
     </Animated.View>
   );
