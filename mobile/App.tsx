@@ -64,6 +64,7 @@ import { Splash, holdSplash } from "./src/splash";
 import { TelemetryHost } from "./src/arcade/TelemetryScreen";
 import { Playtest } from "./src/crawler/Playtest";
 import { loadTuning } from "./src/crawler/tuning";
+import { BarRoom, RaceBar } from "./src/live/RaceBar"; /* 12-16b room */
 
 /* Android pads the app clear of its own bars (src/insets.tsx); required here
    and only on Android, so an iPhone build without the module never loads it. */
@@ -1365,6 +1366,8 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
         </View>
 
         {shareables ? <ShareModal {...shareables} onClose={() => setShareables(null)} /> : null}
+        {/* The race bar's room (live/RaceBar.tsx), held here so it stays up through the gun. */}
+        <BarRoom />
         {monitor ? null : (
           <TabBar
             small={tuck}
@@ -1383,7 +1386,10 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
                   </Text>
                   <Text style={{ fontFamily: F.monoBold, fontSize: 12, letterSpacing: 2, color: "#FFFFFF" }}>OPEN →</Text>
                 </Pressable>
-              ) : null
+              ) : (
+                /* THE RACE BAR (live/RaceBar.tsx, 12-16b): a race this rower is in, soon or on the water. */
+                <RaceBar />
+              )
             }
             tab={tab}
             onTab={(t) => {

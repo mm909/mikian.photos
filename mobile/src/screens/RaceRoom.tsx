@@ -1,7 +1,7 @@
 import { RaceField, RacePace, type Near } from "../live/RacerPages";
 import { GapBook } from "../live/raceGap";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Animated, Linking, Modal, Pressable, SafeAreaView, ScrollView, StatusBar, Text, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Animated, Modal, Pressable, SafeAreaView, ScrollView, StatusBar, Text, View, useWindowDimensions } from "react-native";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import * as Haptics from "expo-haptics";
 import { SITE, api } from "../api";
@@ -10,13 +10,16 @@ import { C, F } from "../theme";
 import { useSession } from "../session";
 import { turnFree } from "../orient";
 import { carried, setEarly, setLobby, setRacing, setRoomMonitor, setWatching, useErgNow, useRaceLive, type LiveBoat, type LiveSnap } from "../erg/raceDayLive";
-import { holdTouches, useModalHold } from "../ui";
+import { holdTouches, useLoad, useModalHold } from "../ui";
 import type { TelemetryDoc } from "../pm5/session";
 import { RaceMonitor } from "./RowScreen";
 import { RacerSheet } from "./RaceLive";
 import { LeaderHead, Meta, RaceSpectate } from "./RaceSpectate";
 import { RaceSettings, type RaceExtra } from "./RaceDirector";
 import { ProfileScreen } from "./Profile";
+import { LOBBIES_PATH, type LobbyList } from "./Lobbies";
+import { raceBarKick } from "../live/RaceBar";
+import { armRace, useRoom } from "../erg/roomErgs";
 
 /* THE RACE ROOM: ONE SCREEN FOR A RACE (owner, 2026-12-15: "I feel like there are several screens that
  * look almost the same, that have almost the same functionality, that we should try to reduce for just
@@ -30,9 +33,10 @@ import { ProfileScreen } from "./Profile";
  *                   which puts them in and writes the distance to the PM5 (erg/workout.ts, the
  *                   write-back). Opting in closes 30 s before the gun (lobbies.ts OPT_CLOSE_MS).
  *   THE ROOM        opted in, the phone is in the race: the screen stays on, it may turn on its side
- *                   (it sits on the rower), and × asks twice. The share is in its own header (owner:
- *                   "maybe we get rid of this notification bell and ... have this be like a general
- *                   info"): the follow link, the TV wall, the stream overlay.
+ *                   (it sits on the rower). × LOWERS THE ROOM (owner, 2026-12-16: "X just lowers the
+ *                   room; keep browsing; the bar brings it back"): the rower stays in, the race bar
+ *                   (live/RaceBar.tsx) brings it back, and thirty seconds out it comes back by itself.
+ *                   OPT OUT is its own button. The share is in its own header: COPY THE FOLLOW LINK.
  *   THE START       fifteen seconds out the room goes quiet, the seconds alone; then 3, 2, 1, GO in red.
  *   RACING          the monitor the rower rows with (RowScreen.tsx RaceMonitor, "I like what we
  *                   currently have"): PACE, the boats either side in seconds over their figures; RACE,
@@ -100,8 +104,6 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
   const [all, setAll] = useState(false);
   /* ← RACE from the monitor: the field, until YOUR MONITOR. */
   const [board, setBoard] = useState(false);
-  const [sureLeave, setSureLeave] = useState(false);
-  const [sureOut, setSureOut] = useState(false);
   /* OPT OUT mid-race (owner, 2026-12-15: "an explicit Opt out → then log or discard?"): the sheet,
      and once out, the room is a watcher's. */
   const [leaving, setLeaving] = useState(false);
@@ -113,6 +115,9 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
      behind it (the tabs, the edge a page is dragged back by, App.tsx) never take a finger that is on
      the race. The room did neither. */
   useModalHold();
+  /* This rower's other races, for an overlap (owner, 2026-12-16: "Can opt into many races; can't race
+     two at once (2:00 and 2:30 overlap must be clear)"). */
+  const lists = useLoad(() => api<LobbyList>(LOBBIES_PATH), [lobby.id], LOBBIES_PATH);
 
   const read = () =>
     api<Info>(`${PATH}?id=${encodeURIComponent(lobby.id)}`)
@@ -147,7 +152,8 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
   const toGun = gun ? (gun - siteNow) / 1000 : Infinity;
   const optCloseAt = snap?.optCloseAt ?? gun - 30_000;
   const closed = siteNow >= optCloseAt;
-  const inRace = !out && (L?.mine === "joined" || L?.mine === "host");
+  /* In it: joined, or its director still in (a director may opt out of racing and still direct, 12-16b). */
+  const inRace = !out && (L?.mine === "joined" || (L?.mine === "host" && (L.joined ?? []).some((j) => j.me)));
   const ergOn = erg?.phase === "live";
   const demo = !!erg?.demo;
   const end: End | null = snap?.end ?? L?.end ?? null;
@@ -263,6 +269,7 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
   /* OPT IN: in the race, and the race's distance written to the PM5 (the write-back, 12-14). */
   const optIn = async () => {
     if (!(await act({ action: "join" }))) return;
+    raceBarKick();
     if (erg && ergOn && !demo && erg.live.targetM !== meters && s.setPiece) await s.setPiece(meters).catch(() => setSaid("Your PM5 didn't take it. Set it on the monitor."));
   };
   /* OPT IN FROM THE CARD (the races page): once the race is read, the PM5 on, opting in still open. */
@@ -284,19 +291,23 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
       .catch(() => setSaid("Your PM5 didn't take it. Set it on the monitor."))
       .finally(() => setBusy(false));
   };
+  /* × LOWERS THE ROOM (owner, 2026-12-16: "'Tap again to leave' reads like opting out. X just lowers
+     the room"): still in the race; the race bar brings it back. A racer on the water looking at the
+     field goes back to their monitor instead: the room is where their PM5 races. */
   const close = () => {
-    if (room && !sureLeave) {
-      setSureLeave(true);
-      setTimeout(() => setSureLeave(false), 4000);
-      return;
-    }
+    if (inRace && ergOn && phase === "live" && board) return setBoard(false);
+    raceBarKick();
     onClose();
+  };
+  /* OPT OUT, before the gun: its own button (12-16b). */
+  const optOutNow = async () => {
+    if (await act({ action: "leave" })) raceBarKick();
   };
 
   /* A NAME TAPPED IS THEIR PROFILE (owner, 2026-12-15: "tap people in the lobby → their profile"); a
      made-up rower of a simulation has none, and opens their racer view instead. */
   const pickRower = (j: Joined) => {
-    if (j.num) return setProfile(j.num);
+    if (j.num !== undefined && j.num !== null) return setProfile(j.num);
     const b = boats.find((x) => x.name === j.name);
     if (b) setPick(b.k);
   };
@@ -330,6 +341,12 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
   };
   const director = !!snap?.director || L?.mine === "host";
   const title = L?.title ?? lobby.title;
+  /* THE ERGS ON THIS PHONE keep the race's piece with the race's gun as it is now (a start moved in
+     CHANGE): erg/roomErgs.ts keepSet. */
+  const ergRoom = useRoom();
+  useEffect(() => {
+    if (director && ergRoom.race?.id === lobby.id && meters && gun) armRace(meters, gun);
+  }, [director, ergRoom.race?.id, lobby.id, meters, gun]);
 
   /* ---- the racer's monitor ---- */
   /* THE RACER'S PAGES (owner, 2026-12-16; live/RacerPages.tsx): PACE, the place said once on this
@@ -372,8 +389,8 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
 
   const head = (
     <View style={{ height: 52, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 12 }}>
-      <Pressable accessibilityRole="button" accessibilityLabel={room ? "Leave the race room" : "Close"} onPress={close} hitSlop={10} style={{ minWidth: 44, height: 44, justifyContent: "center", paddingHorizontal: 6 }}>
-        {sureLeave ? <Text style={kmono(10, K.warn, 0.1)}>Tap again to leave</Text> : <Text style={{ fontSize: 24, color: K.ink }}>×</Text>}
+      <Pressable accessibilityRole="button" accessibilityLabel={inRace ? "Lower the race room" : "Close"} onPress={close} hitSlop={10} style={{ minWidth: 44, height: 44, justifyContent: "center", paddingHorizontal: 6 }}>
+        <Text style={{ fontSize: 24, color: K.ink }}>×</Text>
       </Pressable>
       <Text style={kmono(10, phase === "live" ? K.red : K.gray, 0.2)}>{phase === "live" ? "● Live" : phase === "done" ? "Finished" : inRace ? "You're in" : ""}</Text>
       <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
@@ -396,10 +413,10 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
       {/* The distance, big; a code only on a private race (owner, 2026-12-15: "show a code only on a
           private lobby"). */}
       <View style={{ flexDirection: "row", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
-        <Text style={{ fontFamily: F.black, fontSize: 26, lineHeight: 30, color: K.ink, textTransform: "uppercase", fontVariant: ["tabular-nums"] }}>{meters ? dist(meters) : " "}</Text>
-        {L?.private ? <Text style={kmono(11)}>{`Private${L.code && L.mine ? ` · code ${L.code}` : ""}`}</Text> : null}
+        <Text style={{ fontFamily: F.black, fontSize: 34, lineHeight: 38, color: K.ink, textTransform: "uppercase", fontVariant: ["tabular-nums"] }}>{meters ? dist(meters) : " "}</Text>
+        {L?.private ? <Text style={kmono(11)}>Private</Text> : null}
       </View>
-      <Text numberOfLines={2} style={{ fontFamily: F.black, fontSize: 34, lineHeight: 38, color: K.ink, textTransform: "uppercase", marginTop: 4 }}>{title}</Text>
+      <Text numberOfLines={2} style={{ fontFamily: F.black, fontSize: 22, lineHeight: 26, color: K.ink, textTransform: "uppercase", marginTop: 2 }}>{title}</Text>
       {/* The erg the director put this rower on; the rest of the director's bar is in SETTINGS (12-16). */}
       {snap?.seated ? <Text style={[kmono(10, "#2b9ad6", 0.12), { marginTop: 8 }]}>{`You're on erg ${snap.seated.erg}`}</Text> : null}
     </View>
@@ -452,20 +469,26 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
           {beat !== null ? <Beat beat={beat} /> : null}
         </SafeAreaView>
         {pick && snap ? <RacerSheet wave={snap.wave} lobbyId={lobby.id} boat={boats.find((b) => b.k === pick) ?? null} boats={boats} me={snap.me} meters={meters} onClose={() => setPick(null)} onPick={setPick} /> : null}
-        {share ? <ShareSheet title={title} code={L?.private ? (snap?.code ?? L?.code) : undefined} follow={snap?.follow ?? info?.follow} screen={snap?.screen ?? info?.screen} onClose={() => setShare(false)} /> : null}
+        {share ? <ShareSheet code={snap?.code ?? L?.code} follow={snap?.follow ?? info?.follow} onClose={() => setShare(false)} /> : null}
         {settingsEl}
       </Modal>
     );
   }
 
   /* ---- before the gun: the lobby ---- */
+  /* THE ORDER (owner, 2026-12-16, Fig 28: "1 the clock (starts in), 2 distance, 3 title, 4 who's in";
+     nothing twice): the time to the gun, biggest; the clock time only when the title does not say it. */
+  const titled = !!gun && title.toLowerCase().includes(clock(gun).toLowerCase());
   const clockBlock = (
-    <View style={{ marginTop: 18, flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" }}>
-      <View>
-        <Text style={kmono(10)}>{`Starts ${gun ? clock(gun) : ""}`}</Text>
-        <Text style={{ fontFamily: F.black, fontSize: 56, lineHeight: 60, color: K.ink, fontVariant: ["tabular-nums"] }}>{gun ? toGo(toGun) : "—"}</Text>
-      </View>
-      <Text style={[kmono(11, K.ink, 0.12), { marginBottom: 10 }]}>{`${joined.length} in`}</Text>
+    <View style={{ marginBottom: 14 }}>
+      <Text style={kmono(11)}>{gun && !titled ? `Starts in · ${clock(gun)}` : "Starts in"}</Text>
+      <Text style={{ fontFamily: F.black, fontSize: wide ? 72 : 92, lineHeight: wide ? 78 : 98, color: K.ink, fontVariant: ["tabular-nums"] }}>{gun ? toGo(toGun) : "—"}</Text>
+    </View>
+  );
+  const listHead = (
+    <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", marginTop: 22, marginBottom: 8 }}>
+      <Text style={kmono(10)}>Racers · best</Text>
+      <Text style={kmono(11, K.ink, 0.12)}>{`${joined.length} in`}</Text>
     </View>
   );
 
@@ -474,28 +497,37 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
       {!info && !bad ? <ActivityIndicator color={K.ink} style={{ marginTop: 24 }} /> : null}
       {joined.map((j, i) => {
         const on = onWater.has(j.name) || (j.me && connectedMe);
-        const can = !j.me && (!!j.num || boats.some((b) => b.name === j.name));
+        /* ANY ROW, THEIR OWN TOO, IS THEIR PROFILE (owner, 2026-12-16: "Tap any row (incl. himself) →
+           profile"); their name, not "You". */
+        const can = (j.num !== undefined && j.num !== null) || boats.some((b) => b.name === j.name);
         return (
-          <Pressable key={`${j.name}-${i}`} accessibilityRole={can ? "button" : undefined} accessibilityLabel={can ? `${j.name}. Their profile.` : undefined} disabled={!can} onPress={() => pickRower(j)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", minHeight: 50, borderBottomWidth: 1, borderColor: K.line, backgroundColor: pressed ? "#161616" : j.me ? "#111a22" : "transparent" })}>
+          <Pressable key={`${j.name}-${i}`} accessibilityRole={can ? "button" : undefined} accessibilityLabel={can ? `${j.name}. Their profile.` : undefined} disabled={!can} onPress={() => pickRower(j)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", minHeight: 54, paddingHorizontal: 16, borderBottomWidth: 1, borderColor: K.line, backgroundColor: pressed ? "#161616" : j.me ? "#111a22" : "transparent" })}>
             {/* A dot: their PM5 is on and talking to the race. */}
             <View style={{ width: 8, height: 8, borderRadius: 4, marginRight: 12, backgroundColor: on ? K.green : K.line }} />
-            <Text numberOfLines={1} style={{ flex: 1, fontFamily: j.me ? F.black : F.bold, fontSize: 16, color: K.ink, textTransform: j.me ? "uppercase" : "none" }}>{j.me ? "You" : j.name}</Text>
+            <Text numberOfLines={1} style={{ flex: 1, fontFamily: j.me ? F.black : F.bold, fontSize: 17, color: K.ink }}>{j.name}</Text>
             <Text style={[kmono(12, j.best ? K.ink : K.dim, 0.04), { fontVariant: ["tabular-nums"] }]}>{j.best ?? "—"}</Text>
             {can ? <Text style={[kmono(14, K.dim, 0), { marginLeft: 10 }]}>›</Text> : null}
           </Pressable>
         );
       })}
-      {info && !joined.length ? <Text style={{ fontFamily: F.sans, fontSize: 15, color: K.gray, paddingVertical: 18 }}>Nobody yet.</Text> : null}
+      {info && !joined.length ? <Text style={{ fontFamily: F.sans, fontSize: 15, color: K.gray, paddingVertical: 18, paddingHorizontal: 16 }}>Nobody yet.</Text> : null}
     </View>
   );
 
   /* THE FOOT: never over the list (owner, 2026-12-15: "this opt-in button that's above my navigation
-     here, and then I've got a bunch of text behind it"). Connect first, then opt in. */
+     here, and then I've got a bunch of text behind it"). Connect first, then opt in.
+     CONNECTED, SAID PLAINLY (owner, 2026-12-16: "Where does 'rower connected' show?"; "Disconnect the
+     rower also reachable here"): the PM5's name, CONNECTED, whether it is set to the race, and
+     DISCONNECT. The distance is said once, at the top: here only a wrong one. */
+  const isSet = demo || (erg?.live.targetM ?? 0) === meters;
   const pm5Line = ergOn && erg ? (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: demo || erg.live.targetM === meters ? K.green : K.warn }} />
-      <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.bold, fontSize: 15, color: K.ink }}>{demo ? "Demo rower" : erg.name || "PM5"}</Text>
-      <Text style={kmono(10, demo || erg.live.targetM === meters ? K.ink : K.warn, 0.1)}>{demo || erg.live.targetM === meters ? `${meters.toLocaleString("en-US")} m` : erg.live.targetM ? `${erg.live.targetM.toLocaleString("en-US")} m` : "Not set"}</Text>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+      <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: K.green }} />
+      <View style={{ flex: 1 }}>
+        <Text numberOfLines={1} style={{ fontFamily: F.bold, fontSize: 16, color: K.ink }}>{demo ? "Demo rower" : erg.name || "PM5"}</Text>
+        <Text style={[kmono(10, isSet ? K.green : K.warn, 0.1), { marginTop: 2 }]}>{isSet ? "Connected · set" : erg.live.targetM ? `Connected · set to ${erg.live.targetM.toLocaleString("en-US")} m` : "Connected · not set"}</Text>
+      </View>
+      <Small label="Disconnect" onPress={() => erg.discard()} />
     </View>
   ) : null;
   const connect = (
@@ -522,28 +554,34 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
       )}
       {s.error2 ? <Text style={kmono(10, K.warn, 0.06)}>{s.error2}</Text> : null}
       {/* THE DEMO ROWER (ROW Dev): the app's demo row, held at the line until the gun. */}
-      {admin && erg && s.phase !== "live" ? (
-        <Pressable accessibilityRole="button" onPress={() => (s.phase !== "idle" ? erg.discard() : null, erg.startDemo(meters, 1))} hitSlop={8} style={{ alignSelf: "center", paddingVertical: 4 }}>
-          <Text style={[kmono(10, K.gray, 0.12), { textDecorationLine: "underline" }]}>Demo rower</Text>
-        </Pressable>
-      ) : null}
+      {admin && erg && s.phase !== "live" ? <Small label="Demo rower" onPress={() => (s.phase !== "idle" ? erg.discard() : null, erg.startDemo(meters, 1))} center /> : null}
     </View>
   );
+  /* NOT CONNECTED AT THIRTY SECONDS (owner, 2026-12-16: "Bigger warning at 30 s if not connected: 'not
+     connected by the start = you don't race'"). */
+  const warn = inRace && !ergOn && toGun > 0 && toGun <= 30 ? (
+    <View style={{ borderWidth: 2, borderColor: K.red, borderRadius: 14, padding: 16 }}>
+      <Text style={{ fontFamily: F.black, fontSize: 32, lineHeight: 36, color: K.red, textTransform: "uppercase" }}>Not connected</Text>
+      <Text style={[kmono(12, K.ink, 0.1), { marginTop: 6, lineHeight: 18 }]}>Not connected at the start = not racing</Text>
+    </View>
+  ) : null;
+  /* AN OVERLAP, SAID (owner, 2026-12-16: "can't race two at once (2:00 and 2:30 overlap must be
+     clear)"): another race this rower is in that would still be on the water (at 2:30 /500 m) when this
+     one starts, or the other way round. The phone races the one whose room it is in at the gun. */
+  const est = (m: number) => Math.max(5 * 60_000, (m / 500) * 150_000);
+  const clash = gun ? (lists.data?.mine ?? []).find((r) => r.id !== lobby.id && r.state !== "done" && (r.mine === "joined" || (r.mine === "host" && r.joined.some((j) => j.me))) && r.startsAt < gun + est(meters) && gun < r.startsAt + est(r.meters)) : undefined;
+  const clashLine = clash ? <Text style={[kmono(10, K.warn, 0.1), { lineHeight: 16 }]}>{`Overlaps your ${clock(clash.startsAt)} race (${clash.title}). You can row one.`}</Text> : null;
   const foot = (
     <View style={{ gap: 12 }}>
       {inRace ? (
         <>
-          <View style={{ flexDirection: "row", alignItems: "center" }}>
-            <Text style={[kmono(12, K.ink, 0.16), { flex: 1 }]}>{L?.mine === "host" ? "You're in · director" : "You're in"}</Text>
-            {L?.mine === "joined" && toGun > 0 ? (
-              <Pressable accessibilityRole="button" onPress={() => (sureOut ? (setSureOut(false), void act({ action: "leave" })) : (setSureOut(true), setTimeout(() => setSureOut(false), 4000)))} hitSlop={8}>
-                <Text style={[kmono(10, sureOut ? K.warn : K.gray, 0.1), { textDecorationLine: "underline" }]}>{sureOut ? "Sure? Tap again" : "Opt out"}</Text>
-              </Pressable>
-            ) : null}
-          </View>
+          {warn}
           {ergOn ? pm5Line : connect}
           {ergOn && !demo && erg && erg.live.targetM !== meters ? <Big label={busy ? "Setting" : `Set it to ${meters.toLocaleString("en-US")} m`} onPress={setIt} /> : null}
-          {!ergOn && closed ? <Text style={kmono(10, K.warn, 0.08)}>Connect before the start to race.</Text> : null}
+          {quiet ? null : clashLine}
+          {/* OPT OUT, ITS OWN BUTTON (owner, 2026-12-16: "Opt out = its own explicit button"). Not in the
+              last fifteen seconds: then the warning and CONNECT are all the foot says. */}
+          {toGun > 0 && !quiet ? <Small label={busy ? "Opting out" : "Opt out"} onPress={() => void optOutNow()} wide /> : null}
         </>
       ) : closed ? (
         /* Said as the owner put it (2026-12-16): "the race is about to start, opting in has closed". */
@@ -551,6 +589,7 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
       ) : ergOn ? (
         <>
           {pm5Line}
+          {clashLine}
           <Big label={busy ? "Opting in" : "Opt in"} onPress={() => void optIn()} />
         </>
       ) : (
@@ -560,6 +599,9 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
       {bad && !info ? <Text style={kmono(10, K.warn, 0.06)}>{bad}</Text> : null}
     </View>
   );
+  /* The foot stays up through the last fifteen seconds for a rower not connected: the warning and
+     CONNECT are what they need. */
+  const footFade = inRace && !ergOn ? 1 : fade;
 
   return (
     <Modal visible animationType="slide" presentationStyle="fullScreen" supportedOrientations={ORIENT} onRequestClose={close}>
@@ -569,11 +611,12 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
         {wide ? (
           <Animated.View style={{ flex: 1, flexDirection: "row", gap: 24, paddingHorizontal: 24, opacity: fade }}>
             <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 16 }}>
-              {titleBlock}
               {clockBlock}
+              {titleBlock}
               <View style={{ marginTop: 16 }}>{foot}</View>
             </ScrollView>
             <ScrollView style={{ flex: 1.1 }} contentContainerStyle={{ paddingBottom: 16 }}>
+              {listHead}
               {list}
             </ScrollView>
           </Animated.View>
@@ -581,27 +624,28 @@ export function RaceRoom({ lobby, onClose }: { lobby: { id: string; title: strin
           <>
             <Animated.View style={{ flex: 1, opacity: fade }}>
               <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 20 }}>
-                {titleBlock}
                 {clockBlock}
-                <Text style={[kmono(10), { marginTop: 18, marginBottom: 6 }]}>Racers · best</Text>
+                {titleBlock}
+                {listHead}
                 {list}
               </ScrollView>
             </Animated.View>
-            <Animated.View style={{ opacity: fade, paddingHorizontal: 20, paddingTop: 14, paddingBottom: 20, borderTopWidth: 1, borderColor: K.line, backgroundColor: K.bg }}>{foot}</Animated.View>
+            <Animated.View style={{ opacity: footFade, paddingHorizontal: 20, paddingTop: 14, paddingBottom: 20, borderTopWidth: 1, borderColor: K.line, backgroundColor: K.bg }}>{foot}</Animated.View>
           </>
         )}
         {/* THE LAST FIFTEEN SECONDS: the seconds alone, then the red 3, 2, 1. */}
         {quiet && beat === null ? (
-          <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, alignItems: "center", justifyContent: "center" }}>
+          /* Not connected, the foot stays up with the warning: the seconds sit above it. */
+          <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, alignItems: "center", justifyContent: ergOn || wide ? "center" : "flex-start", paddingTop: ergOn || wide ? 0 : 90 }}>
             <Text style={kmono(12, K.gray, 0.3)}>{`${title} · ${dist(meters)}`}</Text>
             <Text style={{ fontFamily: F.black, fontSize: wide ? 150 : 180, lineHeight: wide ? 160 : 190, color: K.ink, fontVariant: ["tabular-nums"] }}>{Math.ceil(toGun)}</Text>
-            <Text style={kmono(12, K.gray, 0.3)}>{ergOn ? (demo ? "Demo rower" : erg?.name || "PM5") : "Connect your rower"}</Text>
+            {ergOn ? <Text style={kmono(12, K.gray, 0.3)}>{demo ? "Demo rower" : erg?.name || "PM5"}</Text> : null}
           </View>
         ) : null}
         {beat !== null ? <Beat beat={beat} /> : null}
       </SafeAreaView>
       {pick && snap ? <RacerSheet wave={snap.wave} lobbyId={lobby.id} boat={boats.find((b) => b.k === pick) ?? null} boats={boats} me={snap.me} meters={meters} onClose={() => setPick(null)} onPick={setPick} /> : null}
-      {share ? <ShareSheet title={title} code={L?.private ? (snap?.code ?? L?.code) : undefined} follow={snap?.follow ?? info?.follow} screen={snap?.screen ?? info?.screen} onClose={() => setShare(false)} /> : null}
+      {share ? <ShareSheet code={snap?.code ?? L?.code} follow={snap?.follow ?? info?.follow} onClose={() => setShare(false)} /> : null}
       {settingsEl}
       {profile !== null ? (
         <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={() => setProfile(null)}>
@@ -692,7 +736,7 @@ function Results({ res, end, me, meters, onPick }: { res: ResultRow[]; end: End 
   return (
     <View style={{ marginTop: 18 }}>
       <Text style={{ fontFamily: F.black, fontSize: 30, color: K.ink, textTransform: "uppercase" }}>Results</Text>
-      <Text style={[kmono(10), { marginTop: 4 }]}>{[why, `${res.length - dnf} home`, dnf ? `${dnf} DNF` : "", dist(meters)].filter(Boolean).join(" · ")}</Text>
+      <Text style={[kmono(10), { marginTop: 4 }]}>{[why, `${res.length - dnf} home`, dnf ? `${dnf} DNF` : ""].filter(Boolean).join(" · ")}</Text>
       <View style={{ marginTop: 12, borderTopWidth: 1, borderColor: K.line }}>
         {res.map((r) => {
           const self = r.k === me;
@@ -714,68 +758,49 @@ function Results({ res, end, me, meters, onPick }: { res: ResultRow[]; end: End 
   );
 }
 
-/* THE SHARE (owner, 2026-12-15: "I want those share links, these sort of like the links for spectating
-   on different devices"). ONE THING TO PRESS (owner, 2026-12-16: "we should probably simplify the screen
-   to make it clear that most people are going to be clicking share follow on a phone ... What it's
-   linking to right now is fine"): SEND THE FOLLOW LINK, big, by the phone's share sheet; COPY beside it;
-   the code on a private race; the TV wall and the stream overlay folded under MORE, copied. */
-function ShareSheet({ title, code, follow, screen, onClose }: { title: string; code?: string; follow?: string; screen?: { tv: string; overlay: string }; onClose: () => void }) {
-  const [copied, setCopied] = useState("");
-  const [more, setMore] = useState(false);
-  const copy = (label: string, path: string) => void copyLink(`${SITE}${path}`).then(() => (setCopied(label), setTimeout(() => setCopied(""), 2000)));
+/* THE SHARE (owner, 2026-12-16: "most people copy a link to send. Simplify to copying the follow link
+   (watch online or get the app); the code can live in share. No TV/stream on the share menu (keep them
+   in settings)"). One button: COPY THE FOLLOW LINK, which opens the race to watch on the web or to get
+   the app; the race's code beside the word SHARE. Copied, never the phone's share sheet over this one
+   (the freeze, 12-16: see the Fix before this). */
+function ShareSheet({ code, follow, onClose }: { code?: string; follow?: string; onClose: () => void }) {
+  const [copied, setCopied] = useState(false);
   useModalHold();
+  const copy = () => {
+    if (!follow) return;
+    void copyLink(`${SITE}${follow}`).then(() => (setCopied(true), setTimeout(() => setCopied(false), 2000)));
+  };
   return (
     <Modal visible transparent animationType="slide" supportedOrientations={ORIENT} onRequestClose={onClose}>
       <View {...holdTouches} style={{ flex: 1 }}>
-      <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.55)" }} onPress={onClose} />
-      <View style={{ backgroundColor: "#0b0b0b", borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, borderColor: K.line, padding: 22, paddingBottom: 40 }}>
-        <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" }}>
-          <Text style={{ fontFamily: F.black, fontSize: 24, color: K.ink, textTransform: "uppercase" }}>Share</Text>
-          {code ? <Text style={kmono(12, K.ink, 0.24)}>{`Code ${code}`}</Text> : null}
-        </View>
-        {follow ? (
-          <>
-            {/* COPIED, NOT HANDED TO THE PHONE'S SHARE SHEET (owner, 2026-12-16: Share > "Send the follow
-                link" > close the sheet > "whole screen frozen, nothing tappable, must kill the app").
-                iOS put its share sheet over this sheet, itself a Modal over the room's Modal; when this
-                sheet went while the phone's was still up (or going), React Native's dismiss
-                (RCTModalHostViewComponentView dismissViewController) took the phone's sheet down
-                instead and left this one's empty, see-through view on the screen over everything,
-                holding every touch. Nothing native comes up over the room's sheets now. */}
-            <Pressable accessibilityRole="button" onPress={() => copy("follow", follow)} style={({ pressed }) => ({ marginTop: 18, height: 60, borderRadius: 14, backgroundColor: K.ink, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.8 : 1 })}>
-              <Text style={{ fontFamily: F.black, fontSize: 19, color: K.bg, textTransform: "uppercase" }}>{copied === "follow" ? "Copied" : "Copy the follow link"}</Text>
-            </Pressable>
-          </>
-        ) : (
-          <ActivityIndicator color={K.ink} style={{ marginTop: 20 }} />
-        )}
-        {screen ? (
-          <Pressable accessibilityRole="button" onPress={() => setMore(!more)} hitSlop={8} style={{ marginTop: 18, alignSelf: "flex-start" }}>
-            <Text style={[kmono(10, K.gray, 0.12), { textDecorationLine: "underline" }]}>{more ? "Less" : "TV wall · Stream overlay"}</Text>
-          </Pressable>
-        ) : null}
-        {more && screen ? (
-          <View style={{ marginTop: 8 }}>
-            {([["tv", "TV wall", screen.tv], ["overlay", "Stream overlay", screen.overlay]] as const).map(([k, label, path]) => (
-              <View key={k} style={{ flexDirection: "row", alignItems: "center", paddingVertical: 10, borderTopWidth: 1, borderColor: K.line }}>
-                <Text style={{ flex: 1, fontFamily: F.bold, fontSize: 15, color: K.ink }}>{label}</Text>
-                <Chip label={copied === k ? "Copied" : "Copy"} onPress={() => copy(k, path)} />
-                <View style={{ width: 8 }} />
-                <Chip label="Open" onPress={() => void Linking.openURL(`${SITE}${path}`).catch(() => null)} />
-              </View>
-            ))}
+        <Pressable accessibilityLabel="Close" style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.55)" }} onPress={onClose} />
+        <View style={{ backgroundColor: "#0b0b0b", borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, borderColor: K.line, padding: 22, paddingBottom: 40 }}>
+          <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" }}>
+            <Text style={{ fontFamily: F.black, fontSize: 24, color: K.ink, textTransform: "uppercase" }}>Share</Text>
+            {code ? <Text style={kmono(12, K.ink, 0.24)}>{`Code ${code}`}</Text> : null}
           </View>
-        ) : null}
-      </View>
+          {follow ? (
+            <>
+              <Pressable accessibilityRole="button" onPress={copy} style={({ pressed }) => ({ marginTop: 18, height: 60, borderRadius: 14, backgroundColor: copied ? K.green : K.ink, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.8 : 1 })}>
+                <Text style={{ fontFamily: F.black, fontSize: 19, color: K.bg, textTransform: "uppercase" }}>{copied ? "Copied" : "Copy the follow link"}</Text>
+              </Pressable>
+              <Text style={[kmono(10, K.gray, 0.1), { marginTop: 10, textAlign: "center" }]}>Watch on the web, or get the app</Text>
+            </>
+          ) : (
+            <ActivityIndicator color={K.ink} style={{ marginTop: 20 }} />
+          )}
+        </View>
       </View>
     </Modal>
   );
 }
 
-function Chip({ label, onPress, fill }: { label: string; onPress: () => void; fill?: boolean }) {
+/* A SMALL BUTTON, NOT A LINK (owner, 2026-12-16: "a button, not a text link. Prefer buttons over text
+   links generally"). `wide`: the foot's full width. */
+function Small({ label, onPress, wide, center }: { label: string; onPress: () => void; wide?: boolean; center?: boolean }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ height: 36, paddingHorizontal: 16, borderRadius: 9, borderWidth: 1, borderColor: K.ink, backgroundColor: fill ? K.ink : "transparent", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
-      <Text style={kmono(11, fill ? K.bg : K.ink, 0.12)}>{label}</Text>
+    <Pressable accessibilityRole="button" onPress={onPress} hitSlop={6} style={({ pressed }) => ({ height: 40, paddingHorizontal: 16, borderRadius: 10, borderWidth: 1, borderColor: "#5c5c5c", alignItems: "center", justifyContent: "center", alignSelf: wide ? "stretch" : center ? "center" : "auto", opacity: pressed ? 0.6 : 1 })}>
+      <Text style={kmono(11, K.ink, 0.12)}>{label}</Text>
     </Pressable>
   );
 }
