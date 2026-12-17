@@ -8,6 +8,8 @@ import { asRower, no, yes } from "../social";
 
 /* Races a director may start in a day (see the open action). */
 const RACES_A_DAY = 10;
+/* How far ahead a race may be started or moved: a year (12-16c; it was two weeks). */
+const AHEAD_MS = 366 * 86_400_000;
 
 /* LOBBIES (row100k/lobbies.ts). Live for every rower (12-16).
  *
@@ -18,7 +20,8 @@ const RACES_A_DAY = 10;
  *                  heats and who is on which erg, the link to follow it, and (its director) the
  *                  TV board's and the stream overlay's
  * POST { action }
- *   open    { title, startsAt (ms), meters, private }    a new race; startsAt any minute (12-16);
+ *   open    { title, startsAt (ms), meters, private }    a new race; startsAt any minute (12-16), any day
+ *                                                        up to a year ahead (12-16c);
  *                                                        nothing of race day (12-16b: its waves are
  *                                                        made ahead, scripts/raceday-waves.mjs);
  *                                                        its director in it, its code
@@ -161,12 +164,14 @@ export async function POST(req: Request) {
     }
     const title = str(body.title, 40) || "Race";
     const startsAt = Number(body.startsAt);
-    if (!Number.isFinite(startsAt) || startsAt < Date.now() - 60_000 || startsAt > Date.now() + 14 * 86_400_000) return no("Pick a start in the next two weeks.", 400);
+    /* ANY DAY AHEAD (owner, 2026-12-16 night: "Start a race: why only 2 weeks ahead? Allow any date"): up to a
+       year out, a guard on a slipped wheel, not on the rower (ten races a day is the guard on cost). */
+    if (!Number.isFinite(startsAt) || startsAt < Date.now() - 60_000 || startsAt > Date.now() + AHEAD_MS) return no("Pick a start in the next year.", 400);
     const meters = distOf(body.meters);
     if (!meters) return no("Pick a distance, 100 m to 50 km.", 400);
     const priv = body.private === true;
     const pw = priv ? str(body.password, 40) : "";
-    if (startsAt + (times - 1) * everyMin * 60_000 > Date.now() + 15 * 86_400_000) return no("Pick a start in the next two weeks.", 400);
+    if (startsAt + (times - 1) * everyMin * 60_000 > Date.now() + AHEAD_MS + 86_400_000) return no("Pick a start in the next year.", 400);
     const code = await newCode();
     let first: { id: string; num: number; code: string | null } | null = null;
     for (let i = 0; i < times; i++) {
@@ -213,7 +218,7 @@ export async function POST(req: Request) {
       const data: { startsAt?: Date; title?: string; private?: boolean } = {};
       if (body.startsAt !== undefined) {
         const at = Number(body.startsAt);
-        if (!Number.isFinite(at) || at < Date.now()) return no("Pick a time still to come.", 400);
+        if (!Number.isFinite(at) || at < Date.now() || at > Date.now() + AHEAD_MS) return no("Pick a time still to come.", 400);
         data.startsAt = new Date(at);
       }
       if (typeof body.title === "string") data.title = str(body.title, 40) || l.title;

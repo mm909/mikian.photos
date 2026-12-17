@@ -376,18 +376,27 @@ function LockedJoin({ onJoin, onWatch }: { onJoin: (password: string) => Promise
    this white on black"): ink on the page, blue on what acts. */
 const lightD = () => ({ paper: C.paper, ink: C.ink, gray: C.gray, line: C.line, pale: C.pale, accent: C.accent });
 
-/* Day, hour, minute, AM/PM. Two weeks ahead at most, as the site takes.
+/* Day, hour, minute, AM/PM. A year ahead at most, as the site takes (owner, 2026-12-16 night: "why only 2
+   weeks ahead? Allow any date"). The days are built by the calendar (a day each, not 24 hours each), so a
+   day past a change of the clocks is still that day.
    ANY MINUTE (owner, 2026-12-16: "we should be able to put in races in non just 5-minute increments ...
    It's fine if it defaults to a rounded 5 number, but if I want to start something in the next 1 minute,
    then let me do that"): the minute wheel has all sixty.
    ONE PICKER (owner's review, 2026-12-16 evening: "Drop the 'in 1 / 5 / 15 min' chips — just a
    date-time"): the quick picks are gone; the wheels are the one way to say when. */
+const DAYS_AHEAD = 366;
+/* "Sat, Jan 30", and the year's two digits once it is another year ("Thu, Dec 16 ’27"). */
+const wheelDay = (t: number, year: number) => {
+  const d = new Date(t);
+  const w = d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+  return d.getFullYear() === year ? w : `${w} ’${String(d.getFullYear()).slice(2)}`;
+};
 function StartWheels({ at, onAt }: { at: number; onAt: (ms: number) => void }) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  const days = Array.from({ length: 14 }, (_, i) => today.getTime() + i * 86_400_000);
+  const days = Array.from({ length: DAYS_AHEAD }, (_, i) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + i).getTime());
   const d = new Date(at);
-  const dayIx = Math.max(0, Math.min(13, Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - today.getTime()) / 86_400_000)));
+  const dayIx = Math.max(0, Math.min(DAYS_AHEAD - 1, Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - today.getTime()) / 86_400_000)));
   const h12 = d.getHours() % 12 === 0 ? 12 : d.getHours() % 12;
   const pm = d.getHours() >= 12;
   const minIx = d.getMinutes();
@@ -399,7 +408,7 @@ function StartWheels({ at, onAt }: { at: number; onAt: (ms: number) => void }) {
   return (
     <View>
       <View style={{ flexDirection: "row", gap: 6 }}>
-        <Wheel label="Start, day" items={days.map((t, i) => (i === 0 ? "Today" : i === 1 ? "Tomorrow" : new Date(t).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })))} index={dayIx} onIndex={(i) => put(i, h12, minIx, pm)} flex={1.7} />
+        <Wheel label="Start, day" items={days.map((t, i) => (i === 0 ? "Today" : i === 1 ? "Tomorrow" : wheelDay(t, today.getFullYear())))} index={dayIx} onIndex={(i) => put(i, h12, minIx, pm)} flex={1.7} />
         <Wheel label="Start, hour" items={Array.from({ length: 12 }, (_, i) => String(i + 1))} index={h12 - 1} onIndex={(i) => put(dayIx, i + 1, minIx, pm)} flex={0.7} />
         <Wheel label="Start, minute" items={Array.from({ length: 60 }, (_, i) => String(i).padStart(2, "0"))} index={minIx} onIndex={(i) => put(dayIx, h12, i, pm)} flex={0.7} />
         <Wheel label="Start, AM or PM" items={["AM", "PM"]} index={pm ? 1 : 0} onIndex={(i) => put(dayIx, h12, minIx, i === 1)} flex={0.7} />
