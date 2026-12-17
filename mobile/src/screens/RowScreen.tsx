@@ -186,6 +186,10 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
       return;
     }
     setForm((f) => (f === "manual" ? "none" : f));
+    /* EVERY + OPENS THE LOG SCREEN (12-16c BUG: "+ › Races › Home › + reopens Races"): the races page
+       and the arcade's page left open behind are put away. */
+    setRacesOpen(false);
+    setArcadeOpen(false);
     // Each opening, with how it was asked for then.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [opened]);
