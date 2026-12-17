@@ -69,12 +69,15 @@ export function SimsPage() {
   /* THE RACE IN 2 MINUTES' DISTANCE (owner, 2026-12-15: "let's simulate a race about to start"): a 1K
      is home in four minutes, for the whole flow to the results in one go. */
   const [simM, setSimM] = useState(1000);
+  /* THE BIG RACE'S FIELD (12-16c: the watching screen "must read well with many racers (12, 50, 300)"):
+     50 or 300; the race in 2 minutes is the 12. */
+  const [field, setField] = useState(300);
   const flip = async (kind: "solo" | "lobby" | "raceday" | "race" | "testwave", on: boolean) => {
     setBusy(kind);
     setBad("");
     try {
       const at = Math.ceil((Date.now() + 2 * 60_000) / 60_000) * 60_000;
-      await api(SIMS, { body: { kind, on, meters: simM, title: `${simM / 1000}K at ${clock(at)}` } });
+      await api(SIMS, { body: { kind, on, meters: simM, field, title: `${simM / 1000}K at ${clock(at)}` } });
       await reload();
     } catch (e) {
       setBad(e instanceof Error ? e.message : "That didn't work.");
@@ -106,7 +109,16 @@ export function SimsPage() {
               its own on the race day page, an admin's alone (devSims.ts TestWave), opted into and
               raced from the phone with its PM5, the ergs added on it, and six made-up rowers. */}
           {row("testwave", "Race day wave in 5 minutes", data.testwave ? `Opt in › Race day 2 › Test · gun ${clock(data.testwave.start)}${data.testwave.mine ? " · you're in" : ""}` : "Opt in › Race day 2 › The night", !!data.testwave, data.testwave ? () => setWave(data.testwave!.wave) : undefined)}
-          {row("race", `A race, ${data.race?.field ?? 300} racers, mid-race`, "+ › Races › Next up", !!data.race, data.race ? () => setOpen({ id: data.race!.id, title: data.race!.title }) : undefined)}
+          {row("race", `A race, ${data.race?.field ?? field} racers, mid-race`, "+ › Races › Next up", !!data.race, data.race ? () => setOpen({ id: data.race!.id, title: data.race!.title }) : undefined)}
+          {!data.race ? (
+            <View style={{ flexDirection: "row", gap: 6, paddingVertical: 10, borderBottomWidth: 1, borderColor: C.line }}>
+              {[50, 300].map((n) => (
+                <Pressable key={n} accessibilityRole="button" onPress={() => setField(n)} style={{ flex: 1, height: 32, borderRadius: 8, borderWidth: 1, borderColor: C.ink, backgroundColor: field === n ? C.ink : "transparent", alignItems: "center", justifyContent: "center" }}>
+                  <Text style={label(10, field === n ? C.paper : C.ink)}>{`${n} racers`}</Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
           {row("solo", "A rower rowing now", "Feed › Rowing now", data.solo)}
           {/* A RACE IN 2 MINUTES, TO OPT IN TO (owner, 2026-12-15): twelve made-up rowers and you, its
               gun two minutes off; OPEN is its race room, as + › Races and the events tab open it. */}
