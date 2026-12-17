@@ -107,6 +107,18 @@ async function logOffTheMonitor(viewer: ErgViewer, userId: string, doc: Telemetr
   if (had?.entryId) {
     const e = await db.rowEntry.findFirst({ where: { id: had.entryId, participantId: participant.id }, select: { id: true, day: true, meters: true, seconds: true, title: true } });
     if (!e) return no("That row was logged and then deleted.", 410);
+    /* THE PROOF, SENT AFTER THE ROW (owner, 2026-12-16 night: "log and then it gets updated
+     * afterwards"): the phone sends the recording again once the PM5's logged-workout hash is in
+     * (mobile/src/erg/useErg.ts proofAfter). Added to the recording already kept, once; nothing
+     * else of it changes. */
+    if (doc.proof) {
+      const t = await db.rowTelemetry.findUnique({ where: { id: had.id }, select: { data: true } });
+      const was = (t?.data ?? null) as (Record<string, unknown> & { device?: Record<string, unknown> }) | null;
+      if (was && !was.proof) {
+        const device = { ...(was.device ?? {}), ...(doc.device.serial ? { serial: doc.device.serial } : {}), ...(doc.device.firmware ? { firmware: doc.device.firmware } : {}) };
+        await db.rowTelemetry.update({ where: { id: had.id }, data: { data: { ...was, device, proof: doc.proof } as object } }).catch(() => null);
+      }
+    }
     return NextResponse.json({ ok: true, id: had.id, entryId: e.id, day: e.day, meters: e.meters, seconds: e.seconds, title: e.title, recorded: true, again: true });
   }
 

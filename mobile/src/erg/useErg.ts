@@ -7,6 +7,7 @@ import { EMPTY_LIVE, createLive, type Live } from "./model";
 import { localToday } from "../pacific";
 import { PENDING_MIN_M, dropPending, putPending } from "../store";
 import { sendHeld } from "../upload";
+import { api } from "../api";
 import { armAuto, autoOf, logsItself, onAuto, sendPiece, sweep, type AutoState } from "../autolog";
 import { noteErg } from "./roomErgs";
 import { terminate } from "../pm5/csafe";
@@ -49,6 +50,8 @@ const KEEP_EVERY_MS = 15_000;
  * its closing figures (the summary) land a moment after the word. */
 const END_HOLD_MS = 1500;
 const SUMMARY_WAIT_MS = 8000;
+/* How long, a second at a time, the logged workout's hash is listened for after the row is logged. */
+const PROOF_TRIES = 30;
 /* How often what is kept is gone through for pieces that are over. */
 const SWEEP_EVERY_MS = 45_000;
 
@@ -216,15 +219,42 @@ export function useErg(): Erg {
       return;
     }
     if (!id || piece.current?.id !== id) return;
-    /* And for the logged workout's hash, from a monitor that sends one (model.ts proofDue; owner,
-       2026-12-16: "Let's see if we can read the verification code over Bluetooth"). */
-    if ((!model.hasSummary() || model.proofDue()) && Date.now() - endedAt.current < SUMMARY_WAIT_MS) {
+    if (!model.hasSummary() && Date.now() - endedAt.current < SUMMARY_WAIT_MS) {
       if (endTimer.current) clearTimeout(endTimer.current);
       endTimer.current = setTimeout(() => finished(id), 500);
       return;
     }
     keep();
-    if (l.meters >= PENDING_MIN_M && l.strokes >= 8 && logsItself({ meters: Math.floor(l.meters), full: isFull(l) })) void sendPiece(id);
+    if (l.meters >= PENDING_MIN_M && l.strokes >= 8 && logsItself({ meters: Math.floor(l.meters), full: isFull(l) })) {
+      const proofLate = model.proofDue();
+      void sendPiece(id).then((st) => {
+        if (proofLate && st.state === "saved") proofAfter(id);
+      });
+    }
+  };
+  /* THE PROOF COMES AFTER THE ROW (owner, 2026-12-16 night: "If this takes 8 seconds to log, holy
+   * cow ... log and then it gets updated afterwards ... read it in the background. If we don't get
+   * it, we don't get it."). The row is logged the moment the summary is in; the logged workout's
+   * hash (0x003F, model.ts proofDue) is listened for a while longer, and when it lands the
+   * recording is sent again: the site knows it (erg/route.ts, ASKED BEFORE) and adds the proof to
+   * the recording it already has. Nothing waits on it and nothing is said if it never comes. */
+  const proofTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const proofAfter = (id: string, tries = 0) => {
+    if (proofTimer.current) clearTimeout(proofTimer.current);
+    proofTimer.current = setTimeout(() => {
+      if (piece.current?.id !== id) return;
+      if (model.proofDue()) {
+        if (tries < PROOF_TRIES) proofAfter(id, tries + 1);
+        return;
+      }
+      let doc: TelemetryDoc | undefined;
+      try {
+        doc = model.toDoc(who.current, false);
+      } catch {
+        doc = undefined;
+      }
+      if (doc?.proof) void api("/api/row100k/app/erg", { body: { doc, log: {} } }).catch(() => null);
+    }, 1000);
   };
   /* What the sender says of the piece on the monitor is what the screen
    * prints; and the pieces that are over are gone through as the app opens,
@@ -249,6 +279,7 @@ export function useErg(): Erg {
       clearInterval(t);
       sub.remove();
       if (endTimer.current) clearTimeout(endTimer.current);
+      if (proofTimer.current) clearTimeout(proofTimer.current);
     };
     // Refs only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
