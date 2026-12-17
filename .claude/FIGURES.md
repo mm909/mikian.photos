@@ -229,4 +229,135 @@ In the review feed (`.claude/review/`, entry `20261216-2345-month-seasons`), ima
 | 165 | The past side, dark |
 | 166 | 1226's page, dark |
 
-Next free number: **167**.
+## Fig. 167 to 290 · Round 3 built: the + card, races, the race room, watching · 2026-12-16 night
+
+ROW review sheet, 12-16 night (real screenshots of the ROW Dev build, main c6804f66). Tags: LIVE in the store app, NEXT with the next store publish, DEV a ROW Dev look.
+
+| Fig. | Part | Tag | The screen |
+|---|---|---|---|
+| 167 | The + screen | NEXT | The log screen, not connected: one black card, TELEMETRY (rowing now), RACES (N open, the  |
+| 168 | The + screen | NEXT | Connect pressed: Tap your PM5 and the list in the card, STOP as a small button. |
+| 169 | The + screen | NEXT | No PM5 found, look 1 Grow, caught mid-animation (opening downward, fading in) |
+| 170 | The + screen | NEXT | No PM5 found grown in: how to connect, look 1 The monitor (the PM5 drawn, the key beside C |
+| 171 | The + screen | NEXT | Connected (PM5 DUMMY): the card's last part is your PM5: its number, its light, DISCONNECT |
+| 172 | The + screen | NEXT | Distance 5K picked: the PM5 still says Just row · Ready; the button says SEND TO ROWER. |
+| 173 | The + screen | NEXT | Sending. |
+| 174 | The + screen | NEXT | FIX (Set once): read back, ON YOUR PM5 5,000 m ✓ Set, and nothing more over the ROW button |
+| 175 | The + screen | NEXT | Intervals: Work in [Time / Meters] is one control, a line of its own at the top of the box |
+| 176 | The + screen | NEXT | 8 × 30 s sent and set: ON YOUR PM5 8 × 30 s, "30 s rest" under it, ✓ Set. |
+| 177 | The + screen | NEXT | FIX (change after set): rest + to 35 s: back to SEND TO ROWER, the word is Ready, and ON Y |
+| 178 | The + screen | NEXT | DISCONNECT pressed on the card: back to Connect your rower (on a phone it starts looking a |
+| 179 | The + screen | NEXT | The ? : how to connect (look 1 The monitor) and under it the phone looking, the PM5s to ta |
+| 180 | The + screen | DEV | How to connect, look 2 One line. |
+| 181 | The + screen | DEV | How to connect, look 3 Three steps (the 1-2-3 the store app had). |
+| 182 | The + screen | DEV | How to connect, look 4 Photo (the PM5 as it looks, the key ringed). |
+| 183 | The + screen | DEV | How to connect, look 5 Two pictures (press Connect there, tap it here). |
+| 184 | The + screen | NEXT | PM5 DUMMY tapped in the ? sheet: the sheet goes down, connected (5K left picked: SEND TO R |
+| 185 | The + screen | NEXT | The ? when connected: the steps, then the PM5's number, Connected. |
+| 186 | The + screen | NEXT | No PM5 found look 1 Grow, in. |
+| 187 | The + screen | DEV | No PM5 found look 2 Slide, mid-animation. |
+| 188 | The + screen | DEV | No PM5 found look 2 Slide, in. |
+| 189 | The + screen | DEV | No PM5 found look 3 One by one, mid-animation (the heading first). |
+| 190 | The + screen | DEV | No PM5 found look 3 One by one, in. |
+| 191 | The + screen | DEV | No PM5 found with how-to look 2 One line. |
+| 192 | The + screen | DEV | No PM5 found with how-to look 3 Three steps. |
+| 193 | The + screen | DEV | No PM5 found with how-to look 4 Photo. |
+| 194 | The + screen | DEV | No PM5 found with how-to look 5 Two pictures. |
+| 195 | The + screen | DEV | Workout or race, look 2 Switch: WORKOUT / RACE over the picker, Workout side. |
+| 196 | The + screen | DEV | Workout or race, look 2 Switch, Race side: the next open races as race cards (OPT IN), All |
+| 197 | The + screen | DEV | Workout or race, look 3 Two doors: WORKOUT and RACE tiles, nothing under until one is pick |
+| 198 | The + screen | DEV | Workout or race, look 3, RACE picked. |
+| 199 | The + screen | DEV | Connected screen look 2 Panel (your Fig 76 ask; unchanged). |
+| 200 | The + screen | DEV | Connected screen look 3 Two doors (unchanged). |
+| 201 | The + screen | DEV | Connected screen look 4 Race first (unchanged). |
+| 202 | The + screen | DEV | The mark's sheet on looks 2-4, redone: light, CONNECTED, the number big, one Disconnect; n |
+| 203 | The + screen | DEV | Settings › Developer › Connected screen: the connected screen's 4 looks, How to connect's  |
+| 204 | The + screen | DEV | The same page further down: No PM5 found's 3, Workout or race's 3. |
+| 205 | The + screen | NEXT | FIX (leaving the +): Home tapped while looking, caught mid-slide: still Tap your PM5, not  |
+| 206 | The + screen | NEXT | FIX, the same a moment later: the log gone, the feed. |
+| 207 | The + screen | LIVE | + › RACES: the races page (the RACES round's page). |
+| 208 | The + screen | NEXT | FIX (every +): then Home, then + again: the log screen, not the races page. |
+| 209 | The + screen | NEXT | The log screen, dark look. |
+| 210 | The + screen | NEXT | No PM5 found, dark look (the drawing in white on black). |
+| 211 | The + screen | NEXT | Connected, 5K sent and set, dark look. |
+| 212 | The + screen | NEXT | The ? sheet, dark look. |
+| 213 | The + screen | NEXT | A rower: the log screen. |
+| 214 | The + screen | NEXT | A rower, Connect pressed: Looking for your PM5. |
+| 215 | The + screen | NEXT | A rower, eight seconds with nothing found: No PM5 found grown in, still looking. |
+| 216 | The + screen | NEXT | A rower, the ? sheet. |
+| 217 | Races | NEXT | The races page: the head reads RACES with + START at the right (not ← LOG) |
+| 218 | Races | NEXT | IN 30 MIN: a time race leads with "20 min", an intervals race with "8 × 500 m" and "1 min  |
+| 219 | Races | NEXT | Fix: TOMORROW, then SAT, JAN 30 with race day 2's four waves on its own rule (the races we |
+| 220 | Races | NEXT | A rule pressed folds its group (the + at its right); pressed again it opens. |
+| 221 | Races | NEXT | + START opens one sheet: START A RACE / ENTER A CODE |
+| 222 | Races | NEXT | A race by time: 20 min, 30 min, 1 hr, Other |
+| 223 | Races | NEXT | A race of intervals: work, rest, rounds, as on the log screen. |
+| 224 | Races | NEXT | ENTER A CODE on the same sheet: one big field and OPEN THE RACE |
+| 225 | Races | DEV | Start and a code, look 2 MENU: + START opens two choices, each its own sheet. |
+| 226 | Races | DEV | Start and a code, look 3 CODE AT THE FOOT: + START starts a race at once; a quiet "Have a  |
+| 227 | Races | DEV | The card before the gun, look 2 MAN AND WOMAN: the fastest man and the fastest woman in it |
+| 228 | Races | DEV | The card before the gun, look 3 SLIM: the 12-16b card and one line, "Fastest in · Mikian 6 |
+| 229 | Races | DEV | The races page, look 2 TABS (12-16b's look 1), now with upcoming under rules. |
+| 230 | Races | DEV | The races page, look 3 ONE LIST: upcoming by when, then ON THE WATER. |
+| 231 | Races | NEXT | The events tab's Races side is the same list as the races page (the strip, the rules, the  |
+| 232 | Races | NEXT | The + opens the same one sheet: start a race or enter a code. |
+| 233 | Races | NEXT | Race day 2's card: the white-and-black iris on the right, and under a rule M2D's meters an |
+| 234 | Races | DEV | The race day page (ROW Dev's): M2D · 2,034,298 m ROWED · $581 RAISED under the venue line. |
+| 235 | Races | DEV | Race from anywhere: YOUR WAVES are boxes, one ticked. |
+| 236 | Races | DEV | Both waves ticked, then OPT IN. |
+| 237 | Races | NEXT | The clock → PAST, Races: a race over is a results card on the tint (no edge): the day, the |
+| 238 | Races | NEXT | The races page, dark. |
+| 239 | Races | NEXT | The one sheet, dark. |
+| 240 | Races | NEXT | The events tab's Races side and its +, dark. |
+| 241 | Races | NEXT | Past results, dark. |
+| 242 | Races | NEXT | Race day 2's card with the iris and M2D, dark (the white edge kept). |
+| 243 | Races | DEV | Settings › Developer › Races: the races page, the card before the gun, start and a code, t |
+| 244 | Races | NEXT | A rower who is not an admin (what the store app will show): the same page, no simulator ra |
+| 245 | Races | NEXT | The same rower's + START: the one sheet. |
+| 246 | The race room | NEXT | A race tapped on the events tab: the room slides in from the right over the list (caught m |
+| 247 | The race room | NEXT | Not in the race, no PM5: OPT IN is the big button, CONNECT YOUR ROWER under it |
+| 248 | The race room | NEXT | Opted in with no PM5: YOU'RE IN, CONNECT YOUR ROWER, OPT OUT |
+| 249 | The race room | NEXT | A finger dragging the room to the right: it follows, the races list under it |
+| 250 | The race room | NEXT | A race that overlaps one he is in: no OPT IN; the banner YOU'RE IN MORNING 2K · 5:45 PM ·  |
+| 251 | The race room | NEXT | The banner pressed: Morning 2K's room, where OPT OUT is; × goes back to Lunch 5K. |
+| 252 | The race room | NEXT | Fifty seconds out, not connected: the room came up by itself at a minute; the red box |
+| 253 | The race room | NEXT | The box: NOT CONNECTED, the seconds to the lockout in red (0:18 = 33 s to the gun less 15) |
+| 254 | The race room | NEXT | Fifteen seconds out (the lockout), still not connected: out, NOT CONNECTED IN TIME |
+| 255 | The race room | NEXT | Twenty seconds after the gun the site called it: RESULTS · NOBODY ROWED (was ten minutes;  |
+| 256 | The race room | NEXT | Race day 2 · Wave 1 · Singles, its director not in it: OPT IN for him like anyone (the fou |
+| 257 | The race room | NEXT | The race's settings: the long name wraps; one ADD ERGS OR ROWERS (3 ERGS · 2 FREE); LINKS  |
+| 258 | The race room | NEXT | Add ergs or rowers, none yet: + ADD AN ERG; OWN PHONE · 2 (each connected or not); REMOTE  |
+| 259 | The race room | DEV | + Add an erg: the PM5s in reach (none on a laptop) and ROW Dev's Fake PM5 |
+| 260 | The race room | NEXT | Three ergs with nobody on them: 3 ERGS · 3 FREE; each card its PM5, CONNECTED, DISCONNECT, |
+| 261 | The race room | NEXT | Assign a rower · erg 1: the race's rowers, each saying where they row now (OWN PHONE). |
+| 262 | The race room | NEXT | Sandbox Rower 1 on erg 1: SET · 5,000 M read back off the monitor, REMOVE; 3 ERGS · 2 FREE |
+| 263 | The race room | NEXT | Back in the room: ERG 1 · THIS PHONE under Sandbox Rower 1. |
+| 264 | The race room | LIVE | Dark look: the races side and the race bar (4:04 · EVENING 2K) |
+| 265 | The race room | NEXT | The app reloaded after the lockout: the site had put him out (no phone did it): NOT CONNEC |
+| 266 | The race room | LIVE | Dark look, the room: white on black in both looks, as before. |
+| 267 | The race room | NEXT | Signed in as Sandbox Rower 2 (in the race, not its director): SETTINGS has ADD ERGS OR ROW |
+| 268 | The race room | NEXT | Sandbox Rower 2's ergs screen: OWN PHONE (himself), OTHER PHONES: Sandbox Rower 1 · ERG 1  |
+| 269 | The race room | NEXT | A race by the clock (RACES' workout races) in the room: 20 MIN where the distance was, the |
+| 270 | The race room | NEXT | A one-minute race's ergs on this phone: SET · 1 MIN, the race's workout sent to the (fake) |
+| 271 | The race room | NEXT | The one-minute race's results: 1 MIN at the head, the rower's place in meters (250 M), not |
+| 272 | Watching a race | NEXT | Watching a race of 50, look 1 LEADER FIRST (everyone's): the monitor's boxes over the cour |
+| 273 | Watching a race | NEXT | The foot of the first ten: each line's "m · 1:44 avg" (their average pace), FINISH at that |
+| 274 | Watching a race | NEXT | ALL 50 pressed: all fifty lines; LEADERS ONLY folds it back. |
+| 275 | Watching a race | DEV | Look 2 CLOCK FIRST: the race clock big with RACING and HOME beside it, then the leader, th |
+| 276 | Watching a race | DEV | Look 3 SIX BOXES: LEADER / METERS / FINISH over RACE CLOCK / RACING / HOME, one size; the  |
+| 277 | Watching a race | NEXT | A race of 12 (5K), look 1. |
+| 278 | Watching a race | NEXT | The 12-race's field, scrolled. |
+| 279 | Watching a race | NEXT | ALL 12: the whole field, LEADERS ONLY under it. |
+| 280 | Watching a race | DEV | The 12-race, look 2 CLOCK FIRST. |
+| 281 | Watching a race | DEV | The 12-race, look 3 SIX BOXES. |
+| 282 | Watching a race | NEXT | A race of 300 (10K), look 1: RACING 300. |
+| 283 | Watching a race | NEXT | The 300-race's first ten, ALL 300 under them. |
+| 284 | Watching a race | NEXT | ALL 300 pressed: fifty lines, then NEXT 50 · 51–100 beside LEADERS ONLY (300 lines are nev |
+| 285 | Watching a race | DEV | The 300-race, look 2 CLOCK FIRST. |
+| 286 | Watching a race | DEV | The 300-race, look 3 SIX BOXES. |
+| 287 | Watching a race | NEXT | NEXT 50 pressed to the end: places 288–300; three-figure places fit their column. |
+| 288 | Watching a race | NEXT | Dark: the same screen (it is black either way). |
+| 289 | Watching a race | DEV | Settings › Developer › Watching a race (admin, ROW Dev only): the block three ways; look 1 |
+| 290 | Watching a race | DEV | The picker, dark. |
+
+Next free number: **291**.
