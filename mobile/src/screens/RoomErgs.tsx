@@ -9,7 +9,8 @@ import { useSession } from "../session";
 import { devFor } from "../arcade/gate";
 import { LOBBIES_PATH, type LobbyList } from "./Lobbies";
 import { WorkoutPicker } from "./WorkoutPicker";
-import { workoutWords, type Workout } from "../erg/workout";
+import { pieceKey, workoutWords, type Workout } from "../erg/workout";
+import { raceWords, raceWorkout, type RaceWorkout } from "../erg/raceWorkout";
 import { armRace, assign, clearPractice, endScan, nextFree, pair, pairFake, practice, setAllPiece, setRoomRace, setRoomWave, setSending, startScan, unpair, useRoom, type Slot } from "../erg/roomErgs";
 
 /* THE ROOM'S ERGS, THE SCREEN (erg/roomErgs.ts has the why). White on black, race day's look: the
@@ -34,7 +35,7 @@ type Board = { waves: { n: number; format: string; time?: string; lines: Line[] 
    a race ... one of those things should be connecting multiple ergs through your phone, and you can assign
    the rowers to those ergs ... set a workout"): the same ten ergs, locked to that race and sending to it;
    who is on an erg is one of the race's rowers or anyone on ROW, put in the race as they are picked. */
-export function RoomErgs(props: { onClose: () => void; wave?: number; title?: string; race?: { id: string; title: string; meters?: number; startsAt?: number; code?: string; follow?: string; director?: boolean } }) {
+export function RoomErgs(props: { onClose: () => void; wave?: number; title?: string; race?: { id: string; title: string; meters?: number; startsAt?: number; code?: string; follow?: string; director?: boolean; workout?: RaceWorkout | null } }) {
   /* A race's ergs are their own screen, erg by erg (RaceErgs, 12-16b); race day's waves keep this one. */
   return props.race ? <RaceErgs race={props.race} onClose={props.onClose} /> : <WaveErgs {...props} />;
 }
@@ -270,7 +271,7 @@ function WaveErgs({ onClose, wave: lock, title, race: raceLock }: { onClose: () 
  *   THE CODE       remote rowers opt in with it: COPY THE FOLLOW LINK.
  * Open to every rower in the race (the site: lobbies onerg); ROW Dev's fake PM5 stays the admin's. */
 type One = { lobby: { joined: { name: string; numStr: string; me: boolean; erg?: { n: number; by: string; here: boolean; from: "remote" | "added" } | null }[] } };
-function RaceErgs({ race, onClose }: { race: { id: string; title: string; meters?: number; startsAt?: number; code?: string; follow?: string; director?: boolean }; onClose: () => void }) {
+function RaceErgs({ race, onClose }: { race: { id: string; title: string; meters?: number; startsAt?: number; code?: string; follow?: string; director?: boolean; workout?: RaceWorkout | null }; onClose: () => void }) {
   const room = useRoom();
   const me = useSession().me;
   const live = useRaceLive();
@@ -279,9 +280,13 @@ function RaceErgs({ race, onClose }: { race: { id: string; title: string; meters
     if (!room.sending) setSending(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [race.id]);
+  /* The race's piece (12-16c): a distance, a time or intervals, sent to each erg and read back. */
+  const piece = raceWorkout({ meters: race.meters ?? 0, workout: race.workout ?? null });
   useEffect(() => {
-    armRace(race.meters ?? 0, race.startsAt ?? 0);
-  }, [race.meters, race.startsAt]);
+    armRace(race.meters ? piece : 0, race.startsAt ?? 0);
+    // The piece by its key.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [race.meters, race.startsAt, pieceKey(piece)]);
   useEffect(() => () => endScan(), []);
   const [pairing, setPairing] = useState<number | null>(null);
   const [assigning, setAssigning] = useState<number | null>(null);
@@ -293,7 +298,7 @@ function RaceErgs({ race, onClose }: { race: { id: string; title: string; meters
   const taken = new Set(room.slots.map((s) => s.racer?.id).filter(Boolean));
   const ergs = room.slots.filter((s) => s.state !== "empty");
   const free = ergs.filter((s) => !s.racer).length;
-  const m = race.meters ? `${race.meters.toLocaleString("en-US")} m` : "the race";
+  const m = race.meters ? raceWords({ meters: race.meters, workout: piece }) : "the race";
   /* Who is connected from their own phone: on the water in the race's live read. */
   const heard = new Set((live.lobby === race.id ? (live.snap?.boats ?? []) : []).map((b) => b.name));
   const add = () => {

@@ -23,6 +23,8 @@ import { SwipeBack } from "../live/SwipeBack";
 import { raceBarKick } from "../live/RaceBar";
 import { armRace, useRoom } from "../erg/roomErgs";
 import { EndSheet } from "./EndRow";
+import { raceWords, raceUnder, raceWorkout, wonOnMeters, type RaceWorkout } from "../erg/raceWorkout";
+import { monitorMatches, pieceKey } from "../erg/workout";
 
 /* THE RACE ROOM: ONE SCREEN FOR A RACE (owner, 2026-12-15: "I feel like there are several screens that
  * look almost the same, that have almost the same functionality, that we should try to reduce for just
@@ -96,7 +98,7 @@ type Joined = { name: string; numStr: string; me: boolean; num?: number; best?: 
 /* `early`: seconds this rower's PM5 was running before the gun (lobbies.ts boardOf). */
 type ResultRow = { k: string; name: string; place: number | null; t: number | null; m: number; status: "finished" | "dnf"; early?: number };
 type End = { at: number; why: "all" | "connected" | "time" | "empty" | "left"; cap: number; board?: ResultRow[] };
-type Info = { lobby: { id: string; title: string; startsAt: number; meters: number; mine: "host" | "joined" | "invited" | null; joined: Joined[]; state: string; private: boolean; code?: string; end?: End | null; board?: ResultRow[]; dropped?: boolean }; follow: string; screen?: { tv: string; overlay: string } };
+type Info = { lobby: { id: string; title: string; startsAt: number; meters: number; mine: "host" | "joined" | "invited" | null; joined: Joined[]; state: string; private: boolean; code?: string; end?: End | null; board?: ResultRow[]; dropped?: boolean; /* The race's piece (12-16c): a distance, a time or intervals. */ workout?: RaceWorkout | null }; follow: string; screen?: { tv: string; overlay: string } };
 type RoomSnap = LiveSnap & RaceExtra & { end?: End | null; optCloseAt?: number; lockoutAt?: number; capAt?: number };
 type Boat = LiveBoat & { at: number };
 
@@ -104,7 +106,7 @@ type Boat = LiveBoat & { at: number };
    at a 5K and then got filled in at 1K"): the race's own distance from the first frame, never a 5K
    stand-in; nothing at all until it is known. `optIn`: OPT IN pressed on a card with a PM5 on (the
    races page), done as the room opens. */
-type RoomOpen = { id: string; title: string; meters?: number; startsAt?: number; optIn?: boolean };
+type RoomOpen = { id: string; title: string; meters?: number; startsAt?: number; optIn?: boolean; workout?: RaceWorkout | null };
 /* THE ROOM, AND A RACE OPENED FROM IT (the overlap's banner, 12-16c): pushed over it, × back to it. */
 export function RaceRoom({ lobby, onClose }: { lobby: RoomOpen; onClose: () => void }) {
   const [stack, setStack] = useState<RoomOpen[]>([lobby]);
@@ -185,6 +187,21 @@ function Room({ lobby, onClose, onGo, pushed }: { lobby: RoomOpen; onClose: () =
   const gun = snap?.startsAt ?? L?.startsAt ?? lobby.startsAt ?? 0;
   /* 0 until the race says (no 5K stand-in, 12-16). */
   const meters = snap?.meters ?? L?.meters ?? lobby.meters ?? 0;
+  /* THE RACE'S PIECE, NOT ONLY A DISTANCE (12-16c, erg/raceWorkout.ts): what goes to the PM5 and is read
+     back, and what the room says ("20 min", "8 × 500 m"). A race by the clock is won on meters. */
+  const piece: RaceWorkout = raceWorkout({ meters, workout: L?.workout ?? lobby.workout ?? null });
+  const byClock = wonOnMeters({ meters, workout: piece });
+  const pieceWords = meters ? raceWords({ meters, workout: piece }) : "";
+  const pieceUnder = raceUnder({ meters, workout: piece });
+  /* The PM5 on the race's piece, by its own word (its general status; erg/workout.ts monitorMatches),
+     else, a distance, by the meters it is set to. */
+  const pieceOn = (() => {
+    if (!erg || erg.phase !== "live") return false;
+    if (erg.demo) return true;
+    const sd = erg.said();
+    if (sd) return monitorMatches(piece, sd.type, sd.duration, sd.durationType);
+    return piece.kind === "distance" && erg.live.targetM === piece.meters;
+  })();
   const toGun = gun ? (gun - siteNow) / 1000 : Infinity;
   const optCloseAt = snap?.optCloseAt ?? gun - 30_000;
   /* Not until the race is read: no gun yet is not "closed" (12-16c: the room opens before the read). */
@@ -232,7 +249,7 @@ function Room({ lobby, onClose, onGo, pushed }: { lobby: RoomOpen; onClose: () =
   /* From the gun, at nothing rowed too: the place and OPT OUT are on the monitor before the first stroke. */
   if (needsPm5 && ergOn && erg && toGun <= 0 && snap?.me) {
     const v = erg.live;
-    const mine: Boat = { k: snap.me, name: me.me?.displayName ?? "You", room: false, m: v.meters, t: v.elapsedS, spm: v.spm, pace: v.pace, ended: v.ended || v.meters >= meters, age: 0, at: Math.min(meters, v.meters) };
+    const mine: Boat = { k: snap.me, name: me.me?.displayName ?? "You", room: false, m: v.meters, t: v.elapsedS, spm: v.spm, pace: v.pace, ended: v.ended || (!byClock && v.meters >= meters), age: 0, at: byClock ? v.meters : Math.min(meters, v.meters) };
     const i = boats.findIndex((b) => b.k === snap.me);
     if (i >= 0) boats[i] = mine;
     else boats.push(mine);
@@ -255,7 +272,7 @@ function Room({ lobby, onClose, onGo, pushed }: { lobby: RoomOpen; onClose: () =
 
   /* THE MONITOR, for the racer once the gun has gone, until they ask for the field or the race is
      over and their piece with it. */
-  const myDone = !!erg && (erg.live.ended || erg.live.meters >= meters);
+  const myDone = !!erg && (erg.live.ended || (!byClock && erg.live.meters >= meters));
   const showMonitor = needsPm5 && ergOn && !!erg && phase !== "pre" && !board && !(phase === "done" && (myDone || erg.live.meters < 1));
   useEffect(() => {
     setRoomMonitor(showMonitor);
@@ -318,7 +335,7 @@ function Room({ lobby, onClose, onGo, pushed }: { lobby: RoomOpen; onClose: () =
   const optIn = async () => {
     if (!(await act({ action: "join" }))) return;
     raceBarKick();
-    if (erg && ergOn && !demo && erg.live.targetM !== meters && s.setPiece) await s.setPiece(meters).catch(() => setSaid("Your PM5 didn't take it. Set it on the monitor."));
+    if (erg && ergOn && !demo && !pieceOn && s.setPiece) await s.setPiece(piece).catch(() => setSaid("Your PM5 didn't take it. Set it on the monitor."));
   };
   /* OPT IN FROM THE CARD (the races page): once the race is read, opting in still open; a PM5 on or
      not (12-16c: "OPT IN WITHOUT A ROWER CONNECTED must work"). */
@@ -338,10 +355,10 @@ function Room({ lobby, onClose, onGo, pushed }: { lobby: RoomOpen; onClose: () =
   const autoSet = useRef("");
   useEffect(() => {
     if (!needsPm5 || !ergOn || demo || !erg || !meters || !s.setPiece || toGun <= 5 || phase !== "pre") return;
-    const k = `${lobby.id}|${erg.name}|${meters}`;
-    if (erg.live.targetM === meters || autoSet.current === k) return;
+    const k = `${lobby.id}|${erg.name}|${pieceKey(piece)}`;
+    if (pieceOn || autoSet.current === k) return;
     autoSet.current = k;
-    void s.setPiece(meters).catch(() => setSaid("Your PM5 didn't take it. Set it on the monitor."));
+    void s.setPiece(piece).catch(() => setSaid("Your PM5 didn't take it. Set it on the monitor."));
   });
   /* THE LOCKOUT (12-16c: "not connected by then → automatically opted out → spectator"): out, once,
      and the room is a watcher's. The site puts them out too (lobbies.ts dropAtLockout). */
@@ -355,7 +372,7 @@ function Room({ lobby, onClose, onGo, pushed }: { lobby: RoomOpen; onClose: () =
   const setIt = () => {
     if (!s.setPiece) return;
     setBusy(true);
-    s.setPiece(meters)
+    s.setPiece(piece)
       .catch(() => setSaid("Your PM5 didn't take it. Set it on the monitor."))
       .finally(() => setBusy(false));
   };
@@ -436,8 +453,10 @@ function Room({ lobby, onClose, onGo, pushed }: { lobby: RoomOpen; onClose: () =
      CHANGE): erg/roomErgs.ts keepSet. */
   const ergRoom = useRoom();
   useEffect(() => {
-    if (ergRoom.race?.id === lobby.id && meters && gun) armRace(meters, gun);
-  }, [ergRoom.race?.id, lobby.id, meters, gun]);
+    if (ergRoom.race?.id === lobby.id && meters && gun) armRace(piece, gun);
+    // The piece by its key: a new object every draw.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ergRoom.race?.id, lobby.id, meters, gun, pieceKey(piece)]);
 
   /* ---- the racer's monitor ---- */
   /* THE RACER'S PAGES (owner, 2026-12-16; live/RacerPages.tsx): PACE, the place said once on this
@@ -506,7 +525,8 @@ function Room({ lobby, onClose, onGo, pushed }: { lobby: RoomOpen; onClose: () =
       {/* The distance, big; a code only on a private race (owner, 2026-12-15: "show a code only on a
           private lobby"). */}
       <View style={{ flexDirection: "row", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
-        <Text style={{ fontFamily: F.black, fontSize: 34, lineHeight: 38, color: K.ink, textTransform: "uppercase", fontVariant: ["tabular-nums"] }}>{meters ? dist(meters) : " "}</Text>
+        <Text style={{ fontFamily: F.black, fontSize: 34, lineHeight: 38, color: K.ink, textTransform: "uppercase", fontVariant: ["tabular-nums"] }}>{pieceWords || " "}</Text>
+        {pieceUnder ? <Text style={kmono(11, K.ink)}>{pieceUnder}</Text> : null}
         {L?.private ? <Text style={kmono(11)}>Private</Text> : null}
       </View>
       <Text numberOfLines={2} style={{ fontFamily: F.black, fontSize: 22, lineHeight: 26, color: K.ink, textTransform: "uppercase", marginTop: 2 }}>{title}</Text>
@@ -518,7 +538,7 @@ function Room({ lobby, onClose, onGo, pushed }: { lobby: RoomOpen; onClose: () =
   /* THE RACE'S SETTINGS (RaceDirector.tsx RaceSettings): over the room, the room's own. */
   const settingsEl = settings && L ? (
     <RaceSettings
-      race={{ id: lobby.id, title, startsAt: gun, meters, private: L.private, code: L.code, state: L.state, director, follow: snap?.follow ?? info?.follow, screen: info?.screen }}
+      race={{ id: lobby.id, title, startsAt: gun, meters, private: L.private, code: L.code, state: L.state, workout: piece, director, follow: snap?.follow ?? info?.follow, screen: info?.screen }}
       onChanged={() => void read()}
       onCancelled={() => (setSettings(false), onClose())}
       onClose={() => setSettings(false)}
@@ -541,7 +561,7 @@ function Room({ lobby, onClose, onGo, pushed }: { lobby: RoomOpen; onClose: () =
             {phase === "done" ? titleBlock : null}
             {phase !== "done" && snap?.seated ? <Text style={[kmono(10, "#2b9ad6", 0.12), { marginTop: 6 }]}>{`You're on erg ${snap.seated.erg}`}</Text> : null}
             {phase === "done" ? (
-              <Results res={res} end={end} me={snap?.me} meters={meters} onPick={(k) => (boats.some((b) => b.k === k) ? setPick(k) : null)} />
+              <Results res={res} end={end} me={snap?.me} meters={meters} byClock={byClock} onPick={(k) => (boats.some((b) => b.k === k) ? setPick(k) : null)} />
             ) : (
               <>
                 {/* WHAT A WATCHER READS FIRST (owner, 2026-12-16: "Test singles is not the most important
@@ -621,13 +641,13 @@ function Room({ lobby, onClose, onGo, pushed }: { lobby: RoomOpen; onClose: () =
      CONNECTED, SAID PLAINLY (owner, 2026-12-16: "Where does 'rower connected' show?"; "Disconnect the
      rower also reachable here"): the PM5's name, CONNECTED, whether it is set to the race, and
      DISCONNECT. The distance is said once, at the top: here only a wrong one. */
-  const isSet = demo || (erg?.live.targetM ?? 0) === meters;
+  const isSet = pieceOn;
   const pm5Line = ergOn && erg ? (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
       <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: K.green }} />
       <View style={{ flex: 1 }}>
         <Text numberOfLines={1} style={{ fontFamily: F.bold, fontSize: 16, color: K.ink }}>{demo ? "Demo rower" : erg.name || "PM5"}</Text>
-        <Text style={[kmono(10, isSet ? K.green : K.warn, 0.1), { marginTop: 2 }]}>{isSet ? "Connected · set" : erg.live.targetM ? `Connected · set to ${erg.live.targetM.toLocaleString("en-US")} m` : "Connected · not set"}</Text>
+        <Text style={[kmono(10, isSet ? K.green : K.warn, 0.1), { marginTop: 2 }]}>{isSet ? "Connected · set" : piece.kind === "distance" && erg.live.targetM ? `Connected · set to ${erg.live.targetM.toLocaleString("en-US")} m` : "Connected · not set"}</Text>
       </View>
       <Small label="Disconnect" onPress={() => erg.discard()} />
     </View>
@@ -694,7 +714,7 @@ function Room({ lobby, onClose, onGo, pushed }: { lobby: RoomOpen; onClose: () =
       <View style={{ flex: 1 }}>
         <Text style={kmono(10, K.warn, 0.12)}>You're in</Text>
         <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: 17, color: K.ink, textTransform: "uppercase", marginTop: 2 }}>{clash.title}</Text>
-        <Text style={[kmono(11, K.ink, 0.08), { marginTop: 2 }]}>{`${clock(clash.startsAt)} · ${dist(clash.meters)}`}</Text>
+        <Text style={[kmono(11, K.ink, 0.08), { marginTop: 2 }]}>{`${clock(clash.startsAt)} · ${raceWords(clash)}`}</Text>
       </View>
       <Text style={{ fontFamily: F.black, fontSize: 22, color: K.ink }}>›</Text>
     </Pressable>
@@ -707,7 +727,7 @@ function Room({ lobby, onClose, onGo, pushed }: { lobby: RoomOpen; onClose: () =
         <>
           {/* On an erg on someone's phone: that phone has it; nothing to connect here. */}
           {seated ? null : ergOn ? pm5Line : connect}
-          {needsPm5 && ergOn && !demo && erg && erg.live.targetM !== meters ? <Big label={busy ? "Setting" : `Set it to ${meters.toLocaleString("en-US")} m`} onPress={setIt} /> : null}
+          {needsPm5 && ergOn && !demo && erg && !pieceOn ? <Big label={busy ? "Setting" : `Set it to ${pieceWords}`} onPress={setIt} /> : null}
           {quiet ? null : clashLine}
           {/* OPT OUT, ITS OWN BUTTON (owner, 2026-12-16: "Opt out = its own explicit button"). Not in the
               last fifteen seconds. */}
@@ -773,7 +793,7 @@ function Room({ lobby, onClose, onGo, pushed }: { lobby: RoomOpen; onClose: () =
         {/* THE LAST FIFTEEN SECONDS: the seconds alone, then the red 3, 2, 1. */}
         {quiet && beat === null ? (
           <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, alignItems: "center", justifyContent: "center" }}>
-            <Text style={kmono(12, K.gray, 0.3)}>{`${title} · ${dist(meters)}`}</Text>
+            <Text style={kmono(12, K.gray, 0.3)}>{`${title} · ${pieceWords}`}</Text>
             <Text style={{ fontFamily: F.black, fontSize: wide ? 150 : 180, lineHeight: wide ? 160 : 190, color: K.ink, fontVariant: ["tabular-nums"] }}>{Math.ceil(toGun)}</Text>
             {ergOn && !seated ? <Text style={kmono(12, K.gray, 0.3)}>{demo ? "Demo rower" : erg?.name || "PM5"}</Text> : seated ? <Text style={kmono(12, "#2b9ad6", 0.3)}>{`Erg ${snap?.seated?.erg ?? ""}`}</Text> : null}
           </View>
@@ -845,7 +865,7 @@ export function cutAtStop(doc: TelemetryDoc): TelemetryDoc {
 
 /* THE RESULTS (owner, 2026-12-15: "when does a race end ... a screen where we can see"): places, the
    time, DNF under them with the meters they had; why it ended in one line. */
-function Results({ res, end, me, meters, onPick }: { res: ResultRow[]; end: End | null; me?: string; meters: number; onPick: (k: string) => void }) {
+function Results({ res, end, me, meters, byClock, onPick }: { res: ResultRow[]; end: End | null; me?: string; meters: number; /* A race by the clock: placed on meters, each said in meters (12-16c). */ byClock?: boolean; onPick: (k: string) => void }) {
   const why = !end ? "" : end.why === "all" ? "Everyone home" : end.why === "connected" ? "Everyone connected home" : end.why === "time" ? `Time limit ${whole(end.cap / 1000)}` : end.why === "left" ? "Everyone left" : "Nobody rowed";
   const dnf = res.filter((r) => r.status === "dnf").length;
   return (
@@ -863,7 +883,7 @@ function Results({ res, end, me, meters, onPick }: { res: ResultRow[]; end: End 
                 {/* AN EARLY START, SAID, NOT A DQ (owner, 2026-12-15). */}
                 {r.early ? <Text style={[kmono(9.5, K.warn, 0.1), { marginTop: 2 }]}>{`Started ${Math.round(r.early)} s early`}</Text> : null}
               </View>
-              <Text style={[kmono(13, r.status === "dnf" ? K.gray : K.ink, 0.02), { fontVariant: ["tabular-nums"] }]}>{r.status === "dnf" ? `DNF · ${r.m.toLocaleString("en-US")} m` : whole(r.t ?? 0)}</Text>
+              <Text style={[kmono(13, r.status === "dnf" ? K.gray : K.ink, 0.02), { fontVariant: ["tabular-nums"] }]}>{r.status === "dnf" ? `DNF · ${r.m.toLocaleString("en-US")} m` : byClock ? `${r.m.toLocaleString("en-US")} m` : whole(r.t ?? 0)}</Text>
             </Pressable>
           );
         })}

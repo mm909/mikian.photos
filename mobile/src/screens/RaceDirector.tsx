@@ -5,6 +5,7 @@ import { copyLink, shareLink } from "../files";
 import { F } from "../theme";
 import { useLoad } from "../ui";
 import { loadHeat, useRoom } from "../erg/roomErgs";
+import { raceWords, type RaceWorkout } from "../erg/raceWorkout";
 import { OpenSheet, type LobbyList } from "./Lobbies";
 import { RoomErgs } from "./RoomErgs";
 
@@ -66,7 +67,7 @@ export async function shareRace(title: string, follow: string): Promise<void> {
  *                       COPY (and OPEN for the two screens).
  *   CANCEL THE RACE     "CANCEL THE RACE: red". Two taps; the director's. No HEATS (12-16b). */
 type Race = LobbyList["open"][number];
-export function RaceSettings({ race, onChanged, onCancelled, onClose }: { race: { id: string; title: string; startsAt: number; meters: number; private: boolean; code?: string; state: string; director?: boolean; follow?: string; screen?: { tv: string; overlay: string } }; onChanged: () => void; onCancelled: () => void; onClose: () => void }) {
+export function RaceSettings({ race, onChanged, onCancelled, onClose }: { race: { id: string; title: string; startsAt: number; meters: number; private: boolean; code?: string; state: string; director?: boolean; follow?: string; screen?: { tv: string; overlay: string }; /* The race's piece (12-16c). */ workout?: RaceWorkout | null }; onChanged: () => void; onCancelled: () => void; onClose: () => void }) {
   const [open, setOpen] = useState<null | "change" | "ergs">(null);
   const [sure, setSure] = useState(false);
   const [said, setSaid] = useState("");
@@ -121,7 +122,7 @@ export function RaceSettings({ race, onChanged, onCancelled, onClose }: { race: 
         </View>
         <ScrollView contentContainerStyle={{ paddingHorizontal: 22, paddingBottom: 60 }}>
           <Text numberOfLines={2} style={{ fontFamily: F.black, fontSize: 30, lineHeight: 34, color: K.ink, textTransform: "uppercase" }}>{race.title}</Text>
-          <Text style={[kmono(10, K.gray, 0.12), { marginTop: 4, marginBottom: 14 }]}>{[`${race.meters.toLocaleString("en-US")} m`, when, race.private ? "Private" : "Public", race.code ? `Code ${race.code}` : ""].filter(Boolean).join(" · ")}</Text>
+          <Text style={[kmono(10, K.gray, 0.12), { marginTop: 4, marginBottom: 14 }]}>{[raceWords(race), when, race.private ? "Private" : "Public", race.code ? `Code ${race.code}` : ""].filter(Boolean).join(" · ")}</Text>
           <View style={{ borderTopWidth: 1, borderColor: K.line }}>
             {director && before ? row("Change", "The time and the name", () => setOpen("change")) : null}
             {race.state !== "done" ? row("Add ergs or rowers", mine.length ? `${mine.length} erg${mine.length === 1 ? "" : "s"} · ${free} free` : "The ergs on this phone", () => setOpen("ergs")) : null}
@@ -156,7 +157,7 @@ export function RaceSettings({ race, onChanged, onCancelled, onClose }: { race: 
           }}
         />
       ) : null}
-      {open === "ergs" ? <RoomErgs race={{ id: race.id, title: race.title, meters: race.meters, startsAt: race.startsAt, code: race.code, follow: race.follow, director }} title={race.title} onClose={() => (setOpen(null), onChanged())} /> : null}
+      {open === "ergs" ? <RoomErgs race={{ id: race.id, title: race.title, meters: race.meters, startsAt: race.startsAt, code: race.code, follow: race.follow, director, workout: race.workout }} title={race.title} onClose={() => (setOpen(null), onChanged())} /> : null}
     </Modal>
   );
 }

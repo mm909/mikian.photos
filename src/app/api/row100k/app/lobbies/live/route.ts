@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { CHALLENGE } from "@/lib/row100k";
 import { rateLimit } from "@/lib/rateLimit";
-import { LOBBY_SEL, LOCKOUT_MS, OPT_CLOSE_MS, SIM_FIELD, SIM_HOST, closeIfOver, codeOf, dropAtLockout, ergsOf, followOf, ergSetOf, heatKey, heatOf, lobbiesClosedTo, mayView, openForMs, raceCapMs, resultOf, type RaceResult } from "@/app/row100k/lobbies";
+import { LOBBY_SEL, LOCKOUT_MS, OPT_CLOSE_MS, SIM_FIELD, SIM_HOST, closeIfOver, codeOf, courseMetersOf, dropAtLockout, ergsOf, followOf, ergSetOf, heatKey, heatOf, lobbiesClosedTo, mayView, openForMs, raceCapMs, resultOf, type RaceResult } from "@/app/row100k/lobbies";
 import { allBoatsOf, simLine, trailOf, boatFull, bestAt, pidOf, putLine, putStrokes, simSnapshot, snapOf, strokesOf, type LiveSnap } from "@/app/row100k/raceday2Live";
 import { raceScreenPath } from "@/app/row100k/raceScreen";
 import { fmtRaceSeconds } from "@/app/row100k/raceday2";
@@ -120,8 +120,10 @@ export async function GET(req: Request) {
     const line = await boatFull(n, k, num(q.get("from") ?? 0, 0, 20_000), undefined, q.get("strokes") !== "0");
     return line ? NextResponse.json({ ok: true, line, now: Date.now() }, { headers: NO_STORE }) : no("Not on the water.", 404);
   }
-  const meta = { format: "single" as const, title: l.title, startsAt: gun, meters };
-  const snap = await snapOf(n, meta);
+  /* A race by the clock: its boats are not stopped at the meters it is kept as (courseMetersOf); the
+     read still says the race's own meters. */
+  const meta = { format: "single" as const, title: l.title, startsAt: gun, meters: heat === cur ? courseMetersOf(l) : meters };
+  const snap = { ...(await snapOf(n, meta)), meters };
   /* THE END, judged on every read of the heat on the water (lobbies.ts closeIfOver); an earlier heat
      reads its own result. */
   const end = heat === cur ? (Date.now() >= gun + 20_000 ? await closeIfOver(l, await allBoatsOf(n, meta), await racersOf(l.id)) : null) : await resultOf(l.id, heat);
@@ -159,9 +161,10 @@ export async function POST(req: Request) {
   const rl = await rateLimit({ key: `lobby-live:${me.id}`, limit: as === me.id ? 90 : 900, windowSec: 60 });
   if (!rl.ok) return no("Slow down.", 429);
   const n = heatKey(l.num, heat);
-  const meters = num(body.m, 0, l.meters);
+  const course = courseMetersOf(l);
+  const meters = num(body.m, 0, course);
   const t = num(body.t, 0, 4 * 3600);
-  const ended = body.ended === true || meters >= l.meters;
+  const ended = body.ended === true || meters >= course;
   /* Every stroke and the rower's best at the distance (12-14, raceday2Live.ts putStrokes, bestAt). */
   const best = await bestAt(who.id, l.meters);
   await putLine(n, {
@@ -188,6 +191,6 @@ export async function POST(req: Request) {
   if (ended && m.seconds === null) await db.rowLobbyMember.update({ where: { lobbyId_participantId: { lobbyId: l.id, participantId: who.id } }, data: { meters: Math.round(meters), seconds: t, finishedAt: new Date() } });
   /* And on their erg in this heat, for the heat's results. */
   if (ended) await db.rowLobbySeat.updateMany({ where: { lobbyId: l.id, heat, participantId: who.id, seconds: null }, data: { meters: Math.round(meters), seconds: t } });
-  const snap = l.hostId === SIM_HOST ? ((await simBoard(l, n, at, l.meters, false)).snap ?? {}) : await snapOf(n, { format: "single", title: l.title, startsAt: at, meters: l.meters });
-  return NextResponse.json({ ok: true, me: `l:${me.id}`, kept: true, ...snap, code: codeOf(l), heat, director: l.hostId === me.id, set: await ergSetOf(l.id) }, { headers: NO_STORE });
+  const snap = l.hostId === SIM_HOST ? ((await simBoard(l, n, at, l.meters, false)).snap ?? {}) : await snapOf(n, { format: "single", title: l.title, startsAt: at, meters: course });
+  return NextResponse.json({ ok: true, me: `l:${me.id}`, kept: true, ...snap, meters: l.meters, code: codeOf(l), heat, director: l.hostId === me.id, set: await ergSetOf(l.id) }, { headers: NO_STORE });
 }

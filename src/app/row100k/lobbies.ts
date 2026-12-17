@@ -253,6 +253,10 @@ export function metersOfWorkout(w: RaceWorkout): number {
 }
 /* Won on meters (time, intervals by the clock) rather than on time. */
 export const wonOnMeters = (w: RaceWorkout): boolean => w.kind === "time" || (w.kind === "intervals" && w.unit === "time");
+/* A RACE BY THE CLOCK HAS NO FINISH LINE (12-16c, the room): its `meters` is only what a 2:00 rower
+   covers, so its boats are not stopped there or called home there; the PM5 says when the time is up.
+   What the live store caps a boat's meters at, and calls a boat home at. */
+export const courseMetersOf = (l: { meters: number; workout?: unknown }): number => (wonOnMeters(raceWorkoutOf(l)) ? 100_000 : l.meters);
 
 /* A password, hashed with the lobby and the site's secret; case and spaces at the ends do not count. */
 export const passOf = (lobbyId: string, pw: string): string => createHash("sha256").update(`${process.env.NEXTAUTH_SECRET ?? ""}|lobby|${lobbyId}|${pw.trim().toLowerCase()}`).digest("hex");
@@ -572,7 +576,7 @@ export function mineIn(r: RaceResult | null | undefined, meId: string): { place:
    live, so one past its time limit with nobody watching still gets its results. */
 export async function settle(l: LobbyRow): Promise<RaceResult | null> {
   if (l.hostId === SIM_HOST || Date.now() < l.startsAt.getTime() + 20_000) return null;
-  const boats = await allBoatsOf(heatKey(l.num, heatOf(l)), { format: "single", title: l.title, startsAt: l.startsAt.getTime(), meters: l.meters });
+  const boats = await allBoatsOf(heatKey(l.num, heatOf(l)), { format: "single", title: l.title, startsAt: l.startsAt.getTime(), meters: courseMetersOf(l) });
   const racers = (await db.rowLobbyMember.findMany({ where: { lobbyId: l.id, joinedAt: { not: null } }, select: { participantId: true } })).map((m) => `l:${m.participantId}`);
   return closeIfOver(l, boats, racers);
 }
@@ -602,7 +606,7 @@ export async function dropAtLockout(l: { id: string; num: number; title: string;
   dropMemo.add(memoKey);
   const members = await db.rowLobbyMember.findMany({ where: { lobbyId: l.id, joinedAt: { not: null } }, select: { participantId: true } });
   if (!members.length) return [];
-  const boats = await allBoatsOf(heatKey(l.num, heatOf(l)), { format: "single", title: l.title, startsAt: gun, meters: l.meters });
+  const boats = await allBoatsOf(heatKey(l.num, heatOf(l)), { format: "single", title: l.title, startsAt: gun, meters: courseMetersOf(l) });
   const heard = new Set(boats.filter((b) => b.ended || b.age < HEARD_S + Math.max(0, (now - (gun - LOCKOUT_MS)) / 1000)).map((b) => b.k));
   const later = new Set((await db.rowLobbySeat.findMany({ where: { lobbyId: l.id, heat: { gt: heatOf(l) } }, select: { participantId: true } })).map((s) => s.participantId));
   const out = members.map((m) => m.participantId).filter((pid) => !heard.has(`l:${pid}`) && !later.has(pid));

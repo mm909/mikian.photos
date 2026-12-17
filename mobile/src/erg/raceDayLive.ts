@@ -1,4 +1,4 @@
-import { sendWorkout } from "./workout";
+import { sendWorkout, type Workout } from "./workout";
 import { StrokeLog } from "./trail";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
@@ -48,7 +48,8 @@ type State = {
   ergName: string;
   demo: boolean;
   error2: string;
-  setPiece: ((meters: number) => Promise<void>) | null;
+  /* The race's piece to the PM5: a distance, or (12-16c) the race's workout (erg/raceWorkout.ts), read back off the monitor. */
+  setPiece: ((piece: number | Workout) => Promise<void>) | null;
   targetM: number;
   /* What became of the director's last SET EVERY ERG on this phone's PM5. */
   setSaid: string;
@@ -131,7 +132,7 @@ export function useRaceDayFeed(erg: Erg): void {
         ergName: erg.name,
         demo: erg.demo,
         error2: erg.error,
-        setPiece: (meters: number) => sendWorkout(now.current.send, { kind: "distance", meters }),
+        setPiece: (piece: number | Workout) => sendWorkout(now.current.send, typeof piece === "number" ? { kind: "distance", meters: piece } : piece, () => now.current.said()),
       });
   });
   const on = s.watching || s.racing;

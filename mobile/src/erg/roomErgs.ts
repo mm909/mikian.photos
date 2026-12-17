@@ -4,7 +4,8 @@ import { api } from "../api";
 import * as ble from "./ble";
 import { simulate, type ErgLink, type Found } from "./link";
 import { createLive, type Live } from "./model";
-import { sendWorkout, type Workout } from "./workout";
+import { monitorMatches, pieceKey, sendWorkout, type MonitorSaid, type Workout } from "./workout";
+import { raceWorkout, type RaceWorkout } from "./raceWorkout";
 
 /* THE ROOM'S ERGS ON ONE PHONE (owner, 2026-12-12: "I connect to all 10 of the rowers with just my
  * phone, and then that reports the data live ... I don't want to force my racers to download the
@@ -26,7 +27,7 @@ import { sendWorkout, type Workout } from "./workout";
 export const SLOTS = 10;
 /* `set`: the race's workout on this erg, read back off the monitor (keepSet, 12-16b): "" not tried,
    "sending", "set", "not set" (sent, and the monitor does not say it yet). */
-export type Slot = { n: number; found: Found | null; link: ErgLink | null; live: Live | null; racer: { id: string; name: string } | null; state: "empty" | "connecting" | "on" | "dropped"; practice: boolean; error: string; set?: "" | "sending" | "set" | "not set"; sentAt?: number; mark?: number };
+export type Slot = { n: number; found: Found | null; link: ErgLink | null; live: Live | null; racer: { id: string; name: string } | null; state: "empty" | "connecting" | "on" | "dropped"; practice: boolean; error: string; set?: "" | "sending" | "set" | "not set"; sentAt?: number; mark?: number; /* What the monitor last said it is set to (model.ts said), for the read-back of any workout (12-16c). */ said?: () => MonitorSaid | null; /* A fake erg: the piece it took (pieceKey). */ took?: string };
 
 type Store = { slots: Slot[]; wave: number; /* A race this phone directs, in place of race day 2's wave (owner, 2026-12-13: "Ergs on this phone ... assign a rower"). */ race: { id: string; title: string } | null; sending: boolean; found: Found[]; scanning: boolean; sent: number; error: string };
 let st: Store = { slots: Array.from({ length: SLOTS }, (_, i) => ({ n: i + 1, found: null, link: null, live: null, racer: null, state: "empty", practice: false, error: "" })), wave: 1, race: null, sending: false, found: [], scanning: false, sent: 0, error: "" };
@@ -55,10 +56,13 @@ export const setRoomRace = (r: { id: string; title: string }) => put({ race: r, 
  * pm5/csafe.ts), and again ten seconds on while it still is not; at thirty and at fifteen seconds out,
  * read again and sent again if it is not set. Nothing is sent in the last five seconds, or after the
  * gun. A fake erg (ROW Dev) takes it at once and rows from the gun. */
-let armed: { meters: number; gun: number } | null = null;
+/* THE RACE'S WORKOUT, NOT ONLY A DISTANCE (12-16c, erg/raceWorkout.ts): a number is a distance, as before. */
+let armed: { w: RaceWorkout; meters: number; gun: number } | null = null;
 let keeper: ReturnType<typeof setInterval> | null = null;
-export function armRace(meters: number, gun: number): void {
-  armed = meters > 0 && gun > 0 ? { meters, gun } : null;
+const metersOfPiece = (w: RaceWorkout): number => (w.kind === "distance" ? w.meters : w.kind === "time" ? Math.round((w.seconds / 120) * 500) : 2000);
+export function armRace(piece: number | RaceWorkout, gun: number): void {
+  const w = typeof piece === "number" ? raceWorkout({ meters: piece }) : piece;
+  armed = (w.kind !== "distance" || w.meters > 0) && gun > 0 ? { w, meters: metersOfPiece(w), gun } : null;
   if (!armed) {
     if (keeper) clearInterval(keeper);
     keeper = null;
@@ -70,7 +74,14 @@ export function armRace(meters: number, gun: number): void {
 const RESEND_MS = 10_000;
 function keepSet(): void {
   if (!armed || !st.race) return;
-  const { meters, gun } = armed;
+  const { w, gun } = armed;
+  /* On the piece: a fake erg by what it took, a monitor by its own word, else a distance by its meters. */
+  const isOn = (s: Slot) => {
+    if (s.practice) return s.took === pieceKey(w);
+    const sd = s.said?.();
+    if (sd) return monitorMatches(w, sd.type, sd.duration, sd.durationType);
+    return w.kind === "distance" && s.live?.targetM === w.meters;
+  };
   const toGun = gun - Date.now();
   if (toGun <= 0) {
     for (const s of st.slots) if (s.practice && s.racer && s.link && "setSpeed" in s.link && s.mark !== 9) (putSlot(s.n, { mark: 9 }), (s.link as { setSpeed: (n: number) => void }).setSpeed(1));
@@ -82,7 +93,7 @@ function keepSet(): void {
   const mark = toGun <= 15_000 ? 2 : toGun <= 30_000 ? 1 : 0;
   for (const s of st.slots) {
     if (s.state !== "on" || !s.racer || !s.live) continue;
-    if (s.live.targetM === meters) {
+    if (isOn(s)) {
       if (s.set !== "set" || (s.mark ?? 0) < mark) putSlot(s.n, { set: "set", mark });
       continue;
     }
@@ -96,7 +107,7 @@ function keepSet(): void {
     if (s.practice) {
       setTimeout(() => {
         const now = st.slots.find((x) => x.n === s.n);
-        if (now?.live) putSlot(s.n, { live: { ...now.live, targetM: meters }, set: "set" });
+        if (now?.live) putSlot(s.n, { live: { ...now.live, targetM: w.kind === "distance" ? w.meters : now.live.targetM }, took: pieceKey(w), set: "set" });
       }, 600);
       continue;
     }
@@ -104,7 +115,7 @@ function keepSet(): void {
       putSlot(s.n, { set: "not set", error: "This monitor can't be set from the phone." });
       continue;
     }
-    sendWorkout(s.link.send, { kind: "distance", meters })
+    sendWorkout(s.link.send, w, s.said)
       .then(() => putSlot(s.n, { set: "not set" }))
       .catch((e) => putSlot(s.n, { set: "not set", error: e instanceof Error ? e.message : "The monitor said no." }));
   }
@@ -124,7 +135,7 @@ export function pairFake(n: number): void {
         logOf(n).feed(model.get());
         if (Date.now() - shown > 250) {
           shown = Date.now();
-          putSlot(n, { live: { ...model.get(), targetM: armed?.meters ?? model.get().targetM } });
+          putSlot(n, { live: { ...model.get(), targetM: armed?.w.kind === "distance" ? armed.meters : model.get().targetM } });
         }
       },
       onDrop: () => null,
@@ -196,7 +207,7 @@ export async function pair(n: number, d: Found): Promise<void> {
       },
       onDrop: (why) => putSlot(n, { state: "dropped", error: why, link: null }),
     });
-    putSlot(n, { link, state: "on", live: model.get() });
+    putSlot(n, { link, state: "on", live: model.get(), said: () => model.said() });
     noteErg(d.name);
   } catch (e) {
     putSlot(n, { state: "dropped", error: e instanceof Error ? e.message : "Couldn't connect." });
