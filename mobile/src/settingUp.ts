@@ -20,3 +20,13 @@ export function useSettingUp(): boolean {
   }, []);
   return s;
 }
+
+/* THE PM5'S BADGE in the app's head (App.tsx), pressed: the log screen slides up its sheet (Disconnect). */
+let badge: (() => void) | null = null;
+export const pressPm5Badge = (): void => badge?.();
+export function onPm5Badge(f: () => void): () => void {
+  badge = f;
+  return () => {
+    if (badge === f) badge = null;
+  };
+}

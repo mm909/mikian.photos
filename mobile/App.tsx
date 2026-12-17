@@ -60,7 +60,8 @@ import { forgetStickers } from "./src/stickers";
 import { Avatar, ScrollTell, ScrollTop, TelemetryMark, freeTouches, modals, scrub, setSideDrag } from "./src/ui";
 import { buzz } from "./src/buzz";
 import { monitorShown } from "./src/orient";
-import { useSettingUp } from "./src/settingUp"; /* 12-17: a PM5 on, no row yet: the head and the bar stay */
+import { pressPm5Badge, useSettingUp } from "./src/settingUp";
+import { TelemetryBadge } from "./src/screens/TelemetryBadge"; /* 12-17: a PM5 on, no row yet: the head and the bar stay */
 import { colW } from "./src/layout";
 import { setFoot, setInsets, useBleed, useFoot, useInsets } from "./src/bleed";
 import { Splash, holdSplash } from "./src/splash";
@@ -920,6 +921,9 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
     return { mark: "ROW", kind: "word" };
   };
   const racesHead = useRacesHead();
+  /* A PM5 ON, THE WORKOUT BEING PICKED (owner, 2026-12-17, his screenshot): the head is ← and the PM5's
+     badge, its sheet a press away; no word between them. */
+  const pm5Head = logOn && settingUp && !racesHead.on;
   let mark: string | null = null;
   let markIs: MarkKind = "word";
   /* THE RACES PAGE'S HEAD (owner, 2026-12-16 night: "RACES at the top (not ← LOG), START top right"). */
@@ -1287,7 +1291,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
                 )}
               </View>
               <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-                {mark ? (
+                {mark && !pm5Head ? (
                   /* A ROW'S NUMBER GOES TO ITS ROWER (owner, 2026-12-01: "I
                    * click on a row, and I'm looking at the row, and then I
                    * click the bib number up at the top, I should be taken to
@@ -1331,6 +1335,10 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
                   <Pressable accessibilityRole="button" accessibilityLabel="More" onPress={() => setMenu(true)} hitSlop={8} style={press}>
                     <DotsIcon />
                   </Pressable>
+                ) : pm5Head ? (
+                  <View style={{ width: 220, alignItems: "flex-end", marginLeft: -156 }}>
+                    <TelemetryBadge erg={erg} onPress={pressPm5Badge} />
+                  </View>
                 ) : logOn && racesHead.on && racesHead.start ? (
                   <View style={{ width: 120, alignItems: "flex-end", marginLeft: -56 }}>
                     <StartButton onPress={racesHead.start} />
