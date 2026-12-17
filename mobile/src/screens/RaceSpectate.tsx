@@ -2,6 +2,7 @@ import { useRef } from "react";
 import { Pressable, Text, View } from "react-native";
 import { F } from "../theme";
 import type { LiveBoat } from "../erg/raceDayLive";
+import { ClockGlyph, Count, FlagGlyph, RowersGlyph } from "./LiveRaces";
 
 /* WATCHING A RACE ON A PHONE (owner, 2026-12-15: "the other spectator screen that we need to build
  * is this sort of race spectate screen ... I'm focusing just on the phone"). Drawn once the gun has
@@ -29,8 +30,9 @@ const MOVE_MS = 6000;
 
 type Boat = LiveBoat & { at: number };
 
-export function RaceSpectate({ boats, meters, me, width, lead, all, onAll, onPick }: { boats: Boat[]; meters: number; me?: string; width: number; /* Lines shown before ALL. */ lead: number; all: boolean; onAll: () => void; onPick: (k: string) => void; /* Before 12-15 the race screen said who had just passed; the field keeps its own now. */ passed?: (k: string) => boolean }) {
+export function RaceSpectate({ boats, meters, me, width, lead, all, onAll, onPick, clock }: { boats: Boat[]; meters: number; me?: string; width: number; /* Lines shown before ALL. */ lead: number; all: boolean; onAll: () => void; onPick: (k: string) => void; /* The race clock, seconds from the gun (12-16b: a glyph over the course, not a line of words). */ clock?: number; /* Before 12-15 the race screen said who had just passed; the field keeps its own now. */ passed?: (k: string) => boolean }) {
   const leader = boats[0];
+  const home = boats.filter((b) => b.ended).length;
   const meIdx = me ? boats.findIndex((b) => b.k === me) : -1;
   const shown = all ? boats : boats.slice(0, lead);
   const pinned = !all && meIdx >= lead ? boats[meIdx] : null;
@@ -82,7 +84,8 @@ export function RaceSpectate({ boats, meters, me, width, lead, all, onAll, onPic
           {mv ? <Text style={kmono(10, mv > 0 ? K.up : K.down, 0.02)}>{`${mv > 0 ? "▲" : "▼"}${Math.abs(mv)}`}</Text> : null}
         </View>
         <View style={{ flex: 1, paddingRight: 10 }}>
-          <Text numberOfLines={1} style={{ fontFamily: mine ? F.black : F.bold, fontSize: 16, color: K.ink, textTransform: mine ? "uppercase" : "none" }}>{mine ? "You" : b.name}</Text>
+          {/* THEIR NAME, NOT "YOU" (owner, 2026-12-16 evening, of the room: "His name, not 'You'"); theirs in black type and blue. */}
+          <Text numberOfLines={1} style={{ fontFamily: mine ? F.black : F.bold, fontSize: 16, color: mine ? K.room : K.ink }}>{b.name}</Text>
           {/* How close to the finish. */}
           <View style={{ height: 3, marginTop: 6, backgroundColor: K.line }}>
             <View style={{ width: `${Math.max(0, Math.min(100, (b.at / meters) * 100))}%`, height: 3, backgroundColor: mine ? K.room : K.ink, opacity: b.ended ? 0.5 : 1 }} />
@@ -103,25 +106,32 @@ export function RaceSpectate({ boats, meters, me, width, lead, all, onAll, onPic
   };
 
   return (
-    <View style={{ marginTop: 18 }}>
-      {/* THE COURSE */}
-      <View style={{ height: 40, justifyContent: "flex-end" }}>
-        {leader ? (
-          <Text numberOfLines={1} style={[kmono(9, K.ink, 0.08), { position: "absolute", top: 0, left: Math.min(Math.max(0, lx - 40), cw - 120), width: 120, textAlign: lx < 40 ? "left" : lx > cw - 80 ? "right" : "center" }]}>{leader.k === me ? "You" : leader.name}</Text>
-        ) : null}
-        <View style={{ height: 18, justifyContent: "center" }}>
-          <View style={{ position: "absolute", left: 0, right: 0, height: 2, backgroundColor: K.line }} />
-          <View style={{ position: "absolute", left: 0, width: lx, height: 2, backgroundColor: K.ink }} />
-          <View style={{ position: "absolute", right: 0, width: 2, height: 18, backgroundColor: K.gray }} />
-          {boats.slice(1, 400).map((b) => (b.k === me ? null : <View key={b.k} style={{ position: "absolute", left: xOf(b.at), width: 2, height: 8, backgroundColor: K.dim }} />))}
-          {meIdx > 0 ? <View style={{ position: "absolute", left: xOf(boats[meIdx].at) - 4, width: 8, height: 8, borderRadius: 4, backgroundColor: K.room }} /> : null}
-          {leader ? <View style={{ position: "absolute", left: lx - 6, width: 12, height: 12, borderRadius: 6, backgroundColor: meIdx === 0 ? K.room : K.ink }} /> : null}
+    <View style={{ marginTop: 14 }}>
+      {/* THE HEAD, A GRAPHIC (owner, 2026-12-16 evening: "Top text block (race clock 28:02, 300 racing,
+          home, limit an hour ...): cut; what stays becomes a graphic, not text. No big 'N s ahead of this
+          person' — the list shows it"): the clock by a stopwatch, who is rowing and who is home by their
+          glyphs, then the course, the leader's dot named on it, a tick a boat, the finish post. */}
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+        {clock !== undefined ? <Count glyph={<ClockGlyph color={K.ink} size={16} />} n={whole(clock)} color={K.ink} size={17} /> : <View />}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
+          <Count glyph={<RowersGlyph color={K.gray} size={14} />} n={boats.length - home} color={K.ink} size={15} />
+          {home ? <Count glyph={<FlagGlyph color={K.gray} size={15} />} n={home} color={K.ink} size={15} /> : null}
         </View>
       </View>
-      <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 4 }}>
-        <Text style={kmono(9, K.dim)}>0</Text>
-        <Text style={kmono(9, K.dim)}>{`${meters.toLocaleString("en-US")} m`}</Text>
+      <View style={{ height: 48, justifyContent: "flex-end", marginTop: 10 }}>
+        {leader ? (
+          <Text numberOfLines={1} style={[kmono(11, leader.k === me ? K.room : K.ink, 0.08), { fontFamily: F.monoBold, position: "absolute", top: 4, left: Math.min(Math.max(0, lx - 60), cw - 120), width: 120, textAlign: lx < 60 ? "left" : lx > cw - 60 ? "right" : "center" }]}>{leader.name}</Text>
+        ) : null}
+        <View style={{ height: 22, justifyContent: "center" }}>
+          <View style={{ position: "absolute", left: 0, right: 0, height: 3, backgroundColor: K.line }} />
+          <View style={{ position: "absolute", left: 0, width: lx, height: 3, backgroundColor: K.ink }} />
+          <View style={{ position: "absolute", right: 0, width: 3, height: 22, backgroundColor: K.ink }} />
+          {boats.slice(1, 400).map((b) => (b.k === me ? null : <View key={b.k} style={{ position: "absolute", left: xOf(b.at), width: 2, height: 10, backgroundColor: b.ended ? K.ink : K.dim }} />))}
+          {meIdx > 0 ? <View style={{ position: "absolute", left: xOf(boats[meIdx].at) - 5, width: 10, height: 10, borderRadius: 5, backgroundColor: K.room }} /> : null}
+          {leader ? <View style={{ position: "absolute", left: lx - 8, width: 16, height: 16, borderRadius: 8, backgroundColor: meIdx === 0 ? K.room : K.bg, borderWidth: 3, borderColor: meIdx === 0 ? K.room : K.ink }} /> : null}
+        </View>
       </View>
+      <Text style={[kmono(9, K.gray), { alignSelf: "flex-end", marginTop: 4 }]}>{`${meters.toLocaleString("en-US")} m`}</Text>
 
       {/* THE FIELD */}
       <View style={{ flexDirection: "row", alignItems: "center", marginTop: 16, paddingBottom: 6, borderBottomWidth: 1, borderColor: K.line }}>

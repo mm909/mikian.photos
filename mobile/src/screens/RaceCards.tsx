@@ -7,6 +7,7 @@ import { Logo } from "../logo";
 import { Avatar, TelemetryMark, useLoad, useScrollDir } from "../ui";
 import type { LobbyList } from "./Lobbies";
 import type { CardLook } from "./eventsLook";
+import { LiveCardBody } from "./LiveRaces";
 
 /* THE RACES SIDE OF THE EVENTS TAB, ROW DEV'S (owner, 2026-12-15). The race card four ways, the race
  * history, the skins that keep a card's edge in dark mode, and the glyph that takes the bell's place.
@@ -214,33 +215,8 @@ export function RaceCard({ r, x, look, onPress, width, action, result }: { r: Ra
         </>
       );
     }
-    if (lv) {
-      const at = leaderNow(x, r.meters);
-      const home = !!x?.leader?.ended;
-      return (
-        <>
-          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-            <TelemetryMark word="LIVE" />
-            <YouIn r={r} k={k} />
-          </View>
-          {x?.leader && at !== null ? (
-            <>
-              <Text numberOfLines={1} style={[mono(10, k.gray), { marginTop: 12 }]}>{home ? `${x.leader.name.split(" ")[0]} · home` : `Leader · ${x.leader.name.split(" ")[0]}`}</Text>
-              <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 34, lineHeight: 38, color: k.ink, fontVariant: ["tabular-nums"] }}>
-                {home && x.leader.time ? x.leader.time : `${fmtInt(at)} m`}
-                <Text style={{ fontFamily: F.bold, fontSize: 16, color: k.gray }}>{`  of ${fmtInt(r.meters)} m`}</Text>
-              </Text>
-            </>
-          ) : (
-            <Text numberOfLines={1} style={{ fontFamily: F.black, fontSize: 30, lineHeight: 34, color: k.ink, marginTop: 10, fontVariant: ["tabular-nums"] }}>{`${fmtInt(r.meters)} m`}</Text>
-          )}
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 10 }}>
-            <Faces x={x} k={k} />
-            <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.bold, fontSize: 15, color: k.ink }}>{r.title}<Text style={{ color: k.gray }}>{`  ·  ${rowersOf(n)}`}</Text></Text>
-          </View>
-        </>
-      );
-    }
+    /* ON THE WATER (12-16b): LiveRaces.tsx, its look picked in ROW Dev, look 1 (the course) for everyone. */
+    if (lv) return <LiveCardBody r={r} x={x} k={k} at={leaderNow(x, r.meters)} youIn={youIn(r)} />;
     /* 2 · CLOCK: the gun's time big at the left, the name and the rest at the right. */
     if (look === 2) {
       const [t, ap] = hhmm(r.startsAt).split(" ");

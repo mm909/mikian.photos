@@ -25,7 +25,7 @@ import { REPLAYS, type ReplayKind } from "../erg/replay";
 import { AddMeSetting, ErgsPage, SimsPage } from "./DevRaces"; /* 12-14 director */
 import { EventsLookPicker } from "./EventsLookPicker"; /* 12-15 events3 */
 import { ArcadeSwitch, LobbyLookPicker } from "./LobbyLookPicker"; /* 12-15 lobby */
-import { EndLookPicker } from "./EndRow"; /* 12-16 endrow */
+import { LiveLookPicker } from "./LiveRaces"; /* 12-16b end */
 import { CLUB_HIDDEN } from "../club";
 import { openTelemetry } from "../telemetryDemo";
 import { useSession } from "../session";
@@ -70,7 +70,7 @@ import { useNameCheck } from "../nameCheck";
  * account's reset, and the way to PASSWORD. */
 /* An admin's ten-minute pass, then the page in the browser sheet; the phone
  * turns freely until the sheet is closed. */
-export type SettingsPage = "sims" | "ergs" | "connect" | "account" | "privacy" | "notifications" | "appearance" | "concept2" | "developer" | "password" | "planner" | "return" | "m2d" | "usage" | "analytics" | "costs" | "churn" | "utilities" | "plan" | "about" | "arcade" | "glossary" | "tuning" | "telemetry" | "igfollow" | "raceday" | "eventslook" | "lobbylook" | "endlook";
+export type SettingsPage = "sims" | "ergs" | "connect" | "account" | "privacy" | "notifications" | "appearance" | "concept2" | "developer" | "password" | "planner" | "return" | "m2d" | "usage" | "analytics" | "costs" | "churn" | "utilities" | "plan" | "about" | "arcade" | "glossary" | "tuning" | "telemetry" | "igfollow" | "raceday" | "eventslook" | "lobbylook" | "livelook";
 
 const KIND: Record<string, [string, string]> = {
   passed: ["A rower I follow passes me", "At most one a day, however many passed."],
@@ -277,7 +277,7 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
             {devFor(me) ? <Go label="Connect test" sub="Several ergs at once" onPress={() => onPage("connect")} /> : null}
             {devFor(me) ? <Go label="Events tab" sub="The month, new or as it is; events and races apart; the race card" onPress={() => onPage("eventslook")} /> /* 12-15 events3 */ : null}
             {devFor(me) ? <Go label="Connected screen" sub="Six looks; 1 is the store app's" onPress={() => onPage("lobbylook")} /> /* 12-15 lobby, 12-16 six */ : null}
-            {devFor(me) ? <Go label="End of a row" sub="The end page, three ways; ← Back's log or discard, three" onPress={() => onPage("endlook")} /> /* 12-16 endrow */ : null}
+            {devFor(me) ? <Go label="Live races" sub="A race on the water, three ways; the races page, three" onPress={() => onPage("livelook")} /> /* 12-16b end (was End of a row) */ : null}
             {devFor(me) ? <ArcadeSwitch /> /* 12-15 lobby */ : null}
             <View style={{ height: 26 }} />
             <Eye style={{ marginTop: 0, marginBottom: 0 }} left="Analytics" right="Only you" />
@@ -317,7 +317,7 @@ export function SettingsScreen({ page, onPage, onPeople, onSignedOut, onWiki, on
   if (page === "connect") return wrap(devFor(me) ? <ConnectTest /> : null);
   if (page === "eventslook") return wrap(devFor(me) ? <EventsLookPicker /> : null);
   if (page === "lobbylook") return wrap(devFor(me) ? <LobbyLookPicker /> : null);
-  if (page === "endlook") return wrap(devFor(me) ? <EndLookPicker /> : null);
+  if (page === "livelook") return wrap(devFor(me) ? <LiveLookPicker /> : null);
   if (page === "glossary") return wrap(<GlossaryPage />);
   if (page === "appearance") {
     return wrap(<Setting title="Dark mode" body="Ink for the page, cream for the type. Only on this phone." on={look.dark} onChange={look.setDark} />);
