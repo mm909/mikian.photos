@@ -360,4 +360,20 @@ ROW review sheet, 12-16 night (real screenshots of the ROW Dev build, main c6804
 | 289 | Watching a race | DEV | Settings › Developer › Watching a race (admin, ROW Dev only): the block three ways; look 1 |
 | 290 | Watching a race | DEV | The picker, dark. |
 
-Next free number: **291**.
+## Fig. 291 to 299 · The App Store pictures, 1.5 · 2026-12-16 night
+
+`mobile/store/1.5/ROW-1.5-store.pdf` (branch `claude/quirky-feistel-ceb2b8`, commit fb3771ef; not on main).
+
+| Fig. | Page | The screen |
+|---|---|---|
+| 291 | 2 | Store shot 1 · Every row, logged. (profile, the every-day map lifted out) |
+| 292 | 2 | Store shot 2 · Connects over Bluetooth. (the pace page, the PM5 badge lifted out) |
+| 293 | 2 | Store shot 3 · Race your friends, live. (the racer's pace page in 3rd, the private race's name lifted out) |
+| 294 | 3 | Store shot 4 · What do I work on next? (a row's numbers, the coaching lifted out) |
+| 295 | 3 | Store shot 5 · Set up a race in a minute. (Start a race, private; Share with the code lifted out) |
+| 296 | 3 | Store shot 6 · See where your push peaks. (how steady, the force curve lifted out) |
+| 297 | 4 | Store shot 7 · Am I getting faster? (the bests, the 5K and 10K lifted out) |
+| 298 | 4 | Store shot 8 · Row 100K a month. (the month's page in ROW Dev's look of 12-16, his line lifted out) |
+| 299 | 4 | Store shot 9 · Row with your friends. (the feed, a rower live, his row and photo) |
+
+Next free number: **300**.
