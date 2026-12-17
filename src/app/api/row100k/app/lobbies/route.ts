@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { rateLimit } from "@/lib/rateLimit";
 import { blockedIds } from "@/lib/rowSocial";
 import { notifyLobbyInvite } from "@/lib/rowNotify";
-import { LOBBY_SEL, OPEN_AFTER_MS, OPT_CLOSE_MS, SERIES_MAX, SIM_HOST, byCode, codeOf, followOf, seriesNow, creditIn, ergSetOf, heatOf, heatsOut, putErgSet, inWithout, invitesOff, passOf, lobbiesClosedTo, lobbiesOut, mayView, openForMs, raceCapMs, resultsOf, settle, newCode, setInvitesOff, type LobbyRow } from "@/app/row100k/lobbies";
+import { LOBBY_SEL, OPEN_AFTER_MS, OPT_CLOSE_MS, SERIES_MAX, SIM_HOST, byCode, clashFor, codeOf, dropAtLockout, ergsOf, followOf, seriesNow, creditIn, ergSetOf, heatOf, heatsOut, putErgSet, inWithout, invitesOff, offErg, onErg, passOf, lobbiesClosedTo, lobbiesOut, mayView, openForMs, raceCapMs, resultsOf, settle, newCode, setInvitesOff, LOCKOUT_MS, type LobbyRow } from "@/app/row100k/lobbies";
 import { raceScreenPath } from "@/app/row100k/raceScreen";
 import { asRower, no, yes } from "../social";
 
@@ -49,7 +49,18 @@ const RACES_A_DAY = 10;
  *                                                        inS seconds off (three minutes)
  *   gun     { id, inS }                                  the director: the heat on the water starts
  *                                                        inS seconds from now
- *   invitesOff { on } */
+ *   invitesOff { on }
+ *   onerg   { id, rowerNumber, erg }                     on erg `erg` of this phone (12-16c, any rower in
+ *                                                        the race or its director: "Any user may add
+ *                                                        ergs to their phone"); the director may put
+ *                                                        anyone on, credited (creditIn); a rower who had
+ *                                                        opted in to row from their own phone moves to
+ *                                                        in person, kept (lobbies.ts ergsOf log)
+ *   offerg  { id, rowerNumber }                          off this phone's erg (the director: any phone's)
+ *
+ * THE LOCKOUT (lobbies.ts dropAtLockout, 12-16c): fifteen seconds before the gun, a racer the race has
+ * not heard from is out; every read of a race near its gun does it once. ONE RACE AT A TIME (clashFor):
+ * a join that overlaps another race this rower is in is refused, 409. */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -65,6 +76,7 @@ export async function GET(req: Request) {
   if (id) {
     const l = await db.rowLobby.findUnique({ where: { id }, select: SEL });
     if (!l || l.cancelledAt || (l.hostId === SIM_HOST && !viewer.isAdmin) || !(await mayView(l, me.id))) return no("That lobby is gone.", 404);
+    await dropAtLockout(l).catch(() => null);
     const [out] = await lobbiesOut([l], me.id, true);
     /* THE SHARE, for anyone who may see the race (owner, 2026-12-15: "once I've opted in, or even before
        I've opted in, I need to be able to share this race ... the links for spectating on different
@@ -82,17 +94,22 @@ export async function GET(req: Request) {
   const hosted = await db.rowLobby.findMany({ where: { hostId: me.id, cancelledAt: null }, select: SEL, orderBy: { startsAt: "desc" }, take: 60 });
   const memberOf = await db.rowLobby.findMany({ where: { id: { in: myRows.map((m) => m.lobbyId) }, cancelledAt: null }, select: SEL, orderBy: { startsAt: "desc" }, take: 60 });
   const all = new Map<string, LobbyRow>([...hosted, ...memberOf, ...open].map((l) => [l.id, l]));
+  /* THE LOCKOUT, as the lists read (12-16c: "Remote opt-in who never connects → dropped at the lockout"). */
+  await Promise.all([...all.values()].filter((l) => Date.now() >= l.startsAt.getTime() - LOCKOUT_MS && Date.now() < l.startsAt.getTime() + 2 * 60_000).slice(0, 10).map((l) => dropAtLockout(l).catch(() => null)));
   /* A race past its time limit that nobody has read since: judged now, so its results are there. */
   const unsettled = (await resultsOf([...all.keys()]).catch(() => new Map())) as Map<string, unknown>;
   await Promise.all([...all.values()].filter((l) => !l.cancelledAt && !unsettled.has(l.id) && Date.now() >= l.startsAt.getTime() + raceCapMs(l.meters) && Date.now() < l.startsAt.getTime() + 2 * openForMs(l.meters)).slice(0, 5).map((l) => settle(l).catch(() => null)));
   const outs0 = await lobbiesOut([...all.values()], me.id, false);
   /* EVERYONE LEFT (owner, 2026-12-16: "A race whose rowers all left should go away"): a race on the
-     water with nobody in it any more is judged now (lobbies.ts judge, "left"), so it leaves the live
-     lists instead of sitting there as "0 racing" until its time limit. */
+     water is judged now (lobbies.ts judge), so it leaves the live lists instead of sitting there as
+     "0 racing" until its time limit. Every live race, not only one with nobody in it (12-16c, the bug:
+     "2 races he opted out of still listed live"): one whose other rowers never connected, or whose
+     boats have all gone quiet, is over too. The ones with nobody in them first. */
   await Promise.all(
     outs0
-      .filter((o) => o.state === "live" && !o.sim && !o.joined.length)
-      .slice(0, 5)
+      .filter((o) => o.state === "live" && !o.sim)
+      .sort((a, b) => a.joined.length - b.joined.length)
+      .slice(0, 10)
       .map(async (o) => {
         const r = await settle(all.get(o.id)!).catch(() => null);
         if (r) (o.state = "done"), (o.end = { at: r.at, why: r.why, cap: r.cap });
@@ -189,6 +206,12 @@ export async function POST(req: Request) {
       else if (had.declinedAt) await db.rowLobbyMember.update({ where: { lobbyId_participantId: { lobbyId: l.id, participantId: me.id } }, data: { declinedAt: null, invitedAt: had.invitedAt ?? new Date() } });
       return yes({ ok: true, id: l.id, code: codeOf(l), title: l.title, meters: l.meters, startsAt: l.startsAt.getTime() });
     }
+    /* In another race then: the code opens this one, not in it (the room says which, 12-16c). */
+    if (await clashFor(me.id, l)) {
+      const had = await db.rowLobbyMember.findUnique({ where: { lobbyId_participantId: { lobbyId: l.id, participantId: me.id } } });
+      if (!had) await db.rowLobbyMember.create({ data: { lobbyId: l.id, participantId: me.id, invitedAt: new Date() } });
+      return yes({ ok: true, id: l.id, code: codeOf(l), clash: true });
+    }
     await db.rowLobbyMember.upsert({ where: { lobbyId_participantId: { lobbyId: l.id, participantId: me.id } }, create: { lobbyId: l.id, participantId: me.id, joinedAt: new Date() }, update: { joinedAt: new Date(), declinedAt: null } });
     return yes({ ok: true, id: l.id, code: codeOf(l) });
   }
@@ -233,6 +256,9 @@ export async function POST(req: Request) {
       /* NO JOINING AFTER THE START (owner, 2026-12-15): opting in closes thirty seconds before the gun. */
       /* Said as the owner put it (2026-12-16): "the race is about to start, opting in has closed". */
       if (!host && Date.now() >= l.startsAt.getTime() - OPT_CLOSE_MS) return no("The race is about to start. Opting in has closed.", 409);
+      /* ONE RACE AT A TIME (owner, 2026-12-16): the room says which, and opens it (RaceRoom.tsx). */
+      const clash = await clashFor(me.id, l);
+      if (clash) return no(`You're in ${clash.title} then. Opt out of it first.`, 409);
       await db.rowLobbyMember.upsert({ where: key, create: { lobbyId: l.id, participantId: me.id, joinedAt: new Date() }, update: { joinedAt: new Date(), declinedAt: null } });
       return yes({ ok: true });
     }
@@ -243,6 +269,7 @@ export async function POST(req: Request) {
          nothing: they cancel instead. */
       if (host && action !== "leave") return no("The host cancels instead.", 409);
       await db.rowLobbyMember.updateMany({ where: { lobbyId: l.id, participantId: me.id }, data: action === "leave" ? { joinedAt: null } : { declinedAt: new Date() } });
+      await offErg(l.id, me.id, action).catch(() => null);
       return yes({ ok: true });
     }
     case "notme": {
@@ -329,6 +356,31 @@ export async function POST(req: Request) {
       await db.rowLobby.update({ where: { id: l.id }, data: { startsAt: at } });
       await db.rowLobbyHeat.upsert({ where: { lobbyId_n: { lobbyId: l.id, n: heatOf(l) } }, create: { lobbyId: l.id, n: heatOf(l), meters: l.meters, startsAt: at }, update: { startsAt: at } });
       return yes({ ok: true, startsAt: at.getTime() });
+    }
+    case "onerg":
+    case "offerg": {
+      /* THE ERGS ON THIS PHONE (12-16c): any rower in the race, or its director. */
+      const inIt = host || viewer.isAdmin || !!(await db.rowLobbyMember.findFirst({ where: { lobbyId: l.id, participantId: me.id, joinedAt: { not: null } } }));
+      if (!inIt) return no("Opt in first.", 403);
+      if (Date.now() >= l.startsAt.getTime() + openForMs(l.meters)) return no("That one is over.", 409);
+      const num = Math.round(Number(body.rowerNumber));
+      const p = Number.isInteger(num) ? await db.rowParticipant.findFirst({ where: { rowerNumber: num }, select: { id: true, displayName: true } }) : null;
+      if (!p) return no("No such rower.", 404);
+      if (action === "offerg") {
+        const b = await ergsOf(l.id);
+        const s = b.on[p.id];
+        if (s && s.by !== me.id && !host) return no(`On ${s.byName}'s phone.`, 403);
+        await offErg(l.id, p.id);
+        return yes({ ok: true });
+      }
+      const erg = Math.round(Number(body.erg));
+      if (!Number.isInteger(erg) || erg < 1 || erg > ERGS) return no("No such erg.", 400);
+      if (Date.now() >= l.startsAt.getTime()) return no("The race has started.", 409);
+      /* The director may put anyone on, and so in the race (assigned is credited); a rower, only one in it. */
+      if (host && !(await creditIn(l, me, p.id, told))) return no(`${p.displayName} can't be added.`, 403);
+      const seat = await onErg(l.id, p.id, { id: me.id, displayName: me.displayName }, erg, host);
+      if (typeof seat === "string") return no(seat === "Not in the race" ? `${p.displayName} isn't in the race. They opt in with the code.` : `${seat}.`, 409);
+      return yes({ ok: true, seat });
     }
     case "invite": {
       const inIt = host || !!(await db.rowLobbyMember.findFirst({ where: { lobbyId: l.id, participantId: me.id, joinedAt: { not: null } } }));

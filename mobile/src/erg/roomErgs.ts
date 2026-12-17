@@ -280,6 +280,9 @@ export function setSending(on: boolean): void {
   timer = null;
   if (!on) return;
   timer = setInterval(() => {
+    /* A race still more than twenty minutes off is not on the water yet (lobbies/live): nothing to say,
+       and nothing to put on the screen as an error (12-16c). */
+    if (st.race && armed && armed.gun - Date.now() > 19 * 60_000) return;
     for (const s of st.slots) {
       const v = s.live;
       if (!s.racer || !v || s.state !== "on") continue;

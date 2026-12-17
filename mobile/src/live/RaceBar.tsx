@@ -4,7 +4,7 @@ import { api, peek } from "../api";
 import { C, F, isDark } from "../theme";
 import { useSession } from "../session";
 import { useErgNow, useRaceLive } from "../erg/raceDayLive";
-import { LOBBIES_PATH, type LobbyList } from "../screens/Lobbies";
+import { LOBBIES_PATH, youIn, type LobbyList } from "../screens/Lobbies";
 import { RaceRoom } from "../screens/RaceRoom";
 
 /* THE RACE BAR (owner, 2026-12-16: "a bottom status bar (like the mid-row bar) when opted into a race
@@ -27,7 +27,7 @@ const UP_AT_MS = 30_000;
 type Race = LobbyList["mine"][number];
 
 /* This rower is in it: joined, or its director still in (a director may opt out of racing, 12-16). */
-export const inRace = (r: Race): boolean => r.mine === "joined" || (r.mine === "host" && r.joined.some((j) => j.me));
+export const inRace = (r: Race): boolean => youIn(r);
 
 type Open = { id: string; title: string; meters?: number; startsAt?: number } | null;
 let races: Race[] = [];
@@ -97,7 +97,9 @@ export function BarRoom() {
   }, []);
   /* THIRTY SECONDS OUT: the room comes up for a race this rower is in, once. */
   const now = Date.now();
-  const next = soonOf(s.races, now).find((r) => r.startsAt - now <= UP_AT_MS && r.startsAt > now);
+  /* Not connected, a minute out (12-16c): the room's warning starts then, with the time to connect. */
+  const upAt = erg?.phase === "live" ? UP_AT_MS : 60_000;
+  const next = soonOf(s.races, now).find((r) => r.startsAt - now <= upAt && r.startsAt > now);
   const rowing = !!erg && erg.phase === "live" && erg.live.meters >= 1 && !erg.demo;
   if (next && !s.open && !live.watching && !rowing && !up.current.has(next.id)) {
     up.current.add(next.id);

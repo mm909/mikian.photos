@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { avatarsFor, blockedIds } from "@/lib/rowSocial";
-import { LOBBY_SEL, OPEN_AFTER_MS, SIM_HOST, heatKey, heatOf, lobbiesClosedTo, mayView, raceDaysOf, resultsOf, type LobbyRow } from "@/app/row100k/lobbies";
+import { LOBBY_SEL, OPEN_AFTER_MS, SIM_HOST, heatKey, heatOf, lobbiesClosedTo, mayView, raceDaysOf, resultsOf, settle, type LobbyRow } from "@/app/row100k/lobbies";
 import { bestAt, simSnapshot, snapOf, type LiveBoat } from "@/app/row100k/raceday2Live";
 import { fmtRaceSeconds } from "@/app/row100k/raceday2";
 import { simFieldOf } from "@/app/row100k/devSims";
@@ -85,6 +85,18 @@ export async function GET(req: Request) {
     /* A race the site has called (lobbies.ts closeIfOver: everyone home, everyone left, the limit) is
        done, whatever the clock says (owner, 2026-12-16: a race whose rowers all left "should go away"). */
     const ended = await resultsOf([...lobbies.keys()]).catch(() => new Map<string, unknown>());
+    /* JUDGED AS LISTED (12-16c, the bug: "2 races he opted out of still listed live"): a race on the
+       water nobody has read since its rowers left, or never connected, is called here (lobbies.ts
+       settle), not left "live" until its hour is up. */
+    await Promise.all(
+      [...lobbies.values()]
+        .filter((l) => l.hostId !== SIM_HOST && !ended.has(l.id) && now >= l.startsAt.getTime() + 20_000 && now < l.startsAt.getTime() + OPEN_AFTER_MS)
+        .slice(0, 10)
+        .map(async (l) => {
+          const r = await settle(l).catch(() => null);
+          if (r) ended.set(l.id, r);
+        }),
+    );
     const rows = new Map<string, HistoryRow>();
     const racedays = await raceDaysOf([...lobbies.keys()]).catch(() => new Set<string>());
     for (const l of lobbies.values()) {

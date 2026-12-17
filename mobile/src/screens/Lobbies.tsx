@@ -64,6 +64,11 @@ type List = { ok: boolean; open: LobbyOut[]; invites: LobbyOut[]; mine: LobbyOut
 export const LOBBIES_PATH = "/api/row100k/app/lobbies";
 const PATH = LOBBIES_PATH;
 export type LobbyList = List;
+/* IN IT: joined, or its director and among its rowers. THE DIRECTOR IS NOT A RACER UNLESS THEY OPT IN
+   (owner, 2026-12-16, 12-16c: "He shows as 'in' all four race day waves"; race day's waves are his to
+   direct, scripts/raceday-waves.mjs does not put him in them). `mine: "host"` says who directs it, not
+   who rows it: every "you're in" and every OPT IN reads this. */
+export const youIn = (r: { mine: LobbyOut["mine"]; joined: { me: boolean }[] }): boolean => r.mine === "joined" || (r.mine === "host" && r.joined.some((j) => j.me));
 
 /* RACES ARE WHITE ON BLACK (owner, 2026-12-13: "for races, we want that white on black appeal"). */
 const D = { paper: "#000000", ink: "#F5F5F5", gray: "#8C8C8C", line: "#262626", pale: "#0d0d0d", accent: C.accent };
@@ -561,8 +566,10 @@ export function InviteSheet({ lobby, onClose, onSent }: { lobby: Pick<LobbyOut, 
     <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <SafeAreaView style={{ flex: 1, backgroundColor: D.paper }}>
         <View style={{ padding: 20, gap: 10, flex: 1 }}>
-          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-            <Text style={{ fontFamily: F.black, fontSize: 22, color: D.ink, textTransform: "uppercase" }}>{`Add to ${lobby.title}`}</Text>
+          {/* A LONG NAME WRAPS, DONE STAYS ON THE SCREEN (owner, 2026-12-16, 12-16c: "Race day 2 · Wave 1 ·
+              Singles": the name pushed Done off the side). */}
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+            <Text numberOfLines={2} style={{ flex: 1, fontFamily: F.black, fontSize: 22, color: D.ink, textTransform: "uppercase" }}>{`Add to ${lobby.title}`}</Text>
             <Small label="Done" onPress={onClose} />
           </View>
           <TextInput autoFocus value={q} onChangeText={setQ} placeholder="Name or rower number" placeholderTextColor={D.gray} autoComplete="off" autoCorrect={false} style={{ height: 46, borderRadius: 10, borderWidth: 1, borderColor: D.line, paddingHorizontal: 12, fontFamily: F.sans, fontSize: 16, color: D.ink }} />

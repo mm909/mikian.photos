@@ -4,7 +4,7 @@ import { api } from "../api";
 import { C, F } from "../theme";
 import { useLoad, useScrollDir } from "../ui";
 import { dayOf, distOf, hhmm, raceLive, type Race } from "./Events";
-import { LOBBIES_PATH } from "./Lobbies";
+import { LOBBIES_PATH, youIn } from "./Lobbies";
 import { RaceLive } from "./RaceLive";
 
 /* A RACE, OPENED FROM THE EVENTS TAB (owner, 2026-12-14: "they can click into it and have those
@@ -36,15 +36,17 @@ function EventRoom({ id, onClose }: { id: string; onClose: () => void }) {
   const path = `${LOBBIES_PATH}?id=${encodeURIComponent(id)}`;
   const { data, error } = useLoad(() => api<{ lobby: Race }>(path), [id], path);
   const r = data?.lobby ?? null;
-  if (!r)
+  if (error && !r)
     return (
       <View style={{ flex: 1, backgroundColor: K.bg, padding: 22 }}>
-        {error ? <Text style={{ fontFamily: F.sans, fontSize: 15, color: K.gray }}>{error}</Text> : <ActivityIndicator color={K.ink} style={{ marginTop: 40 }} />}
+        <Text style={{ fontFamily: F.sans, fontSize: 15, color: K.gray }}>{error}</Text>
       </View>
     );
+  /* THE ROOM AT ONCE (12-16c: "slide in from the RIGHT"): it slides in as the page does, and reads the
+     race itself; not a black page with a spinner first. */
   return (
-    <View style={{ flex: 1, backgroundColor: K.bg }}>
-      <RaceLive lobby={{ id: r.id, title: r.title, meters: r.meters, startsAt: r.startsAt }} onClose={onClose} />
+    <View style={{ flex: 1 }}>
+      <RaceLive lobby={{ id, title: r?.title ?? "", meters: r?.meters, startsAt: r?.startsAt }} onClose={onClose} />
     </View>
   );
 }
@@ -85,7 +87,7 @@ function EventRacePage({ id, onScrollDir }: { id: string; onScrollDir?: (down: b
       </View>
     );
   const lv = raceLive(r);
-  const inn = r.mine === "host" || r.mine === "joined";
+  const inn = youIn(r);
   const toGun = (r.startsAt - Date.now()) / 1000;
   const raceS = (Date.now() - r.startsAt) / 1000;
   const meters = snap?.meters ?? r.meters;
