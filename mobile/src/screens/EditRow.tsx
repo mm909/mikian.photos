@@ -116,7 +116,10 @@ export function EditRow({ row, onClose, onSaved, onGone, byHand }: { row: Editab
   const numbersChanged = m !== row.meters || s !== row.seconds || title.trim() !== row.title;
   const wordsChanged = text.trim() !== row.caption.trim();
   const full = slots.every((x) => x !== null);
-  const ok = m > 0 && s !== null && s > 0 && (byHand ? full : !photosChanged || full);
+  const empty = slots.every((x) => x === null);
+  /* A row by hand saves with its two photos or none (owner, 2026-12-17: "allow you to log without
+     taking photos now ... we leave the UI as is"); one is neither. */
+  const ok = m > 0 && s !== null && s > 0 && (byHand ? full || empty : !photosChanged || full);
   const dirty = byHand ? !held : photosChanged || numbersChanged || wordsChanged;
 
   const put = (i: number, v: Slot) => setSlots((cur) => cur.map((x, k) => (k === i ? v : x)));
@@ -188,7 +191,8 @@ export function EditRow({ row, onClose, onSaved, onGone, byHand }: { row: Editab
 
   /* LOG, by hand: the row as the old form sent it (upload.ts logRow), the bar told as it goes. */
   const logIt = async (go: ByHand) => {
-    if (s === null || !slots[0] || slots[0].kind !== "new" || !slots[1] || slots[1].kind !== "new") return;
+    const two = !!slots[0] && slots[0].kind === "new" && !!slots[1] && slots[1].kind === "new";
+    if (s === null || (!two && !empty)) return;
     setError("");
     /* THE SAME ROW TWICE (owner, 2026-12-01): said before a photo goes up. */
     const twin = await twinOf(day, m, s);
@@ -205,8 +209,8 @@ export function EditRow({ row, onClose, onSaved, onGone, byHand }: { row: Editab
     }
     /* The title as the site would give it goes as none, so the site numbers it where the rows are. */
     const named = title.trim() === row.title ? "" : title.trim();
-    const newRow = { day, meters: m, seconds: s, title: named, caption: text, photos: [slots[0].pick, slots[1].pick] as [Picked, Picked], anyway: !!twin };
-    setBusy("Getting photo 1 ready");
+    const newRow = { day, meters: m, seconds: s, title: named, caption: text, photos: slots[0]?.kind === "new" && slots[1]?.kind === "new" ? ([slots[0].pick, slots[1].pick] as [Picked, Picked]) : null, anyway: !!twin };
+    setBusy(empty ? "Saving" : "Getting photo 1 ready");
     setSteps({ done: 0, of: 1000 });
     try {
       const r = await logRow(newRow, (p) => {

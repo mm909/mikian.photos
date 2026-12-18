@@ -180,7 +180,7 @@ export async function setAvatar(p: Picked): Promise<void> {
   await api("/api/row100k/app/settings", { body: { avatarKey: key } });
 }
 
-export type NewRow = { /* logged though the site says it is already there (api/row100k/rows findTwin) */ anyway?: boolean; day: string; meters: number; seconds: number; title: string; caption?: string; photos: [Picked, Picked]; doc?: TelemetryDoc };
+export type NewRow = { /* logged though the site says it is already there (api/row100k/rows findTwin) */ anyway?: boolean; day: string; meters: number; seconds: number; title: string; caption?: string; photos: [Picked, Picked] | null; doc?: TelemetryDoc };
 
 /* HOW FAR A ROW HAS GOT ON ITS WAY IN (owner, 2026-11-23: "we need like a
  * animation for loading/sending or a % going up. Whenever we hit the submit
@@ -241,16 +241,17 @@ export async function twinOf(day: string, meters: number, seconds: number): Prom
 }
 
 export async function logRow(row: NewRow, step: (p: Progress) => void): Promise<{ id: string; recorded: boolean }> {
-  const PREP = 0.12;
+  /* No photos (2026-12-17): the row alone, the photos to come from the row later. */
+  const PREP = row.photos ? 0.12 : 0;
   const REC = row.doc ? 0.1 : 0;
-  const SAVE = 0.1;
+  const SAVE = row.photos ? 0.1 : 1 - REC;
   const UP = 1 - PREP - SAVE - REC;
 
-  const [a, b] = await sendTwo(row.photos, step, PREP, UP);
+  const keys = row.photos ? await sendTwo(row.photos, step, PREP, UP) : [];
 
   const saved = PREP + UP;
   step({ at: saved, to: saved + SAVE * 0.9, word: "Saving the row" });
-  const made = await api<{ id: string }>("/api/row100k/rows", { body: { day: row.day, meters: row.meters, seconds: row.seconds, title: row.title, photos: [a, b], ...(row.anyway ? { anyway: true } : {}) } });
+  const made = await api<{ id: string }>("/api/row100k/rows", { body: { day: row.day, meters: row.meters, seconds: row.seconds, title: row.title, photos: keys, ...(row.anyway ? { anyway: true } : {}) } });
   /* The caption goes on once the row exists; a row is not lost for it. */
   if (row.caption?.trim()) await api("/api/row100k/app/row", { body: { id: made.id, caption: row.caption } }).catch(() => null);
   let recorded = false;

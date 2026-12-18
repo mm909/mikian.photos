@@ -89,9 +89,12 @@ export async function POST(req: Request) {
   }
 }
 
-/* Under this many strokes a recording is a few pulls, not a row to log by
- * itself (the phone makes no document under it either). */
-const LOG_MIN_STROKES = 8;
+/* A RECORDING FROM THE FIRST STROKE (owner, 2026-12-17: "I would row for probably about 30
+ * meters, and then I would try to log it ... I never got any telemetry ... there's no reason why
+ * we shouldn't get it for just those beginning 30 meters"). It was eight strokes; a rower who taps
+ * LOG on a few pulls gets them logged with their strokes. Nothing logs itself this short
+ * (mobile/src/autolog.ts AUTO_MIN_M). */
+const LOG_MIN_STROKES = 1;
 
 async function logOffTheMonitor(viewer: ErgViewer, userId: string, doc: TelemetryDoc, sent: string | null): Promise<NextResponse> {
   if (doc.device.simulated) return no("A demo row is not logged.", 400);

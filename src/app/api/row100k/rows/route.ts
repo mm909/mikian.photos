@@ -87,9 +87,12 @@ export async function POST(req: Request) {
     (k): k is string =>
       typeof k === "string" && k.length < 200 && k.startsWith(prefix) && !k.includes(".."),
   );
-  if (photos.length !== 2 || rawPhotos.length !== 2) {
+  /* TWO PHOTOS OR NONE (owner, 2026-12-17: "I think that we can allow you to log without taking
+   * photos now ... we leave the UI as is"): a row typed in goes in without them, as a row off the
+   * monitor always has; the two go on later from the row. One photo is neither. */
+  if (photos.length !== rawPhotos.length || (photos.length !== 2 && photos.length !== 0)) {
     return NextResponse.json(
-      { ok: false, error: "Two photos required — you and the screen." },
+      { ok: false, error: "Two photos, or none: you and the screen." },
       { status: 400 },
     );
   }

@@ -33,7 +33,9 @@ import type { Erg } from "../erg/useErg";
  * Row Club's place is worked out here from the club's field. */
 
 export const BEAT_MS = 2000;
-export const NOW_MS = 10_000;
+/* Read every five seconds (owner, 2026-12-17: "the latency was pretty large between the two"; it
+   was ten). */
+export const NOW_MS = 5_000;
 
 /* ---- what the routes answer ------------------------------------------- */
 
@@ -197,29 +199,49 @@ const listen = (f: () => void) => {
 const readRowers = () => rowers;
 const readNums = () => nums;
 
-/* Everybody rowing now, read every ten seconds while `on` (more than one
+/* NOBODY LEFT LIVE BY A LIST NOBODY READS (owner, 2026-12-17: "it's showing that I'm still live
+ * rowing when I'm not"). The list was read only while a screen asked for it, and kept as it was once
+ * none did, so a LIVE drawn later off it was as old as the last screen that read. Now: the list goes
+ * empty once nobody has read it for two turns; it is read again the moment the app is back in front;
+ * and a screen that only asks "is this rower live" reads it too (useIsLive). */
+let idle: ReturnType<typeof setTimeout> | null = null;
+AppState.addEventListener("change", (s) => {
+  if (s === "active" && wanted > 0) void read();
+});
+function want(): () => void {
+  wanted++;
+  if (idle) {
+    clearTimeout(idle);
+    idle = null;
+  }
+  if (wanted === 1) {
+    void read();
+    timer = setInterval(read, NOW_MS);
+  }
+  return () => {
+    wanted--;
+    if (wanted === 0 && timer) {
+      clearInterval(timer);
+      timer = null;
+      idle = setTimeout(() => {
+        idle = null;
+        if (wanted === 0) put([]);
+      }, NOW_MS * 2);
+    }
+  };
+}
+
+/* Everybody rowing now, read every five seconds while `on` (more than one
  * reader shares the one request). */
 export function useLiveNow(on: boolean): LiveNow[] {
-  useEffect(() => {
-    if (!on) return;
-    wanted++;
-    if (wanted === 1) {
-      read();
-      timer = setInterval(read, NOW_MS);
-    }
-    return () => {
-      wanted--;
-      if (wanted === 0 && timer) {
-        clearInterval(timer);
-        timer = null;
-      }
-    };
-  }, [on]);
+  useEffect(() => (on ? want() : undefined), [on]);
   return useSyncExternalStore(listen, readRowers, readRowers);
 }
 
-/* Whether this rower was rowing when last heard, asking nothing. */
+/* Whether this rower is rowing now: the list read while it is asked (the one request, shared). */
 export function useIsLive(num: number | null | undefined): boolean {
+  const on = num !== null && num !== undefined;
+  useEffect(() => (on ? want() : undefined), [on]);
   const set = useSyncExternalStore(listen, readNums, readNums);
-  return num !== null && num !== undefined && set.has(num);
+  return on && set.has(num);
 }

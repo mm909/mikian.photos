@@ -25,7 +25,7 @@ import { ApiError, api, onRowsChanged, rowsChanged, type BoardRow } from "../api
 import type { HistRow } from "../erg/highlights";
 import { autoOf, onAuto, sendPiece, type Saved } from "../autolog";
 import * as ble from "../erg/ble";
-import { PENDING_MIN_M, dropPending, loadPending, loadPendingDoc, onPending, type Pending } from "../store";
+import { dropPending, loadPending, loadPendingDoc, onPending, type Pending } from "../store";
 import { C, F, MONTHS, fmtClock, fmtInt, fmtPace, onLook } from "../theme";
 import { Btn, Eyebrow, styles, sideways, holdTouches, useKeyboardHeight } from "../ui";
 import { FRAME, finishRow, holdRow, logRow, offline, twinOf, localToday, pickPhoto, pickPhotos, shiftDay, type Picked, type Progress } from "../upload";
@@ -568,9 +568,9 @@ export function RowScreen({ erg, opened, byHand, shown = true, onLogged, onLeave
         startPage={erg.demoCtl?.run || fromForm.current ? lastPage.current : undefined}
         onPage={(n) => (lastPage.current = n)}
         onLog={async () => {
-          /* A piece too short to have a recording (under 100 m, or a few
-           * pulls) goes in the old way: the form first, two photos. */
-          if (!erg.demo && (l.meters < PENDING_MIN_M || l.strokes < 8)) {
+          /* A piece with no stroke on it goes in the old way: the form first. Any stroke at
+           * all is a recording (owner, 2026-12-17: the first 30 meters too). */
+          if (!erg.demo && (l.meters < 1 || l.strokes < 1)) {
             toForm();
             return;
           }
@@ -1761,9 +1761,10 @@ function LogForm({
   const s = fixed ? fixed.seconds : (secondsOfDigits(time) ?? 0);
   const both = photos[0] !== null && photos[1] !== null;
   const none = photos[0] === null && photos[1] === null;
-  /* A row typed in needs its two. A row that is logged, and a demo, take
-   * two or none: one photo is neither. */
-  const ok = m > 0 && s > 0 && (logged ? both || none : !!fake || both);
+  /* Two photos or none, on every row: one photo is neither. A row typed in took its two until
+   * 2026-12-17 (owner: "I think that we can allow you to log without taking photos now ... we
+   * leave the UI as is"); the frames still ask for them, and they go on later from the row. */
+  const ok = m > 0 && s > 0 && (!!fake || both || none);
   /* What the form would change on a row that is logged. */
   const changed = !!logged && (both || !!caption.trim() || (!fake && day !== logged.day));
   const [sure, setSure] = useState(false);
@@ -1829,7 +1830,7 @@ function LogForm({
       }
       return;
     }
-    if (!photos[0] || !photos[1]) return;
+    if (!none && (!photos[0] || !photos[1])) return;
     setError("");
     /* THE SAME ROW TWICE (owner, 2026-12-01): said before a photo goes up, and logged only if
        the rower says it is another row. */
@@ -1845,8 +1846,8 @@ function LogForm({
       });
       if (!go) return;
     }
-    setBusy({ at: 0, to: 0.02, word: "Getting photo 1 ready" });
-    const row = { day, meters: m, seconds: s, title: "", caption, photos: [photos[0], photos[1]] as [Picked, Picked], doc, anyway: !!twin };
+    setBusy({ at: 0, to: 0.02, word: both ? "Getting photo 1 ready" : "Saving" });
+    const row = { day, meters: m, seconds: s, title: "", caption, photos: photos[0] && photos[1] ? ([photos[0], photos[1]] as [Picked, Picked]) : null, doc, anyway: !!twin };
     try {
       const r = await logRow(row, setBusy);
       setBusy(null);

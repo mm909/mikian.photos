@@ -385,7 +385,7 @@ export function createLive(onNewPiece?: (was: Live, doc: TelemetryDoc | undefine
       if (onNewPiece && live.meters >= 1) {
         let doc: TelemetryDoc | undefined;
         try {
-          doc = live.strokes >= 8 ? toDoc(docName, docSim) : undefined;
+          doc = live.strokes >= 1 ? toDoc(docName, docSim) : undefined;
         } catch {
           doc = undefined;
         }

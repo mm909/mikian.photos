@@ -5,6 +5,7 @@ import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-nati
 import { raceWords } from "../erg/raceWorkout";
 import { DUMMY, DUMMY_MID, type Erg } from "../erg/useErg";
 import { choose, keepLast, monitorMatches, pieceKey, pieceOfMonitor, pieceWords, sendWorkout, type Workout } from "../erg/workout";
+import { HeartIcon } from "../icons";
 import { Logo } from "../logo";
 import { useLogSwipe } from "../logSwipe";
 import { MAX_W } from "../layout";
@@ -47,7 +48,7 @@ export function ConnectPage({ erg, tally, waiting, onRow, onDisconnect, onByHand
         <NextRace onRaces={onRaces} onRoom={onRoom} />
         {on ? (
           <>
-            <Reading r={s.reading} />
+            <Reading r={s.reading} hr={erg.live.hr} />
             <View style={{ marginTop: 16 }}>{s.picker}</View>
           </>
         ) : (
@@ -236,7 +237,11 @@ function Found({ erg, tally }: { erg: Erg; tally: (name: string) => string }) {
 
 /* ON YOUR PM5 (12-16c: "shows only what the PM5 says"): what it is set to, and where it is (Ready, ✓ Set,
    Sending …). Its number and Disconnect are the badge's, at the head's right. */
-function Reading({ r }: { r: Strip }) {
+/* THE HEART, when the PM5 passes one on (owner, 2026-12-17: "there's probably a nice way for us to
+   denote that heart rate is being read, like when you go to connect your PM5, it also shows like a
+   little heart icon ... or it shows your BPM"). The beats as the PM5 says them this second; no line
+   at all without a strap on the monitor. */
+function Reading({ r, hr }: { r: Strip; hr: number | null }) {
   const tone = r.tone === "good" ? (isDark() ? "#FFFFFF" : C.good) : r.tone === "bad" ? BAD() : C.gray;
   return (
     <View accessible accessibilityLabel={`On your PM5: ${r.value}${r.sub ? `, ${r.sub}` : ""}, ${r.word}`} style={{ flexDirection: "row", alignItems: "center", gap: 10, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.pale, paddingHorizontal: 16, paddingVertical: 12 }}>
@@ -245,6 +250,12 @@ function Reading({ r }: { r: Strip }) {
         <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.black, fontSize: 20, lineHeight: 25, color: C.ink, marginTop: 1, fontVariant: ["tabular-nums"] }}>{r.value}</Text>
         {r.sub ? <Text style={{ fontFamily: F.bold, fontSize: 14, color: C.gray }}>{r.sub}</Text> : null}
         {r.rowed ? <Text style={{ fontFamily: F.sans, fontSize: 13, color: C.gray, fontVariant: ["tabular-nums"] }}>{r.rowed}</Text> : null}
+        {hr ? (
+          <View accessible accessibilityLabel={`Heart rate ${hr}`} style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 }}>
+            <HeartIcon size={15} color={BAD()} full />
+            <Text style={{ fontFamily: F.bold, fontSize: 14, color: C.ink, fontVariant: ["tabular-nums"] }}>{hr} bpm</Text>
+          </View>
+        ) : null}
       </View>
       {r.spin ? <ActivityIndicator size="small" color={C.gray} /> : null}
       <Text style={{ fontFamily: F.bold, fontSize: 15, color: tone }}>{r.tone === "good" ? `✓ ${r.word}` : r.word}</Text>

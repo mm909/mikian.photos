@@ -27,8 +27,10 @@ export async function hiddenFrom(viewerId: string): Promise<{ ids: Set<string>; 
   return next;
 }
 
-/* A line spoke this recently and has not ended: the rower is on the water. */
-export const LIVE_S = 20;
+/* A line spoke this recently and has not ended: the rower is on the water. Twelve seconds, six
+ * beats (owner, 2026-12-17: "the delay being very long between stopping a row or disconnecting and
+ * the live race still showing"; it was twenty). */
+export const LIVE_S = 12;
 /* A line is shown, as FINISHED, this long after it last spoke. */
 export const SHOWN_S = 30 * 60;
 

@@ -27,6 +27,8 @@ import { raceBarKick } from "../live/RaceBar";
 import { armRace, syncRace, useRoom } from "../erg/roomErgs";
 import { RoomErgs, hereOf } from "./RoomErgs";
 import { EndSheet } from "./EndRow";
+import { EditRow } from "./EditRow";
+import { devFor } from "../arcade/gate";
 import { raceWords, raceUnder, raceWorkout, wonOnMeters, type RaceWorkout } from "../erg/raceWorkout";
 import { monitorMatches, pieceKey } from "../erg/workout";
 
@@ -286,7 +288,20 @@ function Room({ lobby, onClose, onGo, pushed }: { lobby: RoomOpen; onClose: () =
   /* THE MONITOR, for the racer once the gun has gone, until they ask for the field or the race is
      over and their piece with it. */
   const myDone = !!erg && (erg.live.ended || (!byClock && erg.live.meters >= meters));
-  const showMonitor = needsPm5 && ergOn && !!erg && phase !== "pre" && !board && !(phase === "done" && (myDone || erg.live.meters < 1));
+  /* THE ROW FIRST, THEN THE RACE (owner, 2026-12-17: "when the race ended ... I expected to have a post
+     screen ... I probably go through my logging process first, and then go to the race like end screen
+     stuff. So it's probably first just go through the normal, hey, you just finished a row. You want to
+     go ahead and add your photos and log it and whatnot. And then it goes to the end screen, and like for
+     you individually, and then you can go and see the rest of the race"). ROW Dev's, a user flow: the
+     racer's monitor stays up on its end page until the row is logged (a short one asks LOG there), then
+     the row's own page for its photos and words (EditRow, as any row off the monitor), then the results
+     with this racer's line on top. The store app goes straight to the results, as it did. */
+  const rowFirst = devFor(me) && needsPm5 && ergOn && !!erg && !demo;
+  const savedRow = erg?.auto?.state === "saved" ? erg.auto : null;
+  const [rowSeen, setRowSeen] = useState<string | null>(null);
+  const holdEnd = rowFirst && myDone && !savedRow && (erg?.live.meters ?? 0) >= 1;
+  const rowPage = rowFirst && myDone && !!savedRow && rowSeen !== savedRow.rowId;
+  const showMonitor = needsPm5 && ergOn && !!erg && phase !== "pre" && !board && !rowPage && (holdEnd || !(phase === "done" && (myDone || erg.live.meters < 1)));
   useEffect(() => {
     setRoomMonitor(showMonitor);
   }, [showMonitor]);
@@ -488,6 +503,21 @@ function Room({ lobby, onClose, onGo, pushed }: { lobby: RoomOpen; onClose: () =
      rower's own line with the boats either side in seconds, over their own figures; RACE, the field
      with the gap in seconds. No OPT OUT on either: ← BACK asks it (Log or Discard), as the pause
      page's LOG and DISCARD do; home, ← BACK is the results. */
+  /* The row's own page, between the monitor and the results (rowFirst, above). */
+  if (rowPage && savedRow) {
+    const onward = () => {
+      setRowSeen(savedRow.rowId);
+      setBoard(true);
+    };
+    return (
+      <Modal visible animationType="none" presentationStyle="fullScreen" supportedOrientations={ORIENT} onRequestClose={onward}>
+        <SafeAreaView style={{ flex: 1, backgroundColor: C.paper }}>
+          <EditRow row={{ id: savedRow.rowId, day: savedRow.day, meters: savedRow.meters, seconds: savedRow.seconds, title: savedRow.title, caption: "", photos: [], photoKeys: [], telemetry: savedRow.recorded }} onClose={onward} onSaved={onward} onGone={onward} />
+        </SafeAreaView>
+      </Modal>
+    );
+  }
+
   if (showMonitor && erg) {
     const meB = meIdx >= 0 ? boats[meIdx] : null;
     const field: Near[] = meB ? boats.map((b, j) => ({ id: b.k, name: b.k === snap?.me ? "You" : b.name, place: j + 1, done: !!b.ended, gap: b.k === meB.k ? 0 : gaps.current.steady(b.k, gaps.current.gap(meB, b, meters, erg.live.avgPace), Date.now()) })) : [];
@@ -644,7 +674,7 @@ function Room({ lobby, onClose, onGo, pushed }: { lobby: RoomOpen; onClose: () =
             {/* While it is on: no title, distance or start line (12-16b: "cut"); the course says the distance. */}
             {phase !== "done" && seat ? <Text style={[kmono(10, "#2b9ad6", 0.12), { marginTop: 6 }]}>{`You're on erg ${seat.erg}`}</Text> : null}
             {phase === "done" ? (
-              <Results res={res} end={end} title={title} gun={gun} words={pieceWords} meters={meters} byClock={byClock} timed={piece.kind !== "intervals"} onPick={(k) => (boats.some((b) => b.k === k) ? setPick(k) : null)} />
+              <Results mine={rowFirst ? snap?.me : undefined} res={res} end={end} title={title} gun={gun} words={pieceWords} meters={meters} byClock={byClock} timed={piece.kind !== "intervals"} onPick={(k) => (boats.some((b) => b.k === k) ? setPick(k) : null)} />
             ) : (
               <>
                 {/* WHAT A WATCHER READS FIRST (owner, 2026-12-16: "Test singles is not the most important
@@ -948,9 +978,10 @@ const tenths = (s: number) => {
   const sec = (v % 60).toFixed(1).padStart(4, "0");
   return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
 };
-function Results({ res, end, title, gun, words, meters, byClock, timed, onPick }: { res: ResultRow[]; end: End | null; title: string; gun: number; /* The race's piece, said. */ words: string; meters: number; /* A race by the clock: placed on meters, each said in meters (12-16c). */ byClock?: boolean; /* Its time is all rowing, so it has a pace (intervals rest inside theirs). */ timed: boolean; onPick: (k: string) => void }) {
+function Results({ mine, res, end, title, gun, words, meters, byClock, timed, onPick }: { /* This racer, whose line comes first on its own (ROW Dev, rowFirst). */ mine?: string; res: ResultRow[]; end: End | null; title: string; gun: number; /* The race's piece, said. */ words: string; meters: number; /* A race by the clock: placed on meters, each said in meters (12-16c). */ byClock?: boolean; /* Its time is all rowing, so it has a pace (intervals rest inside theirs). */ timed: boolean; onPick: (k: string) => void }) {
   const done = res.filter((r) => r.status === "finished");
   const dnf = res.length - done.length;
+  const you = mine ? res.find((r) => r.k === mine) : undefined;
   const day = gun ? `${new Date(gun).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })} · ${clock(gun)}` : "Race";
   const said = (r: ResultRow) => (byClock ? `${r.m.toLocaleString("en-US")} m` : tenths(r.t ?? 0));
   const pace = (r: ResultRow) => {
@@ -964,6 +995,18 @@ function Results({ res, end, title, gun, words, meters, byClock, timed, onPick }
     <View style={{ marginTop: 10 }}>
       <Text style={kmono(11)}>{day}</Text>
       <Text style={{ fontFamily: F.black, fontSize: size, lineHeight: size * 0.98, color: K.ink, textTransform: "uppercase", marginTop: 10, letterSpacing: -size / 32 }}>{title}</Text>
+      {you ? (
+        <View style={{ padding: 14, borderRadius: 14, backgroundColor: K.card, borderWidth: 1, borderColor: K.line, marginTop: 20 }}>
+          <Text style={kmono(10)}>You</Text>
+          <View style={{ flexDirection: "row", alignItems: "baseline", marginTop: 6, gap: 12 }}>
+            <Text style={{ flex: 1, fontFamily: F.black, fontSize: 30, color: K.ink }}>{you.status === "dnf" ? "DNF" : you.place ? `${ordinal(you.place)} of ${res.length}` : "—"}</Text>
+            <View style={{ alignItems: "flex-end" }}>
+              <Text style={{ fontFamily: F.black, fontSize: 22, color: K.ink, fontVariant: ["tabular-nums"] }}>{you.status === "dnf" ? `${you.m.toLocaleString("en-US")} m` : said(you)}</Text>
+              {you.status !== "dnf" && pace(you) ? <Text style={[kmono(9), { marginTop: 2 }]}>{pace(you)}</Text> : null}
+            </View>
+          </View>
+        </View>
+      ) : null}
       <Text style={[kmono(11, K.ink, 0.1), { marginTop: 10 }]}>{[words, `${done.length} rowed`, dnf ? `${dnf} DNF` : "", end?.why === "time" ? `Time limit ${whole(end.cap / 1000)}` : ""].filter(Boolean).join(" · ")}</Text>
       {done.length > 3 ? (
         <View style={{ padding: 14, borderRadius: 14, backgroundColor: K.card, borderWidth: 1, borderColor: K.line, marginTop: 20 }}>

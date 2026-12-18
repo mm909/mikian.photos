@@ -169,9 +169,12 @@ export function useErg(): Erg {
   /* A set piece rowed to its end: all of its meters, or all of its time. */
   /* An interval workout is all of its intervals (erg/model.ts IntervalNow), when the app knows how many. */
   const isFull = (l: Live) => l.ended && (l.interval ? l.interval.of !== null && l.interval.index >= l.interval.of : (l.targetM > 0 && l.meters >= l.targetM - 1) || (l.targetS > 0 && l.elapsedS >= l.targetS - 1));
-  const keepAs = (l: Live, doc: TelemetryDoc | undefined, over = false) => {
+  /* `force`: the rower tapped LOG, and a piece of any length is kept to be sent (owner,
+     2026-12-17: the first 30 meters have their recording too). Otherwise only what could log
+     itself, or be picked up later, is kept: PENDING_MIN_M and up. */
+  const keepAs = (l: Live, doc: TelemetryDoc | undefined, over = false, force = false) => {
     const p = piece.current;
-    if (!p || isDemo.current || l.meters < PENDING_MIN_M) return;
+    if (!p || isDemo.current || l.meters < (force ? 1 : PENDING_MIN_M)) return;
     /* Logged already: it is the site's now, and is not kept here again. */
     if (autoOf(p.id)?.state === "saved") return;
     const mark = `${p.id}/${Math.floor(l.meters)}/${l.strokes}/${l.ended}/${over}`;
@@ -190,17 +193,17 @@ export function useErg(): Erg {
       void sweep(null);
     }),
   ).current;
-  const keep = () => {
+  const keep = (force = false) => {
     keptAt.current = Date.now();
     const l = model.get();
-    if (!piece.current || isDemo.current || l.meters < PENDING_MIN_M) return;
+    if (!piece.current || isDemo.current || l.meters < (force ? 1 : PENDING_MIN_M)) return;
     let doc: TelemetryDoc | undefined;
     try {
-      doc = l.strokes >= 8 ? model.toDoc(who.current, false) : undefined;
+      doc = l.strokes >= 1 ? model.toDoc(who.current, false) : undefined;
     } catch {
       doc = undefined;
     }
-    keepAs(l, doc);
+    keepAs(l, doc, false, force);
   };
   /* THE PIECE IS FINISHED, says the monitor, and has said so for a moment:
    * its last figures are written, and it is sent if it is a row that logs
@@ -559,7 +562,7 @@ export function useErg(): Erg {
     },
     doc: () => {
       try {
-        return model.get().strokes >= 8 ? model.toDoc(name || "PM5", demo) : undefined;
+        return model.get().strokes >= 1 ? model.toDoc(name || "PM5", demo) : undefined;
       } catch {
         return undefined;
       }
@@ -598,8 +601,8 @@ export function useErg(): Erg {
         return st;
       }
       const p = piece.current;
-      if (!p || l.meters < PENDING_MIN_M || l.strokes < 8) return null;
-      keep();
+      if (!p || l.meters < 1 || l.strokes < 1) return null;
+      keep(true);
       return sendPiece(p.id);
     },
   };
