@@ -44,9 +44,18 @@ export { pieceOfMonitor };
    monitor says one. */
 export function monitorMatches(w: Workout, type: number, duration: number, durationType: number): boolean {
   const m = pieceOfMonitor(type, duration, durationType);
-  if (w.kind === "intervals") return w.count > 0 ? m === "var" : m === `int:${w.unit === "time" ? "t" : "d"}${Math.round(w.work)}`;
-  return m === pieceKey(w);
+  if (w.kind === "intervals") {
+    if (w.count > 0 ? m === "var" : m === `int:${w.unit === "time" ? "t" : "d"}${Math.round(w.work)}`) return true;
+  } else if (m === pieceKey(w)) return true;
+  /* A TARGET OF 0 IS NOT A REFUSAL (owner, 2026-12-17, at the gym: "it looks like it sets it correctly, but it
+     just doesn't read it"; the read-back said "Your PM5 says 0 meters" for a 10,000 m the monitor showed). A
+     PM5 just set to a distance or a time says the kind at once and the target only once the piece starts. The
+     right kind with no target yet is the workout this phone sent last. */
+  return duration === 0 && w.kind !== "free" && monitorTook(w, type) && sentKey === pieceKey(w);
 }
+
+/* The workout this phone last wrote to its monitor (sendWorkout). */
+let sentKey: string | null = null;
 
 /* Words for a workout: "5,000 m", "20:00", "30 s on · 30 s off × 8". */
 export const clockWords = (s: number): string => {
@@ -78,8 +87,9 @@ export function saidTime(sec: number): string {
 export function pieceWords(key: string): string {
   if (key === "free") return "Just row";
   const [k, v = ""] = key.split(":");
-  if (k === "dist") return `${Number(v).toLocaleString("en-US")} m`;
-  if (k === "time") return saidTime(Number(v));
+  /* No target said yet (a PM5 just set, before the piece starts): the kind alone, never "0 m". */
+  if (k === "dist") return Number(v) > 0 ? `${Number(v).toLocaleString("en-US")} m` : "A distance";
+  if (k === "time") return Number(v) > 0 ? saidTime(Number(v)) : "A time";
   if (k === "cal") return `${v} cal`;
   if (k === "int") {
     const n = Number(v.slice(1));
@@ -166,6 +176,7 @@ async function onIt(read: () => MonitorSaid | null, w: Workout, since: number): 
    would stop a workout that did). A write that fails outright is tried once more, then throws. */
 export async function sendWorkout(send: (bytes: number[]) => Promise<void>, w: Workout, read?: () => MonitorSaid | null): Promise<void> {
   const frames = workoutFrames(w);
+  sentKey = pieceKey(w);
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       await writeFrames(send, frames);
