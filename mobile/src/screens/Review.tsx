@@ -26,7 +26,8 @@ import { Pages } from "./Pages";
 import { Axes, Box, BOX_PAD, Key, Lab, PAD, pathOf } from "./reviewBits";
 import { readingOf, readStrokesOf, type PastRec } from "../erg/reading";
 import { dragAlong } from "../erg/dragAlong";
-import { heartAlong } from "../erg/heartAlong";
+import { heartAlong, heartZones, type HeartZones } from "../erg/heartAlong";
+import { devFor } from "../arcade/gate";
 
 import { TelemetryBox } from "../TelemetryBox";
 
@@ -95,6 +96,7 @@ export function Review({
   own = false,
   history,
   stroke,
+  heartMax,
   name,
   onPlan,
 }: {
@@ -111,6 +113,8 @@ export function Review({
   history?: HistRow[] | null;
   /* The rower's usual rate and length, for the ROWER TYPE (Field.tsx rowerType). */
   stroke?: { rows: number; rate: number; length: number } | null;
+  /* The heart's ceiling off the site, for the zones; without it the row's own highest beat is the ceiling. */
+  heartMax?: { seen: number | null; est: number | null } | null;
   /* Somebody else's first name; none on the viewer's own row. */
   name?: string | null;
   /* Opens the Planner: a cue of the rower's own plan is pressed (owner,
@@ -584,9 +588,14 @@ export function Review({
       {w > 0 && heart ? (() => {
         const part = range ? heart.pts.filter((p) => p.x > range.from && p.x <= range.to + 0.5) : heart.pts;
         const pts = thinPoints(part);
+        const zones = devFor(who) ? heartZones(state.doc.samples, Math.max(heartMax?.seen ?? 0, heartMax?.est ?? 0, heart.hi), range) : null;
         return pts.length >= 3 ? (
           <Box title="Heart rate" note={only || `${heart.avg} average · ${heart.hi} high`}>
             <Along pts={pts} avg={Math.round(part.reduce((a, p) => a + p.y, 0) / part.length)} w={cw} head="BEATS A MINUTE" unit="BPM" name="Heart rate" />
+            {/* THE ZONES, in ROW Dev (owner, 2026-12-17: "Heart rate zones on every row, once the watch sends"):
+                the time in each of five, of the highest of three ceilings: the rower's highest beat on
+                record, their age's, this row's. A split pressed in the table narrows them as it does the line. */}
+            {zones ? <Zones z={zones} w={cw} byAge={(heartMax?.est ?? 0) >= zones.max} /> : null}
           </Box>
         ) : null;
       })() : null}
@@ -1293,6 +1302,33 @@ function WorkPerStroke({ pts: all, avg, trend, usual, w }: { pts: XY[]; avg: XY[
 
 /* THE DRAG FACTOR ALONG THE ROW (erg/dragAlong.ts): the monitor's own figure, smoothed, by the
  * meter; the dashed rule is the row's average. A finger across it reads the drag at that meter. */
+/* TIME IN EACH HEART RATE ZONE: the hardest first, one hue, heavier as the zone climbs (erg/heartAlong.ts). */
+function Zones({ z, w, byAge }: { z: HeartZones; w: number; /* The ceiling is their age's, not a beat they have rowed. */ byAge: boolean }) {
+  const top = Math.max(...z.zones.map((x) => x.seconds), 1);
+  const lab = { fontFamily: F.mono, fontSize: 10, letterSpacing: 1.2, color: C.gray } as const;
+  return (
+    <View style={{ width: w, marginTop: 14 }}>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 8 }}>
+        <Text style={lab}>TIME IN ZONE</Text>
+        <Text style={lab}>{`MAX ${z.max} · ${byAge ? "BY AGE" : "YOUR HIGHEST"}`}</Text>
+      </View>
+      {[...z.zones].reverse().map((x, i, all) => {
+        const next = i > 0 ? all[i - 1].from - 1 : null;
+        return (
+          <View key={x.n} accessible accessibilityLabel={`Zone ${x.n}, ${clockOf(x.seconds, false)}`} style={{ flexDirection: "row", alignItems: "center", height: 26 }}>
+            <Text style={{ width: 20, fontFamily: F.black, fontSize: 14, color: C.ink }}>{x.n}</Text>
+            <Text style={[lab, { width: 76 }]}>{next === null ? `${x.from}+` : x.n === 1 ? `UNDER ${next + 1}` : `${x.from}–${next}`}</Text>
+            <View style={{ flex: 1, height: 12, borderRadius: 3, backgroundColor: C.line, overflow: "hidden" }}>
+              <View style={{ width: `${(x.seconds / top) * 100}%`, height: 12, borderRadius: 3, backgroundColor: C.accent, opacity: 0.28 + 0.18 * (x.n - 1) }} />
+            </View>
+            <Text style={{ width: 62, textAlign: "right", fontFamily: F.bold, fontSize: 14, color: x.seconds >= 1 ? C.ink : C.gray, fontVariant: ["tabular-nums"] }}>{x.seconds >= 1 ? clockOf(x.seconds, false) : "–"}</Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
 function Along({ pts, avg, w, head, unit, name }: { pts: XY[]; avg: number | null; w: number; head: string; unit: string; name: string }) {
   const [at, setAt] = useState<number | null>(null);
   const H = 190;

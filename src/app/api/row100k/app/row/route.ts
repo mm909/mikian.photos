@@ -35,7 +35,7 @@ export async function GET(req: Request) {
     if (!/^[a-z0-9]{1,40}$/i.test(id)) return no("No such row.", 404);
     const e = await db.rowEntry.findFirst({
       where: { id, challenge: CHALLENGE },
-      select: { id: true, participantId: true, day: true, meters: true, seconds: true, title: true, caption: true, photos: true, createdAt: true, participant: { select: { displayName: true, rowerNumber: true } } },
+      select: { id: true, participantId: true, day: true, meters: true, seconds: true, title: true, caption: true, photos: true, createdAt: true, participant: { select: { displayName: true, rowerNumber: true, birthday: true } } },
     });
     if (!e) return no("No such row.", 404);
 
@@ -103,6 +103,24 @@ export async function GET(req: Request) {
           .findFirst({ where: { entryId: e.id }, select: { id: true, device: true, simulated: true, startedAt: true, tenths: true, avgWatts: true, avgSpm: true, avgHr: true, dragFactor: true, strokes: true, ...(full ? { data: true } : {}) } })
           .catch(() => null);
 
+    /* THE HEART'S CEILING, for the zones on a row with a heart rate (owner, 2026-12-17: "Heart rate zones on
+     * every row, once the watch sends"). Two readings, the app takes the higher: the highest beat any of
+     * this rower's recordings holds (the monitor's own summary), and what their age gives (208 less 0.7 a
+     * year, Tanaka), when they gave a birthday. Only with the recording, so only to its rower and an admin. */
+    let heart: { seen: number | null; est: number | null } | null = null;
+    if (t && full && t.avgHr) {
+      const seen = await db.$queryRaw<{ hi: number | null }[]>`
+        SELECT max(v)::int AS hi FROM (
+          SELECT CASE WHEN ("data"->'summary'->'s39'->>'maxHeartRate') ~ '^[0-9]{2,3}$' THEN ("data"->'summary'->'s39'->>'maxHeartRate')::int END AS v
+          FROM "RowTelemetry" WHERE "participantId" = ${e.participantId} AND "avgHr" IS NOT NULL AND ("simulated" = false OR ${t.simulated})
+        ) x WHERE v BETWEEN 60 AND 240`
+        .then((r) => r[0]?.hi ?? null)
+        .catch(() => null);
+      const born = e.participant.birthday;
+      const age = born ? (Date.parse(`${e.day}T12:00:00Z`) - born.getTime()) / (365.25 * 86_400_000) : null;
+      heart = { seen, est: age !== null && age >= 10 && age <= 100 ? Math.round(208 - 0.7 * age) : null };
+    }
+
     return NextResponse.json(
       {
         ok: true,
@@ -137,6 +155,7 @@ export async function GET(req: Request) {
           usual,
           history,
           stroke,
+          heart,
           likes: await db.rowLike.count({ where: { entryId: e.id } }).catch(() => 0),
           liked: viewer.myParticipantId ? !!(await db.rowLike.findUnique({ where: { entryId_participantId: { entryId: e.id, participantId: viewer.myParticipantId } }, select: { id: true } }).catch(() => null)) : false,
           comments: await db.rowComment.count({ where: { entryId: e.id, deletedAt: null } }).catch(() => 0),

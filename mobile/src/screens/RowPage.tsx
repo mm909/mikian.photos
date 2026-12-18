@@ -96,6 +96,8 @@ type RowData = {
    * and length, for its ROWER TYPE. Absent from a site not yet updated. */
   history?: HistRow[] | null;
   stroke?: { rows: number; rate: number; length: number } | null;
+  /* The heart's ceiling for the zones: the highest beat in the rower's recordings, and their age's. */
+  heart?: { seen: number | null; est: number | null } | null;
   canShare: boolean;
   canReel: boolean;
   likes?: number;
@@ -357,7 +359,7 @@ export function RowPage({
           should be comparing it against his, not including mine"): only
           the viewer's own row is read against them. Somebody else's is
           read against their own rows, from the site (`history`). */}
-      {doc ? <Review row={{ id: r.id, day: r.day, meters: r.meters ?? 0 }} rows={r.mine ? rows : NO_ROWS} doc={doc} onMetric={onMetric} onPlan={r.mine ? onPlan : undefined} own={r.mine} history={r.history} stroke={r.stroke} name={r.mine ? null : r.name.split(" ")[0] || r.name} /> : null}
+      {doc ? <Review row={{ id: r.id, day: r.day, meters: r.meters ?? 0 }} rows={r.mine ? rows : NO_ROWS} doc={doc} onMetric={onMetric} onPlan={r.mine ? onPlan : undefined} own={r.mine} history={r.history} stroke={r.stroke} heartMax={r.heart} name={r.mine ? null : r.name.split(" ")[0] || r.name} /> : null}
 
       {fresh ? <Btn label="Done" onPress={onDone} style={{ marginTop: 34 }} /> : null}
 
