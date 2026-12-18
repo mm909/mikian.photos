@@ -8,6 +8,7 @@ import { RaceLive } from "./RaceLive";
 import { useErgNow } from "../erg/raceDayLive";
 import { BACKYARD_PATH, backyardKick, openBackyard, type YardLine } from "../live/backyard";
 import { choose, type Workout } from "../erg/workout";
+import { metersKick } from "../live/metersEvent";
 
 /* 8 × 30 s ON, 30 s OFF ON THE PHONE (owner, 2026-12-15, after the gym: the phone reset at each
    interval and took each rest for a stop). The demo erg rows the interval workout the picker writes
@@ -95,6 +96,52 @@ function BackyardSims() {
   );
 }
 
+/* BACKYARD ROW, THE METERS EVENT, REHEARSED (owner, 2026-12-17: "an event where people can just join ...
+   their meters count towards a total for the room ... and there's a live leaderboard"). The event opened
+   now on a window of its own, with ten made-up rowers logging rows and rowing live beside whoever really
+   is (row it yourself and you are on it), so the total, ROWING NOW and the board all move: on the events
+   tab's card, its page, and the stream overlay the page's admin lines give the address of. Four moments,
+   and PUT IT BACK. Only this phone's admin sees it; nothing is written but the switch (the site's
+   devSims.ts), and it lapses by itself two hours on. */
+const METERS_SIMS: { when: "soon" | "open" | "long" | "over"; label: string }[] = [
+  { when: "soon", label: "Opens in 1 min" },
+  { when: "open", label: "40 min in" },
+  { when: "long", label: "5 hours in" },
+  { when: "over", label: "Over" },
+];
+function MetersSims({ on, reload }: { on: { state: string; start: number } | null; reload: () => Promise<void> }) {
+  const [busy, setBusy] = useState("");
+  const [bad, setBad] = useState("");
+  const go = async (key: string, body: Record<string, unknown>) => {
+    setBusy(key);
+    setBad("");
+    try {
+      await api(SIMS, { body: { kind: "meters", ...body } });
+      await Promise.all([reload(), metersKick()]);
+    } catch (e) {
+      setBad(e instanceof Error ? e.message : "That didn't work.");
+    } finally {
+      setBusy("");
+    }
+  };
+  const chip = (key: string, words: string, body: Record<string, unknown>, fill = false) => (
+    <Pressable key={key} accessibilityRole="button" accessibilityLabel={`Backyard Row. ${words}`} disabled={!!busy} onPress={() => void go(key, body)} hitSlop={4} style={({ pressed }) => ({ height: 36, paddingHorizontal: 12, borderRadius: 8, borderWidth: 1, borderColor: C.ink, backgroundColor: fill ? C.ink : "transparent", justifyContent: "center", opacity: pressed || (busy && busy !== key) ? 0.5 : 1 })}>
+      {busy === key ? <ActivityIndicator color={fill ? C.paper : C.ink} /> : <Text style={label(10, fill ? C.paper : C.ink)}>{words}</Text>}
+    </Pressable>
+  );
+  return (
+    <View style={{ paddingVertical: 14, borderBottomWidth: 1, borderColor: C.line }}>
+      <Text style={{ fontFamily: F.bold, fontSize: 17, color: C.ink }}>Backyard Row, everyone's meters</Text>
+      <Text style={[label(10), { marginTop: 4 }]}>{on ? `On · ${on.state === "before" ? `opens ${clock(on.start)}` : on.state} · Events tab` : "Ten made-up rowers · Events tab"}</Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
+        {METERS_SIMS.map((m) => chip(m.when, m.label, { on: true, when: m.when }))}
+        {on ? chip("off", "Put it back", { on: false }, true) : null}
+      </View>
+      {bad ? <Text style={[label(10, C.accent), { marginTop: 10 }]}>{bad}</Text> : null}
+    </View>
+  );
+}
+
 /* THE DEV APP'S RACE TOOLS, on Settings › Developer in ROW Dev (owner, 2026-12-14). An admin's.
  *
  *   SIMULATIONS  ("I need sample races to be live ... a person just rowing live ... a lobby that
@@ -109,7 +156,7 @@ function BackyardSims() {
  *   ERGS         ("a list of rowers that we have data from, like how many rowers have we connected
  *                to"): every PM5 by its name, how many rows on it, the meters, when last, who. */
 
-type Sims = { testwave?: { wave: number; start: number; format: string; in: number; mine: boolean } | null; race?: { id: string; title: string; startsAt: number; field: number } | null; solo: boolean; lobby: { id: string; title: string; startsAt: number; meters?: number } | null; raceday: { wave: number; start: number } | null };
+type Sims = { meters?: { state: string; start: number } | null; testwave?: { wave: number; start: number; format: string; in: number; mine: boolean } | null; race?: { id: string; title: string; startsAt: number; field: number } | null; solo: boolean; lobby: { id: string; title: string; startsAt: number; meters?: number } | null; raceday: { wave: number; start: number } | null };
 const SIMS = "/api/row100k/app/dev/sims";
 const label = (size: number, color = C.gray) => ({ fontFamily: F.mono, fontSize: size, letterSpacing: size * 0.12, color, textTransform: "uppercase" as const });
 
@@ -187,6 +234,7 @@ export function SimsPage() {
           ) : null}
           {row("raceday", "Race day 2, mid-race", "Opt in › Race day 2 › Live now", !!data.raceday)}
           <BackyardSims />
+          <MetersSims on={data.meters ?? null} reload={reload} />
           <IntervalSim />
         </View>
       ) : null}

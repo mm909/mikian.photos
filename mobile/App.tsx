@@ -31,6 +31,7 @@ import { BadgeSlot, MARKS_STILL, Mark, RowLockupIn, type MarkKind } from "./src/
 import { LookCtx, loadLook, saveLook } from "./src/look";
 import { BoardScreen, loadBoardMonths, monthMark, pickBoardMonth, useBoardMonth } from "./src/screens/Board";
 import { M2dFaqPage, M2dScreen, m2dTop } from "./src/screens/M2D";
+import { BackyardRowScreen, backyardRowTop } from "./src/screens/BackyardRow";
 import { ShareModal, type ShareMenuProps } from "./src/screens/ShareMenu";
 import { FeedScreen } from "./src/screens/Feed";
 import { BestsScreen, ProfileScreen } from "./src/screens/Profile";
@@ -824,6 +825,9 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
                     setEvt(e);
                   }}
                 />
+              ) : evt.kind === "meters" ? (
+                /* Backyard Row, the meters event, ROW Dev's (BackyardRow.tsx). Its one button is the +. */
+                <BackyardRowScreen onRower={ev.openRower} onRow={ev.tapPlus} onScrollDir={setAway} />
               ) : evt.kind === "m2d" ? (
                 <M2dScreen onRower={ev.openRower} onScrollDir={setAway} onShareables={() => setShareables({ cat: "m2d" })} onFaqPage={(focus) => ev.push({ kind: "m2dfaq", focus })} onConcept2={() => ev.push({ kind: "settings", page: "concept2" })} />
               ) : (
@@ -924,6 +928,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
        with the number. The like 1026, 1126, 0926"). */
     if (t === "board" && evt?.kind === "month") return { mark: monthName(evt.key), kind: "month" };
     if (t === "board" && evt?.kind === "m2d") return { mark: "M2D", kind: "word" };
+    if (t === "board" && evt?.kind === "meters") return { mark: "BACKYARD ROW", kind: "word" };
     /* The board's month, "11/26", with the month in the blue (owner,
      * 2026-11-23: "where the 100K is ... that's where we should put the
      * November 2026 ... I think I like the 11/26 ... we'll make the month
@@ -982,7 +987,8 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
      whole way up the top"): the head and the strip over it take the sky of the month's peak, white on it
      (MonthLooks.tsx monthTop). `topBg` is the colour of whichever page owns the top, or null. */
   /* M2D's tab wears its own colours to the top too (owner, 2026-12-16 night, M2D.tsx m2dTop). */
-  const topBg = blackTop ? "#000" : evt?.kind === "month" && monthLook ? monthTop(evt.key) : evt?.kind === "m2d" ? m2dTop() : null;
+  /* And Backyard Row its sky (BackyardRow.tsx backyardRowTop). */
+  const topBg = blackTop ? "#000" : evt?.kind === "month" && monthLook ? monthTop(evt.key) : evt?.kind === "m2d" ? m2dTop() : evt?.kind === "meters" ? backyardRowTop() : null;
   const plusFor = (t: Tab) => (t === "board" && topBg ? plusBlack : plusButton);
   const plusButton = (
     <Pressable accessibilityRole="button" accessibilityLabel={rowing ? "Back to the row in progress" : clubOpen ? "Row Club is open" : "Log a row"} onPress={tapPlus} hitSlop={8} style={raceDayLook ? (st) => [typeof press === "function" ? press(st) : press, { backgroundColor: "#000", borderRadius: 9, padding: 3 }] : press}>

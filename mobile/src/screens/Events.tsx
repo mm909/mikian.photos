@@ -5,6 +5,7 @@ import { api, peek, type BoardData } from "../api";
 import { devFor } from "../arcade/gate";
 import { useBackyard } from "../live/backyard";
 import { BackyardCard } from "./Backyard";
+import { BackyardRowCard } from "./BackyardRow";
 import { useSession } from "../session";
 import { C, F, fmtInt, isDark } from "../theme";
 import { useLoad, useScrollDir } from "../ui";
@@ -41,7 +42,7 @@ import { MonthCard, leftWords, type MonthFigs } from "./MonthLooks";
  * them). The races rowers start (lobbies) were the owner's dev app's until 12-16; now every rower's,
  * with Events and Races apart (the Switch) and the one race card (RaceCards.tsx). */
 
-export type EventKey = { kind: "rd2" } | { kind: "rd1" } | { kind: "m2d" } | { kind: "month"; key: string } | { kind: "past" } | { kind: "race"; id: string } | { kind: "history" };
+export type EventKey = { kind: "rd2" } | { kind: "rd1" } | { kind: "m2d" } | { kind: "month"; key: string } | { kind: "past" } | { kind: "race"; id: string } | { kind: "history" } | /* Backyard Row, the meters event (BackyardRow.tsx), ROW Dev's. */ { kind: "meters" };
 type Card = { key: EventKey; when: string; live: boolean; title: string; mine: string; bar?: number; all: string; flag?: string; /* The month on the water, in numbers, for ROW Dev's card of it (MonthLooks.tsx). */ figs?: MonthFigs; /* Race day 2's card (12-16c): the iris's kind. */ iris?: "single" | "double" };
 export type { Race } from "./RaceCards";
 
@@ -256,6 +257,10 @@ export function EventsScreen({ onOpen, onScrollDir }: { onOpen: (e: EventKey) =>
   const whole = useWhole(e.racesHad ? e.races.map((r) => r.id) : null);
   const events = [e.race, e.now, e.m2d].filter((c): c is Card => !!c);
   const eventCards = events.map((c) => (c.figs && monthLook ? <MonthCard key={JSON.stringify(c.key)} f={c.figs} onPress={() => onOpen(c.key)} /> : c.key.kind === "m2d" ? <M2dCard key="m2d" when={c.when} live={!!c.live} mine={c.mine} all={c.all} onPress={() => onOpen(c.key)} /> : <EventCard key={JSON.stringify(c.key)} c={c} dev onPress={() => onOpen(c.key)} />));
+  /* BACKYARD ROW AT THE HEAD OF THE EVENTS, ROW DEV'S (owner, 2026-12-17: "an event where people can just
+     join"; "On the main screen it needs to have a counter"): the meters event's card, its total live. Not
+     mounted, so nothing read, on the store app; over, it is among the past ones (BackyardRow.tsx). */
+  const metersCard = devApp ? <BackyardRowCard key="meters" past={past} onPress={() => onOpen({ kind: "meters" })} /> : null;
   const openRace = (id: string) => onOpen({ kind: "race", id });
   const door = useRaceDoor({ onRoom: (r) => openRace(r.id), reload: () => void e.reload() });
   /* THE SAME LIST AS THE RACES PAGE (owner, 2026-12-16 night: "The races page and the events tab's races side
@@ -312,6 +317,7 @@ export function EventsScreen({ onOpen, onScrollDir }: { onOpen: (e: EventKey) =>
   return (
     <ScrollView {...dir} refreshControl={pull} style={[{ flex: 1, backgroundColor: C.paper }, underStyle]} contentContainerStyle={{ padding: 20, paddingBottom: 140 }}>
       <Segments side={side} hot={!past && hot} onPick={setSide} plus={!past && side === "races" && !devApp ? door.open : undefined} />
+      {side === "events" ? metersCard : null}
       {past ? (side === "events" ? pastEventCards : pastRaceCards) : side === "events" ? eventCards : raceSide}
       {door.el}
     </ScrollView>
