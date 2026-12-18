@@ -438,5 +438,27 @@ ROW review sheet, 12-16 night (real screenshots of the ROW Dev build, main c6804
 | 343 | Decisions 12-17 | ASK | Search |
 | 344 | Decisions 12-17 | ASK | Further down |
 | 345 | Decisions 12-17 | ASK | A racer’s heart, in the app |
+| 346 | + menu flow 12-17 | FLOW | The + menu |
+| 347 | + menu flow 12-17 | FLOW | Log |
+| 348 | + menu flow 12-17 | FLOW | Start a race |
+| 349 | + menu flow 12-17 | FLOW | The yard on now |
+| 350 | + menu flow 12-17 | FLOW | The + menu |
+| 351 | + menu flow 12-17 | FLOW | Tap Workout |
+| 352 | + menu flow 12-17 | FLOW | Log |
+| 353 | + menu flow 12-17 | FLOW | Press Connect on the PM5 |
+| 354 | + menu flow 12-17 | FLOW | The monitor |
+| 355 | + menu flow 12-17 | FLOW | End: Log or Discard |
+| 356 | + menu flow 12-17 | FLOW | Tap Race |
+| 357 | + menu flow 12-17 | FLOW | The races, a code box on top |
+| 358 | + menu flow 12-17 | FLOW | Its room: Opt in, connect |
+| 359 | + menu flow 12-17 | FLOW | A code’s room |
+| 360 | + menu flow 12-17 | FLOW | The races |
+| 361 | + menu flow 12-17 | FLOW | Start a race |
+| 362 | + menu flow 12-17 | FLOW | Backyard picked |
+| 363 | + menu flow 12-17 | FLOW | The yard’s room |
+| 364 | + menu flow 12-17 | FLOW | Tap Log by hand |
+| 365 | + menu flow 12-17 | FLOW | The form |
+| 366 | + menu flow 12-17 | FLOW | Filled |
+| 367 | + menu flow 12-17 | FLOW | The row’s page |
 
-Next free number: **346**.
+Next free number: **368**.
