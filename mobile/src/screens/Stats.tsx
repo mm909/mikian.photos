@@ -96,7 +96,7 @@ const num = (v: unknown): v is number => typeof v === "number" && Number.isFinit
  * if it were counted, and never as all or none. */
 const about = (share: number) => `about ${Math.max(1, Math.min(99, Math.round(share * 100)))}%`;
 
-export function StatsScreen({ onRower, onRow, onRankings, onScrollDir, onShareables }: { onRower: (n: number) => void; onRow?: (id: string) => void; onRankings?: (period: string, rec: string) => void; onScrollDir?: (down: boolean) => void; /* The month's Shareables page, for the month shown. */ onShareables?: (t: MonthShareTarget) => void }) {
+export function StatsScreen({ onRower, onRow, onRankings, onScrollDir, onShareables, stamp = 0 }: { /* Moves when a row is logged (App.tsx), so the totals here read again. */ stamp?: number; onRower: (n: number) => void; onRow?: (id: string) => void; onRankings?: (period: string, rec: string) => void; onScrollDir?: (down: boolean) => void; /* The month's Shareables page, for the month shown. */ onShareables?: (t: MonthShareTarget) => void }) {
   const dir = useScrollDir(onScrollDir);
   const { me } = useSession();
   /* THE CURRENT MONTH FIRST (owner, 2026-11-26: "on the stats page, let's
@@ -126,10 +126,10 @@ export function StatsScreen({ onRower, onRow, onRankings, onScrollDir, onShareab
   };
   const [slot, setSlot] = useState<number | null>(null);
   const path = `/api/row100k/stats${period ? `?m=${period}` : ""}`;
-  const { data, error, loading, reload } = useLoad(() => api<{ data: Payload }>(path), [path, me.me?.rowerNumber], path);
+  const { data, error, loading, reload } = useLoad(() => api<{ data: Payload }>(path), [path, me.me?.rowerNumber, stamp], path);
   /* The rower's own half of the field's cards, when somebody is signed in. */
   const minePath = me.me ? `/api/row100k/app/standing${period ? `?m=${period}` : ""}` : null;
-  const own = useLoad(() => (minePath ? api<Standing>(minePath) : Promise.resolve(null)), [minePath, me.me?.rowerNumber], minePath);
+  const own = useLoad(() => (minePath ? api<Standing>(minePath) : Promise.resolve(null)), [minePath, me.me?.rowerNumber, stamp], minePath);
   const [cardW, setCardW] = useState(0);
   if (!data) return <Waiting error={error} onRetry={reload} />;
   const s = data.data;

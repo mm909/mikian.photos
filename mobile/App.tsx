@@ -839,7 +839,7 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
       ),
     [ev, evt, stamp, monthLook],
   );
-  const statsPane = useMemo(() => <StatsScreen onRower={ev.openRower} onRow={ev.openRow} onRankings={(period, rec) => ev.push({ kind: "rankings", period, rec })} onScrollDir={setAway} onShareables={ev.monthShareables} />, [ev]);
+  const statsPane = useMemo(() => <StatsScreen onRower={ev.openRower} onRow={ev.openRow} onRankings={(period, rec) => ev.push({ kind: "rankings", period, rec })} onScrollDir={setAway} onShareables={ev.monthShareables} stamp={stamp} />, [ev, stamp]);
   const profilePane = useMemo(
     () => (
       <ProfileScreen key={stamp} onLocker={() => ev.push({ kind: "locker" })} onM2dFaq={() => ev.push({ kind: "m2dfaq" })} onPlus={ev.onPlus} onEdit={() => ev.push({ kind: "settings", page: "account" })} onRow={ev.openRow} onPeople={ev.openPeople} onErg={(id) => ev.push({ kind: "erg", id })} onBest={(num, best) => ev.push({ kind: "bests", num, best })} onTelemetryLog={(num, device) => ev.push({ kind: "telemetrylog", num, device })} onDragFactor={(num) => ev.push({ kind: "dragfactor", num })} onScrollDir={setAway} onWatch={ev.openWatch} onSetup={() => setSetupOpen(true)} onLog={() => ev.openLog()} onLogByHand={() => ev.openLog(true)} />

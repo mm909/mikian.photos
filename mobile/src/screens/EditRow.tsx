@@ -307,6 +307,14 @@ export function EditRow({ row, onClose, onSaved, onGone, byHand }: { row: Editab
               </View>
             </View>
           ) : null}
+          {/* WHY IT WAS REFUSED, UNDER THE HEAD (the usability audit, 2026-12-18, Fig. 500-502): LOG
+              and Save are pressed up here, and the reason sat at the foot of the page, where the
+              keyboard is. Here it does not scroll away and nothing covers it. */}
+          {error && !busy ? (
+            <Text accessibilityRole="alert" style={{ fontFamily: F.bold, fontSize: 14, lineHeight: 20, color: C.accent, paddingHorizontal: 20, paddingTop: 2, paddingBottom: 10 }}>
+              {error}
+            </Text>
+          ) : null}
           <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 14, paddingBottom: (Platform.OS === "ios" ? 0 : kb) + 60 }}>
             {bare ? <View style={{ marginBottom: 24 }}>{pics()}</View> : null}
             {label("Description")}
@@ -372,7 +380,6 @@ export function EditRow({ row, onClose, onSaved, onGone, byHand }: { row: Editab
 
             {bare ? null : <View style={{ marginTop: 24 }}>{pics()}</View>}
 
-            {error ? <Text style={{ fontFamily: F.sans, fontSize: 14, lineHeight: 20, color: C.accent, marginTop: 18 }}>{error}</Text> : null}
             {held ? <Text style={{ fontFamily: F.sans, fontSize: 14, lineHeight: 20, color: C.ink, marginTop: 18 }}>No signal. The row is kept on this phone and goes up by itself.</Text> : null}
             {onGone && !busy ? (
               <Text

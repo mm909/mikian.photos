@@ -261,6 +261,8 @@ export type FeedItem = {
   /* A row off a monitor that was rowed on another day than it was sent:
    * the day and the clock it was ROWED, which is what a card says. */
   rowed?: { dayKey: string; dayStr: string; clockStr: string };
+  /* The day it was rowed, when the rower logged it for another day than it landed. */
+  dayRowed?: string;
   rowerNumber: number;
   numStr: string;
   name: string;

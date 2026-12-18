@@ -13,7 +13,7 @@ import { GROUNDS, M2D_REELS, REEL_MAX_S, REEL_MIN_S, STRIP, deck, filmFps, keepR
 import type { Row } from "../store";
 import { bestsOf, type BestKey, type HistRow } from "../erg/highlights";
 import { NewBest } from "./NewBest";
-import { C, F, LADDER, fmtClock, fmtInt, fmtPace, isDark, lifetimeTag } from "../theme";
+import { C, F, LADDER, fmtClock, fmtInt, fmtPace, isDark, lifetimeTag, rowedLine } from "../theme";
 import type { Faked } from "./RowScreen";
 import { localToday } from "../pacific";
 import { Avatar, Blocks, Btn, PhotoPair, Pop, TelemetryMark, Waiting, useCount, useLoad, useModalHold, sideways, holdTouches, HeldScroll } from "../ui";
@@ -66,6 +66,8 @@ type RowData = {
   id: string;
   day: string;
   rowedStr: string;
+  /* The day of the clock below, "2026-12-18" (the site's stampParts). */
+  dayKey?: string;
   dayStr: string;
   clockStr: string;
   rowerNumber: number;
@@ -221,7 +223,7 @@ export function RowPage({
             {r.name}
           </Text>
           <Text numberOfLines={1} style={{ fontFamily: F.mono, fontSize: 11, color: C.gray, marginTop: 3 }}>
-            {r.rowedStr} · {r.clockStr}
+            {rowedLine(r)}
             {r.title ? ` · ${r.title}` : ""}
           </Text>
         </Pressable>

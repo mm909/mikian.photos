@@ -40,6 +40,12 @@ export type FeedItem = {
    * the day sections of the site's feed hold together; the phone app, which
    * says the day on every card, prints this one. */
   rowed?: { dayKey: string; dayStr: string; clockStr: string };
+  /* "DEC 17": the day the rower said it was rowed, set only when that is not
+   * the day it landed (a row logged by hand the morning after). The phone
+   * app prints it on a row's square, so the square and the row's own page
+   * say one date (the usability audit, 2026-12-18, Fig. 528-529). The
+   * sections and the order stay the landing's. */
+  dayRowed?: string;
   rowerNumber: number;
   /* "023" */
   numStr: string;

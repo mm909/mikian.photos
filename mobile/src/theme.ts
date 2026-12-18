@@ -101,6 +101,14 @@ export function fmtClock(seconds: number, tenths = true): string {
 /* "1:57.3" -> "1:57", rounded: a split where the tenths are noise (owner,
  * 2026-11-21, of the feed: "we do not need the decimal points. We can just
  * leave it at 157"). Anything that is not a clock is handed back as it is. */
+/* THE LINE UNDER A ROW'S NAME: the day it was rowed, and the clock only when the clock is that
+ * day's. A row logged by hand for another day has the hour it was TYPED IN, which is not an hour it
+ * was rowed (the usability audit, 2026-12-18, Fig. 529: "Dec 17 · 1:15 AM" for a row typed in on
+ * the 18th). `day` is the day rowed and `dayKey` the day of the clock, both "2026-12-17". */
+export function rowedLine(r: { rowedStr: string; clockStr: string; day?: string; dayKey?: string }): string {
+  return r.day && r.dayKey && r.day !== r.dayKey ? r.rowedStr : `${r.rowedStr} · ${r.clockStr}`;
+}
+
 export function wholeSplit(s: string): string {
   const m = /^(\d+):(\d{2})\.(\d)$/.exec(s);
   if (!m) return s;

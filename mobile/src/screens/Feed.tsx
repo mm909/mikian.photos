@@ -609,7 +609,8 @@ function Strip({ it, onRower, onRow, onMenu, onTalk, onShare, onLike, onHold, ga
  * the day small, the meters big, the pace under them. A hidden row keeps
  * only its day. */
 function NoPhoto({ it }: { it: FeedItem }) {
-  const day = it.rowed?.dayStr ?? it.dayStr;
+  /* The day it was ROWED, as the row's own page says it (the usability audit, 2026-12-18). */
+  const day = it.rowed?.dayStr ?? it.dayRowed ?? it.dayStr;
   if (it.masked || !it.metersStr) return <Text style={mono(10, false, C.gray, 0.1)}>{day}</Text>;
   const raw = wholeSplit(it.splitStr);
   const pace = /^[1-9]\d*:\d{2}$/.test(raw) ? raw : "";
@@ -692,7 +693,7 @@ export function RowGrid({ num, mine, onRow, more = 0, empty }: { num: number; mi
         {items.slice(0, shown).map((it) => {
           const photo = face(it);
           return (
-            <Pressable key={it.id} accessibilityRole="link" accessibilityLabel={`Open the row of ${it.dayStr}`} onPress={() => onRow(it.id)} delayLongPress={HOLD_MS} onLongPress={photo ? () => lift(it) : undefined} style={{ width: cell, paddingRight: GAP, paddingBottom: GAP }}>
+            <Pressable key={it.id} accessibilityRole="link" accessibilityLabel={`Open the row of ${it.rowed?.dayStr ?? it.dayRowed ?? it.dayStr}`} onPress={() => onRow(it.id)} delayLongPress={HOLD_MS} onLongPress={photo ? () => lift(it) : undefined} style={{ width: cell, paddingRight: GAP, paddingBottom: GAP }}>
               <View
                 ref={(v) => {
                   squares.current.set(it.id, v);

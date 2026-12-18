@@ -19,6 +19,8 @@ const PAGE = 60;
 type EntryWithParticipant = {
   id: string;
   participantId: string;
+  /* "2026-12-17": the day the rower said it was rowed. */
+  day: string;
   meters: number;
   seconds: number;
   title: string;
@@ -103,6 +105,7 @@ export async function buildFeed(viewer: Viewer, beforeRaw: string, opts: FeedOpt
       select: {
         id: true,
         participantId: true,
+        day: true,
         meters: true,
         seconds: true,
         title: true,
@@ -169,6 +172,7 @@ export async function buildFeed(viewer: Viewer, beforeRaw: string, opts: FeedOpt
 
   const items: FeedItem[] = entries.map((e, i) => {
     const masked = hiddenRow[i];
+    const stamp = rowStamp(e.createdAt, rowedAt.get(e.id));
     return {
       id: e.id,
       absIso: e.createdAt.toISOString(),
@@ -180,7 +184,9 @@ export async function buildFeed(viewer: Viewer, beforeRaw: string, opts: FeedOpt
       // stampParts (view.ts), so they can never disagree about which day a
       // row landed. A row off a monitor prints the clock it was ROWED
       // (rowStamp, view.ts); its day section is still the landing's.
-      ...rowStamp(e.createdAt, rowedAt.get(e.id)),
+      ...stamp,
+      /* Logged for another day than it landed, with no monitor to say when. */
+      dayRowed: !stamp.rowed && e.day !== stamp.dayKey ? fmtDay(e.day).toUpperCase() : undefined,
       rowerNumber: e.participant.rowerNumber,
       numStr: fmtRowerNumber(e.participant.rowerNumber),
       name: e.participant.displayName,

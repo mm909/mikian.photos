@@ -6,7 +6,7 @@ import { M2D_PATH, totalOf, usd, type M2dView } from "./M2D";
 import { useSession } from "../session";
 import { RaceDayPageModal } from "./RaceDayEvent";
 import { api, peek, type Photo } from "../api";
-import { C, F, daysLeftIn, fmtClock, fmtInt, wholeSplit } from "../theme";
+import { C, F, daysLeftIn, fmtClock, fmtInt, rowedLine, wholeSplit } from "../theme";
 import { Zeroed, zeroed } from "../splash";
 import { Avatar, HOLD_MS, Thumb, Waiting, useLoad, useScrollDir } from "../ui";
 import { LiftMenu, whereOnScreen, type Rect, type Spot } from "../lift";
@@ -46,7 +46,7 @@ type Latest = { entryId: string; rowerNumber: number; numStr: string; name: stri
 type Community = { month: string; monthKey: string; monthMeters: number; monthRowers: number; todayMeters: number; todayRows: number; todayRowers: number };
 export type ExploreData = { latest: Latest | null; community: Community; tiles: Tile[] };
 /* What a held tile needs of its row (api/row100k/app/row, as RowPage.tsx reads it). */
-type HeldRow = { id: string; rowerNumber: number; name: string; avatar?: string | null; rowedStr: string; clockStr: string; metersStr: string; splitStr: string; durationStr: string; photos: Photo[]; masked: boolean };
+type HeldRow = { id: string; rowerNumber: number; name: string; avatar?: string | null; rowedStr: string; clockStr: string; day?: string; dayKey?: string; metersStr: string; splitStr: string; durationStr: string; photos: Photo[]; masked: boolean };
 
 const GAP = 2;
 const TURN_MS = 6000;
@@ -617,7 +617,7 @@ export function ExploreView({ onRower, onRow, onScrollDir, onM2d }: { onRower: (
       ) : null}
       {held && held.tile.entryId ? (
         <LiftMenu
-          head={{ name: held.row?.name ?? held.tile.name, sub: held.row ? `${held.row.rowedStr} · ${held.row.clockStr}` : undefined, avatar: held.row?.avatar ?? null, num: held.tile.numStr || held.tile.rowerNumber }}
+          head={{ name: held.row?.name ?? held.tile.name, sub: held.row ? rowedLine(held.row) : undefined, avatar: held.row?.avatar ?? null, num: held.tile.numStr || held.tile.rowerNumber }}
           photo={held.tile.photo}
           photos={held.row && !held.row.masked ? held.row.photos.slice(0, 2) : undefined}
           figures={held.row ? { meters: held.row.metersStr, pace: wholeSplit(held.row.splitStr), time: held.row.durationStr } : { meters: "", pace: "", time: "", loading: true }}

@@ -32,6 +32,7 @@ How the app changes (owner, 2026-12-13; CLAUDE.md "Fixes now, features on Saturd
 
 | Date | What |
 |---|---|
+| 12-18 | FIX, three from the usability audit (.claude/usability-audit-2026-12-18.pdf): Stats reads again the moment a row is logged (it kept the old total until the app was reopened); a refused row says why under the LOG ROW head, not at the foot where the keyboard is; a row logged for an earlier day says one date, the day it was rowed, on its square and on its page |
 | 12-17 | Round 12-17, to all four channels ("Send it"), 8640558F: the log screen as his screenshot (next race, or your own row), races slide in, the start sheet folds, headers all ink; the race card with a head, races at once, pull to refresh, race from anywhere for everyone; the room's one menu, rowers taken out, overlap said on OPT IN; heart rate; one look for watching |
 | 12-16 | FIX: the race day 2 card on the events tab says Opt in, not Sign up |
 | 12-13 | FIX: Google sign-in opens the account chooser at once; no water on the sign-in; a launch with no signal no longer signs you out |
