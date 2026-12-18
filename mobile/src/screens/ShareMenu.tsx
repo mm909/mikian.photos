@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { ActivityIndicator, Image, Modal, Platform, Pressable, ScrollView, StatusBar, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "../safe";
-import { copyLink } from "../files";
+import { copyImage, copyLink, shareFile, type Fetched } from "../files";
 import { CloseIcon, LinkIcon } from "../icons";
 import { localToday } from "../pacific";
 import { useSession } from "../session";
+import { devFor } from "../arcade/gate";
 import { Chip, Dash, Eye, mono } from "../site";
 import { Mark } from "../mark";
-import { M2D_REELS, OWNER_PICS, SKI_DEFAULT, keepSki, savedSki, shareSki, skiUri, TESTERS_DEFAULT, keepTesters, ownerPicUrl, savedTesters, shareOwnerPic, shareTesters, testersUri, copySticker, copyPrint, printUri, sharePrint, type PrintBuild, type PrintLook, type PrintStyle, deck, monthDeck, monthReels, rankStickers, sawStickers, shareSticker, type ReelSource, type Sticker, rowerDeck } from "../stickers";
+import { M2D_REELS, OWNER_PICS, RACE_DAY_CARDS, raceDayCard, raceDayCardName, SKI_DEFAULT, keepSki, savedSki, shareSki, skiUri, TESTERS_DEFAULT, keepTesters, ownerPicUrl, savedTesters, shareOwnerPic, shareTesters, testersUri, copySticker, copyPrint, printUri, sharePrint, type PrintBuild, type PrintLook, type PrintStyle, deck, monthDeck, monthReels, rankStickers, sawStickers, shareSticker, type ReelSource, type Sticker, rowerDeck } from "../stickers";
 import { C, F } from "../theme";
 import { Btn, sideways, useLoad, useModalHold, holdTouches } from "../ui";
 import { MAX_W, colW } from "../layout";
@@ -658,6 +659,7 @@ function Pager({ deckKey, keep, tag, start, empty }: { deckKey?: string; keep: (
 export function OwnerShelf({ rowId, rowerNumber }: { rowId?: string; rowerNumber?: number }) {
   const win = useWindowDimensions();
   const w = colW(win.width) - 40;
+  const { me } = useSession();
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState("");
   const run = async (key: string, job: () => Promise<string>) => {
@@ -733,7 +735,8 @@ export function OwnerShelf({ rowId, rowerNumber }: { rowId?: string; rowerNumber
   };
   return (
     <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 60 }}>
-      <Eye left="Post-row pack" style={{ marginTop: 10 }} />
+      {devFor(me) ? <RaceDayShelf w={w} /> : null}
+      <Eye left="Post-row pack" style={{ marginTop: devFor(me) ? 30 : 10 }} />
       {rowId ? <PackPicker rowId={rowId} rowerNumber={rowerNumber} /> : <Text style={[mono(10, false, C.gray, 0.06), { lineHeight: 15 }]}>Open SHARE from a row for its pack.</Text>}
       {OWNER_PICS.map((p) => (
         <View key={p.file} style={{ marginTop: 30 }}>
@@ -780,6 +783,66 @@ export function OwnerShelf({ rowId, rowerNumber }: { rowId?: string; rowerNumber
       </View>
       {note ? <Text style={[mono(10, false, C.gray, 0.06), { marginTop: 14, textAlign: "center" }]}>{note}</Text> : null}
     </ScrollView>
+  );
+}
+
+/* RACE DAY 2'S CARDS AT THE HEAD OF MINE (owner, 2026-12-17: "I need those race day shareables to
+ * be put in the My section on the dev application"). The board's ten (stickers.ts RACE_DAY_CARDS),
+ * which until now sat three screens down (race day 2's page, See who's racing, Shareables): in a
+ * row to swipe, the one pressed ringed and named at the head, SHARE and COPY under them as
+ * everywhere, each button saying what it did. ROW Dev's, as he asked. */
+function RaceDayShelf({ w }: { w: number }) {
+  const [pics, setPics] = useState<Record<string, Fetched>>({});
+  const [fail, setFail] = useState("");
+  const [at, setAt] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState<{ copy?: string; share?: string }>({});
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    let live = true;
+    for (const [v] of RACE_DAY_CARDS)
+      raceDayCard(v)
+        .then((f) => live && setPics((o) => ({ ...o, [v]: f })))
+        .catch((e) => live && setFail(e instanceof Error ? e.message : "The cards did not come."));
+    return () => {
+      live = false;
+      if (timer.current) clearTimeout(timer.current);
+    };
+  }, []);
+  const [style, label] = RACE_DAY_CARDS[at];
+  const pic = pics[style];
+  const run = async (k: "copy" | "share", job: (f: Fetched) => Promise<string>, failed: string) => {
+    if (!pic) return;
+    setBusy(true);
+    let v = failed;
+    try {
+      v = await job(pic);
+    } catch {
+      /* `failed` says it. */
+    }
+    setBusy(false);
+    if (timer.current) clearTimeout(timer.current);
+    setSaid(v ? { [k]: v } : {});
+    timer.current = setTimeout(() => setSaid({}), 2000);
+  };
+  const cw = Math.round(Math.min(180, (w - 10) / 2.25));
+  return (
+    <View>
+      <Eye left="Race day 2" right={label} style={{ marginTop: 10 }} />
+      <ScrollView horizontal {...sideways} showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 10 }}>
+        {RACE_DAY_CARDS.map(([v, l], i) => (
+          <Pressable key={v} accessibilityRole="button" accessibilityLabel={`Race day 2, ${l}`} accessibilityState={{ selected: i === at }} onPress={() => setAt(i)}>
+            <View style={{ width: cw, aspectRatio: 9 / 16, borderRadius: 12, borderCurve: "continuous", overflow: "hidden", borderWidth: 3, borderColor: i === at ? C.accent : "transparent", backgroundColor: stickerGround(), alignItems: "center", justifyContent: "center" }}>
+              {pics[v] ? <Image source={{ uri: pics[v].uri }} resizeMode="contain" style={{ width: "100%", height: "100%" }} /> : fail ? <Text style={[mono(10, false, C.gray, 0.06), { textAlign: "center", padding: 10, lineHeight: 15 }]}>{fail}</Text> : <ActivityIndicator color={C.gray} />}
+            </View>
+          </Pressable>
+        ))}
+      </ScrollView>
+      <View style={{ flexDirection: "row", gap: 10, marginTop: 12 }}>
+        <Btn label={said.share ?? "Share"} disabled={!pic || busy} onPress={() => void run("share", async (f) => ((await shareFile(f, raceDayCardName(style), "image/png", "public.png")) === "download" ? "Saved" : ""), "Try again")} style={{ flex: 1 }} />
+        <Btn label={said.copy ?? "Copy"} quiet disabled={!pic || busy} onPress={() => void run("copy", async (f) => (await copyImage(f), "Copied"), "Can't copy")} style={{ flex: 1 }} />
+      </View>
+    </View>
   );
 }
 

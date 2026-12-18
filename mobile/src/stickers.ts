@@ -163,6 +163,27 @@ export async function shareOwnerPic(file: string): Promise<"share" | "download" 
   return shareFile(f, file, "image/png", "public.png");
 }
 
+/* RACE DAY 2'S CARDS, THE OWNER'S TEN (the site's /api/row100k/raceday2/board/card, which draws
+ * ROW, ROW and the Strip, the date and the roster for an admin alone): race day's own Shareables
+ * page (RaceDay.tsx BoardCards) and, in ROW Dev, the head of MINE (owner, 2026-12-17: "I need
+ * those race day shareables to be put in the My section on the dev application"). The logos card
+ * first (owner, 2026-12-11: "just row, the strip barbell, race day 2"). Drawn again at each
+ * opening, never kept: the seats on them move. */
+export const RACE_DAY_CARDS = [
+  ["row", "ROW"],
+  ["rowstrip", "ROW and the Strip"],
+  ["logos", "Race day 2"],
+  ["optin", "Opt in"],
+  ["date", "Date and time"],
+  ["seatsleft", "Seats left"],
+  ["singles", "Singles left"],
+  ["doubles", "Doubles left"],
+  ["seats", "The sixty"],
+  ["roster", "Roster"],
+] as const;
+export const raceDayCardName = (style: string) => `race-day-2-${style}.png`;
+export const raceDayCard = (style: string) => fetchFile(`${API}/api/row100k/raceday2/board/card?style=${style}`, raceDayCardName(style), 60_000);
+
 /* THE TESTERS PICTURE'S COUNT IS HIS TO SET (owner, 2026-11-30: "That 10
  * out of 12 needs to be editable"). The file had 10/12 painted in; the site
  * now draws the same picture with the two numbers asked for

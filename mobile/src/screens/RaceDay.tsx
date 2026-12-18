@@ -13,6 +13,7 @@ import { CloseIcon, ShareIcon } from "../icons";
 import { Small } from "./Social";
 import { SignIn } from "./Account";
 import { useSession } from "../session";
+import { RACE_DAY_CARDS } from "../stickers";
 import { devFor } from "../arcade/gate";
 import { RaceLive, RemoteSignup } from "./RaceLive";
 import { RoomErgs } from "./RoomErgs";
@@ -515,19 +516,8 @@ export function RaceDayAd({ s, onClosed, onDismiss }: { s: State | null; onClose
  * swiped as the entry's are, with SHARE and COPY. Open to everyone, signed in or not. */
 type BoardData = { ok: boolean; race: { when: string; venue: string; hours: string; meters: number }; open: boolean; singles: string[]; doubles: [string, string][]; seats: { places: number; taken: number }; kinds: Record<Format, { places: number; taken: number }>; fives?: { singles: (string | null)[]; doubles: [string | null, string | null][] } | null };
 const BOARD = "/api/row100k/raceday2/board";
-/* The logos card first (owner, 2026-12-11: "just row, the strip barbell, race day 2"). */
-const BOARD_CARDS = [
-  ["row", "ROW"],
-  ["rowstrip", "ROW and the Strip"],
-  ["logos", "Race day 2"],
-  ["optin", "Opt in"],
-  ["date", "Date and time"],
-  ["seatsleft", "Seats left"],
-  ["singles", "Singles left"],
-  ["doubles", "Doubles left"],
-  ["seats", "The sixty"],
-  ["roster", "Roster"],
-] as const;
+/* The owner's ten, kept with the shareables (stickers.ts), where MINE shows them too. */
+const BOARD_CARDS = RACE_DAY_CARDS;
 
 export function RaceBoard({ onClose, onOptIn }: { onClose: () => void; onOptIn?: () => void }) {
   const { data, error, reload } = useLoad(() => api<BoardData>(BOARD), [], BOARD);
