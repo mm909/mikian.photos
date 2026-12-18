@@ -503,4 +503,48 @@ ROW review sheet, 12-16 night (real screenshots of the ROW Dev build, main c6804
 | 408 | Overlay looks 12-17 | LOOK | 10 Big numbers: Rowing |
 | 409 | Overlay looks 12-17 | LOOK | 10 Big numbers: Resting |
 
-Next free number: **410**.
+| 410 | Shirts round 2 12-17 | SHIRT | Black Tee: Front: Rowtember |
+| 411 | Shirts round 2 12-17 | SHIRT | Black Tee: Front: Race Day |
+| 412 | Shirts round 2 12-17 | SHIRT | Black Tee: Front: Mark Over Word |
+| 413 | Shirts round 2 12-17 | SHIRT | Black Tee: Front: Mark Opt In |
+| 414 | Shirts round 2 12-17 | SHIRT | Black Tee: Front: Opt In |
+| 415 | Shirts round 2 12-17 | SHIRT | Black Tee: Front: ROW Lockup |
+| 416 | Shirts round 2 12-17 | SHIRT | Black Tee: Front: Hand Word |
+| 417 | Shirts round 2 12-17 | SHIRT | Black Tee: Front: Stroke Study Two |
+| 418 | Shirts round 2 12-17 | SHIRT | Black Tee: Front: Stroke Study |
+| 419 | Shirts round 2 12-17 | SHIRT | Black Tee: Back: Trace Sketch |
+| 420 | Shirts round 2 12-17 | SHIRT | Black Tee: Back: Ruled Sheet |
+| 421 | Shirts round 2 12-17 | SHIRT | Black Tee: Back: Study Sheet |
+| 422 | Shirts round 2 12-17 | SHIRT | Black Tee: Back: River Sketch |
+| 423 | Shirts round 2 12-17 | SHIRT | Black Tee: Back: Handle Lake |
+| 424 | Shirts round 2 12-17 | SHIRT | Black Tee: Back: Black Canyon |
+| 425 | Shirts round 2 12-17 | SHIRT | Black Tee: Back: Whole River |
+| 426 | Shirts round 2 12-17 | SHIRT | Black Tee: Back: Wide Water |
+| 427 | Shirts round 2 12-17 | SHIRT | Black Tee: Back: Quiet Plate |
+| 428 | Shirts round 2 12-17 | SHIRT | Black Tee: Back: Taken Apart |
+| 429 | Shirts round 2 12-17 | SHIRT | White Long Sleeve: River Run |
+| 430 | Shirts round 2 12-17 | SHIRT | White Long Sleeve: Black Canyon |
+| 431 | Shirts round 2 12-17 | SHIRT | White Long Sleeve: Opt In River |
+| 432 | Shirts round 2 12-17 | SHIRT | White Long Sleeve: Red Sun |
+| 433 | Shirts round 2 12-17 | SHIRT | White Long Sleeve: Low Sun |
+| 434 | Shirts round 2 12-17 | SHIRT | White Long Sleeve: Carved Water |
+| 435 | Shirts round 2 12-17 | SHIRT | White Long Sleeve: Just Boats |
+| 436 | Shirts round 2 12-17 | SHIRT | White Long Sleeve: River Chart |
+| 437 | Shirts round 2 12-17 | SHIRT | White Long Sleeve: Red Contours |
+| 438 | Shirts round 2 12-17 | SHIRT | White Long Sleeve: Two Lines |
+| 439 | Shirts round 2 12-17 | SHIRT | White Long Sleeve: Where the words go |
+| 440 | Shirts round 2 12-17 | SHIRT | Both Shirts: The signature |
+| 450 | Shareables plan 12-17 | PLAN | The three pieces of one sticker |
+| 451 | Shareables plan 12-17 | PLAN | The iris as a sticker: clear, to lay over a reel or a story |
+| 452 | Shareables plan 12-17 | PLAN | The picker, opened from a row |
+| 453 | Shareables plan 12-17 | PLAN | A sticker opened: its pieces |
+| 454 | Shareables plan 12-17 | PLAN | From the board or stats |
+| 455 | Shareables plan 12-17 | PLAN | From another rower's profile |
+| 456 | Shareables plan 12-17 | PLAN | From the M2D tab |
+| 457 | Shareables plan 12-17 | PLAN | Posters: whole pictures, same grid |
+| 458 | Shareables plan 12-17 | PLAN | Mine: yours alone |
+| 459 | Shareables plan 12-17 | PLAN | Monday's post: the week, then that week's milestones |
+
+Shirts round 2 is `.claude/shirts-round2-2026-12-17.pdf`; the shareables plan is `.claude/shareables-plan-2026-12-17.pdf`. 441 to 449 and 460 to 479 were not used. 480 to 499 are held for the playing cards sheet (2026-12-18).
+
+Next free number: **500**.
