@@ -16,7 +16,7 @@ export type YardMark = "good" | "missed" | "now" | "next" | "none";
 export type YardRower = { k: string; name: string; num: string; m: number; home: number | null; pace: number; spm: number; on: boolean; age: number; good: number; total: number; marks: YardMark[]; out: boolean; left: boolean };
 export type YardView = { id: string; title: string; host: string; code: string; startsAt: number; everyMin: number; meters: number; yards: number; strict: boolean; sim: boolean; now: number; state: "waiting" | "on" | "over"; n: number; gun: number; next: number; together: number; goodYards: number; onWater: number; rowers: YardRower[] };
 export type YardPage = { view: YardView; me: string; host: boolean; screen: { tv: string; overlay: string } };
-export type YardLine = { id: string; title: string; startsAt: number; everyMin: number; meters: number; yards: number; strict: boolean; state: YardView["state"]; n: number; next: number; together: number; rowers: number; onWater: number; mine: boolean; good: number };
+export type YardLine = { id: string; title: string; /* A made-up one (ROW Dev), and whether it is this rower's. */ sim?: boolean; host?: boolean; startsAt: number; everyMin: number; meters: number; yards: number; strict: boolean; state: YardView["state"]; n: number; next: number; together: number; rowers: number; onWater: number; mine: boolean; good: number };
 
 /* Which page: one of them (`open`), or the sheet that lists them and hosts one. */
 type State = { list: YardLine[]; open: string | null; sheet: boolean };

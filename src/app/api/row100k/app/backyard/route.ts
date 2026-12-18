@@ -49,7 +49,7 @@ export async function GET(req: Request) {
   return yes({
     list: views.map((v) => {
       const mine = v.rowers.find((r) => r.k === `l:${me.id}`);
-      return { id: v.id, title: v.title, startsAt: v.startsAt, everyMin: v.everyMin, meters: v.meters, yards: v.yards, strict: v.strict, state: v.state, n: v.n, next: v.next, together: v.together, rowers: v.rowers.filter((r) => !r.left).length, onWater: v.onWater, mine: !!mine && !mine.left, good: mine?.good ?? 0 };
+      return { id: v.id, title: v.title, sim: v.sim, host: v.hostId === me.id, startsAt: v.startsAt, everyMin: v.everyMin, meters: v.meters, yards: v.yards, strict: v.strict, state: v.state, n: v.n, next: v.next, together: v.together, rowers: v.rowers.filter((r) => !r.left).length, onWater: v.onWater, mine: !!mine && !mine.left, good: mine?.good ?? 0 };
     }),
   });
 }
@@ -65,8 +65,11 @@ export async function POST(req: Request) {
   if (!rl.ok) return no("Slow down.", 429);
   if (body.action === "open") {
     const startsAt = Number(body.startsAt);
-    if (!Number.isFinite(startsAt) || startsAt < Date.now() - 60_000 || startsAt > Date.now() + YEAR_MS) return no("Pick a start in the next year.", 400);
     const sim = body.sim === true && viewer.isAdmin;
+    /* A REHEARSAL MAY START IN THE PAST (owner, 2026-12-17: "test the 23rd from the couch"): a made-up one
+       opened part way through, so yard 3 or the last two minutes is one tap away. The made-up rowers are
+       worked out from the clock, so they are where they would be. */
+    if (!Number.isFinite(startsAt) || startsAt < Date.now() - (sim ? 86_400_000 : 60_000) || startsAt > Date.now() + YEAR_MS) return no("Pick a start in the next year.", 400);
     const s = await openSession(me, { title: str(body.title, 40) || "Backyard row", startsAt, everyMin: int(body.everyMin, sim ? 2 : 15, 240, 60), meters: int(body.meters, sim ? 100 : 500, 50_000, 10_000), yards: int(body.yards, 1, YARDS_MAX, 5), strict: body.strict === true, sim });
     return yes({ id: s.id, code: s.code });
   }

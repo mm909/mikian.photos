@@ -24,6 +24,7 @@ Every feature built behind `devFor` (src/arcade/gate.ts) has a line here until i
 | The racer's monitor in a race, a real PM5 end to end (connect in the room, write-back, the gun, opt out); dead touches after the gun fixed blind 12-15e | RaceRoom.tsx, RowScreen.tsx RaceMonitor | Live with the races 12-16; a real PM5 and two phones still to see it |
 | The row first, then the race (12-17): a racer's monitor stays up until the row is logged, then the row's page for its photos and words, then the results with a YOU card on top | RaceRoom.tsx `rowFirst`, Results `mine` | A real PM5 in a race (the dummy PM5 never logs, so it cannot walk it) |
 | Simulations (a rower live, a race mid-race with 300, race day mid-race) | Settings › Developer › Simulations | Dev tool: stays |
+| Backyard row, rehearsed (12-17): the made-up one opened at a moment (gun in 40 s, mid-yard, resting, the last minutes), 500 m every 3 min or the 23rd's 10,000 m every hour, ten made-up rowers, the last rehearsal taken down as the next opens | Settings › Developer › Simulations; DevRaces.tsx BackyardSims; the site takes a made-up one that began in the past (app/backyard route) | Dev tool: stays; goes with the backyard row |
 | Connect test (several PM5s at once; 5 worked 12-15, 10 untested) | Settings › Developer › Connect test | Dev tool: stays |
 | Ergs (every PM5 we have data from) | Settings › Developer › Ergs | Dev tool: stays |
 | Replay the end of a row | Settings › Developer | Dev tool: stays |

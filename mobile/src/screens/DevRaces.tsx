@@ -6,6 +6,7 @@ import { useLoad } from "../ui";
 import { clock } from "./Lobbies";
 import { RaceLive } from "./RaceLive";
 import { useErgNow } from "../erg/raceDayLive";
+import { BACKYARD_PATH, backyardKick, openBackyard, type YardLine } from "../live/backyard";
 import { choose, type Workout } from "../erg/workout";
 
 /* 8 × 30 s ON, 30 s OFF ON THE PHONE (owner, 2026-12-15, after the gym: the phone reset at each
@@ -38,6 +39,58 @@ function IntervalSim() {
       >
         <Text style={label(10, C.ink)}>Row it</Text>
       </Pressable>
+    </View>
+  );
+}
+
+/* THE BACKYARD ROW, REHEARSED (owner, 2026-12-17, of "a backyard rehearsal in ROW Dev with fake rowers and
+   short yards, so you can test the 23rd from the couch": "We can do this"). The made-up one the host
+   sheet already starts ("Try a short one"), opened at the moment worth looking at: a gun coming, a yard
+   under way, the rest before a gun, the last minutes and the end after them. Two sizes: 500 m every
+   3 minutes, to row every part of it with the demo rower in a quarter of an hour, and the 23rd's own
+   10,000 m every hour, for the numbers the board and the stream pages will carry that day. Ten made-up
+   rowers are in each; the last rehearsal is taken down as the next one opens. */
+const MIN = 60_000;
+type YardSim = { label: string; /* How long ago it began (less than nothing: still to come). */ back: number };
+const YARD_SIMS: { head: string; everyMin: number; meters: number; yards: number; at: YardSim[] }[] = [
+  { head: "500 m every 3 min", everyMin: 3, meters: 500, yards: 4, at: [{ label: "Gun in 40 s", back: -40_000 }, { label: "Mid-yard 2", back: 3 * MIN + 45_000 }, { label: "Resting, gun in 30 s", back: 2 * MIN + 30_000 }, { label: "Last yard, 1 min left", back: 11 * MIN }] },
+  { head: "10,000 m every hour, the 23rd", everyMin: 60, meters: 10_000, yards: 5, at: [{ label: "Yard 3, 33 min in", back: 153 * MIN }, { label: "Resting, gun in 2 min", back: 178 * MIN }, { label: "Last 2 minutes", back: 298 * MIN }] },
+];
+function BackyardSims() {
+  const [busy, setBusy] = useState("");
+  const [bad, setBad] = useState("");
+  const go = async (g: (typeof YARD_SIMS)[number], a: YardSim) => {
+    setBusy(g.head + a.label);
+    setBad("");
+    try {
+      const had = await api<{ list: YardLine[] }>(BACKYARD_PATH);
+      for (const y of had.list) if (y.sim && y.host) await api(BACKYARD_PATH, { body: { action: "cancel", id: y.id } }).catch(() => null);
+      const r = await api<{ id: string }>(BACKYARD_PATH, { body: { action: "open", title: "Backyard row · Sim", startsAt: Date.now() - a.back, everyMin: g.everyMin, meters: g.meters, yards: g.yards, strict: false, sim: true } });
+      backyardKick();
+      openBackyard(r.id);
+    } catch (e) {
+      setBad(e instanceof Error ? e.message : "That didn't work.");
+    } finally {
+      setBusy("");
+    }
+  };
+  return (
+    <View style={{ paddingVertical: 14, borderBottomWidth: 1, borderColor: C.line }}>
+      <Text style={{ fontFamily: F.bold, fontSize: 17, color: C.ink }}>Backyard row, rehearsed</Text>
+      <Text style={[label(10), { marginTop: 4 }]}>Ten made-up rowers · opens its page</Text>
+      {YARD_SIMS.map((g) => (
+        <View key={g.head} style={{ marginTop: 12 }}>
+          <Text style={label(10, C.ink)}>{g.head}</Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
+            {g.at.map((a) => (
+              <Pressable key={a.label} accessibilityRole="button" accessibilityLabel={`${g.head}. ${a.label}`} disabled={!!busy} onPress={() => void go(g, a)} hitSlop={4} style={({ pressed }) => ({ height: 36, paddingHorizontal: 12, borderRadius: 8, borderWidth: 1, borderColor: C.ink, justifyContent: "center", opacity: pressed || (busy && busy !== g.head + a.label) ? 0.5 : 1 })}>
+                {busy === g.head + a.label ? <ActivityIndicator color={C.ink} /> : <Text style={label(10, C.ink)}>{a.label}</Text>}
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      ))}
+      {bad ? <Text style={[label(10, C.accent), { marginTop: 10 }]}>{bad}</Text> : null}
     </View>
   );
 }
@@ -133,6 +186,7 @@ export function SimsPage() {
             </View>
           ) : null}
           {row("raceday", "Race day 2, mid-race", "Opt in › Race day 2 › Live now", !!data.raceday)}
+          <BackyardSims />
           <IntervalSim />
         </View>
       ) : null}
