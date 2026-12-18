@@ -1485,10 +1485,14 @@ function Shell({ dark, erg, init, onNav }: { dark: boolean; erg: ReturnType<type
             }}
           />
         )}
-        {plusUp && plusMenu ? <PlusMenu top={50} onClose={() => setPlusUp(false)} onWorkout={() => openLog()} onByHand={() => openLog(true)} /> : null}
       </View>
       </Padded>
       </View>
+      {/* THE + MENU, OVER THE WHOLE SCREEN (owner, 2026-12-17, a screenshot with the phone's own top
+          strip ringed: "The top of this screen is not covered"). Laid over the safe area and not
+          inside it, so its shade reaches the clock and the bottom edge too; the panel still hangs
+          from the head. */}
+      {plusUp && plusMenu ? <PlusMenu top={insets.top + 50} left={Math.max(0, (win.width - paneW) / 2)} onClose={() => setPlusUp(false)} onWorkout={() => openLog()} onByHand={() => openLog(true)} /> : null}
       {/* Row Club's ten second count, over everything (screens/RowClub.tsx). */}
       <ClubCountdown hidden={!logOn && top?.kind === "club"} />
       {/* A real first touch lands on the rower's own profile, where the

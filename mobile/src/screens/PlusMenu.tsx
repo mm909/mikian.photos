@@ -16,7 +16,7 @@ import { useRaceDoor } from "./Races";
  *   Two lines          log by hand, and a race's code.
  *
  * An overlay in the app, not a Modal: what it opens may be a Modal, and nothing native is taken down under it. */
-export function PlusMenu({ top, onClose, onWorkout, onByHand }: { /* Where the head ends. */ top: number; onClose: () => void; onWorkout: () => void; onByHand: () => void }) {
+export function PlusMenu({ top, left = 0, onClose, onWorkout, onByHand }: { /* Where the head ends. */ top: number; /* Where the app's column starts (an iPad). */ left?: number; onClose: () => void; onWorkout: () => void; onByHand: () => void }) {
   const native = Platform.OS !== "web";
   const a = useRef(new Animated.Value(0)).current;
   const [gone, setGone] = useState(false);
@@ -69,7 +69,7 @@ export function PlusMenu({ top, onClose, onWorkout, onByHand }: { /* Where the h
             <Pressable accessibilityRole="button" accessibilityLabel="Close the menu" onPress={() => leave()} style={{ flex: 1 }} />
           </Animated.View>
           <Animated.View
-            style={{ position: "absolute", left: 10, right: 10, top, maxWidth: 460, borderRadius: 20, backgroundColor: isDark() ? "#141414" : C.paper, borderWidth: isDark() ? 1 : 0, borderColor: line, padding: 12, paddingBottom: 2, shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 20, shadowOffset: { width: 0, height: 8 }, elevation: 12, opacity: a, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [-14, 0] }) }] }}
+            style={{ position: "absolute", left: left + 10, right: 10, top, maxWidth: 460, borderRadius: 20, backgroundColor: isDark() ? "#141414" : C.paper, borderWidth: isDark() ? 1 : 0, borderColor: line, padding: 12, paddingBottom: 2, shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 20, shadowOffset: { width: 0, height: 8 }, elevation: 12, opacity: a, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [-14, 0] }) }] }}
           >
             <View style={{ flexDirection: "row", gap: 10, marginBottom: 12 }}>
               {tile("Workout", "Row on your own", <Lanes n={1} ink={C.onAccent} />, () => leave(onWorkout))}
