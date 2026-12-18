@@ -555,7 +555,57 @@ ROW review sheet, 12-16 night (real screenshots of the ROW Dev build, main c6804
 | 489 | Playing cards 12-18 | CARD | All 13 clubs, and a joker |
 | 490 | Playing cards 12-18 | CARD | All 13 diamonds |
 | 491 | Playing cards 12-18 | CARD | How a row becomes a card (7 of spades, read) |
+| 500 | Usability audit 12-18 | AUDIT | Log by hand, a refused row: the reason at the foot |
+| 501 | Usability audit 12-18 | AUDIT | The same, with a phone keyboard drawn in |
+| 502 | Usability audit 12-18 | AUDIT | Fixed: the reason under the head, in red |
+| 503 | Usability audit 12-18 | AUDIT | Profile on opening, one like waiting: nothing shown |
+| 504 | Usability audit 12-18 | AUDIT | Feed: the bell shows 1 |
+| 505 | Usability audit 12-18 | AUDIT | Fixed: a dot on the house in the bar |
+| 506 | Usability audit 12-18 | AUDIT | The month page: + at top left, no way back drawn |
+| 507 | Usability audit 12-18 | AUDIT | A row page: the arrow at top left |
+| 508 | Usability audit 12-18 | AUDIT | Fixed: the arrow in the + place on an event |
+| 509 | Usability audit 12-18 | AUDIT | Race day 2 from the banner: OPT IN grey, nothing picked |
+| 510 | Usability audit 12-18 | AUDIT | Race day 2 with Singles picked: OPT IN live |
+| 511 | Usability audit 12-18 | AUDIT | The month board after a row: 64,580 |
+| 512 | Usability audit 12-18 | AUDIT | The Stats tab after the same row: still 63,580 |
+| 513 | Usability audit 12-18 | AUDIT | Pace on a profile square: 2:00 /500 |
+| 514 | Usability audit 12-18 | AUDIT | Pace on a feed card: Pace 2:00 |
+| 515 | Usability audit 12-18 | AUDIT | The row page: 2:00.0 over PACE · 4:00 |
+| 516 | Usability audit 12-18 | AUDIT | The log form: 2:00 A 500 |
+| 517 | Usability audit 12-18 | AUDIT | A story: 2:15 /500m |
+| 518 | Usability audit 12-18 | AUDIT | Profile stats: Avg split 2:04.6 /500 |
+| 519 | Usability audit 12-18 | AUDIT | A story's head: 54M is minutes ago |
+| 520 | Usability audit 12-18 | AUDIT | A profile square, enlarged: 9 px and 8.5 px type |
+| 521 | Usability audit 12-18 | AUDIT | Race day 2: the start-times line at 10 px |
+| 522 | Usability audit 12-18 | AUDIT | M2D: the rules of the match at 9.5 px |
+| 523 | Usability audit 12-18 | AUDIT | The month page: the big number is yours |
+| 524 | Usability audit 12-18 | AUDIT | Profile, my stats: the big number is yours |
+| 525 | Usability audit 12-18 | AUDIT | The Stats tab: the big number is the leader's |
+| 526 | Usability audit 12-18 | AUDIT | Search, field tapped, nothing typed: a blank page |
+| 527 | Usability audit 12-18 | AUDIT | Following, nobody followed: one line |
+| 528 | Usability audit 12-18 | AUDIT | The profile square of that row: DEC 18 |
+| 529 | Usability audit 12-18 | AUDIT | The row's page: Dec 17 · 1:15 AM |
+| 530 | Usability audit 12-18 | AUDIT | Edit row: no date to change |
+| 531 | Usability audit 12-18 | AUDIT | Profile: three tabs drawn as pictures only |
+| 532 | Usability audit 12-18 | AUDIT | ROW Dev profile: five picture-only tabs |
+| 533 | Usability audit 12-18 | AUDIT | Feed head |
+| 534 | Usability audit 12-18 | AUDIT | Search head |
+| 535 | Usability audit 12-18 | AUDIT | Events head |
+| 536 | Usability audit 12-18 | AUDIT | Stats head |
+| 537 | Usability audit 12-18 | AUDIT | Profile head |
+| 538 | Usability audit 12-18 | AUDIT | An opened event's head |
+| 539 | Usability audit 12-18 | AUDIT | The store app's + screen: race first, Log by hand third |
+| 540 | Usability audit 12-18 | AUDIT | ROW Dev: the + menu |
+| 541 | Usability audit 12-18 | AUDIT | ROW Dev: after Workout, the race card leads again |
+| 542 | Usability audit 12-18 | AUDIT | A row's … menu: Shareables and Share the row |
+| 543 | Usability audit 12-18 | AUDIT | After a row: the sticker strip, SHARE and DONE |
+| 544 | Usability audit 12-18 | AUDIT | ROW LOGGED after a row |
+| 545 | Usability audit 12-18 | AUDIT | The month page |
+| 546 | Usability audit 12-18 | AUDIT | The log by hand form |
+| 547 | Usability audit 12-18 | AUDIT | A race's room |
+| 548 | Usability audit 12-18 | AUDIT | Settings |
+| 549 | Usability audit 12-18 | AUDIT | The month page in the dark look |
 
-Shirts round 2 is `.claude/shirts-round2-2026-12-17.pdf`; the shareables plan is `.claude/shareables-plan-2026-12-17.pdf`. 441 to 449 and 460 to 479 were not used. The playing cards are `.claude/playing-cards-2026-12-18.pdf` (print art in `.claude/playing-cards-1218/`); 492 to 499 were not used.
+Shirts round 2 is `.claude/shirts-round2-2026-12-17.pdf`; the shareables plan is `.claude/shareables-plan-2026-12-17.pdf`. 441 to 449 and 460 to 479 were not used. The playing cards are `.claude/playing-cards-2026-12-18.pdf` (print art in `.claude/playing-cards-1218/`); 492 to 499 were not used. The usability audit is `.claude/usability-audit-2026-12-18.pdf`.
 
-Next free number: **500**.
+Next free number: **550**.
