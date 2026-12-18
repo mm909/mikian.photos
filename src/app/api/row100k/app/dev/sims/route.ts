@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { LOBBY_SEL, SIM_HOST, newCode } from "@/app/row100k/lobbies";
 import { SIM_RACE_FIELD, SIM_RACE_FIELDS, TEST_WAVE, forgetSimField, putSimState, simState, testWaveOn } from "@/app/row100k/devSims";
+import { EVENTS, rehearsalOf, windowFor } from "@/app/row100k/metersEvent";
 import { asRower, no, yes } from "../../social";
 
 /* THE DEV APP'S SIMULATIONS, SWITCHED (row100k/devSims.ts has the why). An admin's alone.
@@ -20,6 +21,9 @@ import { asRower, no, yes } from "../../social";
  *   testwave a race day wave of its own, its gun five minutes off (devSims.ts TestWave): an admin
  *            opts in from the race day page and races it with his PM5, the ergs on his phone and a
  *            few made-up rowers. Off takes it off the page; nothing of the night is touched
+ *   meters   the Backyard Row meters event (row100k/metersEvent.ts) on a window of its own, with ten
+ *            made-up rowers: `when` "soon" (opens in a minute), "open" (forty minutes in, unless said),
+ *            "long" (five hours in) or "over". Off puts it back. Nothing but this switch is written
  * POST { kind: "testwave-in", on }   the caller in or out of the test wave (kept in the switch) */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,7 +35,8 @@ async function view(userId = "") {
   const lobbyOn = !!l && !l.cancelledAt && Date.now() < l.startsAt.getTime() + 60 * 60_000;
   const r = s.race ? await db.rowLobby.findUnique({ where: { id: s.race }, select: LOBBY_SEL }) : null;
   const raceOn = !!r && !r.cancelledAt && Date.now() < r.startsAt.getTime() + 60 * 60_000;
-  return { race: raceOn ? { id: r!.id, title: r!.title, startsAt: r!.startsAt.getTime(), field: SIM_RACE_FIELDS.includes(s.raceField ?? 0) ? s.raceField : SIM_RACE_FIELD } : null, solo: !!s.solo, lobby: lobbyOn ? { id: l!.id, title: l!.title, startsAt: l!.startsAt.getTime(), meters: l!.meters } : null, raceday: s.wave ? { wave: s.wave.n, start: s.wave.start } : null, testwave: t ? { wave: TEST_WAVE, start: t.start, format: t.format, in: t.in.length, mine: !!userId && t.in.includes(userId) } : null };
+  const m = rehearsalOf(s.meters, await windowFor(EVENTS[0]));
+  return { meters: m ? { state: m.state, start: m.start } : null, race: raceOn ? { id: r!.id, title: r!.title, startsAt: r!.startsAt.getTime(), field: SIM_RACE_FIELDS.includes(s.raceField ?? 0) ? s.raceField : SIM_RACE_FIELD } : null, solo: !!s.solo, lobby: lobbyOn ? { id: l!.id, title: l!.title, startsAt: l!.startsAt.getTime(), meters: l!.meters } : null, raceday: s.wave ? { wave: s.wave.n, start: s.wave.start } : null, testwave: t ? { wave: TEST_WAVE, start: t.start, format: t.format, in: t.in.length, mine: !!userId && t.in.includes(userId) } : null };
 }
 
 export async function GET() {
@@ -53,6 +58,11 @@ export async function POST(req: Request) {
   if (body.kind === "solo") s.solo = on ? { start: Date.now() - 15 * 60_000, ...(body.piece === "free" ? { piece: "free" } : {}) } : undefined;
   else if (body.kind === "raceday") s.wave = on ? { n: 2, start: Date.now() - 8 * 60_000 } : undefined;
   else if (body.kind === "testwave") s.test = on ? { start: Math.ceil((Date.now() + 5 * 60_000) / 60_000) * 60_000, format: body.format === "double" ? "double" : "single", in: [] } : undefined;
+  else if (body.kind === "meters") {
+    const now = Date.now();
+    const when = typeof body.when === "string" ? body.when : "open";
+    s.meters = !on ? undefined : when === "soon" ? { at: now, start: now + 60_000 } : when === "long" ? { at: now, start: now - 5 * 3_600_000 } : when === "over" ? { at: now, start: now - 5 * 3_600_000, end: now - 60_000 } : { at: now, start: now - 40 * 60_000 };
+  }
   else if (body.kind === "testwave-in") {
     const me = got.viewer.actor?.photographerId ?? "";
     if (!testWaveOn(s.test) || !me) return no("The test wave is off.", 409);
@@ -83,7 +93,7 @@ export async function POST(req: Request) {
       await db.rowLobbyHeat.create({ data: { lobbyId: l.id, n: 1, meters: 10_000, startsAt } });
       s.race = l.id;
     }
-  } else return no("Say solo, lobby, raceday, race or testwave.", 400);
+  } else return no("Say solo, lobby, raceday, race, testwave or meters.", 400);
   await putSimState(s);
   forgetSimField();
   return yes(await view(got.viewer.actor?.photographerId ?? ""));

@@ -23,6 +23,8 @@ export const ROW_SEGMENTS: ReadonlySet<string> = new Set([
   "gallery",
   "join",
   "m2d",
+  /* The meters event's stream overlay (2026-12-17), in development: meters/[event]/page.tsx. */
+  "meters",
   "moderation",
   "partners",
   "plan",

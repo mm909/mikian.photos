@@ -22,10 +22,19 @@ import { db } from "@/lib/db";
  *            production"): a real race row, so the races list, the race screen, its TV board, the
  *            stream overlay and the follow page all read it as they would any race. Made up off its
  *            gun on the server (raceday2Live.ts simSnapshot): no live store is read or written for it.
+ *   METERS   the Backyard Row meters event opened now, on a window of its own, with ten made-up rowers
+ *            logging rows and rowing live (owner, 2026-12-17: "an event where people can just join ...
+ *            their meters count towards a total for the room ... and there's a live leaderboard"), so
+ *            its total, ROWING NOW and board all move: metersEvent.ts madeUp has the rowers, and
+ *            nothing of them is written.
  *
  * SERVER ONLY. Kept as one setting, not a table. */
 
-export type SimState = { solo?: { start: number; piece?: "free" }; wave?: { n: number; start: number }; lobby?: string; race?: string; /* The big race's field, 50 or 300 (12-16c: "The field must read well with many racers"); 300 unless said. */ raceField?: number; test?: TestWave };
+export type SimState = { solo?: { start: number; piece?: "free" }; wave?: { n: number; start: number }; lobby?: string; race?: string; /* The big race's field, 50 or 300 (12-16c: "The field must read well with many racers"); 300 unless said. */ raceField?: number; test?: TestWave; meters?: SimMeters };
+
+/* The meters event's rehearsal: when it was switched on (it lapses by itself, metersEvent.ts
+   rehearsalOf), when its window starts, and when an admin ended it. */
+export type SimMeters = { at: number; start: number; end?: number };
 
 /* A TEST WAVE (owner, 2026-12-15: "How do we test the remote racing? ... I signed up ... we're going
  * to allow anyone to join it at that time"): race day 2 as the night will run it, but a wave of its
