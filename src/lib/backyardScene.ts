@@ -12,7 +12,7 @@ export type ScenePalette = { sky: [string, string, string]; hill: [string, strin
 
 export const BACKYARD: ScenePalette = {
   /* Zenith, mid sky, the haze over the hill. */
-  sky: ["#1764d8", "#3f8fe9", "#9fd0f8"],
+  sky: ["#1764d8", "#3a8ae6", "#86c1f4"],
   /* The hill in the sun and in its own shade. */
   hill: ["#86cc3f", "#3f9a2b"],
   fold: "#58ad30",

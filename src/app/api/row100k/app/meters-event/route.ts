@@ -16,8 +16,9 @@ import { hiddenFrom } from "../live/watching";
  *     me (the viewer's own line when outside the ten), rehearsal }
  *   and, to an admin, admin: { overlay, end, reopen }: the stream overlay's keyed address, and which of
  *   the two it can do now.
- * GET ?event=&key=   the same for the stream overlay (row100k/meters/[event]), which has no sign-in: the
- *   key in the address stands in for one, and the answer has no viewer in it and nothing for an admin.
+ * GET ?event=&key=   for the stream overlay (row100k/meters/[event]), which has no sign-in: the key in
+ *   the address stands in for one, and the answer is only what the overlay draws:
+ *   { name, state, startsAt, total, rowing: [{ name, m }], board: [{ place, name, meters, rowing }] }.
  * POST { event, action: "end" | "reopen", rehearsal }   an admin's. `rehearsal` says which one the phone
  *   was looking at, so ending a rehearsal can never end the day itself.
  *
@@ -48,7 +49,17 @@ export async function GET(req: Request) {
       const w = rehearsal ? rehearsalOf((await simState()).meters, real, now) : real;
       if (!w) return no("Not found.", 404);
       const { hidden, dark } = await hiddenFromNobody();
-      return yes({ ...(await viewOf(def, w, { id: null, hidden, dark }, rehearsal, now)) });
+      const v = await viewOf(def, w, { id: null, hidden, dark }, rehearsal, now);
+      /* ONLY WHAT THE OVERLAY DRAWS. The key sits in an address a streaming program holds, so its answer
+         is the total, the names and their meters: no rower's number, no viewer, nothing of an admin's. */
+      return yes({
+        name: v.name,
+        state: v.state,
+        startsAt: v.startsAt,
+        total: v.total,
+        rowing: v.rowing.map((r) => ({ name: r.name, m: r.m })),
+        board: v.board.map((l) => ({ place: l.place, name: l.name, meters: l.meters, rowing: l.rowing })),
+      });
     }
     const got = await asRower();
     if ("denied" in got) return got.denied;
