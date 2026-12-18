@@ -502,7 +502,6 @@ ROW review sheet, 12-16 night (real screenshots of the ROW Dev build, main c6804
 | 407 | Overlay looks 12-17 | LOOK | 09 The wall: The end |
 | 408 | Overlay looks 12-17 | LOOK | 10 Big numbers: Rowing |
 | 409 | Overlay looks 12-17 | LOOK | 10 Big numbers: Resting |
-
 | 410 | Shirts round 2 12-17 | SHIRT | Black Tee: Front: Rowtember |
 | 411 | Shirts round 2 12-17 | SHIRT | Black Tee: Front: Race Day |
 | 412 | Shirts round 2 12-17 | SHIRT | Black Tee: Front: Mark Over Word |
@@ -544,7 +543,19 @@ ROW review sheet, 12-16 night (real screenshots of the ROW Dev build, main c6804
 | 457 | Shareables plan 12-17 | PLAN | Posters: whole pictures, same grid |
 | 458 | Shareables plan 12-17 | PLAN | Mine: yours alone |
 | 459 | Shareables plan 12-17 | PLAN | Monday's post: the week, then that week's milestones |
+| 480 | Playing cards 12-18 | CARD | The deck, fanned: faces, the back and the box |
+| 481 | Playing cards 12-18 | CARD | The back: A red, B black |
+| 482 | Playing cards 12-18 | CARD | The four aces |
+| 483 | Playing cards 12-18 | CARD | A court card of each suit: K spades, Q hearts, J clubs, K diamonds |
+| 484 | Playing cards 12-18 | CARD | A run of number cards: 2 to 6 of diamonds, 7 spades, 8 hearts, 9 clubs, 10 hearts |
+| 485 | Playing cards 12-18 | CARD | The two jokers |
+| 486 | Playing cards 12-18 | CARD | The tuck box, front panel: A red, B black |
+| 487 | Playing cards 12-18 | CARD | All 13 spades |
+| 488 | Playing cards 12-18 | CARD | All 13 hearts, and a joker |
+| 489 | Playing cards 12-18 | CARD | All 13 clubs, and a joker |
+| 490 | Playing cards 12-18 | CARD | All 13 diamonds |
+| 491 | Playing cards 12-18 | CARD | How a row becomes a card (7 of spades, read) |
 
-Shirts round 2 is `.claude/shirts-round2-2026-12-17.pdf`; the shareables plan is `.claude/shareables-plan-2026-12-17.pdf`. 441 to 449 and 460 to 479 were not used. 480 to 499 are held for the playing cards sheet (2026-12-18).
+Shirts round 2 is `.claude/shirts-round2-2026-12-17.pdf`; the shareables plan is `.claude/shareables-plan-2026-12-17.pdf`. 441 to 449 and 460 to 479 were not used. The playing cards are `.claude/playing-cards-2026-12-18.pdf` (print art in `.claude/playing-cards-1218/`); 492 to 499 were not used.
 
 Next free number: **500**.
