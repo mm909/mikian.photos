@@ -1,6 +1,6 @@
 import { revalidateTag } from "next/cache";
 import { headers } from "next/headers";
-import { db } from "@/lib/db";
+import { db, rawDb } from "@/lib/db";
 import { activeBlackout } from "@/lib/blackout";
 import { digitCount } from "@/lib/blackoutRules";
 import { sendOwnerNotification } from "@/lib/email";
@@ -55,9 +55,12 @@ export async function findTwin(participantId: string, day: string, meters: numbe
   });
 }
 
-export type SavedRow = { ok: true; id: string; title: string } | { ok: false; error: string; status: number; retryAfterSec?: number };
+/* `again`: the row was already in (a second send of the same row), and this is that row. */
+export type SavedRow = { ok: true; id: string; title: string; again?: boolean } | { ok: false; error: string; status: number; retryAfterSec?: number };
 
-export async function saveRow(participant: SaveParticipant, input: EntryInput, photos: string[]): Promise<SavedRow> {
+/* `anyway`: the rower was asked about the twin and said it is a second piece (api/row100k/rows),
+ * so the check below for the same row sent twice at once is skipped. */
+export async function saveRow(participant: SaveParticipant, input: EntryInput, photos: string[], opts: { anyway?: boolean } = {}): Promise<SavedRow> {
   const limit = await rateLimit({
     key: `row100k-log:${participant.id}`,
     limit: 40,
@@ -102,9 +105,37 @@ export async function saveRow(participant: SaveParticipant, input: EntryInput, p
   } catch {
     via = "";
   }
-  const entry = await db.rowEntry.create({
-    data: { challenge: CHALLENGE, participantId: participant.id, ...value, photos, via },
+  /* THE SAME ROW, SENT TWICE AT ONCE (owner, 2026-12-18: "I the same notif twice ... when I
+   * clicked on the story for abe it had 2 enteries"). Both doors look for a twin before they
+   * get here, but two requests in flight together both look before either has saved, and both
+   * saved, each with its push. So the look is made again here, under a lock held per rower
+   * until the row is in: the second request waits, finds the first one's row, and gets that
+   * row back, with no second row and no second push. Only a twin saved within the time the
+   * piece itself takes (two minutes at least) counts: a real second piece cannot end sooner
+   * after the first than it takes to row it, so a rower who truly rows the same piece again
+   * and says so (`anyway`) still gets it in. */
+  const windowMs = Math.max(120_000, value.seconds * 1000);
+  const made = await rawDb.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`row100k-save:${participant.id}`}))::text`;
+    const twin = opts.anyway ? null : await tx.rowEntry.findFirst({
+      where: {
+        participantId: participant.id,
+        day: value.day,
+        meters: { gte: value.meters - 1, lte: value.meters + 1 },
+        seconds: { gte: value.seconds - 1, lte: value.seconds + 1 },
+        createdAt: { gte: new Date(Date.now() - windowMs) },
+      },
+      select: { id: true, title: true },
+      orderBy: { createdAt: "asc" },
+    });
+    if (twin) return { twin };
+    const entry = await tx.rowEntry.create({
+      data: { challenge: CHALLENGE, participantId: participant.id, ...value, photos, via },
+    });
+    return { entry };
   });
+  if (made.twin) return { ok: true, id: made.twin.id, title: made.twin.title, again: true };
+  const entry = made.entry;
   revalidateTag("row100k-boards");
 
   /* The rower's followers first (lib/rowNotify.ts), so the owner's email

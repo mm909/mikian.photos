@@ -113,7 +113,7 @@ export async function POST(req: Request) {
    * notes to the owner and the followers) is app/row100k/logEntry.ts since
    * 2026-11-24, shared with the door a monitor row comes in by with no
    * photos (api/row100k/app/erg). THIS door still wants its two. */
-  const saved = await saveRow(participant, check.value, photos);
+  const saved = await saveRow(participant, check.value, photos, { anyway: body.anyway === true });
   if (!saved.ok) {
     return NextResponse.json(
       { ok: false, error: saved.error },

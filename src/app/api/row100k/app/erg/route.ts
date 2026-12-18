@@ -177,6 +177,11 @@ async function logOffTheMonitor(viewer: ErgViewer, userId: string, doc: Telemetr
 
   const saved = await saveRow(participant, check.value, []);
   if (!saved.ok) return no(saved.error, saved.status);
+  /* The same piece in a second request at once (logEntry.ts): the first one ties its recording
+   * to the row, so this one makes none. */
+  if (saved.again) {
+    return NextResponse.json({ ok: true, id: null, entryId: saved.id, day: check.value.day, meters: check.value.meters, seconds: check.value.seconds, title: saved.title, recorded: true, again: true });
+  }
 
   /* The recording, tied to the row. The row is logged whether or not this
    * lands: the phone keeps its own copy of the recording and is told. */

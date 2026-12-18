@@ -1,6 +1,7 @@
 import { revalidateTag } from "next/cache";
 import { db } from "@/lib/db";
 import { CHALLENGE } from "@/lib/row100k";
+import { SWITCHABLE } from "@/lib/rowNotify";
 
 /* THE ROWER NUMBER, handed out in join order and never changed. This is the
  * one place a RowParticipant row is CREATED, so the two doors into the
@@ -97,6 +98,19 @@ export async function ensureParticipant(o: {
         select: { id: true, rowerNumber: true, division: true },
       });
       await settleHandle(created.id, created.rowerNumber, o.displayName);
+      /* A NEW ROWER STARTS QUIET (owner, 2026-12-18: "Lets make sure users start w/ most notifs
+       * turned off"): every kind a rower can switch (lib/rowNotify SWITCHABLE: passed, a new
+       * follower, a like, a comment) is off until they turn it on in the app's settings. What
+       * still lands is what they must act on or asked for: a follow request, its answer, a
+       * reply, a mention. The kinds about rows ("rowed", "rowedAll", the bell) were off for
+       * everybody already. Rowers who joined before keep what they had. Never fails the join. */
+      await db.rowSocialSetting
+        .upsert({
+          where: { participantId: created.id },
+          create: { challenge: CHALLENGE, participantId: created.id, notifyOff: [...SWITCHABLE] },
+          update: {},
+        })
+        .catch((err) => console.error("row100k: could not start a new rower's notifications off", err));
       revalidateTag("row100k-boards");
       return { ...created, created: true };
     } catch (err) {
