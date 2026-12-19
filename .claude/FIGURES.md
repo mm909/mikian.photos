@@ -605,7 +605,19 @@ ROW review sheet, 12-16 night (real screenshots of the ROW Dev build, main c6804
 | 547 | Usability audit 12-18 | AUDIT | A race's room |
 | 548 | Usability audit 12-18 | AUDIT | Settings |
 | 549 | Usability audit 12-18 | AUDIT | The month page in the dark look |
+| 550 | Shirts round 3 12-18 | SHIRT | Black Tee: Signature: Bottom right |
+| 551 | Shirts round 3 12-18 | SHIRT | Black Tee: Signature: Bottom right, note moved up |
+| 552 | Shirts round 3 12-18 | SHIRT | Black Tee: Signature: Open space on the right |
+| 553 | Shirts round 3 12-18 | SHIRT | Black Tee: Signature: Bottom left, underlined |
+| 554 | Shirts round 3 12-18 | SHIRT | White Long Sleeve: Front: The boat alone |
+| 555 | Shirts round 3 12-18 | SHIRT | White Long Sleeve: Front: The eight |
+| 556 | Shirts round 3 12-18 | SHIRT | White Long Sleeve: Front: Black boat, red water |
+| 557 | Shirts round 3 12-18 | SHIRT | White Long Sleeve: Front: The bend |
+| 558 | Shirts round 3 12-18 | SHIRT | White Long Sleeve: Front: Red sun |
+| 559 | Shirts round 3 12-18 | SHIRT | White Long Sleeve: Front: Sun on the water |
+| 560 | Shirts round 3 12-18 | SHIRT | White Long Sleeve: Front: Pen sketch |
+| 561 | Shirts round 3 12-18 | SHIRT | White Long Sleeve: Front: Handwritten, with a boat |
 
 Shirts round 2 is `.claude/shirts-round2-2026-12-17.pdf`; the shareables plan is `.claude/shareables-plan-2026-12-17.pdf`. 441 to 449 and 460 to 479 were not used. The playing cards are `.claude/playing-cards-2026-12-18.pdf` (print art in `.claude/playing-cards-1218/`); 492 to 499 were not used. The usability audit is `.claude/usability-audit-2026-12-18.pdf`.
 
-Next free number: **550**.
+Next free number: **562**.
