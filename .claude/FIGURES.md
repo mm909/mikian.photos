@@ -617,7 +617,19 @@ ROW review sheet, 12-16 night (real screenshots of the ROW Dev build, main c6804
 | 559 | Shirts round 3 12-18 | SHIRT | White Long Sleeve: Front: Sun on the water |
 | 560 | Shirts round 3 12-18 | SHIRT | White Long Sleeve: Front: Pen sketch |
 | 561 | Shirts round 3 12-18 | SHIRT | White Long Sleeve: Front: Handwritten, with a boat |
+| 562 | Shirts round 4 12-18 | SHIRT | Black Tee: Back: non nobis solum under opt in |
+| 563 | Shirts round 4 12-18 | SHIRT | Black Tee: Back: non nobis solum along the bottom |
+| 564 | Shirts round 4 12-18 | SHIRT | Black Tee: Back: non nobis solum over the signature |
+| 565 | Shirts round 4 12-18 | SHIRT | White Long Sleeve: Front: Printed word, eight |
+| 566 | Shirts round 4 12-18 | SHIRT | White Long Sleeve: Front: Printed word, scull |
+| 567 | Shirts round 4 12-18 | SHIRT | White Long Sleeve: Front: Handwritten, eight |
+| 568 | Shirts round 4 12-18 | SHIRT | White Long Sleeve: Front: Handwritten, flowers |
+| 569 | Shirts round 4 12-18 | SHIRT | White Long Sleeve: Front: The bend with the word |
+| 570 | Shirts round 4 12-18 | SHIRT | White Long Sleeve: Back: River Run, opt in small |
+| 571 | Shirts round 4 12-18 | SHIRT | White Long Sleeve: Back: River Run, meters on the bridge |
+| 572 | Shirts round 4 12-18 | SHIRT | White Long Sleeve: Back: River Run, meters on the road |
+| 573 | Shirts round 4 12-18 | SHIRT | White Long Sleeve: Back: River Run, both |
 
 Shirts round 2 is `.claude/shirts-round2-2026-12-17.pdf`; the shareables plan is `.claude/shareables-plan-2026-12-17.pdf`. 441 to 449 and 460 to 479 were not used. The playing cards are `.claude/playing-cards-2026-12-18.pdf` (print art in `.claude/playing-cards-1218/`); 492 to 499 were not used. The usability audit is `.claude/usability-audit-2026-12-18.pdf`.
 
-Next free number: **562**.
+Next free number: **574**.
