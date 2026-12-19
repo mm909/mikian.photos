@@ -629,7 +629,8 @@ ROW review sheet, 12-16 night (real screenshots of the ROW Dev build, main c6804
 | 571 | Shirts round 4 12-18 | SHIRT | White Long Sleeve: Back: River Run, meters on the bridge |
 | 572 | Shirts round 4 12-18 | SHIRT | White Long Sleeve: Back: River Run, meters on the road |
 | 573 | Shirts round 4 12-18 | SHIRT | White Long Sleeve: Back: River Run, both |
+| 574 | Shirts final 12-18 | SHIRT | White Long Sleeve: Front: Handwritten, black single |
 
 Shirts round 2 is `.claude/shirts-round2-2026-12-17.pdf`; the shareables plan is `.claude/shareables-plan-2026-12-17.pdf`. 441 to 449 and 460 to 479 were not used. The playing cards are `.claude/playing-cards-2026-12-18.pdf` (print art in `.claude/playing-cards-1218/`); 492 to 499 were not used. The usability audit is `.claude/usability-audit-2026-12-18.pdf`.
 
-Next free number: **574**.
+Next free number: **575**.
